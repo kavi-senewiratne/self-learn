@@ -1,68 +1,69 @@
-# Sicherheit prüfen, Sicherheit einbauen – Lernkurs
+# Checking Safety, Building In Safety – learning course
 
-Deutschsprachiger Lernkurs in zwei Teilen. **Teil I „Sicherheit prüfen“** folgt *Algorithms for Validation*
-(Kochenderfer, Katz, Corso, Moss), der Stanford-Vorlesung AA228V und den Folien von Sydney Katz, mit Robotik-Brücke.
-**Teil II „Sicherheit einbauen“** folgt CMU 16-883 „Provably Safe Robotics“ (Changliu Liu), CMU 16-886 (Andrea Bajcsy),
-dem Übersichtsartikel von Hsu, Hu und Fisac und Lius Vorträgen; elf Lektionen, Lektion 1 und 2 sind gebaut.
+German-language learning course in two parts. **Part I "Sicherheit prüfen"** (checking safety) follows
+*Algorithms for Validation* (Kochenderfer, Katz, Corso, Moss), the Stanford lecture AA228V and the slides by
+Sydney Katz, with a robotics bridge. **Part II "Sicherheit einbauen"** (building in safety) follows CMU 16-883
+"Provably Safe Robotics" (Changliu Liu), CMU 16-886 (Andrea Bajcsy), the survey by Hsu, Hu and Fisac and Liu's
+talks; eleven lessons, lessons 1 and 2 are built.
 
-## Starten
+## Run
 
 ```bash
 ./start.sh
 ```
 
-Das Skript startet `python3 -m http.server 8765` in diesem Ordner und öffnet
-<http://localhost:8765/index.html>. Über `http://localhost` laden die YouTube-Einbettungen
-zuverlässig; aus einer `file://`-Seite liefert YouTube oft „Fehler 153“.
+The script starts `python3 -m http.server 8765` in this folder and opens
+<http://localhost:8765/index.html>. Over `http://localhost` the YouTube embeds load reliably;
+from a `file://` page YouTube often returns "error 153".
 
-**Einbetten gesperrt:** Stanford Online erlaubt das Einbetten nur für das erste Vorlesungsvideo
-(oEmbed-Status 200), für die 16 anderen nicht (Status 401, `playableInEmbed: false`; geprüft 2026-11-27).
-Für diese Videos zeigt die Seite eine Vorschaukarte, und die Zeitmarken öffnen YouTube an der Stelle
-in einem neuen Tab. Die Liste steht in `course.js` (`NO_EMBED`).
-Die eingebetteten Foliensätze laden React von unpkg.com und Schriften von Google Fonts,
-dafür braucht es eine Internetverbindung.
+**Embedding blocked:** Stanford Online allows embedding only for the first lecture video
+(oEmbed status 200), not for the other 16 (status 401, `playableInEmbed: false`; checked 2026-11-27).
+For those videos the page shows a preview card, and the timestamps open YouTube at that position
+in a new tab. The list is in `course.js` (`NO_EMBED`).
+The embedded slide decks load React from unpkg.com and fonts from Google Fonts,
+so an internet connection is needed.
 
-## Syflo-Fassung (eine Datei pro Kapitel oder Lektion)
+## Syflo version (one file per chapter or lesson)
 
 ```bash
-python3 build_syflo.py teil2-lektion-01 teil2-lektion-02 uebersicht   # nur Teil II und Übersicht
-python3 build_syflo.py                                                # alles: kapitel-01, kapitel-02, Lektionen, Übersicht
-python3 tools/pruefe_syflo.py syflo-upload/teil2-lektion-01.html syflo-upload/00-uebersicht.html   # Playwright-Prüfung
-python3 tools/pruefe_syflo.py                                         # ohne Argumente: nur kapitel-*.html
+python3 build_syflo.py teil2-lektion-01 teil2-lektion-02 uebersicht   # only part II and overview
+python3 build_syflo.py                                                # everything: kapitel-01, kapitel-02, lessons, overview
+python3 tools/pruefe_syflo.py syflo-upload/teil2-lektion-01.html syflo-upload/00-uebersicht.html   # Playwright check
+python3 tools/pruefe_syflo.py                                         # no arguments: only kapitel-*.html
 ```
 
-Ausgabe: `syflo-upload/00-uebersicht.html` (Startseite), `kapitel-NN.html` (Teil I), `teil2-lektion-NN.html` (Teil II).
-Die Folien für Teil II rendert `tools/render_folien_teil2.py` einmalig aus den PDFs in `quellen/teil2/` nach
-`bilder/folien/teil2/<deck>/` (Auswahl im Skript; keine Folien mit Fotos von Personen).
+Output: `syflo-upload/00-uebersicht.html` (start page), `kapitel-NN.html` (part I), `teil2-lektion-NN.html` (part II).
+The slides for part II are rendered once by `tools/render_folien_teil2.py` from the PDFs in `quellen/teil2/` to
+`bilder/folien/teil2/<deck>/` (selection in the script; no slides with photos of people).
 
-`build_syflo.py` ist wiederholbar (gleiche Quellen, byte-gleiche Ausgabe). Es bettet CSS, JS, Bilder (data:-URI),
-Buchfiguren (Inline-SVG, große Punktwolken als WebP) und die gerenderten Folien ein, macht aus jedem Aufklapp-Titel
-eine echte Überschrift (h3/h4) und schreibt die Quizfragen statisch ins HTML, damit der Syflo-Chat sie lesen kann.
-Folien rendert `tools/render_folien.py` einmalig aus dem lokalen Deck nach `bilder/folien/` (Auswahl und
-Bildunterschriften in `tools/folien_auswahl.py`); dafür muss der Server laufen.
+`build_syflo.py` is repeatable (same sources, byte-identical output). It inlines CSS, JS, images (data URIs),
+book figures (inline SVG, large point clouds as WebP) and the rendered slides, turns every collapsible title into
+a real heading (h3/h4) and writes the quiz questions statically into the HTML so the Syflo chat can read them.
+Slides are rendered once by `tools/render_folien.py` from the local deck to `bilder/folien/` (selection and
+captions in `tools/folien_auswahl.py`); the server must be running for that.
 
-## Aufbau
+## Structure
 
-| Pfad | Inhalt |
+| Path | Content |
 |---|---|
-| `index.html` | Startseite mit Lernpfad |
-| `kapitel-NN.html` | Teil I: eine Seite pro Buchkapitel |
-| `teil2-lektion-NN.html` | Teil II: eine Seite pro Lektion (Folien als `<figure class="slide">`, Labore als Inline-Skript) |
-| `course.css`, `course.js` | gemeinsames Stylesheet und gemeinsame Logik (Tiefenschalter, Quiz, Labore, Video, Folien) |
-| `folien/` | lokaler Klon des Folien-Repos `smkatz12/aa228v-lectures`; Kapitel-Decks unter `folien/lectures/<NN-name>/` |
-| `bilder/kapitel-NN/` | lokale Kopien der Folienbilder, die im Text erscheinen |
-| `bilder/buch/` | Buchfiguren als SVG aus `validation-figures` (MIT-Lizenz) |
-| `quellen/` | Buch-PDF und Figuren-PDF zum Nachlesen (nicht Teil der Seiten); `quellen/teil2/` die Folien-PDFs von Liu und Bajcsy |
-| `tools/pruefe.py` | Prüfskript für die Server-Fassung: `python3 tools/pruefe.py [kapitel-01.html …]` |
-| `build_syflo.py`, `syflo-upload/` | Build und Ausgabe der Syflo-Fassung; `tools/pruefe_syflo.py` prüft sie |
-| `bilder/folien/` | gerenderte Folien (WebP): `kapitel-NN/` aus den Katz-Decks, `teil2/<deck>/` aus den PDFs |
-| `belege/` | Screenshots aus der Prüfung (Video und Foliensatz geladen) |
-| `.backup/` | Originale der drei Ausgangsdateien vom 2026-11-27 |
+| `index.html` | Start page with learning path |
+| `kapitel-NN.html` | Part I: one page per book chapter |
+| `teil2-lektion-NN.html` | Part II: one page per lesson (slides as `<figure class="slide">`, labs as inline script) |
+| `course.css`, `course.js` | Shared stylesheet and logic (depth switch, quiz, labs, video, slides) |
+| `folien/` | Local clone of the slide repo `smkatz12/aa228v-lectures`; chapter decks under `folien/lectures/<NN-name>/` (not in git) |
+| `bilder/kapitel-NN/` | Local copies of the slide images that appear in the text |
+| `bilder/buch/` | Book figures as SVG from `validation-figures` (MIT licence) |
+| `quellen/` | Book PDF and figures PDF for reading (not part of the pages); `quellen/teil2/` the slide PDFs by Liu and Bajcsy (not in git) |
+| `tools/pruefe.py` | Check script for the server version: `python3 tools/pruefe.py [kapitel-01.html …]` |
+| `build_syflo.py`, `syflo-upload/` | Build and output of the Syflo version; `tools/pruefe_syflo.py` checks it (output not in git) |
+| `bilder/folien/` | Rendered slides (WebP): `kapitel-NN/` from the Katz decks, `teil2/<deck>/` from the PDFs |
+| `belege/` | Screenshots from the check (video and slide deck loaded) |
+| `.backup/` | Originals of the three starting files from 2026-11-27 (not in git) |
 
-## Lizenzen
+## Licences
 
-- Buch: CC BY-NC-ND. Die Seiten fassen in eigenen Worten zusammen.
-- Buchfiguren: MIT-Lizenz (Repo `algorithmsbooks/validation-figures`).
-- Folien-Repo: ohne Lizenzdatei, also nur für den privaten Lerngebrauch gespiegelt. Nicht weitergeben.
-- Folien von Liu (16-883, Vorträge) und Bajcsy (16-886): ohne Lizenz, nur für den privaten Gebrauch; keine Fotos von Personen eingebettet.
-- Farbschema: Umschalter Hell/Dunkel/System auf der Startseite und in Teil II (`.theme`, Wahl im localStorage unter `theme`).
+- Book: CC BY-NC-ND. The pages summarise in their own words.
+- Book figures: MIT licence (repo `algorithmsbooks/validation-figures`).
+- Slide repo: no licence file, so mirrored for private study only. Do not redistribute.
+- Slides by Liu (16-883, talks) and Bajcsy (16-886): no licence, private use only; no photos of people embedded.
+- Colour scheme: light/dark/system switch on the start page and in part II (`.theme`, choice in localStorage under `theme`).
