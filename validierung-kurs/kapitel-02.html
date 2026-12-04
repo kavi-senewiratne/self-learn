@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 2 · Systemmodellierung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="2">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-01.html">← Kapitel 1</a> · <span class="eyebrow">Kapitel 2 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil A · Das Problem aufstellen</span>
+    <h1>Systemmodellierung</h1>
+    <p class="lead">Validiert wird nicht der echte Roboter, sondern ein Modell von ihm. Dieses Kapitel zeigt, wie man Modelle für Agent, Umgebung und Sensor baut, ihre Parameter aus Daten lernt und prüft, ob man dem Modell trauen darf.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Echte Tests sind teuer und gefährlich, also sucht man Fehler <b>in der Simulation</b>. Dafür braucht man Modelle von π(a | o), T(s′ | s, a) und O(o | s).</span></li>
+      <li><span class="n">2</span><span>Modellbau hat <b>drei Schritte</b>: Modellklasse wählen, Parameter bestimmen, Modell validieren.</span></li>
+      <li><span class="n">3</span><span>Die Modellklasse muss <b>ausdrucksstark genug</b> sein, aber so einfach wie möglich. „Alle Modelle sind falsch, aber manche sind nützlich.“</span></li>
+      <li><span class="n">4</span><span>Parameter lernt man per <b>Maximum Likelihood</b> (eine beste Zahl) oder <b>bayesianisch</b> (eine Verteilung über mögliche Werte).</span></li>
+      <li><span class="n">5</span><span>Jede spätere Aussage ist nur so gut wie das Modell. Deshalb <b>prüft man es</b>: mit Diagrammen, Kennzahlen, Expertenurteil und Sensitivitätsanalyse.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 190" width="800" height="190" role="img" aria-label="Drei Schritte des Modellbaus mit Rückkopplung">
+        <defs><marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="50" width="130" height="64" rx="8" class="s-box"/><text x="75" y="78" text-anchor="middle" class="t-b">Daten und</text><text x="75" y="97" text-anchor="middle" class="t-b">Fachwissen</text>
+        <rect x="190" y="30" width="170" height="104" rx="8" class="s-acc"/><text x="275" y="58" text-anchor="middle" class="t-sm s-muted">SCHRITT 1</text><text x="275" y="82" text-anchor="middle" class="t-b">Modellklasse wählen</text><text x="275" y="104" text-anchor="middle" class="t-sm">z. B. bedingte Gaußverteilung</text><text x="275" y="121" text-anchor="middle" class="t-sm">Abschnitt 2.2</text>
+        <rect x="410" y="30" width="170" height="104" rx="8" class="s-acc"/><text x="495" y="58" text-anchor="middle" class="t-sm s-muted">SCHRITT 2</text><text x="495" y="82" text-anchor="middle" class="t-b">Parameter θ lernen</text><text x="495" y="104" text-anchor="middle" class="t-sm">Maximum Likelihood, Bayes</text><text x="495" y="121" text-anchor="middle" class="t-sm">Abschnitt 2.3</text>
+        <rect x="630" y="30" width="160" height="104" rx="8" class="s-safe"/><text x="710" y="58" text-anchor="middle" class="t-sm s-muted">SCHRITT 3</text><text x="710" y="82" text-anchor="middle" class="t-b">Modell validieren</text><text x="710" y="104" text-anchor="middle" class="t-sm">Diagramme, Kennzahlen</text><text x="710" y="121" text-anchor="middle" class="t-sm">Abschnitt 2.5</text>
+        <path d="M140 82 L188 82" class="s-line" marker-end="url(#b1)"/><path d="M360 82 L408 82" class="s-line" marker-end="url(#b1)"/><path d="M580 82 L628 82" class="s-line" marker-end="url(#b1)"/>
+        <path d="M710 134 C710 180 275 180 275 136" class="s-line" marker-end="url(#b1)"/><text x="492" y="164" text-anchor="middle" class="t-sm s-muted">passt nicht? andere Modellklasse oder mehr Daten</text>
+      </svg>
+      </div>
+      <figcaption>Dieselben drei Schritte gelten für jedes der drei Teilmodelle. Abschnitt 2.4 ergänzt Modelle für andere Agenten in der Umgebung.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel verteilt sich auf zwei Vorlesungen. <a href="https://www.youtube.com/watch?v=6-qnwn23Iq4&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 2 auf YouTube</b></a> (ganz) und die ersten 53 Minuten von <a href="https://www.youtube.com/watch?v=AgZH1k9yObs&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 3 auf YouTube</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="6-qnwn23Iq4"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 2 im Überblick<span class="oneline">„System Modeling“, 14 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=152s" data-v="6-qnwn23Iq4" data-t="152"><span class="t">2:32</span></a><span><b>Was ein Modell ist.</b> Herausfinden soll man in der Simulation, nicht im Einsatz. Ein Modell muss nicht am Rechner sein, die NASA übt Weltraumausstiege im Schwimmbecken. Der Kurs beschränkt sich auf Rechenmodelle.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=243s" data-v="6-qnwn23Iq4" data-t="243"><span class="t">4:03</span></a><span><b>Wie komplex?</b> Zwei lineare Gleichungen für Höhe und Steigrate oder der Flugsimulator X-Plane mit Ruderflächen und Wind: Man nimmt das Modell, das gerade komplex genug ist. Das Einstein-Zitat dazu kam nicht ins Buch, weil sich keine Quelle finden ließ.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=445s" data-v="6-qnwn23Iq4" data-t="445"><span class="t">7:25</span></a><span><b>White Box, Black Box, drei Herausforderungen.</b> Bei einer White Box sieht man alle Gleichungen, bei einer Black Box nur Ein- und Ausgaben, X-Plane liegt dazwischen. Die größte Hürde ist, alle Szenarien zu erfassen; die Antwort der Dozentin auf diese Dauerfrage ist die Laufzeitüberwachung. Dazu kommen Daten oder Expertenwissen und ein Optimierungsziel. George Box: „Alle Modelle sind falsch, manche nützlich.“</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=651s" data-v="6-qnwn23Iq4" data-t="651"><span class="t">10:51</span></a><span><b>Modellklasse und Wahrscheinlichkeit.</b> Nach einem Artikel, wonach Wahrscheinlichkeit „vermutlich nicht existiert“, kommt die Arbeitsdefinition: eine Zahl zwischen 0 und 1 relativ zu allen anderen Ausgängen. Diskrete Verteilungen haben eine Wahrscheinlichkeitsfunktion, kontinuierliche eine Dichte, und beide werden durch Parameter θ festgelegt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=981s" data-v="6-qnwn23Iq4" data-t="981"><span class="t">16:21</span></a><span><b>Demo: ausdrucksstark genug?</b> Im Notebook wird eine Gaußkurve per Regler an ein Histogramm angepasst. Bei zweigipfligen Daten gelingt das mit keinem μ und σ: Die Gaußverteilung ist unimodal und damit nicht ausdrucksstark genug.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=1107s" data-v="6-qnwn23Iq4" data-t="1107"><span class="t">18:27</span></a><span><b>Die Gauß-Mischung.</b> Zwei Gaußkurven mit Gewichten, die sich zu 1 addieren, geben fünf Parameter und zwei Gipfel. Auf Nachfrage: Mischungen verschiedener Verteilungstypen sind erlaubt, solange die Dichte zu 1 integriert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=1351s" data-v="6-qnwn23Iq4" data-t="1351"><span class="t">22:31</span></a><span><b>Transformation einer Verteilung.</b> 10 000 Stichproben aus N(0, 1), Kubikwurzel darauf, und das Histogramm ist zweigipflig. Ist f umkehrbar und differenzierbar, liefert der Variablenwechsel p_X(x) = p_Z(g(x))·|g′(x)| die neue Dichte, mit g(x) = x³.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=1721s" data-v="6-qnwn23Iq4" data-t="1721"><span class="t">28:41</span></a><span><b>Normalizing Flows.</b> Statt f von Hand zu wählen, lernen Normalizing Flows eine Kette parametrisierter, umkehrbarer Transformationen aus Daten. Außerhalb des Kursstoffs, aber der Variablenwechsel ist ihr Kern.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=1963s" data-v="6-qnwn23Iq4" data-t="1963"><span class="t">32:43</span></a><span><b>Generative Modelle.</b> Ohne Umkehrbarkeit gibt es keine Dichte, aber weiter Stichproben: gleichverteilte Zahlen durch exp(z)·sin(8z) geschickt ergeben eine wilde Verteilung. GANs, VAEs und Diffusionsmodelle arbeiten so, meist mit einem neuronalen Netz als Transformation.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=2038s" data-v="6-qnwn23Iq4" data-t="2038"><span class="t">33:58</span></a><span><b>Gemeinsame Verteilung und Kovarianz.</b> Mehrere Variablen zugleich: diskret als Tabelle mit Summe 1, kontinuierlich als mehrdimensionale Gaußverteilung. Die Kovarianzmatrix wird am Regler erklärt: Diagonale = Streuung je Achse, Nebendiagonale = gemeinsames Schwanken. Unabhängig heißt Produkt der Einzelwahrscheinlichkeiten, demonstriert an den Weisheitszähnen der vier Autoren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=2450s" data-v="6-qnwn23Iq4" data-t="2450"><span class="t">40:50</span></a><span><b>Bedingte Verteilung.</b> P(y | x) = P(x, y) / P(x). In der Tabelle fehlen 0,9 und 0,5, weil jede Zeile zu 1 summiert. Die bedingte Gaußverteilung mit Mittelwert x ergibt ein helles Diagonalband. Alle drei Systemmodelle sind bedingte Verteilungen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=2728s" data-v="6-qnwn23Iq4" data-t="2728"><span class="t">45:28</span></a><span><b>Maximum Likelihood.</b> Gesucht sind die Parameter, unter denen die Daten am wahrscheinlichsten sind. Unabhängige Daten machen daraus ein Produkt, der Logarithmus eine Summe. Erst Regler von Hand, dann ein Optimierer als Blackbox (Gradientenabstieg, Adam, genetische Algorithmen); Optim.jl findet 0,999·x + 0 und σ = 0,05.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=3381s" data-v="6-qnwn23Iq4" data-t="3381"><span class="t">56:21</span></a><span><b>Herleitung: kleinste Quadrate.</b> Die Lieblingsherleitung der Dozentin: Maximum Likelihood für eine bedingte Gaußverteilung mit konstanter Varianz streicht alle Terme ohne θ und lässt die Summe der Fehlerquadrate übrig. Wer kleinste Quadrate nutzt, nimmt also Gauß-Rauschen an; andere Verteilungen ergeben andere Verlustfunktionen. Analytische Lösungen stehen in den Beispielen 2.7 bis 2.9.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=6-qnwn23Iq4&t=3916s" data-v="6-qnwn23Iq4" data-t="3916"><span class="t">1:05:16</span></a><span><b>Bayes: Einstieg.</b> Statt einer Zahl eine Verteilung über θ, „perfekt für Unentschlossene“. Die Bayes-Regel wird aus der bedingten Wahrscheinlichkeit hergeleitet: Likelihood mal Prior durch Normierung. Der Nenner wächst exponentiell oder ist ein unlösbares Integral, aber der Zähler ist berechenbar. Fortsetzung in Vorlesung 3.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 3 im Überblick (bis Minute 53)<span class="oneline">Fortsetzung der Systemmodellierung, 11 Zeitmarken. Ab 53:22 beginnt Kapitel 3.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=42s" data-v="AgZH1k9yObs" data-t="42"><span class="t">0:42</span></a><span><b>Beispiel: Höhenmesser eines Flugzeugs.</b> Ein günstiger Höhenmesser liefert ĥ, ein teurer Referenzsensor beim Testflug das wahre h. Die Paare liegen auf einer Geraden mit Streuung, also bedingte Gaußverteilung mit θ₁·h + θ₂ und σ². Sehen die Daten krumm aus, braucht es eine ausdrucksstärkere Klasse.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=378s" data-v="AgZH1k9yObs" data-t="378"><span class="t">6:18</span></a><span><b>Bayesianisches Lernen, Wiederholung.</b> P(θ | D) kommt über die Bayes-Regel aus Likelihood und Prior. Der Nenner ist meist nicht analytisch zu haben, der Zähler für jedes einzelne θ schon.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=607s" data-v="AgZH1k9yObs" data-t="607"><span class="t">10:07</span></a><span><b>Probabilistische Programmierung.</b> Man schreibt nur hin, woher θ kommt und wie die Daten entstehen; Turing.jl mit dem NUTS-Sampler zieht 1000 Stichproben aus der Posterior. Die Demo zeigt: Mit 20, 100 und 200 Datenpunkten werden die Verteilungen über θ₁, θ₂ und σ immer schmaler. Auf die Frage, woher das wahre h kommt: einmalig ein teurer Sensor, etwa zentimetergenaues GPS.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=1228s" data-v="AgZH1k9yObs" data-t="1228"><span class="t">20:28</span></a><span><b>Das Frisbee-Experiment.</b> θ ist die Wahrscheinlichkeit, dass zwei Scheiben gleich landen. Die Likelihood θⁿ(1 − θ)^(m−n) ist binomial, ein Beta-Prior ergibt wieder eine Beta-Posterior: konjugierter Prior. Im Hörsaal: 9-mal gleich, 21-mal verschieden, und die Hypothese der Dozentin hat nur noch etwa 1 % Wahrscheinlichkeit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2055s" data-v="AgZH1k9yObs" data-t="2055"><span class="t">34:15</span></a><span><b>Erwartungswert oder MAP?</b> Bei einer zweigipfligen Posterior landet der Erwartungswert im Tal. Die MAP-Schätzung nimmt den Modus, der nicht eindeutig sein muss. Ein Dreiecksprior wäre nicht konjugiert, und Maximum Likelihood und MAP müssen nicht dasselbe liefern.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2203s" data-v="AgZH1k9yObs" data-t="2203"><span class="t">36:43</span></a><span><b>Generalisierung.</b> Ein Modell, das die Trainingspunkte perfekt trifft, versagt oft bei neuen. Deshalb ein zurückgehaltener Validierungssatz oder k-fache Kreuzvalidierung, bei der nie auf gesehenen Daten geprüft wird.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2373s" data-v="AgZH1k9yObs" data-t="2373"><span class="t">39:33</span></a><span><b>Modell validieren.</b> Der Witz vom Ökonomen, der einen Dosenöffner annimmt: Annahmen ohne Bezug zur Wirklichkeit lösen nichts. Ist das Modell falsch, taugen alle späteren Validierungsergebnisse nicht. Also Merkmale des Modells mit Merkmalen der Daten vergleichen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2453s" data-v="AgZH1k9yObs" data-t="2453"><span class="t">40:53</span></a><span><b>Dichte, CDF, Q-Q, Kalibrierung.</b> Modelldichte gegen normiertes Histogramm, dann Verteilungsfunktionen, dann das Q-Q-Diagramm aus α-Quantilen beider Seiten und das Kalibrierungsdiagramm, das die α-Werte statt der Quantile aufträgt. Q-Q und Kalibrierung zeigen dasselbe; das maschinelle Lernen nutzt meist Kalibrierung, und man prüft auf Validierungsdaten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2730s" data-v="AgZH1k9yObs" data-t="2730"><span class="t">45:30</span></a><span><b>KL, K-S, Kalibrierungsfehler.</b> KL-Divergenz als Zahl für den Dichtevergleich, nicht symmetrisch und nur bei passenden Trägern definiert. K-S-Statistik ist der größte Abstand der Verteilungsfunktionen, MCE und ECE der größte und der mittlere Abstand der Kalibrierungskurve zur Diagonale.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=2854s" data-v="AgZH1k9yObs" data-t="2854"><span class="t">47:34</span></a><span><b>Mehrere Merkmale.</b> Zwei Modelle passen in jedem Randhistogramm, nur eines passt zweidimensional. Abhilfe: ein kombiniertes Merkmal durch Projektion auf eine Gerade oder mehrdimensionale KL. Bedingte Verteilungen prüft man fachweise über kleine Bereiche von x.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3133s" data-v="AgZH1k9yObs" data-t="3133"><span class="t">52:13</span></a><span><b>Expertentest.</b> Eine Fachperson sieht Paare aus echtem und simuliertem Rollout. Erkennt sie den echten zu 100 %, ist das Modell schlecht; bei etwa 50 % kann sie nicht unterscheiden, und das Modell besteht. Wie ein Turing-Test.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 2, Seiten 19 bis 60. Die Abschnitte 2.4 (Agentenmodelle) und 2.5.5 (Sensitivität) kommen in der Vorlesung nicht vor.</p>
+  </section>
+
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/02-system-modeling/index.html"><a href="folien/lectures/02-system-modeling/index.html">Lecture 02/03 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 02/03 „System Modeling“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; P schaltet auf Vollbild. <a href="folien/lectures/02-system-modeling/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum Modelle, und wie komplex?<span class="oneline">Simulation statt Wirklichkeit, und die Kunst, nicht zu viel zu modellieren.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Validierung direkt am echten System ist oft zu teuer, unsicher und unpraktisch. Ein Modell ist eine sichere Umgebung zum Herausfinden. Es muss nicht einmal im Rechner sein: Die NASA übt Weltraumausstiege in einem riesigen Schwimmbecken. Der Kurs beschränkt sich auf <b>Rechenmodelle</b>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Einfach</h4><p>Zwei lineare Gleichungen für ein Flugzeug: neue Höhe = alte Höhe + Steigrate · Δt.</p></div>
+          <div class="tile"><h4>Aufwendig</h4><p>Ein Flugsimulator wie X-Plane mit Ruderflächen, Gewicht, Flugzeugtyp und Wind.</p></div>
+          <div class="tile"><h4>Die Regel</h4><p>Wähle das Modell, das gerade komplex genug ist, um das Wesentliche zu erfassen. Was wesentlich ist, hängt vom Problem ab.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">White Box, Black Box und drei Herausforderungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Art</th><th>Was man sieht</th><th>Beispiel</th></tr></thead>
+              <tbody>
+                <tr><td><b>White Box</b></td><td>Eingaben, Ausgaben und alle Gleichungen dazwischen</td><td>die zwei linearen Flugzeuggleichungen</td></tr>
+                <tr><td><b>Gray Box</b></td><td>einen Teil der Gleichungen</td><td>X-Plane: Dynamik teilweise bekannt</td></tr>
+                <tr><td><b>Black Box</b></td><td>nur Eingaben und Ausgaben</td><td>ein rein aus Daten gelerntes Modell</td></tr>
+              </tbody>
+            </table></div>
+            <ol>
+              <li><b>Alle Szenarien erfassen.</b> Das Modell soll jede Situation abdecken, die das System erleben kann. Beim autonomen Auto wären das alle Fußgänger, Radfahrer, Baustellen. Die Dozentin sagt offen: Das ist kaum zu schaffen. Ihr Ausweg ist, sich um Vollständigkeit zu bemühen, davon auszugehen, dass etwas fehlt, und im Betrieb mit Laufzeitüberwachung zu erkennen, wenn man in einem nicht modellierten Fall ist (Kapitel 12).</li>
+              <li><b>Daten oder Fachwissen beschaffen.</b> Beides ist aufwendig. Daten muss man in der echten Welt sammeln, Experten muss man finden oder selbst werden.</li>
+              <li><b>Ziel und Optimierer wählen.</b> Aus Daten wird erst durch ein Optimierungsziel ein Modell.</li>
+            </ol>
+            <div class="note def"><b class="h">Zitat fürs Leben</b><p>„Alle Modelle sind falsch, aber manche sind nützlich.“ George Box, britischer Statistiker. Ein Modell muss die Wirklichkeit nicht perfekt treffen, sondern gut genug, dass die Validierungsergebnisse für Entscheidungen taugen.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Schritt 1: eine Modellklasse wählen<span class="oneline">Wahrscheinlichkeitsverteilungen als Baukasten, von der Glockenkurve bis zum generativen Modell.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>Modellklasse</b> ist eine Familie mathematischer Modelle, die durch Parameter θ festgelegt wird. Im Kurs sind das fast immer Wahrscheinlichkeitsverteilungen. Die Gaußverteilung zum Beispiel hat θ = [μ, σ²]: Der Mittelwert μ legt die Lage fest, die Varianz σ² die Breite.</p>
+        <div class="tbl"><table>
+          <thead><tr><th></th><th>Diskret</th><th>Kontinuierlich</th></tr></thead>
+          <tbody>
+            <tr><td><b>Funktion</b></td><td>Wahrscheinlichkeitsfunktion P(x) <span class="en">(probability mass function)</span></td><td>Dichtefunktion p(x) <span class="en">(probability density function)</span></td></tr>
+            <tr><td><b>Bedingung</b></td><td>0 ≤ P(x) ≤ 1, Summe = 1</td><td>p(x) ≥ 0, Integral = 1</td></tr>
+            <tr><td><b>Ausgabe</b></td><td>eine echte Wahrscheinlichkeit</td><td>keine Wahrscheinlichkeit. Erst die Fläche unter der Kurve zwischen a und b ist eine</td></tr>
+            <tr><td><b>Beispiel</b></td><td>Würfel</td><td>Körpergröße</td></tr>
+          </tbody>
+        </table></div>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-2-1.svg" alt="Balkendiagramm P(x) für x von 1 bis 6 mit unterschiedlich hohen Balken" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.1</b> aus dem Buch: eine Wahrscheinlichkeitsfunktion über X mit Werten von 1 bis 6. Die Balkenhöhen addieren sich zu 1. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-2-2.svg" alt="Glockenkurve mit einem blau gefüllten Streifen zwischen a und b, beschriftet P(a ≤ x ≤ b)" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.2</b> aus dem Buch: eine Dichtefunktion. Die Wahrscheinlichkeit, dass x zwischen a und b liegt, ist die Fläche unter der Kurve in diesem Intervall. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/bsp-2-gauss-parameter.svg" alt="Drei Glockenkurven: μ = 0 und σ² = 1, μ = 1 und σ² = 1, μ = 0 und σ² = 2" loading="lazy" style="max-width:526px"><figcaption><b>Beispiel 2.1</b> aus dem Buch: dieselbe Gaußverteilung mit drei Parametersätzen. μ verschiebt die Kurve, σ² macht sie breiter. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Ist die Modellklasse ausdrucksstark genug?<span class="oneline">Passe erst eine Glockenkurve an, dann eine Mischung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="fit">
+              <label class="toggle" for="fit-mix"><input type="checkbox" id="fit-mix">Mischung aus zwei Gaußverteilungen verwenden</label>
+              <div class="controls">
+                <label for="fit-m1">μ₁ = <output id="fit-m1-out">0</output><input id="fit-m1" type="range" min="-6" max="6" step="0.1" value="0"></label>
+                <label for="fit-s1">σ₁ = <output id="fit-s1-out">2</output><input id="fit-s1" type="range" min="0.4" max="5" step="0.1" value="2"></label>
+                <label for="fit-m2" class="mixonly">μ₂ = <output id="fit-m2-out">-1</output><input id="fit-m2" type="range" min="-6" max="6" step="0.1" value="-1"></label>
+                <label for="fit-s2" class="mixonly">σ₂ = <output id="fit-s2-out">2</output><input id="fit-s2" type="range" min="0.4" max="5" step="0.1" value="2"></label>
+                <label for="fit-w" class="mixonly">Gewicht der ersten = <output id="fit-w-out">0.5</output><input id="fit-w" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="fit-svg" viewBox="0 0 640 250" width="640" height="250" role="img" aria-label="Histogramm der Daten mit der Dichte des Modells"></svg></div>
+              <div class="readout"><div><b id="fit-ll">0</b><span>mittlere Log-Likelihood (größer ist besser)</span></div></div>
+              <p id="fit-msg" class="en"></p>
+            </div>
+            <p>Die Daten haben zwei Gipfel, sie sind <b>multimodal</b>. Eine Gaußverteilung ist <b>unimodal</b>. Kein μ und kein σ ändert das. „Ausdrucksstark genug“ heißt: Es gibt <i>irgendeine</i> Einstellung der Parameter, mit der das Modell die Daten gut trifft.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Drei Wege zu komplexeren Verteilungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Mischung</h4><p>Gewichtete Summe einfacher Verteilungen. Die Gewichte müssen sich zu 1 addieren, damit wieder eine gültige Dichte entsteht.</p></div>
+              <div class="tile"><h4>Transformation</h4><p>Ziehe z aus einer einfachen Verteilung und wende eine Funktion an: x = f(z). Ist f umkehrbar und differenzierbar, lässt sich die neue Dichte ausrechnen.</p></div>
+              <div class="tile"><h4>Generatives Modell</h4><p>Ist f nicht umkehrbar, kann man trotzdem Stichproben erzeugen, aber keine Dichte angeben. So arbeiten GANs, VAEs und Diffusionsmodelle.</p></div>
+            </div>
+            <figure class="book"><img src="bilder/buch/bsp-2-gauss-mischung.svg" alt="Dichtekurve mit zwei Gipfeln bei −5 und 5, darunter zwei rote skalierte Glockenkurven" loading="lazy" style="max-width:430px"><figcaption><b>Beispiel 2.2</b> aus dem Buch: eine Mischung aus zwei Gaußverteilungen. Rot die mit ihren Gewichten skalierten Komponenten, blau die Summe, also die Mischdichte. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-4.svg" alt="Links ein flaches Histogramm zwischen 0 und 1, Pfeil mit x = exp(z) sin(8z), rechts ein zerklüftetes Histogramm zwischen −2 und 2" loading="lazy" style="max-width:569px"><figcaption><b>Abbildung 2.4</b> aus dem Buch: ein generatives Modell. Gleichverteilte Stichproben z aus einem Pseudozufallsgenerator werden mit x = exp(z)·sin(8z) in eine komplizierte Verteilung verwandelt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: Mischung und Variablenwechsel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>Gauß-Mischung:      p(x) = Σᵢ ρᵢ · N(x | μᵢ, σᵢ²)      mit Σᵢ ρᵢ = 1
+
+Variablenwechsel:   X = f(Z),  g = f⁻¹
+                    p_X(x) = p_Z(g(x)) · |g′(x)|</pre>
+                <p>Der Faktor |g′(x)| gleicht aus, dass die Transformation die Achse dehnt oder staucht.</p>
+                <p><b>Beispiel der Vorlesung:</b> Z ~ N(0, 1) und x = z^(1/3). Dann ist g(x) = x³ und g′(x) = 3x², also p_X(x) = N(x³ | 0, 1) · 3x². Aus einer Glockenkurve wird eine Verteilung mit zwei Gipfeln.</p>
+                <figure class="book"><img src="bilder/buch/fig-2-3.svg" alt="Links eine Glockenkurve p_Z(z), Pfeil mit x = z hoch 1/3, rechts eine Verteilung p_X(x) mit zwei spitzen Gipfeln bei −1 und 1" loading="lazy" style="max-width:479px"><figcaption><b>Abbildung 2.3</b> aus dem Buch: genau diese Transformation. Links die Gaußverteilung p_Z(z), rechts die zweigipflige Verteilung p_X(x) nach x = z^(1/3). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                <p><b>Normalizing Flows</b> lernen eine Kette solcher umkehrbaren Transformationen aus Daten, statt f von Hand zu wählen. Sie liegen außerhalb des Kursstoffs, aber die Formel oben ist ihr Kern.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mehrere Variablen: gemeinsam, unabhängig, bedingt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Gemeinsame Verteilung</b> <span class="en">(joint distribution)</span> P(x, y): Wahrscheinlichkeit, dass mehrere Ergebnisse zugleich eintreten. Diskret als Tabelle, deren Einträge sich zu 1 addieren.</li>
+              <li><b>Unabhängigkeit:</b> P(x, y) = P(x) · P(y). Das gilt nur, wenn die Variablen einander nicht beeinflussen.</li>
+              <li><b>Bedingte Verteilung</b> <span class="en">(conditional distribution)</span>: P(y | x) = P(y, x) / P(x). Sprich: „Wahrscheinlichkeit von y gegeben x“.</li>
+            </ul>
+            <div class="note def"><b class="h">Warum das hier wichtig ist</b><p>Alle drei Teilmodelle des Systems sind bedingte Verteilungen: π(a | o), T(s′ | s, a) und O(o | s). Wer bedingte Verteilungen modellieren kann, kann ein System modellieren.</p></div>
+            <figure class="book"><img src="bilder/buch/bsp-2-mehrdim-gauss.svg" alt="Drei Diagramme mit Höhenlinien: ein kleiner Kreis im Ursprung, ein größerer Kreis bei (0, 5) und eine schräge Ellipse bei (3, 3)" loading="lazy" style="max-width:578px"><figcaption><b>Beispiel 2.3</b> aus dem Buch: drei zweidimensionale Gaußverteilungen als Höhenlinien. Links μ = [0, 0] mit Einheitsmatrix (Kreis), in der Mitte μ = [0, 5] mit Σ = [3 0; 0 3] (größerer Kreis), rechts μ = [3, 3] mit Σ = [4 2; 2 4] (geneigte Ellipse). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Kovarianzmatrix ohne Angst</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die mehrdimensionale Gaußverteilung N(x | μ, Σ) hat einen Mittelwertvektor μ (Lage) und eine Kovarianzmatrix Σ (Form).</p>
+                <div class="tbl"><table>
+                  <thead><tr><th>Eintrag von Σ</th><th>Bedeutung</th><th>Wirkung im Bild</th></tr></thead>
+                  <tbody>
+                    <tr><td>oben links</td><td>wie stark x mit sich selbst schwankt</td><td>größer: breiter in x-Richtung</td></tr>
+                    <tr><td>unten rechts</td><td>wie stark y mit sich selbst schwankt</td><td>größer: breiter in y-Richtung</td></tr>
+                    <tr><td>Nebendiagonale</td><td>wie x und y gemeinsam schwanken</td><td>0: Kreis oder achsenparallele Ellipse. Positiv: Ellipse steigt. Negativ: Ellipse fällt</td></tr>
+                  </tbody>
+                </table></div>
+                <p><b>Bedingte Gaußverteilung:</b> p(y | x) = N(y | f(x), σ²). Der Mittelwert hängt über eine Funktion f von x ab. Für einen Sensor, der den wahren Zustand verrauscht misst, wählt man f(x) = x. Das ist die wichtigste Modellklasse des Kapitels.</p>
+                <figure class="book"><img src="bilder/buch/bsp-2-bedingte-gauss.svg" alt="Farbkarte über x und y von −10 bis 10 mit einem hellen diagonalen Band von unten links nach oben rechts" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 2.4</b> aus dem Buch: die Dichte der bedingten Gaußverteilung p(y | x) = N(x, 10²) als Farbkarte. Hell ist hohe Dichte. Für jedes x liegt der Gipfel bei y = x. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Schritt 2a: Parameter per Maximum Likelihood<span class="oneline">Die Parameter suchen, unter denen die beobachteten Daten am wahrscheinlichsten sind.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Gegeben ist ein Datensatz D aus m Beobachtungen, jede ein Paar aus Eingabe und Ausgabe. Gesucht ist θ. Die Idee der <b>Maximum-Likelihood-Schätzung</b>: Nimm die Parameter, die die Daten am plausibelsten machen.</p>
+<pre>θ̂ = argmax_θ P(D | θ)
+  = argmax_θ Σᵢ log P(oᵢ | θ)        (Daten unabhängig, dann Logarithmus)</pre>
+        <p>Im Labor oben hast du genau das von Hand gemacht. In der Praxis übergibt man das Ziel einem Optimierer, etwa dem Gradientenabstieg.</p>
+        <div class="note def"><b class="h">Durchgehendes Beispiel der Vorlesung</b><p>Ein Flugzeug hat einen günstigen Höhenmesser. Für einen Testflug nimmt man zusätzlich einen sehr teuren, sehr genauen Sensor mit. So entstehen Paare (wahre Höhe h, gemessene Höhe ĥ). Im Diagramm liegen sie auf einer Geraden mit Streuung. Also wählt man O(ĥ | h) = N(ĥ | θ₁h + θ₂, σ²) und lernt θ₁ ≈ 1, θ₂ ≈ 0 und ein kleines σ.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die zwei Annahmen dahinter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Unabhängig und identisch verteilt</b> <span class="en">(i.i.d.)</span>: Dann ist P(D | θ) das Produkt der Einzelwahrscheinlichkeiten.</li>
+              <li><b>Logarithmus:</b> Aus dem Produkt wird eine Summe. Das ist numerisch stabiler, und weil der Logarithmus monoton wächst, bleibt das Maximum an derselben Stelle.</li>
+            </ul>
+            <p>Optimierer minimieren meist. Deshalb minimiert man die <b>negative</b> Log-Likelihood. Der Optimierer findet je nach Modellklasse nicht immer das globale Optimum.</p>
+            <p><b>Fehlende Daten:</b> Bei einer Gauß-Mischung weiß man nicht, welche Komponente welchen Punkt erzeugt hat. Beim Lernen von T und O kennt man oft nur Beobachtungen und Aktionen, nicht den wahren Zustand. Dafür gibt es den Erwartungs-Maximierungs-Algorithmus <span class="en">(expectation-maximization, EM)</span>, der die Schätzung schrittweise verbessert.</p>
+
+            <details>
+              <summary><span class="ttl">Herleitung: Warum kleinste Quadrate eine Gauß-Annahme sind</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Dozentin nennt das ihre Lieblingsherleitung. Modell: p(y | x) = N(y | f_θ(x), σ²) mit fester Varianz.</p>
+<pre>θ̂ = argmax_θ Σᵢ log N(yᵢ | f_θ(xᵢ), σ²)
+  = argmax_θ Σᵢ [ −log √(2πσ²)  −  (yᵢ − f_θ(xᵢ))² / (2σ²) ]
+                  └ ohne θ, fällt weg ┘   └ Nenner ohne θ, fällt weg ┘
+  = argmax_θ Σᵢ −(yᵢ − f_θ(xᵢ))²
+  = argmin_θ Σᵢ  (yᵢ − f_θ(xᵢ))²          ← kleinste Quadrate</pre>
+                <p><b>Was das bedeutet:</b> Wer die Methode der kleinsten Quadrate anwendet, nimmt stillschweigend an, dass die Daten als „Funktion von x plus Gauß-Rauschen mit konstanter Varianz“ entstanden sind. Stimmt das nicht, passt ein anderes Ziel besser. Für andere Verteilungen ergibt dieselbe Rechnung andere Verlustfunktionen.</p>
+              </div>
+            </details>
+            <details>
+              <summary><span class="ttl">Geschlossene Lösungen und Code</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <div class="tbl"><table>
+                  <thead><tr><th>Modell</th><th>Maximum-Likelihood-Schätzung</th></tr></thead>
+                  <tbody>
+                    <tr><td>Binäre Variable, n Einsen in m Versuchen</td><td>θ̂ = n / m</td></tr>
+                    <tr><td>Variable mit k Werten, Zählungen n₁ … n_k</td><td>θ̂ᵢ = nᵢ / Σⱼ nⱼ</td></tr>
+                    <tr><td>Gaußverteilung</td><td>μ̂ = Mittelwert der Daten, σ̂² = mittlere quadratische Abweichung</td></tr>
+                    <tr><td>Lineares Gauß-Modell y ≈ Ax + b</td><td>θ̂ = (XᵀX)⁻¹ XᵀY, die Pseudoinverse</td></tr>
+                  </tbody>
+                </table></div>
+<pre>import numpy as np
+
+# Beobachtungsmodell des Pendels: o ≈ θ1·s + θ2 + Rauschen
+X = np.column_stack([s, np.ones_like(s)])
+theta1, theta2 = np.linalg.pinv(X) @ o        # Lösung in einem Schritt
+sigma = np.std(o - (theta1 * s + theta2))</pre>
+                <p>Im Buch ergibt das für das Pendel O(o | s) = N(o | 1,02·s + 0,00, 0,05²): Der Sensor misst den wahren Winkel mit wenig Rauschen.</p>
+                <figure class="book"><img src="bilder/buch/bsp-2-pendel-sensordaten.png" alt="Farbkarte über x und y von −0,2 bis 0,2 mit einem hellen diagonalen Band und rosa Punkten darauf" loading="lazy" style="max-width:224px"><figcaption><b>Beispiel 2.6</b> aus dem Buch: das gelernte Beobachtungsmodell des Pendels als Farbkarte (hell = hohe Dichte) mit den Datenpunkten (rosa). Die Punkte liegen eng an der Diagonale: Der Sensor misst den Winkel fast unverfälscht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Schritt 2b: Parameter bayesianisch lernen<span class="oneline">Statt einer besten Zahl eine ganze Verteilung über mögliche Parameter.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Maximum Likelihood liefert einen Punkt. Bayesianisches Lernen liefert P(θ | D), also wie plausibel jeder Parameterwert nach den Daten ist. Das zeigt, wie <b>unsicher</b> man noch ist.</p>
+<pre>              Likelihood     Prior
+               P(D | θ) · P(θ)
+P(θ | D) = ─────────────────────────
+            Σ_θ P(D | θ) · P(θ)
+Posterior</pre>
+        <ul>
+          <li><b>Prior</b> P(θ): was man vor den Daten glaubt. Bei einer Münze: vermutlich nahe 0,5.</li>
+          <li><b>Likelihood</b> P(D | θ): dasselbe wie bei Maximum Likelihood.</li>
+          <li><b>Posterior</b> P(θ | D): der aktualisierte Glaube nach den Daten.</li>
+        </ul>
+
+        <details>
+          <summary><span class="ttl">Labor: das Frisbee-Experiment<span class="oneline">Landen zwei Frisbees öfter gleich oder verschieden?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Im Labor der Dozentin entscheidet man vor dem Spiel per Frisbeewurf, wer anfängt: Zwei Scheiben werden geworfen, jemand ruft „gleich“ oder „verschieden“. Gesucht ist θ, die Wahrscheinlichkeit für „gleich“.</p>
+            <div class="lab" id="bayes">
+              <div class="row">
+                <button type="button" id="bayes-same">+1 gleich</button>
+                <button type="button" id="bayes-diff">+1 verschieden</button>
+                <button type="button" id="bayes-ten">10 Würfe simulieren</button>
+                <button type="button" id="bayes-reset">Zurücksetzen</button>
+              </div>
+              <div class="fig"><svg id="bayes-svg" viewBox="0 0 640 230" width="640" height="230" role="img" aria-label="Dichte der Posterior-Verteilung über Theta"></svg></div>
+              <div class="readout">
+                <div><b id="bayes-nm">0 von 0</b><span>„gleich“ bisher</span></div>
+                <div><b id="bayes-post">Beta(1, 1)</b><span>Posterior</span></div>
+                <div><b id="bayes-mle">–</b><span>Maximum Likelihood n/m</span></div>
+                <div><b id="bayes-mean">0.50</b><span>Mittelwert der Posterior</span></div>
+                <div><b id="bayes-tail">0.50</b><span>P(θ &gt; 0,5)</span></div>
+              </div>
+              <p id="bayes-msg" class="en"></p>
+            </div>
+            <p><b>Probier es:</b> Klicke einmal „gleich“. Sofort ist θ = 0 ausgeschlossen, denn es ist ja passiert. Klicke einmal „verschieden“, dann ist auch θ = 1 ausgeschlossen. In der Vorlesung ergaben die Würfe der Studierenden 9 gleich und 21 verschieden. Die Hypothese der Dozentin „gleich ist häufiger“ hatte danach nur noch rund 1 % Wahrscheinlichkeit.</p>
+            <p class="en">Die Schaltfläche „10 Würfe simulieren“ zieht mit θ = 0,3. Das ist eine Annahme für das Labor, kein gemessener Wert.</p>
+            <figure class="book"><img src="bilder/buch/bsp-2-beta-posterior.svg" alt="Fünf Kurven p(θ | D): eine flache Prior-Linie und vier immer schmalere Gipfel um θ ≈ 0,7 bis 0,8 für m = 3, 10, 20, 40" loading="lazy" style="max-width:515px"><figcaption><b>Beispiel 2.10</b> aus dem Buch: die Posterior Beta(1 + n, 1 + m − n) für wachsende Datensätze. Der Prior ist flach; mit m = 3, 10, 20 und 40 Würfen wird die Verteilung schmaler und wandert zum Anteil n/m. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Konjugierter Prior, MAP und was tun, wenn der Nenner unlösbar ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Konjugierter Prior</b> <span class="en">(conjugate prior)</span>: ein Prior, bei dem die Posterior zur selben Verteilungsfamilie gehört wie der Prior. Dann gibt es eine Formel statt einer Simulation.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Likelihood</th><th>Konjugierter Prior</th><th>Aktualisierung</th></tr></thead>
+              <tbody>
+                <tr><td>Bernoulli / Binomial</td><td>Beta(α, β)</td><td>Beta(α + n, β + m − n)</td></tr>
+                <tr><td>Multinomial</td><td>Dirichlet</td><td>Zählungen addieren</td></tr>
+                <tr><td>Gauß (Mittelwert)</td><td>Gauß</td><td>wieder Gauß</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Eine Zahl aus der Verteilung:</b> Man kann den Erwartungswert nehmen. Ist die Posterior aber mehrgipflig, landet er womöglich in einem Tal mit geringer Dichte. Dann ist die <b>Maximum-a-posteriori-Schätzung</b> <span class="en">(MAP)</span> besser: θ̂ = argmax_θ P(θ | D), der Modus. Der Modus muss nicht eindeutig sein.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-5.svg" alt="U-förmige Dichte p(θ) über θ von 0 bis 1, in der Mitte flach, an beiden Rändern steil ansteigend" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.5</b> aus dem Buch: eine Verteilung über θ, bei der der Erwartungswert 0,5 eine schlechte Schätzung ist: Dort ist die Dichte am niedrigsten, an den Rändern 0 und 1 am höchsten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Der Nenner:</b> Die Summe wächst exponentiell mit der Zahl der Parameter, das Integral ist oft unlösbar. Den Zähler kann man aber für jedes einzelne θ ausrechnen. Das genügt der <b>probabilistischen Programmierung</b>, um Stichproben aus der Posterior zu ziehen. Dahinter steckt Markov-Ketten-Monte-Carlo, das in Kapitel 6 erklärt wird.</p>
+            <details>
+              <summary><span class="ttl">Code: Stichproben aus der Posterior ziehen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch nutzt das Julia-Paket Turing.jl mit dem NUTS-Sampler. Die gleiche Idee in Python mit NumPyro:</p>
+<pre>import numpyro, numpyro.distributions as dist
+from numpyro.infer import MCMC, NUTS
+
+def model(s, o=None):
+    theta = numpyro.sample("theta", dist.Normal(0, 2).expand([3]))   # Prior
+    mean, sigma = theta[0] * s + theta[1], numpyro.deterministic("sigma", theta[2].exp())
+    numpyro.sample("o", dist.Normal(mean, sigma), obs=o)              # Likelihood
+
+mcmc = MCMC(NUTS(model), num_warmup=500, num_samples=1000)
+mcmc.run(rng_key, s, o)          # 1000 Stichproben von θ aus P(θ | D)</pre>
+                <p>Man schreibt nur hin, woher θ kommt und wie die Daten aus θ entstehen. Das Ziehen übernimmt die Bibliothek. Ergebnis im Buch: Mit 20 Datenpunkten sind die Posterior-Verteilungen breit, mit 100 und 500 ziehen sie sich um die wahren Werte zusammen.</p>
+                <figure class="book"><img src="bilder/buch/fig-2-6.svg" alt="Raster aus drei Spalten und vier Zeilen: oben Punktwolken, darunter Histogramme, die von links nach rechts schmaler werden" loading="lazy" style="max-width:639px"><figcaption><b>Abbildung 2.6</b> aus dem Buch: bayesianisches Lernen des linearen Gauß-Beobachtungsmodells des Pendels mit 20, 100 und 500 Datenpunkten (Spalten). Oben die Daten, darunter die Posterior-Histogramme für θ₁, θ₂ und σ. Mit mehr Daten werden sie schmaler. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                <p>Ein weiterer Vorteil: Über den Prior fließt Expertenwissen ein. Das hilft besonders, wenn Daten knapp sind.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Generalisierung: nicht auf den Trainingsdaten prüfen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein komplexes Modell kann die Trainingsdaten perfekt treffen und bei neuen Punkten versagen. Das heißt <b>Überanpassung</b> <span class="en">(overfitting)</span>. Man wählt deshalb die Parameter, die auf <i>ungesehenen</i> Daten am besten abschneiden.</p>
+            <ul>
+              <li><b>Holdout-Methode:</b> Daten in Trainings- und Testmenge teilen, je nach Datenmenge von 50/50 bis 99/1.</li>
+              <li><b>k-fache Kreuzvalidierung:</b> Daten in k Teile teilen, k Modelle trainieren, je eines auf k − 1 Teilen, und auf dem ausgelassenen Teil prüfen. Am Ende mitteln. Kein Modell wird auf Daten geprüft, die es gesehen hat.</li>
+              <li><b>Bootstrap:</b> den Datensatz mit Zurücklegen neu ziehen.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-2-7.svg" alt="Streudiagramm mit einer stark schwingenden schwarzen Kurve durch die schwarzen Punkte und einer blauen Geraden" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.7</b> aus dem Buch: Überanpassung. Die schwarze Kurve trifft die schwarzen Trainingspunkte perfekt, verfehlt aber die blauen neuen Punkte. Die blaue Gerade passt über alle Punkte am besten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Andere Agenten modellieren<span class="oneline">Menschen, Fahrzeuge, fremde Flugzeuge: drei Arten von Modellen aus Buchabschnitt 2.4.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Enthält die Umgebung andere Handelnde, müssen sie ins Umgebungsmodell. Dieser Abschnitt steht nur im Buch, nicht in der Vorlesung.</p>
+        <div class="cols">
+          <div class="tile"><h4>Imitationslernen</h4><p>Aus Beobachtungen eines Experten eine Policy lernen. <b>Verhaltensklonen</b> <span class="en">(behavioral cloning)</span> maximiert die Likelihood der gezeigten Aktionen.</p></div>
+          <div class="tile"><h4>Verhaltensmodelle</h4><p>Der Agent hat eine Nutzenfunktion U(s, a) und wählt Aktionen, die den Nutzen maximieren, entweder exakt oder mit Fehlern.</p></div>
+          <div class="tile"><h4>Interaktionsmodelle</h4><p>Agenten überlegen, was die anderen tun. Stufe k nimmt an, dass alle anderen Stufe k − 1 sind.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Verhaltensklonen und Kaskadenfehler</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kleine Fehler der geklonten Policy summieren sich während eines Rollouts. Der Agent gerät in Zustände, die in den Trainingsdaten kaum vorkommen, und verhält sich dort noch schlechter. Das sind <b>Kaskadenfehler</b> <span class="en">(cascading errors)</span>.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-8.svg" alt="Zwei Gitter mit grünem Ziel und rotem Hindernis; links blaue, rechts lila Pfade, die das Hindernis umgehen und zum Ziel führen" loading="lazy" style="max-width:425px"><figcaption><b>Abbildung 2.8</b> aus dem Buch: Verhaltensklonen in der Gitterwelt. Links die Trainingstrajektorien des Originalagenten (blau), rechts Rollouts der geklonten Policy (lila), die ähnlich aussehen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-9.svg" alt="Gitter mit grünem Ziel; ein blauer Pfad kehrt zum Ziel zurück, ein lila Pfad führt oben rechts aus dem Bild" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.9</b> aus dem Buch: Kaskadenfehler. Der Klon wurde nur auf einer Trajektorie trainiert, die nie über das Ziel hinausgeht. Oberhalb des Ziels kehrt das Original (blau) um, der Klon (lila) läuft weiter weg. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Abhilfe: Verfahren wie <b>DAgger</b> sammeln abwechselnd neue Expertendaten in genau den Zuständen, die die gelernte Policy erreicht, und trainieren damit nach.</p>
+            <p><b>Inverses Reinforcement Learning</b> geht anders vor: Es nimmt an, der Experte optimiert eine unbekannte Belohnungsfunktion, und schätzt diese. Zwei verbreitete Ziele sind der maximale Abstand zur Belohnung anderer Agenten und die maximale Entropie der Trajektorienverteilung.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Rational, fast rational, strategisch</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+<pre>Beste Antwort:      π(a | s) = argmax_a U(s, a)
+
+Softmax-Antwort:    π(a | s) = exp(λ·U(s, a)) / Σ_a′ exp(λ·U(s, a′))</pre>
+            <p>Menschen maximieren ihren Nutzen nicht perfekt. Das Softmax-Modell sagt: Teure Fehler passieren seltener als billige. Der Präzisionsparameter λ regelt das. Bei λ → 0 wählt der Agent zufällig, bei λ → ∞ nähert er sich der besten Antwort. λ lässt sich aus Daten lernen.</p>
+            <p><b>Hierarchisches Modell am Beispiel:</b> Ein fremdes Flugzeug kommt auf gleicher Höhe entgegen. Stufe 0 folgt einfach seiner Policy und steigt. Stufe 1 nimmt an, der andere ist Stufe 0, und sinkt. Stufe 2 nimmt an, der andere ist Stufe 1, und steigt. Die Softmax-Variante dieses Modells lässt verschiedene Grade von Rationalität zu.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-10.svg" alt="Ein lila Flugzeug links steigt, ein graues Flugzeug rechts sinkt" loading="lazy" style="max-width:228px"><figcaption><b>Abbildung 2.10</b> aus dem Buch: sinkt das fremde Flugzeug (grau), ist Steigen die beste Aktion für das eigene (lila). Allgemein ist die beste Aktion das Gegenteil dessen, was der andere tut. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-11.svg" alt="Drei Kästen k = 0, 1, 2; in den oberen beiden fliegen zwei Flugzeuge aufeinander zu, in Gedankenblasen ist jeweils die Annahme über das andere Flugzeug gezeichnet" loading="lazy" style="max-width:595px"><figcaption><b>Abbildung 2.11</b> aus dem Buch: das hierarchische Interaktionsmodell. Stufe 0 steigt einfach. Stufe 1 denkt sich den anderen als Stufe 0 und sinkt. Stufe 2 denkt sich den anderen als Stufe 1 und steigt wieder. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Schritt 3: das Modell validieren<span class="oneline">Bevor man mit dem Modell validiert, muss man das Modell selbst prüfen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Vorlesung erzählt dazu einen Witz: Ein Physiker, eine Chemikerin und ein Ökonom stranden mit einer Konservendose. Zwei bauen raffinierte Öffner. Der Ökonom sagt: „Nehmen wir an, wir hätten einen Dosenöffner.“ Annahmen ohne Bezug zur Wirklichkeit lösen nichts, und <b>ist das Modell falsch, sind alle späteren Validierungsergebnisse wertlos</b>.</p>
+        <p>Grundidee: Merkmale des Modells mit Merkmalen der Daten vergleichen, am besten mit Daten, die nicht zum Lernen benutzt wurden.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Diagramm</th><th>Was verglichen wird</th><th>Gut, wenn …</th><th>Kennzahl dazu</th></tr></thead>
+          <tbody>
+            <tr><td><b>Dichte</b> (PDF)</td><td>Modelldichte gegen normiertes Histogramm</td><td>die Kurven übereinanderliegen</td><td>Kullback-Leibler-Divergenz</td></tr>
+            <tr><td><b>Verteilungsfunktion</b> (CDF)</td><td>P(X ≤ x) für Modell und Daten</td><td>die Kurven übereinanderliegen</td><td>Kolmogorow-Smirnow-Statistik</td></tr>
+            <tr><td><b>Q-Q-Diagramm</b></td><td>Quantile des Modells gegen Quantile der Daten</td><td>Punkte auf der Diagonale liegen</td><td>–</td></tr>
+            <tr><td><b>Kalibrierungsdiagramm</b></td><td>α des Modells gegen Anteil der Daten unter dem α-Quantil</td><td>Punkte auf der Diagonale liegen</td><td>MCE und ECE</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/fig-2-13.svg" alt="Raster mit vier Zeilen und vier Spalten: Dichte, Verteilungsfunktion, Q-Q-Diagramm und Kalibrierung; nur in der ersten Zeile liegen die blauen Kurven auf den grauen Daten" loading="lazy" style="max-width:760px"><figcaption><b>Abbildung 2.13</b> aus dem Buch: die vier Diagramme für dieselben Daten (grau) und vier Modelle (blau), ein Modell pro Zeile. Das Modell der ersten Zeile passt, die anderen drei weichen jeweils anders ab: zu schmal, verschoben, zu breit. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Kalibrierung sehen<span class="oneline">Verstelle das Modell und beobachte, wie die Kurve von der Diagonale abweicht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="calib">
+              <div class="controls">
+                <label for="calib-m">Mittelwert des Modells μ = <output id="calib-m-out">0</output><input id="calib-m" type="range" min="-1.5" max="1.5" step="0.1" value="0.6"></label>
+                <label for="calib-s">Standardabweichung des Modells σ = <output id="calib-s-out">1</output><input id="calib-s" type="range" min="0.4" max="2.5" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="calib-svg" viewBox="0 0 560 250" width="560" height="250" role="img" aria-label="Links Dichte und Histogramm, rechts Kalibrierungsdiagramm"></svg></div>
+              <div class="readout">
+                <div><b id="calib-ks">0</b><span>K-S-Statistik (größter Abstand)</span></div>
+                <div><b id="calib-ece">0</b><span>ECE (mittlerer Abstand)</span></div>
+              </div>
+              <p id="calib-msg" class="en"></p>
+            </div>
+            <p>Die 200 Datenpunkte stammen aus N(0, 1). <b>Probier es:</b> Stelle σ auf 0,5. Das Modell ist zu selbstsicher, die Kurve bekommt eine deutliche Form. Für Sicherheitsfragen ist das der schlimmere Fehler, weil das Modell extreme Messfehler für fast unmöglich hält.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-14.svg" alt="Drei Diagramme: empirische Verteilungsfunktionen mit einem Doppelpfeil, Kalibrierungskurve mit einem langen Pfeil zur Diagonale, Kalibrierungskurve mit vielen kurzen Pfeilen" loading="lazy" style="max-width:673px"><figcaption><b>Abbildung 2.14</b> aus dem Buch: K-S-Statistik, MCE und ECE für dieselben zwei Stichproben. Links der größte senkrechte Abstand der Verteilungsfunktionen, in der Mitte der größte Abstand der Kalibrierungskurve von der Diagonale, rechts die Pfeile, deren Länge für den ECE gemittelt wird. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Kennzahlen genauer</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+<pre>Kullback-Leibler:    D_KL(p ‖ q) = ∫ p(x) · log( p(x) / q(x) ) dx
+Kolmogorow-Smirnow:  D_KS = max_x | P(X ≤ x) − Q(X ≤ x) |
+α-Quantil:           der Wert q mit P(X ≤ q) = α</pre>
+            <figure class="book"><img src="bilder/buch/fig-2-12.svg" alt="Zwei Treppenkurven, blau für das Modell und grau für die Daten, von 0 auf 1 steigend, mit Punkten entlang der x-Achse" loading="lazy" style="max-width:223px"><figcaption><b>Abbildung 2.12</b> aus dem Buch: die empirische Verteilungsfunktion zweier Stichproben (blaue und graue Punkte auf der Achse). Die Treppe gibt den Anteil der Stichprobe unterhalb jedes x an. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <ul>
+              <li><b>KL-Divergenz:</b> 0 genau dann, wenn beide Dichten gleich sind, sonst größer. Sie ist <b>nicht symmetrisch</b> und <b>nicht definiert</b>, wenn p dort Masse hat, wo q keine hat. Sie gehört zur Familie der f-Divergenzen. Die Jensen-Shannon-Divergenz ist eine symmetrische Variante. Bei unterschiedlichen Trägern hilft die Wasserstein-Distanz.</li>
+              <li><b>K-S-Statistik:</b> der größte senkrechte Abstand zwischen zwei Verteilungsfunktionen.</li>
+              <li><b>MCE</b> <span class="en">(maximum calibration error)</span>: größter Abstand der Kalibrierungskurve von der Diagonale. <b>ECE</b> <span class="en">(expected calibration error)</span>: der mittlere Abstand.</li>
+              <li><b>Q-Q oder Kalibrierung?</b> Beide zeigen dasselbe Problem. Kalibrierungsdiagramme sind im maschinellen Lernen üblicher und je nach Datenformat leichter zu berechnen.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mehrere Merkmale und bedingte Verteilungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="note limit"><b class="h">Die Falle</b><p>Zwei Modelle können in jedem Merkmal einzeln perfekt zu den Daten passen und trotzdem den <b>Zusammenhang</b> zwischen den Merkmalen völlig verfehlen. Im Buchbeispiel haben beide Modelle pro Merkmal D_KL = 0,001. Gemeinsam betrachtet hat das eine 0,001, das andere 0,692.</p></div>
+            <ul>
+              <li><b>Ein kombiniertes Merkmal bauen</b>, das den Zusammenhang einfängt, zum Beispiel alle Punkte auf die Gerade y = x projizieren. Das braucht Fachwissen.</li>
+              <li><b>Kennzahlen mehrdimensional rechnen.</b> Für die KL-Divergenz geht das direkt. Für Quantile nicht, weil die Quantilfunktion in mehreren Dimensionen nicht eindeutig definiert ist.</li>
+              <li><b>Bedingte Verteilungen p(y | x):</b> Den Bereich von x in Fächer teilen und in jedem Fach einzeln prüfen. Die Fächer klein halten, damit x darin kaum noch wirkt. So sieht man zum Beispiel, dass ein Sensormodell bei großen Werten schlechter wird.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-2-15.svg" alt="Punktwolke mit blauen Höhenlinien, an den Rändern zwei Histogramme mit blauen Kurven darüber" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.15</b> aus dem Buch: zwei Merkmale einzeln geprüft führen in die Irre. Die blauen Höhenlinien des Modells passen nicht zur grauen Punktwolke, aber die Randverteilungen (Histogramme oben und rechts) stimmen jeweils. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-16.svg" alt="Links Punktwolke mit Höhenlinien und Diagonale, rechts ein Histogramm mit einer breiten blauen und einer schmalen rosa Kurve" loading="lazy" style="max-width:359px"><figcaption><b>Abbildung 2.16</b> aus dem Buch: ein kombiniertes Merkmal. Modell und Daten werden auf die Gerade y = x projiziert (gestrichelt). Im rechten Diagramm sieht man den Unterschied zwischen Modell (blau) und Daten (grau); rosa ein besseres Modell. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-17.svg" alt="Zwei Punktwolken mit Höhenlinien und Randhistogrammen, links mit D_KL = 0,692 und rotem Kreuz, rechts mit D_KL = 0,001 und grünem Haken" loading="lazy" style="max-width:431px"><figcaption><b>Abbildung 2.17</b> aus dem Buch: das Zahlenbeispiel aus dem Text. Beide Modelle haben pro Merkmal D_KL = 0,001. Gemeinsam betrachtet hat das linke Modell D_KL = 0,692, das rechte 0,001. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-18a.svg" alt="Streudiagramm über x von 0 bis 2 mit vier farbigen Hintergrundstreifen, blaue und graue Punkte, die nach rechts hin stärker streuen" loading="lazy" style="max-width:639px"><figcaption><b>Abbildung 2.18 (oben)</b> aus dem Buch: Stichproben der bedingten Verteilung p(y | x) für Modell (blau) und System (grau). Die Hintergrundfarben sind die Fächer über x. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-18b.svg" alt="Raster aus vier Spalten und vier Zeilen mit farbigem Hintergrund je Spalte; in den rechten Spalten weichen die blauen Kurven stärker ab" loading="lazy" style="max-width:651px"><figcaption><b>Abbildung 2.18 (unten)</b> aus dem Buch: dieselben Daten je Fach ausgewertet. Pro Fach eine Spalte mit Dichte, Verteilungsfunktion, Q-Q und Kalibrierung. Rechts, bei großen x, passt das Modell schlechter. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Expertentest und Sensitivitätsanalyse</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Expertentest:</b> Man zeigt einer Fachperson Paare aus je einem echten und einem simulierten Rollout und fragt, welcher echt ist. Liegt die Trefferquote bei etwa 50 %, kann sie nicht unterscheiden, und das Modell ist gut. Liegt sie bei 100 %, ist das Modell schlecht. Das ähnelt dem Turing-Test.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-19a.svg" alt="Vier Paare von Gitterwelt-Rollouts, in jedem Paar ist ein Rollout grün umrahmt; Accuracy 100 %, Test Failed" loading="lazy" style="max-width:587px"><figcaption><b>Abbildung 2.19 (oben)</b> aus dem Buch: schlechtes Modell: Die Expertin erkennt in allen vier Paaren den echten Rollout (grün), Trefferquote 100 %, Test nicht bestanden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-2-19b.svg" alt="Vier Paare von Gitterwelt-Rollouts mit zwei grünen und zwei roten Rahmen; Accuracy 50 %, Test Passed" loading="lazy" style="max-width:584px"><figcaption><b>Abbildung 2.19 (unten)</b> aus dem Buch: gutes Modell: Zwei Treffer (grün), zwei Fehlgriffe (rot), Trefferquote 50 %, Test bestanden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Sensitivitätsanalyse</b> (nur im Buch): Kein gelerntes Modell ist perfekt. Man verändert die Parameter leicht und beobachtet, wie stark sich das Endergebnis ändert, etwa die Kollisionswahrscheinlichkeit. Reagiert sie stark auf einen Parameter, etwa die Reaktionszeit der Pilotin, lohnen mehr Daten und mehr Analyse. Reagiert sie kaum, darf man mit den gelernten Werten weiterarbeiten. Kapitel 11 vertieft das.</p>
+            <figure class="book"><img src="bilder/buch/fig-2-20.svg" alt="Kurve f(θ) mit einem flachen Abschnitt bei θ₁ und einem steilen Gipfel bei θ₂, beide Punkte markiert" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 2.20</b> aus dem Buch: Sensitivität. Die Zielgröße f(θ) ist bei θ₁ flach, bei θ₂ steil. Eine kleine Störung von θ₁ ändert f kaum, dieselbe Störung von θ₂ ändert f stark. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">„Alle Szenarien“ gibt es nicht</b><p>Die Dozentin räumt ein, dass niemand alle Situationen eines komplexen Systems aufzählen kann. Das Kapitel bietet dafür kein Verfahren, nur den Verweis auf Laufzeitüberwachung. Wie man systematisch findet, was im Modell fehlt, bleibt offen.</p></div>
+    <div class="note limit"><b class="h">Man braucht die Wahrheit, um den Sensor zu modellieren</b><p>Das Lernen von O(o | s) setzt Paare aus wahrem Zustand und Beobachtung voraus. Im Beispiel liefert das ein teurer Referenzsensor. Für viele Größen gibt es keinen, und ohne ihn braucht man EM oder Annahmen.</p></div>
+    <div class="note limit"><b class="h">Die i.i.d.-Annahme</b><p>Maximum Likelihood nimmt unabhängige, gleich verteilte Daten an. Sensordaten entlang einer Trajektorie sind zeitlich korreliert, und Daten aus einem Testlauf decken nicht den späteren Einsatz ab.</p></div>
+    <div class="note limit"><b class="h">Validiert wird nur dort, wo Daten liegen</b><p>Alle Diagnosen vergleichen das Modell mit vorhandenen Daten. Über Bereiche ohne Daten, also gerade die seltenen Extremfälle, sagen sie nichts. Ein Modell kann überall gut kalibriert aussehen und in den Rändern falsch sein.</p></div>
+    <div class="note limit"><b class="h">Generative Modelle ohne Dichte</b><p>Für Kamerabilder braucht man generative Modelle. Die liefern Stichproben, aber keine Dichte. Verfahren, die eine Dichte brauchen, etwa in Kapitel 6 und 7, lassen sich dann nicht direkt anwenden.</p></div>
+    <div class="note limit"><b class="h">Menschen sind schwer zu modellieren</b><p>Softmax- und Stufe-k-Modelle sind grobe Näherungen. Wie rational ein Mensch neben einem Roboter handelt, hängt von Aufmerksamkeit, Erfahrung und Vertrauen ab. Das Buch lernt nur ein oder zwei Parameter dafür.</p></div>
+    <div class="note limit"><b class="h">Fehler pflanzen sich fort</b><p>Die Sensitivitätsanalyse zeigt, <i>ob</i> das Ergebnis vom Modell abhängt. Wie man die Modellunsicherheit sauber in eine Aussage über die Fehlerwahrscheinlichkeit überträgt, behandelt das Kapitel nicht.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurs ist <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu, ergänzt durch Somil Bansals <a href="https://web-app.usc.edu/soc/syllabus/20241/31229.pdf">Kurs zu sicherheitskritischen Robotersystemen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 2</th><th>Liu, 16-883</th><th>Bansal</th></tr></thead>
+      <tbody>
+        <tr><td><b>Woher kommt das Modell?</b></td><td>Aus Daten gelernt, als Wahrscheinlichkeitsverteilung</td><td>Aus der Physik, als Bewegungsgleichung. Der Kurs steigert sich vom Einfach-Integrator über Doppel-Integrator und nichtlineare Modelle zu hierarchischen Modellen und Roboterarmen</td><td>Dynamische Systemmodelle zuerst, später Modelllernen für unbekannte Systeme (direkt und indirekt)</td></tr>
+        <tr><td><b>Wie wird Unsicherheit beschrieben?</b></td><td>Als Verteilung: Wie wahrscheinlich ist welche Störung?</td><td>Die Kursseite nennt die Form nicht. In der sicheren Regelung ist es üblich, mit beschränkten Störungen zu rechnen</td><td>Strukturierte und unstrukturierte Unsicherheit als eigenes Thema</td></tr>
+        <tr><td><b>Wozu dient das Modell?</b></td><td>Zum Simulieren und Prüfen</td><td>Zum Entwerfen eines Reglers, der sicher bleibt</td><td>Zum Berechnen erreichbarer Mengen und zum sicheren Lernen</td></tr>
+        <tr><td><b>Wird das Modell validiert?</b></td><td>Ja, eigener Abschnitt mit Diagnosen und Kennzahlen</td><td>Kein eigener Vorlesungstitel dazu</td><td>Thema „Sicherheitsgarantien online aktualisieren“, wenn das Modell nicht stimmt</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Physik zuerst</b><p>Für einen Roboterarm kennt man Kinematik und Dynamik aus der Mechanik. Lius Toolbox SPARK legt pro Roboter Koordinaten, Grenzen, Dynamik, Kinematik und Kollisionsgeometrie fest und lässt denselben Algorithmus gegen ein Rechenmodell, MuJoCo, Isaac oder echte Hardware laufen. Das ist White Box bis Gray Box. AA228V startet am anderen Ende, bei Daten.</p></div>
+        <div class="note robot"><b class="h">Mengen statt Verteilungen</b><p>Wer eine Garantie beweisen will, braucht Schranken: „Die Störung ist nie größer als d.“ Eine Gaußverteilung hat keine Schranke, extreme Werte sind nur unwahrscheinlich. Der Übergang von der Verteilung zur Menge ist eine Modellentscheidung mit Folgen. Wählt man die Menge zu klein, ist die Garantie falsch. Wählt man sie zu groß, darf der Roboter nichts mehr.</p></div>
+        <div class="note robot"><b class="h">Das Modell steckt im Sicherheitsfilter</b><p>Alle drei Filterarten aus Kapitel 1 hängen am Modell. Hamilton-Jacobi und Barrierefunktionen rechnen mit einer Dynamik und einer Störschranke. Model-Predictive Shielding rechnet die Zukunft mit dem Modell voraus. Ist das Modell falsch, urteilt der Monitor falsch, und zwar ohne es zu merken. Die Modellvalidierung dieses Kapitels ist deshalb auch die Zulassungsprüfung für den Filter. Fisacs Übersichtsartikel nennt robuste Überwachung als offene Richtung.</p></div>
+        <div class="note robot"><b class="h">Was AA228V der Robotik voraus hat</b><p>Die systematische Prüfung des Modells gegen Daten. Kalibrierungsdiagramme, fachweise Prüfung bedingter Verteilungen und Sensitivitätsanalyse lassen sich direkt auf einen Robotersimulator anwenden und sind dort wenig verbreitet.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>T(s′ | s, a)</b></td><td>Physiksimulator plus gelernter Rest für Reibung, Getriebe, Nachgiebigkeit</td><td>Kontakt ist unstetig. Kleine Parameterfehler bei Reibung ändern, ob ein Griff hält</td></tr>
+            <tr><td><b>O(o | s)</b></td><td>Für Gelenkgeber passt „Zustand plus Rauschen“ gut</td><td>Für Kameras nicht. Dort braucht man Renderer oder generative Modelle ohne Dichte</td></tr>
+            <tr><td><b>π(a | o)</b></td><td>Oft bekannt, weil man die Policy selbst hat</td><td>Große gelernte Policies sind per Verhaltensklonen entstanden. Kaskadenfehler sind dort das zentrale Ausfallmuster</td></tr>
+            <tr><td><b>Andere Agenten</b></td><td>Der Mensch im Arbeitsraum ist der wichtigste „andere Agent“</td><td>16-883 widmet dem eine eigene Vorlesung zu Sicherheit und Verantwortung in der Mensch-Roboter-Interaktion</td></tr>
+            <tr><td><b>Modellvalidierung</b></td><td>Ist genau die Sim-to-Real-Frage: Stimmen Simulator und Roboter überein?</td><td>Die Übersicht „No Free Checker“ nennt die Sim-to-Real-Lücke als vorgeschlagenes, aber nicht gemessenes Maß</td></tr>
+            <tr><td><b>Bayesianisches Lernen</b></td><td>Posterior über Simulatorparameter statt einer festen Zahl. Daraus kann man beim Validieren ziehen</td><td>Rechenaufwand: Jede Likelihood-Auswertung ist ein Simulatorlauf</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Abschnitt 2.5 für Weltmodelle</b><p>Die Modellvalidierung des Buchs ist für einfache Verteilungen geschrieben. Für ein gelerntes Weltmodell eines Humanoiden fehlt das Gegenstück: Welche Merkmale vergleicht man, in welchen Fächern des Zustandsraums, und wann gilt das Modell als zulässiger Beleg? Fachweise Kalibrierung, etwa getrennt nach Kontaktphase, wäre ein direkter Einstieg in „Validität von Weltmodellen messen“.</p></div>
+    <div class="note idea"><b class="h">Sensitivität als Zulassungskriterium</b><p>Statt zu fragen „wie genau ist das Modell?“, kann man fragen „wie stark ändert sich meine geschätzte Fehlerrate, wenn das Modell im Rahmen seiner Unsicherheit variiert?“. Ein Modell ist dann gut genug, wenn die Sicherheitsaussage stabil bleibt. Das verbindet Bayes-Posterior, Sensitivitätsanalyse und Fehlerschätzung aus Kapitel 7.</p></div>
+    <div class="note idea"><b class="h">Kalibrierung mit Garantie</b><p>ECE und MCE sind Beschreibungen ohne Garantie. Konforme Vorhersage liefert Abdeckungsgarantien bei endlich vielen Daten. Offen ist, wie man sie für Dynamikmodelle über viele Zeitschritte und unter veränderter Verteilung im Einsatz erhält.</p></div>
+    <div class="note idea"><b class="h">Von der Verteilung zur Menge</b><p>Sicherheitsfilter brauchen Störschranken, Daten liefern Verteilungen. Eine prinzipielle, datengestützte Wahl der Schranke mit angebbarer Restwahrscheinlichkeit würde die stochastische Sicht dieses Kurses mit der mengenbasierten Sicht von Liu und Bansal verbinden.</p></div>
+    <div class="note idea"><b class="h">Expertentest mit Flottendaten</b><p>Der Turing-ähnliche Test lässt sich skalieren: Können Bediener oder ein gelernter Klassifikator echte Flottenläufe von simulierten unterscheiden? Die Merkmale, an denen sie es erkennen, zeigen direkt, wo der Simulator falsch ist.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Dichte nach einer Transformation (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Z ist gleichverteilt auf [0, 2]. Du bildest x = z^(1/5). (a) Wie lautet p_Z(z)? (b) Bestimme p_X(x) mit der Formel für den Variablenwechsel. (c) In welchem Bereich ist p_X ungleich null? Die Aufgabe entspricht Übung 2.2 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) p_Z = 0,5 auf [0, 2], sonst 0. (b) g(x) = x⁵, g′(x) = 5x⁴, also p_X(x) = 0,5 · 5x⁴ = 2,5x⁴. (c) Für 0 ≤ x ≤ 2^(1/5) ≈ 1,15. Probe: Das Integral von 2,5x⁴ über diesen Bereich ist 0,5 · 2 = 1.</p>
+        <figure class="book"><img src="bilder/buch/ue-2-a.svg" alt="Ein flaches Rechteck von 0 bis 2 mit Höhe 0,5 und eine steil ansteigende lila Kurve, die bei etwa 1,15 abbricht" loading="lazy" style="max-width:385px"><figcaption><b>Lösungsbild zu Übung 2.2</b> aus dem Buch: p_Z(z) = 0,5 auf [0, 2] (hellblau) und p_X(x) = 2,5x⁴ bis x = 2^(1/5) ≈ 1,15 (lila). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Sensormodell lernen und prüfen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Erzeuge 500 Paare (s, o) mit o = s + ε, wobei ε für |s| &lt; 0,1 die Standardabweichung 0,02 hat und sonst 0,08. (1) Lerne ein lineares Gauß-Modell per Pseudoinverse. (2) Lerne es noch einmal bayesianisch mit 20 und mit 500 Punkten und vergleiche die Breite der Posterior. (3) Zeichne ein Kalibrierungsdiagramm über alle Daten und dann getrennt für |s| &lt; 0,1 und |s| ≥ 0,1.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Das Gesamtdiagramm sieht ordentlich aus. Die getrennten Diagramme zeigen, dass das Modell im Innenbereich zu breit und im Außenbereich zu schmal ist. Genau das ist die Lehre aus der fachweisen Prüfung bedingter Verteilungen: Eine konstante Varianz war die falsche Modellklasse. Verbesserung: σ als Funktion von s modellieren, siehe Übung 2.7 im Buch.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Modellplan für einen Humanoiden (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid setzt Kisten um. Schreibe für T, O und π jeweils auf: Modellklasse, Datenquelle, zwei Merkmale für die Validierung und die Annahme, die dir am meisten Sorgen macht. Entscheide für jede Störgröße (Reibung, Kistengewicht, Kamerarauschen, Verhalten des Menschen), ob du sie als Verteilung oder als beschränkte Menge modellierst, und begründe das.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: Reibung und Kistengewicht als Posterior-Verteilung aus Messungen, mit abgeschnittenem Träger für formale Analysen. Kamerarauschen über aufgezeichnete Bilder oder ein generatives Modell. Den Menschen zweifach: als Verteilung für die Fehlerschätzung und als Menge („bewegt sich höchstens mit Geschwindigkeit v“) für den Sicherheitsfilter. Merkmale zur Validierung sollten auf die Sicherheit zielen, zum Beispiel minimaler Abstand zum Menschen und Lage des Schwerpunkts, nicht nur Gelenkwinkel.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Modellklasse</td><td>model class</td><td>Familie von Modellen, festgelegt durch Parameter θ</td></tr>
+        <tr><td>die Dichtefunktion</td><td>probability density function</td><td>p(x) für kontinuierliche Variablen, Fläche = Wahrscheinlichkeit</td></tr>
+        <tr><td>die Mischverteilung</td><td>mixture model</td><td>gewichtete Summe einfacher Verteilungen</td></tr>
+        <tr><td>die gemeinsame Verteilung</td><td>joint distribution</td><td>Verteilung über mehrere Variablen zugleich</td></tr>
+        <tr><td>die bedingte Verteilung</td><td>conditional distribution</td><td>P(y | x), Verteilung von y bei bekanntem x</td></tr>
+        <tr><td>die Maximum-Likelihood-Schätzung</td><td>maximum likelihood estimate</td><td>Parameter, unter denen die Daten am wahrscheinlichsten sind</td></tr>
+        <tr><td>die Methode der kleinsten Quadrate</td><td>least squares</td><td>Summe der quadrierten Fehler minimieren</td></tr>
+        <tr><td>der Prior / die Posterior</td><td>prior / posterior</td><td>Glaube über θ vor und nach den Daten</td></tr>
+        <tr><td>der konjugierte Prior</td><td>conjugate prior</td><td>Prior, dessen Posterior zur selben Familie gehört</td></tr>
+        <tr><td>die Überanpassung</td><td>overfitting</td><td>passt auf Trainingsdaten, versagt auf neuen</td></tr>
+        <tr><td>die Kreuzvalidierung</td><td>cross-validation</td><td>wiederholt auf ausgelassenen Datenteilen prüfen</td></tr>
+        <tr><td>das Verhaltensklonen</td><td>behavioral cloning</td><td>Policy durch Nachahmen von Expertenaktionen lernen</td></tr>
+        <tr><td>der Kaskadenfehler</td><td>cascading error</td><td>kleine Fehler summieren sich im Rollout</td></tr>
+        <tr><td>das Kalibrierungsdiagramm</td><td>calibration plot</td><td>α des Modells gegen beobachteten Anteil</td></tr>
+        <tr><td>die Sensitivitätsanalyse</td><td>sensitivity analysis</td><td>wie stark hängt das Ergebnis von den Parametern ab?</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 2 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-01.html">← Kapitel 1</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 3 · Eigenschaften spezifizieren</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 2 · Vorlesung 2 „System Modeling“ und Vorlesung 3 bis Minute 53 (Transkripte gelesen) · Folien Lecture 02/03 · Kursseite CMU 16-883 und SPARK-Toolbox · Syllabus USC EE 599 · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Welche drei Schritte hat der Modellbau im Buch?', opts: ['Daten sammeln, Daten bereinigen, Modell im Simulator überprüfen', 'Prior wählen, Likelihood wählen, Posterior berechnen', 'Modellklasse wählen, Parameter bestimmen, Modell validieren', 'Simulieren, Parameter anpassen, Modell ausliefern'], a: 2, why: 'Erst die Familie der Modelle, dann die konkreten Parameter, dann die Prüfung, ob das Ergebnis zum echten System passt.' },
+  { q: 'Deine Sensordaten haben zwei deutliche Gipfel. Warum genügt eine einzelne Gaußverteilung nicht?', opts: ['Sie hat zu viele Parameter für so wenige Daten', 'Sie ist nur für diskrete Messwerte definiert', 'Ihre Dichte integriert bei zwei Gipfeln nicht zu 1', 'Sie ist unimodal, erzeugt also nie zwei Gipfel'], a: 3, why: 'Keine Wahl von μ und σ erzeugt zwei Gipfel. Man braucht eine Mischung oder eine Transformation.' },
+  { q: 'Was liefert die Dichtefunktion p(x) einer kontinuierlichen Variable an einer Stelle x?', opts: ['Einen Dichtewert, der auch größer als 1 sein darf', 'Die Wahrscheinlichkeit, dass X genau den Wert x annimmt', 'Eine Wahrscheinlichkeit, also immer einen Wert zwischen 0 und 1', 'Die kumulierte Wahrscheinlichkeit aller Werte bis x'], a: 0, why: 'Die Wahrscheinlichkeit eines einzelnen Punktes ist 0. Erst die Fläche über einem Intervall ist eine Wahrscheinlichkeit, Dichtewerte dürfen auch größer als 1 sein.' },
+  { q: 'Für X = f(Z) gilt p_X(x) = p_Z(g(x))·|g′(x)| mit g = f⁻¹. Welche Bedingung muss f erfüllen?', opts: ['f muss linear und streng monoton steigend sein', 'f muss umkehrbar und differenzierbar sein', 'f muss ein neuronales Netz mit glatter Aktivierung sein', 'f muss monoton fallend und beschränkt sein'], a: 1, why: 'Ohne Umkehrbarkeit und Differenzierbarkeit kann man noch Stichproben ziehen (generatives Modell), aber die Dichte nicht mehr so berechnen.' },
+  { q: 'Warum maximiert man die Log-Likelihood statt der Likelihood?', opts: ['Weil der Logarithmus die Beobachtungen voneinander unabhängig macht', 'Weil die Log-Likelihood ein schärferes Optimum als die Likelihood hat', 'Weil aus dem Produkt eine Summe wird, bei gleichem Optimum', 'Weil die Likelihood negativ werden kann, der Logarithmus aber nicht'], a: 2, why: 'Der Logarithmus ist monoton wachsend. Das Maximum liegt an derselben Stelle, aber Summen kleiner Zahlen sind stabiler als Produkte.' },
+  { q: 'Welche Annahme trifft man stillschweigend, wenn man kleinste Quadrate verwendet?', opts: ['Ausgabe = Funktion der Eingabe plus gleichverteiltes Rauschen im Intervall', 'Die Parameter tragen einen Beta-Prior, der die Lösung regularisiert', 'Das Modell ist linear in der Eingabe und die Daten sind unabhängig', 'Ausgabe = Funktion der Eingabe plus Gauß-Rauschen mit konstanter Varianz'], a: 3, why: 'Genau das zeigt die Herleitung: Maximum Likelihood für eine bedingte Gaußverteilung mit fester Varianz ergibt das Kleinste-Quadrate-Ziel.' },
+  { q: 'Prior Beta(1, 1). Du beobachtest 9-mal „gleich“ in 30 Würfen. Wie lautet die Posterior?', opts: ['Beta(10, 22)', 'Beta(9, 21)', 'Beta(10, 31)', 'Beta(9, 30)'], a: 0, why: 'Beta(α + n, β + m − n) = Beta(1 + 9, 1 + 21) = Beta(10, 22).' },
+  { q: 'Wann ist die MAP-Schätzung dem Erwartungswert der Posterior vorzuziehen?', opts: ['Immer, weil die MAP-Schätzung den wahrscheinlichsten Parameterwert liefert', 'Wenn die Posterior mehrgipflig ist und der Mittelwert in ein Tal fällt', 'Wenn es sehr viele Daten gibt und die Posterior dadurch schmal wird', 'Wenn der Prior konjugiert ist und die Posterior geschlossen vorliegt'], a: 1, why: 'Bei zwei Gipfeln kann der Mittelwert genau dazwischen liegen, wo kaum Wahrscheinlichkeit ist.' },
+  { q: 'Zwei Modelle haben pro Merkmal dieselbe KL-Divergenz zu den Daten. Was folgt daraus?', opts: ['Sie passen gleich gut, weil die KL-Divergenz pro Merkmal alle Abweichungen erfasst', 'Beide Modelle sind überangepasst, sonst wären die Werte verschieden', 'Nichts über Wechselwirkungen, gemeinsam betrachtet kann eines viel schlechter sein', 'Die Merkmale sind unabhängig, sonst wären die Werte verschieden'], a: 2, why: 'Einzeln geprüfte Merkmale übersehen Wechselwirkungen. Abhilfe: ein kombiniertes Merkmal oder mehrdimensionale Kennzahlen.' },
+  { q: 'Robotik: Warum reicht eine Gaußverteilung über die Störung nicht für einen formalen Sicherheitsbeweis?', opts: ['Weil sie zu viele Parameter hat, um die Störung eines echten Roboters zu beschreiben', 'Weil sie symmetrisch ist, echte Störungen an Robotern aber meist einseitig wirken', 'Weil sie nicht differenzierbar ist und die Erreichbarkeitsanalyse Ableitungen braucht', 'Weil große Störungen unter ihr nur unwahrscheinlich, nicht ausgeschlossen sind'], a: 3, why: 'Eine Gaußverteilung hat keinen beschränkten Träger. Beweise über erreichbare Mengen brauchen Schranken; der Schritt von der Verteilung zur Menge ist eine Modellentscheidung mit Restwahrscheinlichkeit.' }
+];
+</script>
+<script src="course.js"></script>
+</body>
+</html>

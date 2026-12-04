@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 2 · Sichere Menge, Sicherheitsindex, Phasenporträt</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-2">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-01.html">← Lektion 1</a> · <span class="eyebrow">Teil II · Lektion 2 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sichere Menge, Sicherheitsindex, Phasenporträt</h1>
+    <p class="lead">Lektion 1 endete mit einem Fahrzeug, das zu spät bremst. Diese Lektion erklärt, warum: Nicht jeder Zustand in der erlaubten Menge lässt sich halten. Das Phasenporträt zeigt, welche Zustände verloren sind, und der Sicherheitsindex macht aus dem Bild eine Zahl, mit der man einen Regler prüfen und entwerfen kann.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 1 · Einführung: Der Validierungsalgorithmus prüft, ob ein System seine Spezifikation erfüllt; hier wird die Spezifikation zur Menge X_S, und die Prüfung wird zu einer Bedingung an eine einzige Ableitung. Kapitel 2 · Systemmodellierung: Das Phasenporträt ist das Übergangsmodell T(s′ | s, a) als Bild, ohne Rauschen.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Vortrag</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Die <b>sichere Menge</b> ist X_S = {x : φ₀(x) ≤ 0}. Gesucht ist ein Regler, der eine Teilmenge X_S* <b>vorwärtsinvariant</b> macht und Zustände außerhalb in <b>endlicher Zeit</b> hineinbringt.</span></li>
+      <li><span class="n">2</span><span>Die <b>naive Strategie</b> (nichts tun, bis man am Rand ist, dann zurückschieben) scheitert an <b>dynamischen Grenzen</b> (Stellgrößenbegrenzung, Singularität, Abtastrate) und an <b>Unsicherheit</b> (Messung, Stellglied, Modell).</span></li>
+      <li><span class="n">3</span><span>Das <b>Phasenporträt</b> zeichnet, wohin jeder Zustand treibt. Es zeigt Zustände, die noch sicher sind, aber <b>nicht mehr zu retten</b>: den Einzugsbereich der unsicheren Menge. Für das Fahrzeug ist die Grenze d = v²/(2a).</span></li>
+      <li><span class="n">4</span><span>Der <b>Sicherheitsindex</b> φ ist eine Energiefunktion: niedrig sicher, hoch gefährlich. Invariant, wenn φ̇ ≤ 0 auf dem Rand φ = 0; konvergent, wenn φ̇ ≤ −η außerhalb. Er ist eine verallgemeinerte <b>Lyapunov-Funktion</b> für eine Menge statt für einen Punkt.</span></li>
+      <li><span class="n">5</span><span>Die <b>Entwurfsregel</b>: φ = φ₀* + k₁φ̇₀ + … mit negativen reellen Wurzeln. Höhere Ableitungen geben dem Regler Zeit zu reagieren. Zwei Wege zur sicheren Menge: eine <b>kontroll-invariante Menge</b> parametrisieren oder eine <b>Wertfunktion</b> per Bellman-Rekursion berechnen.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Phasenporträt des bremsenden Fahrzeugs: Abstand gegen Geschwindigkeit, mit unsicherer Zone, wahrer Grenzkurve und einer linearen Näherung durch den Sicherheitsindex">
+        <defs><marker id="l2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="60" y="20" width="60" height="200" class="s-fail"/><text x="90" y="45" text-anchor="middle" class="t-sm s-muted">d &lt; d_min</text>
+        <line x1="60" y1="220" x2="760" y2="220" class="axis"/><line x1="60" y1="220" x2="60" y2="20" class="axis"/>
+        <text x="760" y="245" text-anchor="end" class="t-sm s-muted">Abstand d zum Hindernis</text><text x="40" y="30" text-anchor="end" class="t-sm s-muted">v</text>
+        <path d="M120 220 Q 200 90 760 40" class="s-line" stroke-dasharray="6 4"/><text x="540" y="30" class="t-sm">wahre Grenze v = √(2a(d − d_min))</text>
+        <path d="M120 220 L560 60" stroke="var(--accent)" stroke-width="2" fill="none"/><text x="130" y="245" class="t-sm" fill="var(--accent)">blaue Gerade: Sicherheitsindex φ = d_min − d + k·v = 0</text>
+        <path d="M120 220 L560 60 L760 220 Z" fill="var(--safe-soft)" opacity=".6"/><text x="470" y="190" text-anchor="middle" class="t-b">haltbar: φ ≤ 0</text>
+        <circle cx="300" cy="80" r="6" fill="var(--fail)"/><text x="310" y="76" class="t-sm">jetzt sicher, nicht mehr zu retten</text>
+        <circle cx="420" cy="170" r="6" fill="var(--safe)"/><text x="430" y="166" class="t-sm">sicher und haltbar</text>
+        <path d="M420 170 L300 196" class="s-line" marker-end="url(#l2a)"/>
+      </svg>
+      </div>
+      <figcaption>Das Phasenporträt des Fahrzeugs aus Lektion 1 (eigene Zeichnung). Die gestrichelte Kurve ist die wahre Grenze aus dem newtonschen Gesetz; die blaue Gerade ist ein einfacher Sicherheitsindex, der einen kleineren, aber haltbaren Bereich ausschneidet. Links der rote Streifen ist die verbotene Zone.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vortrag</h2>
+    <p>Die Lektion folgt dem Hauptteil von Changliu Lius Vortrag im <a href="https://www.youtube.com/watch?v=x4tladU50lU"><b>Princeton Robotics Seminar</b></a> (Minute 8 bis 34). Für Vorlesung 3 von CMU 16-883, deren Folien hier eingebettet sind, gibt es keine Aufzeichnung (Kursseite geprüft am 2026-12-04).</p>
+    <div id="player" data-video="x4tladU50lU"></div>
+    <details class="overview">
+      <summary><span class="ttl">Der Vortrag im Überblick (Minute 8 bis 34)<span class="oneline">13 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=510s" data-v="x4tladU50lU" data-t="510"><span class="t">8:30</span></a><span><b>Das Fahrzeug als Phasenporträt.</b> Zustand sind Abstand und Geschwindigkeit, die Verzögerung ist auf 10 begrenzt. Die rot gepunktete Kurve ist die dynamische Grenze: Darunter kann man rechtzeitig anhalten, darüber nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=600s" data-v="x4tladU50lU" data-t="600"><span class="t">10:00</span></a><span><b>Zu spät.</b> Mit einem Vorschauhorizont von zwei Schritten bleibt die Geschwindigkeit konstant, bis die Optimierung die Wand sieht; dann ist die Bremsung nicht mehr möglich. Das passiert von jedem Startpunkt aus. Ein Horizont von 100 löst es hier, ist aber kein systematischer Weg.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=690s" data-v="x4tladU50lU" data-t="690"><span class="t">11:30</span></a><span><b>Weg 1: Kontrollinvarianz.</b> Man sucht eine Menge C innerhalb der Spezifikation, sodass es aus jedem Zustand in C eine zulässige Stellgröße gibt, die den nächsten Zustand in C hält. Dann muss man nur noch einen Schritt vorausschauen. Vertreter: Barrierefunktionen und der Safe-Set-Algorithmus.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=780s" data-v="x4tladU50lU" data-t="780"><span class="t">13:00</span></a><span><b>Beispiel: eine lineare Menge.</b> Eine lineare Kombination aus Abstand und Geschwindigkeit ergibt eine invariante Menge, weil der Abstand auf 10 beschränkt ist und die Verzögerung 10 schafft. Die Trajektorie fährt bis zum Rand, bremst leicht, gleitet am Rand entlang und steht vor dem Hindernis. Nachteil: Startet man außerhalb dieser Menge, obwohl man physikalisch noch bremsen könnte, hilft die Menge nicht mehr. Sie ist konservativ.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=990s" data-v="x4tladU50lU" data-t="990"><span class="t">16:30</span></a><span><b>Weg 2: Aggregation der Nebenbedingungen.</b> Mit einer Bellman-Rekursion berechnet man eine Wertfunktion V für die Nebenbedingung: das Maximum aus der jetzigen Verletzung und der kleinstmöglichen künftigen Verletzung. Vertreter: Hamilton-Jacobi-Erreichbarkeit und die Kostenwertfunktion in Constrained MDPs (dort mit Vergessensfaktor, also nicht exakt).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1110s" data-v="x4tladU50lU" data-t="1110"><span class="t">18:30</span></a><span><b>Die Wertfunktion von Hand.</b> Für das eindimensionale Problem ist die Lösung d − v²/20 ≤ 0, also das newtonsche Gesetz mit maximaler Verzögerung 10. Das ist genau die dynamische Grenze. Exakte Erreichbarkeitsanalyse liefert die größte invariante Menge.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1230s" data-v="x4tladU50lU" data-t="1230"><span class="t">20:30</span></a><span><b>Warum trotzdem Kontrollinvarianz?</b> Erreichbarkeit skaliert schlecht. Eine parametrisierte Menge dagegen lässt sich frei formen: eine Konstante für die Konservativität, eine Potenz n für die Form des Randes, ein Geschwindigkeitsterm k, damit man bei beschränkter Beschleunigung rechtzeitig steht. Mit passenden n und k erreicht man dieselbe Menge wie die Erreichbarkeitsanalyse. Ersetzt man die Konstante durch ein Netz, entsteht ein neuronaler Sicherheitsindex.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1380s" data-v="x4tladU50lU" data-t="1380"><span class="t">23:00</span></a><span><b>Geschichte des Safe-Set-Algorithmus.</b> 2014 in Berkeley für die Mensch-Roboter-Interaktion entwickelt: Körperteile des Menschen und Roboter geometrisch vereinfacht, Abstandsbedingung. Der Roboter steuert nur seinen eigenen Zustand, also erst Vorhersage des Menschen, dann Entscheidung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1500s" data-v="x4tladU50lU" data-t="1500"><span class="t">25:00</span></a><span><b>Von der Ableitung zur Projektion.</b> Mit kontroll-affiner Dynamik ẋ = f(x) + g(x)u wird φ̇ linear in u. Man fordert φ̇ ≤ Konstante (locker, wenn sicher; stark negativ, wenn unsicher) und projiziert die Aufgabenregelung per quadratischem Programm auf die sichere Menge. Unterschied zur Barrierefunktion: Die Bedingung ist unstetig, inspiriert von der Gleitregelung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1680s" data-v="x4tladU50lU" data-t="1680"><span class="t">28:00</span></a><span><b>Beispiel Leiter.</b> Ein Mensch trägt eine lange Leiter am Roboter vorbei und bemerkt die Kollisionsgefahr nicht. Der Roboter dreht sich ein Stück weg: Im Stellgrößenraum ist das die Projektion der normalen Aktion auf die sichere Menge.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1740s" data-v="x4tladU50lU" data-t="1740"><span class="t">29:00</span></a><span><b>Der Hauptsatz.</b> Für X_S = {φ₀ ≤ 0} definiert man φ als φ₀* plus eine Linearkombination höherer Ableitungen von φ₀, deren Koeffizientenpolynom nur negative reelle Wurzeln hat (kein Überschwingen); φ₀* beschreibt eine kleinere Menge. Dann ist {φ ≤ 0} ∩ X_S vorwärtsinvariant, wenn man am Rand φ̇ ≤ 0 erzwingt, und konvergiert in endlicher Zeit, wenn man außerhalb stärker drückt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1830s" data-v="x4tladU50lU" data-t="1830"><span class="t">30:30</span></a><span><b>Das Bild dazu.</b> φ₀ waagerecht, φ̇₀ senkrecht: Zustände mit φ₀ nahe null und positivem φ̇₀ sind verloren, wenn man nur die Beschleunigung steuert. Der Term k₁φ̇₀ schneidet diesen Bereich weg; φ₀* formt den Rand nichtlinear.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=1950s" data-v="x4tladU50lU" data-t="1950"><span class="t">32:30</span></a><span><b>Zweite Ordnung: exakt.</b> Für Systeme zweiter Ordnung ist die invariante Menge genau die Schnittmenge, nicht nur eine Teilmenge; für dritte und vierte Ordnung (Ruckregelung) gilt das nicht. Die Parametrisierung c + d_min^n − d^n − k·ḋ ist genau diese Form. Offen bleibt die Realisierbarkeit unter Stellgrößengrenzen, Lius Forschung seit 2019.</span></li>
+      </ul></div>
+    </details>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Sichere Menge und zwei Probleme<span class="oneline">X_S = {φ₀ ≤ 0}, Vorwärtsinvarianz, Konvergenz in endlicher Zeit, und vier Arten von Zuständen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Spezifikation ist eine bekannte Menge X_S im Zustandsraum. Liu schreibt sie als Nullunterniveaumenge einer Funktion: <b>X_S := {x : φ₀(x) ≤ 0}</b>. Negativ heißt innen, null heißt Rand, positiv heißt verletzt. Das Regelungsproblem hat zwei Teile:</p>
+        <div class="cols">
+          <div class="tile"><h4>Problem 1 · Vorwärtsinvarianz</h4><p>Für x(t₀) ∈ X_S* ⊆ X_S wähle u(t), sodass x(t) ∈ X_S* für alle t &gt; t₀.</p></div>
+          <div class="tile"><h4>Problem 2 · Konvergenz in endlicher Zeit</h4><p>Für x(t₀) ∉ X_S* wähle u(t), sodass x(t) ∈ X_S* für ein endliches t &gt; t₀.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-006.webp" alt="Folie 6 der Vorlesung 3: Problemstellung mit Vorwärtsinvarianz und Konvergenz in endlicher Zeit" loading="lazy"><figcaption><b>Folie 6</b>: Beide Probleme beziehen sich auf eine Teilmenge X_S*. Warum eine Teilmenge nötig ist, zeigt das Beispiel unten. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Vier Arten von Zuständen an einem Beispiel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lius Beispiel: sichere Menge X_S = {x : ‖x‖ ≥ 1} (alles außerhalb des Einheitskreises) und Dynamik ẋ = [−|x|; 0], also treibt jeder Zustand nach links, umso schneller, je weiter er von der Achse entfernt ist. Auf der waagerechten Achse gibt es dann vier Fälle:</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Zustand</th><th>In X_S?</th><th>Wohin treibt er?</th><th>Urteil</th></tr></thead>
+              <tbody>
+                <tr><td>links außerhalb des Kreises</td><td>ja</td><td>weiter nach links, bleibt draußen</td><td><b>sicher</b></td></tr>
+                <tr><td>links innerhalb des Kreises</td><td>nein</td><td>nach links, verlässt den Kreis von selbst</td><td><b>unsicher, aber im Einzugsbereich der sicheren Menge</b></td></tr>
+                <tr><td>rechts innerhalb des Kreises</td><td>nein</td><td>nach links, tiefer in den Kreis</td><td><b>unsicher</b></td></tr>
+                <tr><td>rechts außerhalb des Kreises</td><td>ja</td><td>nach links, in den Kreis hinein</td><td><b>sicher, aber im Einzugsbereich der unsicheren Menge</b></td></tr>
+              </tbody>
+            </table></div>
+            <p>Der vierte Fall ist der entscheidende: Der Zustand erfüllt die Spezifikation und ist trotzdem verloren. Eine binäre Anzeige „in X_S oder nicht“ und auch ein vorzeichenbehafteter Abstand zu X_S übersehen ihn. Deshalb sucht man eine Teilmenge X_S*, die solche Zustände ausschließt.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-021.webp" alt="Folie 21 der Vorlesung 3: Beispiel mit Einheitskreis, vier Punkten auf der Achse und der Dynamik x-Punkt gleich minus Betrag von x" loading="lazy"><figcaption><b>Folie 21</b>: Vier Punkte auf der Achse, alle treiben nach links. Ein binärer Indikator oder ein vorzeichenbehafteter Abstand zu X_S genügt nicht, um sie zu unterscheiden. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Dasselbe bei Fisac und Bajcsy: sichere Menge gegen Nebenbedingungsmenge</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Fisac nennt X_S die <b>Nebenbedingungsmenge</b> F^c und die haltbare Teilmenge die <b>sichere Menge</b>: eine <b>kontroll-invariante</b> Menge Ω, für die es aus jedem x ∈ Ω eine Policy mit f(x, π(x)) ∈ Ω gibt, und die F nicht schneidet. Die größte solche Menge heißt Ω*. Bajcsy beschreibt den vierten Fall mit dem Fahrrad ohne Bremse: Zustände, die „zum Scheitern verurteilt“ sind, bilden den <b>Rückwärts-Erreichbarkeitsschlauch</b> <span class="en">(backward reachable tube)</span> der Fehlermenge. Abschnitt 6 kommt darauf zurück.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Warum die naive Strategie scheitert<span class="oneline">Nichts tun, bis man am Rand steht, dann zurückschieben: drei dynamische Grenzen und drei Unsicherheiten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die naive sichere Strategie hat drei Regeln: Im Inneren von X_S <b>nichts tun</b>. Auf dem Rand den Zustand <b>ins Innere schieben</b>. Außerhalb den Zustand <b>Richtung X_S schieben</b>. Sie klingt vollständig und ist es nicht, aus zwei Gruppen von Gründen:</p>
+        <div class="cols">
+          <div class="tile"><h4>Dynamische Grenzen</h4><ul><li><b>Stellgrößenbegrenzung:</b> Man kann nicht beliebig stark schieben.</li><li><b>Singularität:</b> An manchen Zuständen wirkt die Stellgröße gar nicht auf die Richtung, die man braucht.</li><li><b>Abtastrate:</b> Zwischen zwei Entscheidungen bewegt sich der Zustand weiter.</li></ul></div>
+          <div class="tile"><h4>Unsicherheiten und Störungen</h4><ul><li><b>Messrauschen:</b> Man weiß nicht genau, wo man ist.</li><li><b>Stellrauschen:</b> Der Befehl kommt nicht exakt an.</li><li><b>Modellunsicherheit:</b> Die Wirkung des Befehls ist anders als gedacht.</li></ul></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-012.webp" alt="Folie 12 der Vorlesung 3: Gründe, warum die naive Strategie nicht immer funktioniert; rechts eine Trajektorie, die trotz Schieben aus der sicheren Menge läuft" loading="lazy"><figcaption><b>Folie 12</b>: Die gestrichelten Bahnen zeigen, was die naive Strategie will; die durchgezogenen, was die Dynamik erlaubt. Darunter das Fahrzeug, das zu schnell ist, um zu halten. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Das Pendelbeispiel, das durch die Lektion führt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Stab, der um einen Fußpunkt schwingt. Zustand x = [θ, θ̇], Stellgröße u = θ̈, also ein Doppelintegrator: ẋ = [0 1; 0 0]·x + [0; 1]·u. Sicherheit heißt |θ| ≤ π/2, der Stab darf nicht unter die Waagerechte. Die Startmenge liegt auf der θ-Achse, das Ziel ist der Ursprung.</p>
+            <p>Die naive Strategie sagt: Bei θ ≥ π/2 setze θ̈ = −α, bei θ ≤ −π/2 setze θ̈ = +α. Das Problem: Erreicht der Stab den Rand mit θ̇ &gt; 0, schwingt er trotz Gegenmoment weiter, bis die Geschwindigkeit abgebaut ist. Das Überschwingen beträgt θ̇²/(2α). Die Stellgröße wirkt auf θ̈, nicht auf θ: die Singularität von oben.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-017.webp" alt="Folie 17 der Vorlesung 3: Pendel mit Winkel θ, Doppelintegrator-Dynamik, rechts die θ-θ-Punkt-Ebene mit unsicheren Streifen jenseits von plus und minus π/2" loading="lazy"><figcaption><b>Folie 17</b>: Das Pendel als Doppelintegrator. In der (θ, θ̇)-Ebene sind die Streifen |θ| &gt; π/2 unsicher, die Startmenge liegt auf der Achse, das Ziel im Ursprung. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Das Phasenporträt lesen<span class="oneline">Ein Vektorfeld über dem Zustandsraum zeigt, welche Zustände verloren sind, bevor etwas passiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das <b>Phasenporträt</b> <span class="en">(phase portrait)</span> zeichnet an jedem Zustand einen Pfeil ẋ: wohin das System von dort treibt. Für das Pendel ohne Regelung (θ̈ = 0) sind die Pfeile waagerecht: Die Geschwindigkeit bleibt, der Winkel läuft. Mit einer einfachen PD-Regelung θ̈ = −θ − θ̇ drehen die Pfeile spiralförmig zum Ursprung. Wer im Porträt eine Bahn verfolgt, sieht ohne Rechnung, ob sie den unsicheren Streifen erreicht.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-018.webp" alt="Folie 18 der Vorlesung 3: zwei Phasenporträts des Pendels, links ohne Regelung mit waagerechten Pfeilen, rechts mit PD-Regelung und spiralförmigen Pfeilen" loading="lazy"><figcaption><b>Folie 18</b>: Links das freie System, alle Pfeile waagerecht. Rechts PD-Regelung mit P- und D-Verstärkung 1: Die Pfeile führen zum Ursprung, aber Bahnen mit hoher Geschwindigkeit durchqueren vorher den unsicheren Streifen. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <p>Die Schlussfolgerung aus dem Beispiel: Unter dynamischen Grenzen gibt es Zustände, die <b>„an sich“ unsicher</b> sind, obwohl sie in X_S liegen. Liu nennt sie den <b>Einzugsbereich der unsicheren Menge</b> <span class="en">(region of attraction, ROA)</span>. Das Fahrzeug, das zu schnell ist, um zu halten, sitzt genau dort. Diese Zustände muss der Regler vermeiden, lange bevor der Rand erreicht ist.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-020.webp" alt="Folie 20 der Vorlesung 3: Schlussfolgerung, die sichere Menge enthält einen Einzugsbereich der unsicheren Menge, darunter das Fahrzeug, das zu schnell ist, um zu halten" loading="lazy"><figcaption><b>Folie 20</b>: Der gelbe Teil von X_S ist der Einzugsbereich der unsicheren Menge: Von dort führt jede zulässige Bahn hinaus. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Bremsen vor dem Hindernis, naiv gegen Sicherheitsindex</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug aus Lektion 1 im Phasenporträt. Zustand (d, v): Abstand zum Hindernis und Geschwindigkeit darauf zu; Dynamik ḋ = −v, v̇ = u mit |u| ≤ a_max. Die verbotene Zone ist d &lt; d_min = 1 m. Ein nominaler Regler beschleunigt mit 1 m/s² auf 5 m/s. <b>Naiv</b> heißt: Vollbremsung erst bei d ≤ d_min. <b>Sicherheitsindex</b> heißt: φ = d_min − d + k·v, und sobald der nominale Befehl φ im nächsten Schritt auf null oder darüber brächte, wird stattdessen u so gewählt, dass φ̇ = −η mit η = 0,5 (mehr dazu in Abschnitt 4). Die Prüfung einen Schritt voraus ist die Abtast-Fassung der Regel „φ ≥ 0“; ohne sie kriecht die Bahn durch das Hin und Her an der Grenze um Millimeter in die Zone. Die gestrichelte Kurve ist die wahre Grenze v = √(2·a_max·(d − d_min)). <b>Eigenes, vereinfachtes Modell</b> mit Euler-Schritten der Länge Δt.</p>
+            <div class="lab" id="phase">
+              <label class="toggle" for="phase-index"><input type="checkbox" id="phase-index"> Sicherheitsindex statt naiver Strategie</label>
+              <div class="controls">
+                <label for="phase-d0">Startabstand d₀ = <output id="phase-d0-out">8,0</output> m<input id="phase-d0" type="range" min="2" max="12" step="0.5" value="8"></label>
+                <label for="phase-v0">Startgeschwindigkeit v₀ = <output id="phase-v0-out">2,0</output> m/s<input id="phase-v0" type="range" min="0" max="5" step="0.25" value="2"></label>
+                <label for="phase-a">a_max = <output id="phase-a-out">4,0</output> m/s²<input id="phase-a" type="range" min="1" max="10" step="0.5" value="4"></label>
+                <label for="phase-k">k im Index = <output id="phase-k-out">1,00</output> s<input id="phase-k" type="range" min="0.2" max="3" step="0.05" value="1"></label>
+                <label for="phase-dt">Abtastzeit Δt = <output id="phase-dt-out">0,10</output> s<input id="phase-dt" type="range" min="0.02" max="0.5" step="0.02" value="0.1"></label>
+              </div>
+              <div class="fig"><svg id="phase-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenporträt mit Abstand waagerecht, Geschwindigkeit senkrecht, verbotener Zone, Grenzkurve, Indexgerade und simulierter Bahn"></svg></div>
+              <div class="readout"><div><b id="phase-min">0</b><span>kleinster Abstand in m</span></div><div><b id="phase-urteil">–</b><span>Ergebnis</span></div><div><b id="phase-vmax">0</b><span>haltbar bis v = k·a_max − η in m/s</span></div></div>
+              <p id="phase-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit der naiven Strategie läuft die Bahn in die Zone, bevor sie bremst; je größer Δt, desto tiefer. Mit dem Index biegt die Bahn an der blauen Geraden ab und gleitet an ihr entlang. Ist k zu klein, reicht a_max nicht, um φ̇ = −η zu halten: Die Vorgabe ist nicht realisierbar, und die Bahn verlässt die Menge trotz Index. Ist k groß, ist die Menge sicher, aber konservativ: Das Fahrzeug bremst früh.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die wahre Grenze: das newtonsche Gesetz als Wertfunktion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für das Fahrzeug lässt sich der Einzugsbereich der unsicheren Menge von Hand berechnen. Mit maximaler Verzögerung a ist der Bremsweg v²/(2a). Misst d den Abstand zum Hindernis, lautet die Grenze <b>d = v²/(2a)</b>. Liu schreibt sie auf der Folie als d + v²/(2a) = 0, mit a als negativer Beschleunigung. Im Vortrag, mit Verzögerung 10, nennt sie die Wertfunktion „d minus v² durch 20“ und fordert V ≤ 0; ob d dort Abstand oder Position ist, gibt das Transkript nicht eindeutig her, der Inhalt ist derselbe: Der Bremsweg v²/20 darf den Abstand nicht übersteigen. Diese Kurve ist zugleich die Lösung der Hamilton-Jacobi-Erreichbarkeit für dieses Problem: die größte haltbare Menge.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-011.webp" alt="Folie 11 des Vortrags Scaling Robot Safety: regelbasierte Methode, newtonsches Gesetz d plus v² durch 2a gleich null als Grenze der sicheren invarianten Menge" loading="lazy"><figcaption><b>Folie 11</b>: Regelbasiert: Die Grenze der sicheren invarianten Menge folgt aus dem newtonschen Gesetz d + v²/(2a) = 0 (a ist hier die negative Verzögerung). <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+            <div class="note def"><b class="h">Nachgerechnet</b><p>v = 4 m/s, a = 10 m/s²: Grenze d = 16/20 = 0,8 m. Bei 0,8 m Abstand und 4 m/s reicht die Vollbremsung gerade noch. Bei 1 m Abstand und 5 m/s (Grenze 25/20 = 1,25 m) nicht mehr: Dieser Zustand ist in X_S, aber verloren.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Der Sicherheitsindex als Energiefunktion<span class="oneline">Eine Zahl statt eines Vektorfelds: zwei Bedingungen an φ̇ genügen, um einen Regler zu prüfen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Statt das ganze Vektorfeld zu prüfen, führt Liu eine skalare <b>Energiefunktion</b> φ: X → ℝ ein, den <b>Sicherheitsindex</b> <span class="en">(safety index)</span>. Sichere Zustände bekommen niedrige Werte, unsichere Zustände und Zustände im Einzugsbereich der unsicheren Menge hohe. Die Nullunterniveaumenge soll in X_S liegen: <b>X_S* := {x : φ(x) ≤ 0} ⊆ X_S</b>. Andere Namen für dieselbe Idee: Potentialfunktion, Wertfunktion, Barrierefunktion, Lyapunov-Funktion.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-024.webp" alt="Folie 24 der Vorlesung 3: Sicherheitsindex für die Verifikation, skalare Energiefunktion, Nullunterniveaumenge als Teilmenge der sicheren Menge" loading="lazy"><figcaption><b>Folie 24</b>: Der Index bildet sichere Zustände auf niedrige Werte ab, den gelben Einzugsbereich auf hohe. Prüfen mit einem Skalar ist leichter als mit dem Vektorfeld. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <p>Die Zeitableitung <b>φ̇ = (∂φ/∂x)·ẋ</b> verbindet den Index mit dem Vektorfeld. Daraus folgen zwei <b>hinreichende</b> Bedingungen (nicht notwendige):</p>
+        <div class="cols">
+          <div class="tile"><h4>Invarianzbedingung</h4><p>Ein Regelgesetz löst Problem 1, wenn der Start in {φ &lt; 0} liegt und <b>φ̇(x) ≤ 0 für alle x mit φ(x) = 0</b>. Am Rand darf die Energie nicht steigen.</p></div>
+          <div class="tile"><h4>Konvergenzbedingung</h4><p>Es löst Problem 2, wenn <b>φ̇(x) ≤ −η für alle x mit φ(x) &gt; 0</b>, mit η &gt; 0. Außerhalb sinkt die Energie mindestens mit Rate η; spätestens nach φ(x₀)/η ist man drin.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-026.webp" alt="Folie 26 der Vorlesung 3: Invarianzbedingung φ-Punkt kleiner gleich null auf dem Rand und Konvergenzbedingung φ-Punkt kleiner gleich minus η außerhalb" loading="lazy"><figcaption><b>Folie 26</b>: Die beiden Bedingungen, die man an einen Regler stellt. Die Fußnote ist wichtig: hinreichend, nicht notwendig. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Verwandtschaft mit der Lyapunov-Funktion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine <b>Lyapunov-Funktion</b> beweist die Stabilität eines Gleichgewichts: V(x) ≥ 0 mit V(x) = 0 genau im Gleichgewicht x = 0, V̇(x) &lt; 0 für alle x ≠ 0 (asymptotische Stabilität) und V̇(0) = 0. Die Energie sinkt überall, bis der Zustand im Gleichgewicht ruht.</p>
+            <p>Der Sicherheitsindex tut dasselbe für eine <b>Menge</b> statt für einen Punkt: {φ ≤ 0} ⊆ X_S, φ̇ ≤ −η außerhalb, φ̇ ≤ 0 auf dem Rand. Innerhalb der Menge darf φ steigen und fallen, wie es will. Liu: Der Sicherheitsindex ist eine verallgemeinerte Lyapunov-Funktion.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-027.webp" alt="Folie 27 der Vorlesung 3: Lyapunov-Funktion mit drei Bedingungen und daneben die drei Bedingungen des Sicherheitsindex" loading="lazy"><figcaption><b>Folie 27</b>: Lyapunov beweist Stabilität eines Gleichgewichts, der Index Invarianz und Konvergenz einer Menge. Dieselbe Denkfigur, anderes Ziel. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Drei Arten von Konvergenz</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Lius Randbemerkung unterscheidet, wie schnell man zurückkommt: <b>in endlicher Zeit</b> mit φ̇ ≤ −η (Ankunft spätestens nach φ(x₀)/η), <b>asymptotisch</b> mit φ̇ ≤ −λφ (wie eine Barrierefunktion: exponentiell, aber nie ganz), und <b>in fester Zeit</b> mit φ̇ ≤ −φ^(1+1/μ) − φ^(1−1/μ), wo die Ankunftszeit unabhängig vom Startwert beschränkt ist. Barrierefunktionen nach Bajcsy und Fisac arbeiten mit der asymptotischen Form, Lius Safe-Set-Algorithmus mit der endlichen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Dieselbe Prüfung bei Bajcsy: h(x) ≥ 0 und ein Schritt voraus</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsy nimmt an, eine sichere Menge S sei bekannt und durch eine stetig differenzierbare Funktion h beschrieben: x ∈ S ⇔ h(x) ≥ 0, x auf dem Rand ⇔ h(x) = 0. Eine Policy u = π(x) ist sicher, wenn der Zustand einen kleinen Schritt δ später noch in S liegt: h(x^u(t + δ)) ≥ 0. Taylor-Entwicklung ergibt die Bedingung <b>h(x) + δ·(∂h/∂x)·f(x, u) ≥ 0</b>. In diesem Zusammenhang heißt h <b>Kontroll-Barrierefunktion</b> <span class="en">(control barrier function, CBF)</span>.</p>
+            <p>Das ist die Invarianzbedingung mit umgedrehtem Vorzeichen (h = −φ) und einer endlichen Schrittweite statt der Ableitung. Für kontroll-affine Dynamik f = f₁(x) + f₂(x)·u ist die Bedingung linear in u, und die Korrektur der Policy wird zu einem quadratischen Programm, dem <b>CBF-QP</b>: u* = argmin ‖u − π_nom(x)‖² unter dieser Nebenbedingung. Lektion 3 baut daraus den Filter.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l2/folie-005.webp" alt="Notizseite 5 der Vorlesung 2 von Bajcsy: sichere Menge S über h(x) größer gleich null, Rand h gleich null, Bedingung h(x(t+δ)) größer gleich null, Name Kontroll-Barrierefunktion" loading="lazy"><figcaption><b>Notizseite 5</b>: Bajcsys handschriftliche Fassung: S bekannt, h beschreibt sie mit Vorzeichen, sicher ist eine Policy, wenn h einen Schritt später nicht negativ wird. <span class="src">Quelle: Bajcsy, 16-886 L2.</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Die Entwurfsregel mit höheren Ableitungen<span class="oneline">Vom Prüfen zum Bauen: ein Satz von 2014, ein Pendel mit zwei Entwürfen, und eine Familie für Kollisionsvermeidung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für den <b>Entwurf</b> darf der Index schwächere Bedingungen erfüllen als für die Verifikation: {φ ≤ 0} ⊆ X_S ist nicht mehr nötig, weil unsichere Zustände im Einzugsbereich der sicheren Menge von selbst zurückkehren. Es reicht, dass die Schnittmenge <b>{φ ≤ 0} ∩ X_S</b> vorwärtsinvariant ist (φ̇ ≤ 0 auf φ = 0) und in endlicher Zeit konvergiert (φ̇ ≤ −η auf φ &gt; 0). Dazu kommt die <b>Realisierbarkeit</b>: ∂φ/∂x stückweise stetig, und die Menge der Stellgrößen, die die beiden Bedingungen erfüllen, darf nie leer sein. Kurz: <b>φ̇ ≤ −η(φ)</b> muss sich mit erlaubten u erreichen lassen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-031.webp" alt="Folie 31 der Vorlesung 3: Bedingungen für den Entwurf des Sicherheitsindex, Invarianz und Konvergenz der Schnittmenge, Realisierbarkeit mit Differenzierbarkeit und nichtleerer Stellgrößenmenge" loading="lazy"><figcaption><b>Folie 31</b>: Für den Entwurf reicht die Schnittmenge {φ ≤ 0} ∩ X_S (rote Kontur); die Realisierbarkeit verlangt, dass es immer ein erlaubtes u gibt. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <div class="note def"><b class="h">Der Satz (Liu, DSCC 2014)</b><p>Für X_S = {x : φ₀(x) ≤ 0} definiere <b>φ = φ₀ + k₁·φ̇₀ + … + k_n·φ₀^(n)</b>, wobei alle Wurzeln von 1 + k₁s + … + k_n·sⁿ = 0 negativ reell sind. Dann ist {φ ≤ 0} ∩ X_S vorwärtsinvariant, wenn φ̇ ≤ 0 für alle x mit φ = 0, und konvergiert in endlicher Zeit, wenn φ̇ ≤ −η für alle x mit φ &gt; 0. Im Vortrag steht statt φ₀ ein φ₀*, das eine kleinere Menge als X_S beschreibt. Die negativen reellen Wurzeln sorgen dafür, dass das System beim Annähern an den Rand nicht überschwingt. Die Ordnung n wählt man so, dass φ̇ von u abhängt.</p></div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-032.webp" alt="Folie 32 der Vorlesung 3: Satz über den Sicherheitsindex als Linearkombination höherer Ableitungen mit negativen reellen Wurzeln, darunter drei Bilder in der φ₀-φ₀-Punkt-Ebene" loading="lazy"><figcaption><b>Folie 32</b>: Der Satz und seine Bilder: links nur φ₀ ≤ 0 (enthält verlorene Zustände mit φ̇₀ &gt; 0), Mitte mit k₁φ̇₀ (schräge Grenze schneidet sie weg), rechts nichtlinear geformt. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Das Pendel: Entwurf 1 scheitert, Entwurf 2 funktioniert</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Entwurf 1</h4><p>φ = θ² − (π/2)². Dann φ̇ = 2θθ̇, und u = θ̈ kommt darin nicht vor: ∂φ̇/∂u = 0. Die Realisierbarkeit ist verletzt, am Rand kann kein u die Energie senken. Das ist die Singularität. (Auf der Folie steht an dieser Stelle ein „≠ 0“; dem Sinn nach muss es „= 0“ heißen.)</p></div>
+              <div class="tile"><h4>Entwurf 2</h4><p>φ = θ² − (π/2)² + k·θ·θ̇. Dann φ̇ = 2θθ̇ + kθ̇² + kθθ̈, und u = θ̈ steht drin. Regelgesetz: φ̇ = −η, sobald φ ≥ 0, also u = (−η − 2θθ̇ − kθ̇²)/(kθ). Die Menge {φ ≤ 0} ∩ X_S ist vorwärtsinvariant und global anziehend.</p></div>
+            </div>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-034.webp" alt="Folie 34 der Vorlesung 3: Entwurf 2 mit φ gleich θ² minus (π/2)² plus kθθ-Punkt, Regelgesetz φ-Punkt gleich minus η, Phasenporträt mit grüner invarianter Menge" loading="lazy"><figcaption><b>Folie 34</b>: Entwurf 2. Die grüne Menge {φ ≤ 0} ∩ X_S ist schräg begrenzt: Je schneller der Stab nach außen schwingt, desto früher greift der Regler ein. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+            <p><b>Verifikation des Entwurfs:</b> Für den Nachweis nimmt Liu φ = max{θ² − (π/2)², θ² − (π/2)² + kθθ̇}. Dieser Index erfüllt alle drei Bedingungen der Verifikation, auch {φ ≤ 0} ⊆ X_S. So schließt sich der Kreis zwischen Abschnitt 4 und 5.</p>
+            <p><b>Nachgerechnet:</b> θ = π/2 ≈ 1,571, θ̇ = 1, k = 0,5. Entwurf 1: φ = 0, φ̇ = 2·1,571·1 = 3,14 &gt; 0, egal welches u. Entwurf 2: φ = 0 + 0,5·1,571·1 = 0,785 &gt; 0, also greift der Regler schon vor dem Rand; für φ̇ = −0,5 braucht er u = (−0,5 − 3,14 − 0,5)/(0,5·1,571) = −4,14/0,785 ≈ −5,27. Reicht die Stellgröße dafür nicht, ist k zu klein gewählt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Das Pendel mit Entwurf 1 und Entwurf 2</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein PD-Regler zieht den Stab zu einem Sollwinkel θ_ref, der auch jenseits von π/2 liegen darf. <b>Entwurf 1</b> ist die naive Abstoßung: θ̈ = −u_max·sign(θ), sobald |θ| ≥ π/2. <b>Entwurf 2</b> ist Lius Index mit Regelgesetz φ̇ = −η (η = 0,5), sobald φ ≥ 0, begrenzt auf |u| ≤ u_max. Die Bahn beginnt bei θ = 0 mit der eingestellten Startgeschwindigkeit. <b>Eigenes, vereinfachtes Modell</b> mit Euler-Schritten von 0,01 s über 12 s.</p>
+            <div class="lab" id="pendel">
+              <label class="toggle" for="pendel-design"><input type="checkbox" id="pendel-design"> Entwurf 2 (Sicherheitsindex mit kθθ̇) statt Entwurf 1</label>
+              <div class="controls">
+                <label for="pendel-ref">Sollwinkel θ_ref = <output id="pendel-ref-out">2,00</output> rad<input id="pendel-ref" type="range" min="0" max="2.5" step="0.05" value="2"></label>
+                <label for="pendel-w0">Startgeschwindigkeit θ̇₀ = <output id="pendel-w0-out">0,0</output> rad/s<input id="pendel-w0" type="range" min="-3" max="3" step="0.1" value="0"></label>
+                <label for="pendel-k">k im Index = <output id="pendel-k-out">0,50</output><input id="pendel-k" type="range" min="0.1" max="2" step="0.05" value="0.5"></label>
+                <label for="pendel-umax">u_max = <output id="pendel-umax-out">4,0</output> rad/s²<input id="pendel-umax" type="range" min="1" max="10" step="0.5" value="4"></label>
+              </div>
+              <div class="fig"><svg id="pendel-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenporträt des Pendels mit Winkel waagerecht, Winkelgeschwindigkeit senkrecht, unsicheren Streifen, Indexgrenze und simulierter Bahn"></svg></div>
+              <div class="readout"><div><b id="pendel-max">0</b><span>größter Winkel |θ| in rad (Grenze π/2 ≈ 1,571)</span></div><div><b id="pendel-urteil">–</b><span>Ergebnis</span></div><div><b id="pendel-clip">0</b><span>Schritte, in denen u_max die Vorgabe φ̇ = −η verhindert</span></div><div><b id="pendel-u">0 / 4,0</b><span>größter Stellwert |u| und u_max in rad/s²</span></div></div>
+              <p id="pendel-msg" class="en"></p>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Eine Familie von Indizes für Kollisionsvermeidung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für jedes System zweiter Ordnung mit der Spezifikation φ₀ = d_min − d ≤ 0 (Abstand d nie unter d_min) nutzt Lius Gruppe die Form <b>φ = c + d_min^n − d^n − k·ḋ</b>. Die Konstante c stellt die Konservativität ein, die Potenz n formt den Rand, der Term −k·ḋ bestraft Annäherungsgeschwindigkeit (ḋ ist negativ, wenn man sich nähert). Das ist genau der Satz: φ₀* = c + d_min^n − d^n ist die kleinere Menge, −k·ḋ die erste Ableitung von φ₀ mit Koeffizient k. Für Systeme zweiter Ordnung ist die invariante Menge exakt die Schnittmenge, nicht nur eine Teilmenge; für dritte und vierte Ordnung gilt das nicht.</p>
+            <p>Die drei Parameter lassen sich durch Optimierung finden: evolutionär, adversarial oder als Summe-von-Quadraten-Programm. Die Folie zeigt drei Ergebnisse, vom einfachen φ = d_min − d (keine Geschwindigkeit, scheitert wie Entwurf 1) bis zu φ = 0,728 + d_min^0,28 − d^0,28 − 1,06·ḋ.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-013.webp" alt="Folie 13 des Vortrags Scaling Robot Safety: drei optimierte Sicherheitsindizes mit ihren sicheren Mengen und den Bereichen erlaubter Stellgrößen, darunter evolutionäre, adversariale und Summe-von-Quadraten-Optimierung" loading="lazy"><figcaption><b>Folie 13</b>: Drei Indizes derselben Familie: φ = d_min − d; φ = 0,1 + d_min² − d² − ḋ; φ = 0,728 + d_min^0,28 − d^0,28 − 1,06·ḋ. Unten je das Verfahren, das die Parameter gefunden hat (Wei und Liu, L4DC 2022; Zhao et al., ACC 2023). <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+            <p class="en">Die Folie 10 des Vortrags zeigt die Indizes k als Kästchen, weil im PDF die Schrift für tiefgestellte Indizes fehlt; die Formeln sind im Text oben vollständig wiedergegeben.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Zwei Wege: kontroll-invariante Menge oder Wertfunktion<span class="oneline">Geometrisch parametrisieren oder analytisch per Bellman rechnen, und ein Wörterbuch für die Vorzeichen von Liu, Bajcsy und Fisac.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu ordnet alle Verfahren der sicheren Regelungssynthese in zwei Familien:</p>
+        <div class="cols">
+          <div class="tile"><h4>Geometrisch: kontroll-invariante Menge</h4><p>Finde eine Menge C innerhalb der Spezifikation φ₀ ≤ 0, sodass aus x_k ∈ C stets ein u_k ∈ U mit f(x_k, u_k) ∈ C existiert, für alle k. Erzwinge C (als Nullunterniveaumenge eines φ) im nächsten Schritt. Vertreter: Kontroll-Barrierefunktionen (CBF), Safe-Set-Algorithmus (SSA), modellprädiktive Regelung (MPC).</p></div>
+          <div class="tile"><h4>Analytisch: Wertfunktion</h4><p>Berechne per Bellman-Rekursion eine Wertfunktion für die Nebenbedingung: <b>φ(x_k) = max{φ₀(x_k), min_u φ(x_(k+1))}</b>. Sie misst die größte Verletzung, die sich in Zukunft nicht mehr vermeiden lässt. Erzwinge φ(x_k) ≤ 0 im nächsten Schritt. Vertreter: Hamilton-Jacobi-Erreichbarkeit, Constrained MDP.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-010.webp" alt="Folie 10 des Vortrags Scaling Robot Safety: geometrische Methoden mit kontroll-invarianter Menge C und analytische Methoden mit Bellman-Update für die Wertfunktion" loading="lazy"><figcaption><b>Folie 10</b>: Geometrisch (CBF, SSA, MPC) gegen analytisch (HJ-Erreichbarkeit, Constrained MDP). Beide erzwingen im nächsten Schritt dieselbe Art von Bedingung. Die Kästchen in den Formeln sind fehlende Indizes k im PDF. <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Die Wertfunktion tabellarisch: Gitter und Iterationen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Auf einem Gitter über (d, v) startet man mit φ₀ (Iteration 0: nur die Zustände mit d ≤ 0 sind rot) und wendet die Bellman-Rekursion wiederholt an. Mit jeder Iteration wandert die Verletzung einen Schritt rückwärts in der Zeit: Nach drei Iterationen sind auch die schnellen Zustände weit vor dem Hindernis rot, weil von dort jede Bremsung zu spät kommt. Das Verfahren stammt aus der Erreichbarkeitsanalyse von Mitchell, Bayen und Tomlin (2005).</p>
+            <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-012.webp" alt="Folie 12 des Vortrags Scaling Robot Safety: vier Gitter über d und v mit Werten der Wertfunktion nach Iteration 0 bis 3, die rote unsichere Menge wächst nach links oben" loading="lazy"><figcaption><b>Folie 12</b>: Tabellarisch. Von Iteration 0 bis 3 wächst die rote Menge der verlorenen Zustände schräg nach links oben: hohe Geschwindigkeit, zu wenig Abstand. <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+            <p><b>Der Preis:</b> Das Gitter wächst exponentiell mit der Zahl der Zustandsgrößen. Fisac gibt als praktische Grenze etwa sechs Zustandsgrößen an. Deshalb bleibt die parametrisierte Menge aus Abschnitt 5 attraktiv, und deshalb gibt es gelernte Wertfunktionen (Lektion 9).</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Bajcsys Fassung: Rückwärts-Erreichbarkeitsschlauch und HJ-Gleichung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsy geht in drei Schritten vor: die Menge <b>charakterisieren</b>, das Problem <b>kodieren</b>, die Lösung <b>berechnen</b>. Charakterisiert wird die unsichere Menge als <b>Rückwärts-Erreichbarkeitsschlauch</b> der Fehlermenge F: BRT(t) = {x : für alle Stellsignale u(·) gibt es ein τ ∈ [t, T] mit x(τ) ∈ F}. Das ist die mathematische Fassung von „verloren“. Die sichere Menge ist das Komplement.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l34/folie-004.webp" alt="Notizseite 4 der Vorlesung 3/4 von Bajcsy: Dreischritt charakterisieren, kodieren, berechnen; Definition des Rückwärts-Erreichbarkeitsschlauchs" loading="lazy"><figcaption><b>Notizseite 4</b>: Der Rückwärts-Erreichbarkeitsschlauch: alle Startzustände, von denen aus jedes Stellsignal irgendwann in F endet. <span class="src">Quelle: Bajcsy, 16-886 L3/4.</span></figcaption></figure>
+            <p>Kodiert wird mit einer Funktion ℓ, die F mit Vorzeichen beschreibt (ℓ(x) &lt; 0 ⇔ x ∈ F), und dem Wert V(x, t) = max über u, min über τ von ℓ(x(τ)). Berechnet wird per dynamischer Programmierung: <b>V_t(x) = min{ℓ(x), max_u V_(t+1)(f(x, u))}</b> mit V_T = ℓ („scheitere ich jetzt, oder gib dein Bestes, später nicht zu scheitern“), in stetiger Zeit als Hamilton-Jacobi-Variationsungleichung <b>min{ℓ(x) − V(x, t), ∂V/∂t + max_u (∂V/∂x)·f(x, u)} = 0</b>. Am Ende gilt V(x, 0) ≥ 0 ⇔ x sicher, V(x, 0) &lt; 0 ⇔ x unsicher, und die sichere Stellgröße ist das u, das V maximiert.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l34/folie-008.webp" alt="Notizseite 8 der Vorlesung 3/4 von Bajcsy: Hamilton-Jacobi-Bellman-Gleichung in diskreter Zeit, HJ-Variationsungleichung in stetiger Zeit, Wertfunktion vor und nach der dynamischen Programmierung" loading="lazy"><figcaption><b>Notizseite 8</b>: Diskret die Bellman-Gleichung mit min über ℓ und max über u, stetig die Variationsungleichung; unten die Wertfunktion vor und nach der Rückwärtsrechnung. <span class="src">Quelle: Bajcsy, 16-886 L3/4.</span></figcaption></figure>
+            <p><b>Eigene Einordnung:</b> Lius Bellman-Rekursion und Bajcsys HJB-Gleichung sind dieselbe Rechnung mit umgedrehten Vorzeichen: Liu maximiert die Verletzung und minimiert über u, Bajcsy minimiert den Abstand zu F und maximiert über u. Fisac schreibt sie zusätzlich mit einer Störung d als Spiel: V_k(x) = min{g(x), max_u min_d V_(k+1)(f(x, u, d))}. Das ist Lektion 5.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Wörterbuch der Vorzeichen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Quelle</th><th>Funktion</th><th>sicher</th><th>Rand</th><th>unsicher</th><th>Bedingung an den Regler</th></tr></thead>
+              <tbody>
+                <tr><td><b>Liu</b></td><td>φ₀ (Spezifikation), φ (Index)</td><td>≤ 0</td><td>= 0</td><td>&gt; 0</td><td>φ̇ ≤ 0 auf φ = 0; φ̇ ≤ −η auf φ &gt; 0</td></tr>
+                <tr><td><b>Bajcsy</b></td><td>h (Barrierefunktion), ℓ (Fehlermenge), V (Wert)</td><td>≥ 0</td><td>= 0</td><td>&lt; 0</td><td>h(x) + δ·(∂h/∂x)·f(x, u) ≥ 0</td></tr>
+                <tr><td><b>Fisac</b></td><td>g (Fehlermenge), V (Wert), h (CBF)</td><td>≥ 0</td><td>= 0</td><td>&lt; 0</td><td>sup_u (∇h)·f ≥ −α(h)</td></tr>
+              </tbody>
+            </table></div>
+            <p>Übersetzung: φ = −h beziehungsweise φ = −V. Lius „Energie sinkt“ ist Bajcsys „Wert steigt“. Wer zwischen den Quellen wechselt, prüft zuerst das Vorzeichen, dann die Formel.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Hinreichend, nicht notwendig</b><p>Die beiden Bedingungen an φ̇ beweisen Sicherheit, wenn sie gelten. Gelten sie nicht, ist nichts bewiesen, auch nicht Unsicherheit. Ein schlecht gewählter Index verwirft sichere Regler.</p></div>
+    <div class="note limit"><b class="h">Realisierbarkeit ist die eigentliche Arbeit</b><p>Der Satz sagt: Wenn es ein u gibt, das φ̇ ≤ −η(φ) erreicht, ist die Menge invariant. Ob es ein solches u unter Stellgrößengrenzen gibt, ist die Frage, an der Liu seit 2019 arbeitet. Das Labor zeigt sie als Zähler der Schritte, in denen u_max die Vorgabe verhindert.</p></div>
+    <div class="note limit"><b class="h">Konservativität</b><p>Eine parametrisierte Menge ist meist kleiner als die größte haltbare Menge. Das Fahrzeug bremst früher als nötig. Im Vortrag erreicht die Parametrisierung die HJ-Menge nur mit passend gewählten Parametern, und wie man sie findet, ist eine Optimierungsaufgabe.</p></div>
+    <div class="note limit"><b class="h">Die Wertfunktion skaliert nicht</b><p>Gitterverfahren sind exponentiell in der Zahl der Zustandsgrößen; Fisac nennt etwa sechs als Grenze. Ein Humanoid hat Dutzende. Lektion 9 und 10 behandeln gelernte und latente Ersatzlösungen.</p></div>
+    <div class="note limit"><b class="h">Ohne Störung, ohne Mensch</b><p>Alles in dieser Lektion gilt für bekannte Dynamik ohne Störung. Unsicherheit (Messung, Stellglied, Modell) stand auf Folie 12 als Grund, warum die naive Strategie scheitert, und wird hier noch nicht gelöst. Lektion 5 (robuste Sicherheit) und 8 (Unsicherheit) holen das nach.</p></div>
+    <div class="note limit"><b class="h">Nur zweite Ordnung exakt</b><p>Dass die invariante Menge exakt die Schnittmenge ist, gilt für Systeme zweiter Ordnung. Für Ruckregelung (dritte Ordnung) und höher ist sie nur eine Teilmenge.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, Vorträge)</th><th>Bajcsy (CMU 16-886)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th><th>Bansal (AA 276 / EE 599)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Sichere Menge</b></td><td>Teilmenge X_S* von X_S = {φ₀ ≤ 0}, die der Regler halten kann</td><td>Komplement des Rückwärts-Erreichbarkeitsschlauchs der Fehlermenge</td><td>Größte kontroll-invariante Menge Ω*, die F nicht schneidet</td><td>Laut Stanford-Kursbeschreibung Erreichbarkeit und Barrierefunktionen; USC-Syllabus am 2026-12-04 nicht abrufbar</td></tr>
+        <tr><td><b>Prüfgröße</b></td><td>Sicherheitsindex φ, Energie, sicher ≤ 0</td><td>Barrierefunktion h oder Wert V, sicher ≥ 0</td><td>Wert V (HJ) oder h (CBF), sicher ≥ 0</td><td>nicht aus erster Hand bekannt</td></tr>
+        <tr><td><b>Bedingung</b></td><td>φ̇ ≤ 0 auf dem Rand, φ̇ ≤ −η außerhalb; unstetig, aus der Gleitregelung</td><td>h einen Schritt δ später ≥ 0; Taylor-Entwicklung</td><td>sup_u ∇h·f ≥ −α(h); V ist selbst eine CBF</td><td>nicht aus erster Hand bekannt</td></tr>
+        <tr><td><b>Wie man die Menge findet</b></td><td>Satz: höhere Ableitungen mit negativen reellen Wurzeln; Parameter c, n, k per Optimierung; neuronaler Index</td><td>Dynamische Programmierung auf dem Gitter (HJB, HJ-VI), Dubins-Auto als Beispiel</td><td>Isaacs-Gleichung mit Störung; CBF-Synthese; gelernte Wertfunktionen</td><td>nicht aus erster Hand bekannt</td></tr>
+        <tr><td><b>Grenzen, die die Quelle selbst nennt</b></td><td>Realisierbarkeit unter Stellgrenzen; Exaktheit nur bei zweiter Ordnung</td><td>Gültige, nicht konservative Menge schwer; CBF ohne Störung und ohne Stellgrenzen</td><td>Gitter exponentiell (etwa sechs Zustände); Zittern am Rand bei Umschaltfiltern</td><td>nicht aus erster Hand bekannt</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 3 vollständig (Formeln aus den gerenderten Folienbildern abgelesen, weil der Textlayer sie verstümmelt), die Vortragsfolien „Scaling Robot Safety“ und das Princeton-Transkript bis Minute 34; Bajcsys Notizen zu Vorlesung 2 und 3/4; der Artikel von Hsu, Hu und Fisac vollständig. Zu Bansal nur die Stanford-Kursbeschreibung.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Phasenporträt</b></td><td>Kapitel 2: Übergangsmodell T(s′ | s, a); Kapitel 1: Rollouts</td><td>Das Porträt ist das Modell ohne Rauschen als Bild; ein Rollout ist eine Bahn darin</td></tr>
+        <tr><td><b>Sichere Menge X_S = {φ₀ ≤ 0}</b></td><td>Kapitel 3: Spezifikation ψ, hier „immer φ₀ ≤ 0“ (folgt)</td><td>Teil I schreibt die Nebenbedingung als Formel □(φ₀ ≤ 0)</td></tr>
+        <tr><td><b>Einzugsbereich der unsicheren Menge</b></td><td>Kapitel 8 bis 10: Erreichbarkeitsanalyse (folgt)</td><td>Teil I berechnet erreichbare Mengen vorwärts; Bajcsys Schlauch ist dieselbe Rechnung rückwärts</td></tr>
+        <tr><td><b>Invarianzbedingung φ̇ ≤ 0</b></td><td>Kapitel 1: formale Garantie als eine der vier Ergebnisarten</td><td>Statt viele Rollouts zu prüfen, prüft man eine Ungleichung am Rand</td></tr>
+        <tr><td><b>Unsicherheit als Grund fürs Scheitern</b></td><td>Kapitel 2: Modellvalidierung, Mengen statt Verteilungen</td><td>Die Störschranke, die Lektion 5 braucht, kommt aus Teil I</td></tr>
+        <tr><td><b>Nachgerechnetes Beispiel (d = v²/20)</b></td><td>Kapitel 1: Pendel als durchgehendes Beispiel</td><td>Beide Teile haben ein Spielzeugsystem; das Pendel taucht hier als Doppelintegrator wieder auf</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Realisierbarkeit messen statt annehmen</b><p>Das Labor zählt Schritte, in denen u_max die Vorgabe verhindert. Für einen Humanoiden mit Drehmomentgrenzen pro Gelenk wäre ein solcher Zähler ein Validierungsmaß aus Teil I: Wie oft im Betrieb ist der Index nicht realisierbar, und in welchen Zuständen?</p></div>
+    <div class="note idea"><b class="h">Phasenporträt in hoher Dimension</b><p>Für zwei Zustandsgrößen sieht man den Einzugsbereich der unsicheren Menge. Für einen Humanoiden nicht. Welche zweidimensionalen Schnitte (etwa Abstand und Annäherungsgeschwindigkeit der Hand) genügen, um die Lage zu beurteilen, und wann täuschen sie?</p></div>
+    <div class="note idea"><b class="h">Von der Wertfunktion zum Index und zurück</b><p>Liu zeigt, dass die Parametrisierung c, n, k die HJ-Menge erreichen kann. Umgekehrt könnte man eine gelernte Wertfunktion (Lektion 9) als Vorlage nehmen, um c, n, k zu fitten, und so eine prüfbare Formel aus einem Netz gewinnen.</p></div>
+    <div class="note idea"><b class="h">Abtastrate als Entwurfsgröße</b><p>Das Labor zeigt, wie Δt die naive Strategie bricht. Für den Sicherheitsindex gibt es die Frage, wie viel Marge η pro Millisekunde Abtastzeit nötig ist, um die Invarianz in diskreter Zeit zu garantieren. Fisacs Korollar für CBFs (α(a) &lt; a/Δt) ist ein Einstieg.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Vier Zustände einordnen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Fahrzeug mit a_max = 6 m/s², verbotene Zone d &lt; 0,5 m. Ordne die Zustände (d, v) = (3, 4), (1, 3), (0,3, 0), (0,3, 2) den vier Arten aus Abschnitt 1 zu (sicher; sicher, aber verloren; unsicher, kehrt zurück; unsicher). Hinweis: Hier gibt es „unsicher, kehrt zurück“ nur, wenn das Fahrzeug rückwärts fahren darf; nimm an, es darf mit v &lt; 0 zurücksetzen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Bremsweg v²/12. (3, 4): 16/12 = 1,33 &lt; 3 − 0,5 = 2,5, sicher. (1, 3): 9/12 = 0,75 &gt; 0,5, also sicher, aber verloren. (0,3, 0): in der Zone, steht, kann zurücksetzen: unsicher, kehrt zurück. (0,3, 2): 4/12 = 0,33 &gt; 0,3, trifft das Hindernis: unsicher.</p>
+        <pre>def art(d, v, a=6, dmin=0.5):
+    brems = v*v/(2*a)
+    if d &gt;= dmin: return "sicher" if brems &lt;= d - dmin else "sicher, aber verloren"
+    return "unsicher, kehrt zurueck" if brems &lt; d else "unsicher"
+for z in [(3,4),(1,3),(0.3,0),(0.3,2)]: print(z, art(*z))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Den Satz am Pendel nachbauen (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Simuliere den Doppelintegrator θ̈ = u mit |u| ≤ 3, PD-Regler u_nom = −(θ − 2) − θ̇ (Sollwinkel jenseits von π/2). (1) Entwurf 1: Abstoßung bei |θ| ≥ π/2. Miss das maximale |θ|. (2) Entwurf 2 mit φ = θ² − (π/2)² + kθθ̇ und u = (−η − 2θθ̇ − kθ̇²)/(kθ) bei φ ≥ 0, für k ∈ {0,2; 0,5; 1; 2}. (3) Bestimme für jedes k, ob die Vorgabe φ̇ = −η immer realisierbar war, und zeichne die Grenze φ = 0 ins Phasenporträt. (4) Bonus: Ersetze den Term kθθ̇ durch k·θ̇ (ohne θ). Erfüllt dieser Index den Satz? Warum nicht?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit kleinem k greift der Regler spät und braucht große |u|; mit u ≤ 3 wird die Vorgabe geklippt und |θ| überschreitet π/2 leicht. Mit k = 1 oder 2 bleibt |θ| unter π/2, die Bahn gleitet an der Grenze entlang. Zum Bonus: φ₀ = θ² − (π/2)², φ̇₀ = 2θθ̇. Der Term kθ̇ ist nicht k·φ̇₀, sondern etwas anderes; der Satz verlangt eine Linearkombination der Ableitungen von φ₀, und bei θ = 0 hätte der Index ein Vorzeichen, das nichts mit der Sicherheit zu tun hat.</p>
+        <pre>import numpy as np
+def lauf(k, eta=0.5, umax=3, dt=0.01, T=12):
+    th, w, mx, clip = 0.0, 0.0, 0.0, 0
+    for _ in range(int(T/dt)):
+        u = -(th - 2) - w
+        phi = th*th - (np.pi/2)**2 + k*th*w
+        if phi &gt;= 0 and abs(th) &gt; 1e-6:
+            u_soll = (-eta - 2*th*w - k*w*w)/(k*th)
+            u = max(-umax, min(umax, u_soll)); clip += u != u_soll
+        u = max(-umax, min(umax, u))
+        w += u*dt; th += w*dt; mx = max(mx, abs(th))
+    return mx, clip
+for k in (0.2, 0.5, 1, 2): print(k, lauf(k))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Wertfunktion auf dem Gitter (45 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Baue Lius tabellarisches Verfahren nach: Gitter d ∈ {0, 1, …, 10}, v ∈ {0, 1, …, 6}, Zeitschritt 1, u ∈ {−a_max, …, 0, …} mit a_max = 2, Dynamik d′ = d − v, v′ = v + u (auf das Gitter gerundet, v ≥ 0). φ₀(d, v) = −d (verletzt, wenn d &lt; 0). Iteriere φ(x) = max{φ₀(x), min_u φ(x′)} bis nichts mehr wächst. (1) Zeichne die Menge {φ ≤ 0}. (2) Vergleiche sie mit der Kurve d = v²/(2a_max). (3) Was ändert sich mit Zeitschritt 0,5?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die sichere Menge liegt unter einer Treppe, die die Kurve v²/4 grob nachzeichnet; sie ist etwas kleiner, weil der grobe Zeitschritt dem Fahrzeug einen vollen Schritt mit alter Geschwindigkeit aufzwingt. Mit feinerem Zeitschritt rückt die Treppe an die Kurve heran. Das ist Fisacs und Lius Aussage in einem Bild: Die Wertfunktion ist exakt, das Gitter ist der Preis.</p>
+        <pre>import numpy as np
+D, V, a = np.arange(0, 11), np.arange(0, 7), 2
+phi = -D[:, None] + 0*V[None, :]            # phi0(d, v) = -d
+phi = phi.astype(float)
+for _ in range(50):
+    neu = phi.copy()
+    for i, d in enumerate(D):
+        for j, v in enumerate(V):
+            best = np.inf
+            for u in range(-a, 1):
+                d2, v2 = d - v, max(0, v + u)
+                best = min(best, 1e9 if d2 &lt; 0 else phi[int(d2), int(min(v2, 6))])
+            neu[i, j] = max(-d, best)
+    if np.allclose(neu, phi): break
+    phi = neu
+print((phi &lt;= 0).astype(int).T[::-1])         # v von oben nach unten</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die sichere Menge</td><td>safe set</td><td>X_S = {x : φ₀(x) ≤ 0}, die Spezifikation als Menge</td></tr>
+        <tr><td>die Nullunterniveaumenge</td><td>zero-sublevel set</td><td>alle x mit φ(x) ≤ 0</td></tr>
+        <tr><td>die Vorwärtsinvarianz</td><td>forward invariance</td><td>wer drin startet, bleibt drin</td></tr>
+        <tr><td>die Konvergenz in endlicher Zeit</td><td>finite-time convergence</td><td>wer draußen startet, ist nach endlicher Zeit drin</td></tr>
+        <tr><td>das Phasenporträt</td><td>phase portrait</td><td>Vektorfeld ẋ über dem Zustandsraum</td></tr>
+        <tr><td>der Einzugsbereich</td><td>region of attraction (ROA)</td><td>Zustände, die von selbst in eine Menge laufen</td></tr>
+        <tr><td>der Doppelintegrator</td><td>double integrator</td><td>θ̈ = u, das einfachste System zweiter Ordnung</td></tr>
+        <tr><td>der Sicherheitsindex</td><td>safety index</td><td>skalare Energiefunktion, niedrig = sicher</td></tr>
+        <tr><td>die Energiefunktion</td><td>energy function</td><td>Oberbegriff für Index, Potential, Barriere, Lyapunov</td></tr>
+        <tr><td>die Lyapunov-Funktion</td><td>Lyapunov function</td><td>beweist Stabilität eines Gleichgewichts über sinkende Energie</td></tr>
+        <tr><td>die Invarianzbedingung</td><td>invariance condition</td><td>φ̇ ≤ 0 auf dem Rand φ = 0</td></tr>
+        <tr><td>die Konvergenzbedingung</td><td>convergence condition</td><td>φ̇ ≤ −η außerhalb, η &gt; 0</td></tr>
+        <tr><td>die Realisierbarkeit</td><td>realizability</td><td>es gibt ein erlaubtes u, das die Bedingungen erfüllt</td></tr>
+        <tr><td>die Singularität</td><td>singularity</td><td>Zustand, in dem u nicht auf φ̇ wirkt</td></tr>
+        <tr><td>die Abtastrate</td><td>sampling frequency</td><td>wie oft der Regler entscheidet</td></tr>
+        <tr><td>die kontroll-invariante Menge</td><td>control-invariant set</td><td>aus jedem Zustand führt ein erlaubtes u in die Menge zurück</td></tr>
+        <tr><td>die Kontroll-Barrierefunktion</td><td>control barrier function (CBF)</td><td>h ≥ 0 beschreibt die sichere Menge; Bedingung an ḣ</td></tr>
+        <tr><td>die Wertfunktion</td><td>value function</td><td>größte künftige Verletzung (Liu) oder kleinster künftiger Abstand zu F (Bajcsy)</td></tr>
+        <tr><td>die Bellman-Rekursion</td><td>Bellman update</td><td>Wert jetzt = Verknüpfung aus jetzt und bestem nächsten Schritt</td></tr>
+        <tr><td>der Rückwärts-Erreichbarkeitsschlauch</td><td>backward reachable tube (BRT)</td><td>alle Zustände, von denen aus jedes u irgendwann in F endet</td></tr>
+        <tr><td>die Hamilton-Jacobi-Erreichbarkeit</td><td>Hamilton-Jacobi reachability</td><td>Wertfunktion aus der HJ-Gleichung, exakt, aber teuer</td></tr>
+        <tr><td>die Gleitregelung</td><td>sliding mode control</td><td>Regelung mit unstetiger Umschaltung, Vorbild für Lius Bedingung</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 2 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-01.html">← Lektion 1</a>
+    <span class="eyebrow">Als Nächstes: Lektion 3 · Sicherheitsfilter (folgt)</span>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 3 (Folien, C. Liu) · Vortrag „Scaling Robot Safety“ (Folien) · Princeton Robotics Seminar (Transkript) · CMU 16-886, Vorlesung 2 und 3/4 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Wie schreibt Liu die sichere Menge?', opts: ['X_S = {x : φ₀(x) ≥ 0}, positiv heißt sicher', 'X_S = {x : φ₀(x) = 0}, die Menge ist eine Fläche', 'X_S = {x : φ₀(x) ≤ 0}, null ist der Rand', 'X_S = {x : ‖x‖ ≤ 1}, ein Einheitskreis'], a: 2, why: 'Nullunterniveaumenge: negativ innen, null am Rand, positiv verletzt. Bajcsy und Fisac drehen das Vorzeichen um.' },
+  { q: 'Ein Zustand liegt in X_S, aber jede zulässige Bahn von dort verlässt X_S. Wie nennt Liu seinen Bereich?', opts: ['Den Rand der sicheren Menge, weil φ₀ dort null ist', 'Den Einzugsbereich der unsicheren Menge', 'Die Nullunterniveaumenge des Sicherheitsindex', 'Die Menge der Singularitäten der Dynamik'], a: 1, why: 'Region of attraction der unsicheren Menge: jetzt sicher, aber verloren. Genau diese Zustände muss X_S* ausschließen.' },
+  { q: 'Welcher Grund für das Scheitern der naiven Strategie ist eine dynamische Grenze, keine Unsicherheit?', opts: ['Messrauschen in der Kamera', 'Modellfehler in der Reibung', 'Stellrauschen im Motor', 'Die Abtastrate des Reglers'], a: 3, why: 'Dynamische Grenzen: Stellgrößenbegrenzung, Singularität, Abtastrate. Die anderen drei sind Unsicherheiten.' },
+  { q: 'Welche Bedingung garantiert Vorwärtsinvarianz von {φ ≤ 0}?', opts: ['φ̇(x) ≤ 0 für alle x mit φ(x) = 0', 'φ̇(x) ≤ −η für alle x mit φ(x) < 0', 'φ(x) ≤ 0 für alle x im Zustandsraum', 'φ̈(x) ≤ 0 für alle x auf dem Rand'], a: 0, why: 'Am Rand darf die Energie nicht steigen. Die Konvergenzbedingung φ̇ ≤ −η gilt außerhalb, für φ > 0.' },
+  { q: 'Was unterscheidet den Sicherheitsindex von einer Lyapunov-Funktion?', opts: ['Der Index muss überall sinken, die Lyapunov-Funktion nur am Gleichgewicht', 'Der Index beweist Invarianz und Konvergenz einer Menge, Lyapunov die Stabilität eines Punktes', 'Der Index ist eine Vektorfunktion, die Lyapunov-Funktion ein Skalar', 'Der Index gilt nur für lineare Systeme, Lyapunov auch für nichtlineare'], a: 1, why: 'Liu nennt den Index eine verallgemeinerte Lyapunov-Funktion: dieselbe Denkfigur, Menge statt Gleichgewicht.' },
+  { q: 'Warum scheitert Entwurf 1, φ = θ² − (π/2)², am Pendel?', opts: ['Weil φ an der Stelle θ = 0 nicht differenzierbar ist', 'Weil die Nullunterniveaumenge nicht in X_S liegt', 'Weil φ̇ = 2θθ̇ nicht von u = θ̈ abhängt', 'Weil die Wurzeln des Koeffizientenpolynoms komplex sind'], a: 2, why: 'Singularität: Am Rand kann keine Stellgröße die Energie senken, weil u erst in der zweiten Ableitung auftaucht.' },
+  { q: 'Welche Bedingung stellt der Satz an die Koeffizienten k₁ … k_n?', opts: ['Alle Wurzeln von 1 + k₁s + … + k_n·sⁿ sind negativ reell', 'Alle k_i sind positiv und kleiner als eins', 'Die Summe der k_i ist gleich eins', 'Alle Wurzeln von 1 + k₁s + … + k_n·sⁿ liegen auf der imaginären Achse'], a: 0, why: 'Negative reelle Wurzeln verhindern das Überschwingen beim Annähern an den Rand.' },
+  { q: 'Fahrzeug mit maximaler Verzögerung 10 m/s² bei v = 6 m/s. Ab welchem Abstand ist der Zustand verloren?', opts: ['unter 1,8 m', 'unter 3,6 m', 'unter 0,6 m', 'unter 1,2 m'], a: 0, why: 'd = v²/(2a) = 36/20 = 1,8 m. Darunter reicht die Vollbremsung nicht.' },
+  { q: 'Was berechnet Lius Bellman-Rekursion φ(x_k) = max{φ₀(x_k), min_u φ(x_(k+1))}?', opts: ['Die minimale Verletzung über alle Zeiten und alle Stellgrößen', 'Die größte Verletzung, die sich ab jetzt bei bester Regelung nicht vermeiden lässt', 'Die mittlere Verletzung unter einer zufälligen Policy', 'Die Zeit bis zum ersten Betreten der Fehlermenge'], a: 1, why: 'Maximum aus jetziger und unvermeidbarer künftiger Verletzung; „unvermeidbar“ steckt im min über u.' },
+  { q: 'Bei Bajcsy gilt V(x, 0) < 0. Was heißt das in Lius Vorzeichen?', opts: ['φ(x) < 0, der Zustand ist sicher', 'φ(x) = 0, der Zustand liegt auf dem Rand', 'φ₀(x) < 0, der Zustand erfüllt die Spezifikation', 'φ(x) > 0, der Zustand ist unsicher'], a: 3, why: 'φ = −V. Bajcsys negativer Wert ist Lius positive Energie: unsicher.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+  /* --- Labor 1: Bremsen im Phasenporträt, naiv gegen Sicherheitsindex φ = d_min − d + k·v --- */
+  const phase = $('#phase');
+  if (phase) {
+    const svg = $('#phase-svg'), W = 640, H = 300, P = 44, DMAX = 12, VMAX = 6, DMIN = 1, ETA = 0.5, ANOM = 1, VZIEL = 5, T = 25;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const draw = () => {
+      const d0 = +$('#phase-d0').value, v0 = +$('#phase-v0').value, amax = +$('#phase-a').value, k = +$('#phase-k').value, dt = +$('#phase-dt').value, index = $('#phase-index').checked;
+      $('#phase-d0-out').textContent = de(d0, 1); $('#phase-v0-out').textContent = de(v0, 1); $('#phase-a-out').textContent = de(amax, 1); $('#phase-k-out').textContent = de(k, 2); $('#phase-dt-out').textContent = de(dt, 2);
+      // Simulation
+      let d = d0, v = v0, t = 0, dmin = d0, pts = [], hit = false, zone = false, nclip = 0;
+      while (t < T && d > 0) {
+        pts.push([d, v]);
+        let u = v < VZIEL ? ANOM : 0;                                  // nominal: beschleunigen bis v_ziel
+        if (index) {
+          const vn = Math.max(0, v + u * dt), phiNext = DMIN - (d - vn * dt) + k * vn;   // φ nach dem nominalen Schritt
+          if (phiNext >= 0) { const soll = (-ETA - v) / k; u = clip(soll, -amax, amax); if (u !== soll) nclip++; }
+        } else if (d <= DMIN) u = -amax;                                   // naiv: Vollbremsung erst in der Zone
+        v = Math.max(0, v + u * dt); d -= v * dt; t += dt;
+        dmin = Math.min(dmin, d); if (d < DMIN) zone = true;
+      }
+      if (d <= 0) { hit = true; dmin = 0; pts.push([0, v]); } else pts.push([d, v]);
+      // Zeichnung
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, 'text-anchor': 'start', class: 't-sm s-muted' }, 'v in m/s'));
+      for (let dd = 2; dd <= DMAX; dd += 2) svg.append(el('text', { x: X(dd), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, dd));
+      for (let vv = 1; vv <= VMAX; vv += 1) svg.append(el('text', { x: P - 6, y: Y(vv) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, vv));
+      let lim = '';
+      for (let dd = DMIN; dd <= DMAX; dd += 0.1) { const vv = Math.sqrt(2 * amax * (dd - DMIN)); if (vv <= VMAX) lim += X(dd).toFixed(1) + ',' + Y(vv).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: lim, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+        el('text', { x: X(DMAX) - 4, y: Y(Math.min(VMAX, Math.sqrt(2 * amax * (DMAX - DMIN)))) - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'wahre Grenze √(2a(d − d_min))'));
+      if (index) {
+        const dEnd = Math.min(DMAX, DMIN + k * VMAX);
+        svg.append(el('line', { x1: X(DMIN), y1: Y(0), x2: X(dEnd), y2: Y((dEnd - DMIN) / k), stroke: 'var(--accent)', 'stroke-width': 2 }),
+          el('text', { x: X(dEnd) - 4, y: Y((dEnd - DMIN) / k) + 14, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'φ = 0'));
+      }
+      svg.append(el('polyline', { points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1], VMAX)).toFixed(1)).join(' '), class: 'traj ' + (zone ? 'bad' : 'ok') }),
+        el('circle', { cx: X(d0), cy: Y(v0), r: 4, fill: 'var(--ink)' }));
+      if (hit) svg.append(el('text', { x: X(DMIN) + 8, y: Y(VMAX) + 40, class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      // Ablesen
+      const vhalt = k * amax - ETA;
+      $('#phase-min').textContent = de(dmin, 2); $('#phase-vmax').textContent = index ? de(Math.max(0, vhalt), 2) : '–';
+      $('#phase-urteil').textContent = hit ? 'Kollision' : zone ? 'Zone verletzt' : 'Sicher';
+      let msg;
+      if (!index) msg = hit || zone ? 'Die naive Strategie bremst erst in der Zone. Bei Δt = ' + de(dt, 2) + ' s und v₀ = ' + de(v0, 1) + ' m/s ist das zu spät; der Bremsweg v²/(2a) beginnt erst am Rand.' : 'Hier reicht es nur, weil das Fahrzeug langsam genug ist, dass der Bremsweg in die Zone passt. Erhöhe v₀ oder Δt.';
+      else if (zone) msg = nclip ? 'Die Vorgabe φ̇ = −η war in ' + nclip + ' Schritten nicht realisierbar: (v + η)/k übersteigt a_max. Wähle k größer als (v + η)/a_max.' : 'Verletzung trotz realisierbarer Vorgabe: Die Abtastzeit Δt lässt φ zwischen zwei Entscheidungen über null steigen. Verkleinere Δt oder vergrößere η.';
+      else msg = 'Die Bahn trifft die Gerade φ = 0 und gleitet an ihr entlang, bis das Fahrzeug steht. Die Menge {φ ≤ 0} ist haltbar, solange v ≤ k·a_max − η = ' + de(vhalt, 2) + ' m/s; darüber reicht a_max nicht, um φ̇ ≤ 0 zu halten.';
+      $('#phase-msg').textContent = msg;
+    };
+    ['d0', 'v0', 'a', 'k', 'dt'].forEach(i => $('#phase-' + i).addEventListener('input', draw));
+    $('#phase-index').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 2: Pendel als Doppelintegrator, Entwurf 1 (naive Abstoßung) gegen Entwurf 2 (Index mit kθθ̇) --- */
+  const pendel = $('#pendel');
+  if (pendel) {
+    const svg = $('#pendel-svg'), W = 640, H = 300, P = 44, LIM = Math.PI / 2, R = 3, ETA = 0.5, DT = 0.01, T = 12;
+    const X = th => P + (W - P - 10) * (th + R) / (2 * R), Y = w => H - 30 - (H - 50) * (w + R) / (2 * R);
+    const draw = () => {
+      const ref = +$('#pendel-ref').value, w0 = +$('#pendel-w0').value, k = +$('#pendel-k').value, umax = +$('#pendel-umax').value, d2 = $('#pendel-design').checked;
+      $('#pendel-ref-out').textContent = de(ref, 2); $('#pendel-w0-out').textContent = de(w0, 1); $('#pendel-k-out').textContent = de(k, 2); $('#pendel-umax-out').textContent = de(umax, 1);
+      let th = 0, w = w0, mx = 0, nclip = 0, umx = 0, pts = [];
+      for (let i = 0; i < T / DT; i++) {
+        if (i % 4 === 0) pts.push([th, w]);
+        let u = -(th - ref) - w;                                         // nominaler PD-Regler (Verstärkung 1, 1)
+        if (d2) {
+          const phi = th * th - LIM * LIM + k * th * w;
+          if (phi >= 0 && Math.abs(th) > 1e-6) { const soll = (-ETA - 2 * th * w - k * w * w) / (k * th); u = clip(soll, -umax, umax); if (u !== soll) nclip++; }
+        } else if (Math.abs(th) >= LIM) u = -umax * Math.sign(th);        // naive Abstoßung am Rand
+        u = clip(u, -umax, umax);
+        w += u * DT; th += w * DT; mx = Math.max(mx, Math.abs(th)); umx = Math.max(umx, Math.abs(u));
+      }
+      const verletzt = mx > LIM + 1e-9;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(-R), y: Y(R), width: X(-LIM) - X(-R), height: Y(-R) - Y(R), class: 's-fail' }),
+        el('rect', { x: X(LIM), y: Y(R), width: X(R) - X(LIM), height: Y(-R) - Y(R), class: 's-fail' }),
+        el('text', { x: X(2.25), y: Y(R) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'unsicher'),
+        el('text', { x: X(-2.25), y: Y(R) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'unsicher'),
+        el('line', { x1: X(-R), y1: Y(0), x2: X(R), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(-R), x2: X(0), y2: Y(R), class: 'axis' }),
+        el('text', { x: X(R), y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Winkel θ in rad'), el('text', { x: X(0) + 6, y: Y(R) + 4, class: 't-sm s-muted' }, 'θ̇'),
+        el('text', { x: X(LIM), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'π/2'), el('text', { x: X(-LIM), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, '−π/2'),
+        el('line', { x1: X(ref), y1: Y(-R), x2: X(ref), y2: Y(R), stroke: 'var(--muted)', 'stroke-dasharray': '3 3' }),
+        el('text', { x: X(ref) + 4, y: Y(-R) - 4, class: 't-sm s-muted' }, 'θ_ref'));
+      if (d2) {
+        for (const s of [1, -1]) {
+          let pl = '';
+          for (let a = 0.12; a <= LIM; a += 0.01) { const ww = (LIM * LIM - a * a) / (k * a); if (Math.abs(ww) <= R) pl += X(s * a).toFixed(1) + ',' + Y(s * ww).toFixed(1) + ' '; }
+          svg.append(el('polyline', { points: pl, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+        }
+        svg.append(el('text', { x: X(1.0), y: Y(-0.3), class: 't-sm', fill: 'var(--accent)' }, 'φ = 0'));
+      }
+      svg.append(el('polyline', { points: pts.map(p => X(clip(p[0], -R, R)).toFixed(1) + ',' + Y(clip(p[1], -R, R)).toFixed(1)).join(' '), class: 'traj ' + (verletzt ? 'bad' : 'ok') }),
+        el('circle', { cx: X(0), cy: Y(w0), r: 4, fill: 'var(--ink)' }));
+      $('#pendel-max').textContent = de(mx, 3); $('#pendel-clip').textContent = d2 ? String(nclip) : '–'; $('#pendel-u').textContent = de(umx, 2) + ' / ' + de(umax, 1);
+      $('#pendel-urteil').textContent = verletzt ? 'Grenze überschritten' : 'Sicher';
+      let msg;
+      if (!d2) msg = verletzt ? 'Entwurf 1 reagiert erst bei |θ| = π/2. Mit der Geschwindigkeit am Rand schwingt der Stab um θ̇²/(2·u_max) über, hier ' + de(mx - LIM, 3) + ' rad bei u_max = ' + de(umax, 1) + ', bevor das Gegenmoment wirkt: die Singularität, weil u auf θ̈ wirkt und nicht auf θ.' : 'Der PD-Regler erreicht den Rand hier gar nicht (u_max = ' + de(umax, 1) + '). Setze θ_ref über π/2 oder gib dem Stab eine Startgeschwindigkeit.';
+      else if (verletzt) msg = nclip ? 'Die Vorgabe φ̇ = −η war in ' + nclip + ' Schritten nicht realisierbar: u_max reicht nicht. Vergrößere k (früher eingreifen) oder u_max.' : 'Kleine Überschreitung durch die Abtastung mit 0,01 s; η oder k etwas erhöhen.';
+      else msg = 'Entwurf 2 greift ein, sobald φ = θ² − (π/2)² + kθθ̇ null wird, also vor dem Rand, je früher, desto schneller der Stab nach außen schwingt. Die Bahn bleibt in {φ ≤ 0} ∩ X_S; ' + (nclip ? 'u_max = ' + de(umax, 1) + ' rad/s² hat die Vorgabe φ̇ = −η in ' + nclip + ' Schritten begrenzt, ohne dass der Rand fiel.' : 'u_max = ' + de(umax, 1) + ' rad/s² hat in jedem Schritt gereicht.');
+      $('#pendel-msg').textContent = msg;
+    };
+    ['ref', 'w0', 'k', 'umax'].forEach(i => $('#pendel-' + i).addEventListener('input', draw));
+    $('#pendel-design').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 1 · Sicherheit als Nebenbedingung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-1">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span class="eyebrow">Teil II · Lektion 1 von 11</span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sicherheit als Nebenbedingung</h1>
+    <p class="lead">Teil I fragt: Ist das System sicher? Teil II fragt: Wie baut man ein System, das sicher ist? Diese Lektion klärt, was „sicher“ in der Robotik heißt, modelliert den Roboter als Agenten im Regelkreis und geht an einer Fallstudie zur Mensch-Roboter-Zusammenarbeit die vier Schritte Problem, Entwurf, Verifikation und Validierung durch.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 1 · Einführung in die Validierung: Dort stehen System, Spezifikation und Validierungsalgorithmus. Hier kommt die Frage hinzu, wie der Entwurf die Spezifikation von vornherein einhält, und welches Modul des Roboters man dafür überhaupt prüfen kann.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Vorträge</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Sicherheit ist eine <b>Nebenbedingung</b> <span class="en">(constraint)</span>, kein Ziel: Der Zustand muss in einer abgeschlossenen Menge X_S bleiben. Daraus folgen zwei Probleme: <b>Vorwärtsinvarianz</b> (nie verlassen) und <b>Konvergenz in endlicher Zeit</b> (zurückkehren).</span></li>
+      <li><span class="n">2</span><span>Der Roboter ist ein <b>Agent im Regelkreis</b>: Er sieht y, wählt u, die Welt antwortet mit x. Entwurf heißt, den Regler g: y → u zu finden. Verifikation heißt, zu prüfen, ob die Trajektorie unter g die Spezifikation S immer erfüllt.</span></li>
+      <li><span class="n">3</span><span><b>Modular</b> (Wahrnehmung, Vorhersage, Planung, Regelung) ist prüfbar und erweiterbar, <b>Ende-zu-Ende</b> spart Handarbeit, braucht viele Daten und ist schwer zu verifizieren. Für Garantien nimmt Liu die modulare Architektur.</span></li>
+      <li><span class="n">4</span><span>In der Fallstudie lässt sich Sicherheit nur am <b>Regelungsmodul</b> zeigen, und nur unter Annahmen: Wahrnehmung perfekt, Mensch im vorhergesagten Bereich, Unsicherheit der Dynamik beschränkt. Validiert wird mit <b>VR und Puppe</b>, bevor ein Mensch in die Nähe darf.</span></li>
+      <li><span class="n">5</span><span>„Stopp, wenn du die unsichere Zone betrittst“ reicht nicht: Ein Fahrzeug mit 3 m/s und 5 m/s² Bremsverzögerung braucht 0,9 m Bremsweg plus Reaktionsweg. Die <b>sichere Menge</b> ist kleiner als die Menge, die die Nebenbedingung erlaubt. Das ist der Einstieg in Lektion 2.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="Vier Schritte der Fallstudie: Problem, Entwurf, Verifikation, Validierung, mit Rückkopplung von der Validierung zum Entwurf">
+        <defs><marker id="l1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="175" height="100" rx="8" class="s-box"/><text x="97" y="66" text-anchor="middle" class="t-sm s-muted">SCHRITT 1</text><text x="97" y="90" text-anchor="middle" class="t-b">Problem</text><text x="97" y="110" text-anchor="middle" class="t-sm">Mensch und Roboter teilen</text><text x="97" y="127" text-anchor="middle" class="t-sm">den Arbeitsraum</text>
+        <rect x="215" y="40" width="175" height="100" rx="8" class="s-acc"/><text x="302" y="66" text-anchor="middle" class="t-sm s-muted">SCHRITT 2</text><text x="302" y="90" text-anchor="middle" class="t-b">Entwurf</text><text x="302" y="110" text-anchor="middle" class="t-sm">Wahrnehmung, Vorhersage,</text><text x="302" y="127" text-anchor="middle" class="t-sm">Planung, sichere Regelung</text>
+        <rect x="420" y="40" width="175" height="100" rx="8" class="s-safe"/><text x="507" y="66" text-anchor="middle" class="t-sm s-muted">SCHRITT 3</text><text x="507" y="90" text-anchor="middle" class="t-b">Verifikation</text><text x="507" y="110" text-anchor="middle" class="t-sm">Beweis am Modell,</text><text x="507" y="127" text-anchor="middle" class="t-sm">modulweise, unter Annahmen</text>
+        <rect x="625" y="40" width="165" height="100" rx="8" class="s-rob"/><text x="707" y="66" text-anchor="middle" class="t-sm s-muted">SCHRITT 4</text><text x="707" y="90" text-anchor="middle" class="t-b">Validierung</text><text x="707" y="110" text-anchor="middle" class="t-sm">VR, dann Puppe,</text><text x="707" y="127" text-anchor="middle" class="t-sm">dann Mensch</text>
+        <path d="M185 90 L213 90" class="s-line" marker-end="url(#l1a)"/><path d="M390 90 L418 90" class="s-line" marker-end="url(#l1a)"/><path d="M595 90 L623 90" class="s-line" marker-end="url(#l1a)"/>
+        <path d="M707 140 C707 195 302 195 302 142" class="s-line" marker-end="url(#l1a)"/><text x="505" y="185" text-anchor="middle" class="t-sm s-muted">Annahme verletzt? Zurück zum Entwurf</text>
+      </svg>
+      </div>
+      <figcaption>Die Fallstudie dieser Lektion in vier Schritten. Teil I des Kurses lebt in Schritt 3 und 4; Teil II baut Schritt 2 so, dass Schritt 3 gelingen kann.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorträge und Videos</h2>
+    <p>Zur Lektion passt der erste Teil von Changliu Lius Vortrag im <a href="https://www.youtube.com/watch?v=x4tladU50lU"><b>Princeton Robotics Seminar</b></a> („Ensuring Robot Safety Through Safety Index Synthesis“, bis Minute 11). Der Rest des Vortrags gehört zu Lektion 2. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="x4tladU50lU"></div>
+    <details class="overview">
+      <summary><span class="ttl">Der Vortrag im Überblick (Minute 1 bis 11)<span class="oneline">6 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=70s" data-v="x4tladU50lU" data-t="70"><span class="t">1:10</span></a><span><b>Motivation.</b> Drei Anwendungen aus dem Labor: ein Roboterarm, der beim Zusammenbau eines Möbelstücks Werkzeug reicht und Gesten versteht; ein Roboterhund mit bis zu 3 m/s, der bei diesem Tempo nichts rammen darf; ein Humanoid, der per Teleoperation menschliche Bewegung nachahmt und dabei stabil bleiben muss. In allen Fällen ist Sicherheit „das Fundament unter dem Fundament“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=290s" data-v="x4tladU50lU" data-t="290"><span class="t">4:50</span></a><span><b>Sicherheit als Erfüllung von Nebenbedingungen.</b> Mathematisch ist Sicherheit ein Problem der Nebenbedingungen. Die Spezifikation ist eine zustandsweise Bedingung, eine abgeschlossene Menge im Zustandsraum. Temporallogik könnte komplexeres Verhalten ausdrücken, der Vortrag bleibt bei zustandsweisen Bedingungen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=325s" data-v="x4tladU50lU" data-t="325"><span class="t">5:25</span></a><span><b>Zwei Probleme.</b> Vorwärtsinvarianz: Startet das System in der sicheren Menge, soll die Trajektorie sie nie verlassen. Konvergenz in endlicher Zeit: Startet es außerhalb, soll es in endlicher Zeit zurückkehren. Der Vortrag konzentriert sich auf die Vorwärtsinvarianz.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=365s" data-v="x4tladU50lU" data-t="365"><span class="t">6:05</span></a><span><b>Der naive Weg: ein unendlicher Horizont.</b> Man könnte ein Ziel J über die ganze Zukunft optimieren und an jedem Zeitpunkt die Nebenbedingung fordern. Das ist bei nichtlinearer Dynamik und Unsicherheit praktisch nicht lösbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=445s" data-v="x4tladU50lU" data-t="445"><span class="t">7:25</span></a><span><b>Virtuelle und echte Zeit.</b> Das Standardbild der modellprädiktiven Regelung: In der virtuellen Zeit rechnet man einige Schritte voraus, in der echten Zeit setzt man den ersten Schritt um und rechnet neu. So zerlegt man das unendliche Problem in viele endliche.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=x4tladU50lU&t=510s" data-v="x4tladU50lU" data-t="510"><span class="t">8:30</span></a><span><b>Fahrzeug vor dem Hindernis: „zu spät“.</b> Zustand sind Abstand und Geschwindigkeit, die Verzögerung ist auf 10 begrenzt. Mit einem Vorschauhorizont von zwei Schritten merkt die Optimierung erst dann, dass sie bremsen muss, wenn es nicht mehr reicht. Ein Horizont von 100 Schritten hilft hier, ist aber kein systematischer Ausweg. Die zwei systematischen Auswege kommen in Lektion 2.</span></li>
+      </ul></div>
+    </details>
+    <p>Die Validierung mit einem echten Menschen, auf die Lius Folien verweisen, zeigt das Laborvideo <a href="https://www.youtube.com/watch?v=hEgJOmRkAKg"><b>„Smooth human robot collaboration“</b></a> (Intelligent Control Lab, einbettbar). Für die Vorlesungen 1 und 2 von CMU 16-883 und für die Vorlesungen von Andrea Bajcsy (CMU 16-886) gibt es keine Aufzeichnungen, nur Folien und Notizen (Kursseiten geprüft am 2026-12-04).</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was Sicherheit heißt<span class="oneline">Eine Menge, die der Zustand nie verlassen darf, und zwei Probleme, die daraus folgen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu definiert Sicherheit als <b>Erfüllung von Nebenbedingungen</b> <span class="en">(constraint satisfaction)</span>. Die Spezifikation ist eine Menge X_S im Zustandsraum, abgeschlossen und bekannt. Sicher heißt: Der Zustand x(t) liegt zu jeder Zeit in X_S. Das ist eine <b>zustandsweise</b> Bedingung <span class="en">(statewise constraint)</span>. Sie sagt nichts über Reihenfolgen oder Fristen; dafür bräuchte man Temporallogik, die Teil I in Kapitel 3 behandelt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Problem 1 · Vorwärtsinvarianz</h4><p>Startet x(t₀) in einer Teilmenge X_S* ⊆ X_S: Wie wählt man u(t), sodass x(t) ∈ X_S* für alle t &gt; t₀ bleibt?</p></div>
+          <div class="tile"><h4>Problem 2 · Konvergenz in endlicher Zeit</h4><p>Startet x(t₀) außerhalb von X_S*: Wie wählt man u(t), sodass x(t) ∈ X_S* für ein endliches t &gt; t₀ gilt?</p></div>
+          <div class="tile"><h4>Warum eine Teilmenge X_S*?</h4><p>Lius Frage auf der Folie. Antwort in Lektion 2: Nicht jeder Zustand in X_S lässt sich halten. Manche sind noch sicher, aber nicht mehr zu retten.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l3/folie-006.webp" alt="Folie 6 der Vorlesung 3: Problem Statement mit Vorwärtsinvarianz und Konvergenz in endlicher Zeit, rechts der Regelkreis aus Agent und physischer Welt" loading="lazy"><figcaption><b>Folie 6</b>: Die beiden Probleme in Lius Schreibweise. X_S ist bekannt, X_S* eine Teilmenge davon. Die Frage „Warum eine Teilmenge?“ steht klein daneben und wird in Lektion 2 beantwortet. <span class="src">Quelle: Liu, 16-883 L3.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Warum Sicherheit schwer zu garantieren ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Liu nennt drei Quellen und übersetzt sie in drei mathematische Eigenschaften:</p>
+            <ul>
+              <li><b>Komplexität der Umgebung</b> wird zu <b>hoher Dimension</b> des Zustandsraums.</li>
+              <li><b>Zufälligkeit der anderen</b> (Menschen, andere Fahrzeuge) wird zu <b>Stochastik</b>.</li>
+              <li><b>Physische Grenzen des eigenen Roboters</b> (Kraft, Beschleunigung, Gelenkanschläge) werden zu <b>Nichtlinearität</b>, auch Nichtkonvexität.</li>
+            </ul>
+            <p>Quer dazu liegt der Konflikt zwischen <b>begrenzter Rechenleistung</b> und der Forderung nach einer Reaktion <b>in Echtzeit</b>. Ein Beweis, der eine Stunde dauert, nützt dem Roboter nicht, der in 10 ms entscheiden muss.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l1/folie-019.webp" alt="Folie 19 der Vorlesung 1: drei Quellen der Schwierigkeit und ihre mathematischen Entsprechungen" loading="lazy"><figcaption><b>Folie 19</b>: Komplexität, Zufälligkeit und physische Grenzen werden zu hoher Dimension, Stochastik und Nichtlinearität; darunter der Konflikt zwischen Rechenleistung und Echtzeit. <span class="src">Quelle: Liu, 16-883 L1.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Drei Lesarten von Sicherheit und zwei Arten von Spezifikation</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Je nachdem, was man unter „sicher“ versteht, muss man etwas anderes charakterisieren:</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Lesart</th><th>Beispiel aus der Vorlesung</th><th>Was man dafür beschreiben muss</th></tr></thead>
+              <tbody>
+                <tr><td><b>Nebenbedingung erfüllbar</b> <span class="en">(constraint satisfiability)</span></td><td>Wer eine Grube sieht, springt nicht.</td><td>Eine bedingte Einschränkung des Aktionsraums</td></tr>
+                <tr><td><b>Robustheit</b> <span class="en">(robustness)</span></td><td>Das Fahrzeug fährt auch unter einem Angriff auf sein Kamerasystem normal weiter.</td><td>Den Bereich der Störungen</td></tr>
+                <tr><td><b>Erreichbarkeit</b> <span class="en">(reachability)</span></td><td>Das Fahrzeug hält immer Abstand zu anderen.</td><td>Die Menge der sicheren Zustände</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Spezifikation selbst kann <b>offen</b> sein, also eine statische Funktion von Messung zu Stellgröße betreffen (u muss in einem Bereich liegen, u darf bei kleinen Änderungen von y nicht springen), oder <b>geschlossen</b>, also eine Zeitreihe des Regelkreises (Stabilität: das System konvergiert zum Ziel; Erreichbarkeit: ein Zustand ist erreichbar; Robustheit: das gilt auch unter Störungen). Teil II arbeitet fast nur mit geschlossenen Spezifikationen.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-028.webp" alt="Folie 28 der Vorlesung 2: drei Lesarten von Sicherheit mit je einem Beispiel und der Größe, die man charakterisieren muss" loading="lazy"><figcaption><b>Folie 28</b>: Drei Lesarten, drei verschiedene Dinge, die man beschreiben muss: Aktionsraum, Störbereich, sichere Zustände. Der Rest des Teils II folgt der dritten Lesart. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l1/folie-032.webp" alt="Folie 32 der Vorlesung 1: offene Spezifikationen (statische Funktion) und geschlossene Spezifikationen (Zeitreihe)" loading="lazy"><figcaption><b>Folie 32</b>: Offene Spezifikationen beschreiben die Abbildung y → u, geschlossene das Verhalten des Regelkreises über die Zeit. <span class="src">Quelle: Liu, 16-883 L1.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Dieselbe Idee bei Fisac und Bajcsy: Fehlermenge und Sicherheit für alle Zeiten</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Der Übersichtsartikel von Hsu, Hu und Fisac schreibt dasselbe von der anderen Seite: Es gibt eine <b>Fehlermenge</b> F <span class="en">(failure set)</span>, und die Nebenbedingungsmenge ist ihr Komplement F^c. <b>Sicherheit für alle Zeiten</b> <span class="en">(all-time safety)</span> heißt x_k ∉ F für alle k. Bajcsy formuliert in ihrer Vorlesung 2 das Problem der sequentiellen Entscheidung mit Kosten und fügt die Zustandsbedingung x_t ∉ F hinzu.</p>
+                <p><b>Vorsicht mit den Vorzeichen.</b> Bei Liu ist X_S = {x : φ₀(x) ≤ 0}, sicher heißt also „kleiner gleich null“. Bei Bajcsy beschreibt eine Funktion h die sichere Menge mit h(x) ≥ 0, und bei Fisac ist der Wert V ≥ 0 sicher. Inhaltlich ist das dasselbe mit umgedrehtem Vorzeichen. Lektion 2 stellt dafür ein kleines Wörterbuch auf.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Der Roboter als Agent<span class="oneline">Ein Regelkreis, zwei Fachsprachen, und die Trennung von Entwurf und Verifikation.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Regelungstechnik und maschinelles Lernen beschreiben denselben Kreis mit verschiedenen Wörtern. Die Robotersoftware ist für die einen der <b>Regler</b> <span class="en">(controller)</span>, für die anderen der <b>Agent</b>. Hat die Software ein Ziel, heißt sie <b>optimaler Regler</b> oder <b>rationaler Agent</b>. Der Agent sendet eine Aktion u an die physische Welt und bekommt eine Wahrnehmung y zurück.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l1/folie-022.webp" alt="Folie 22 der Vorlesung 1: Tabelle mit den Begriffen aus Robotik, Regelungstechnik und Lernen, rechts der Regelkreis Agent und physische Welt" loading="lazy"><figcaption><b>Folie 22</b>: Robotersoftware = Regler = Agent; mit Ziel: optimaler Regler = rationaler Agent. Rechts der Kreis, der in allen Folien wiederkehrt. <span class="src">Quelle: Liu, 16-883 L1.</span></figcaption></figure>
+        <div class="note def"><b class="h">Schreibweise, die in Teil II gilt</b><p>Zustand x (bei Liu aufgeteilt in Roboter x_R, Umgebung x_E und Mensch x_H), Stellgröße u, Messung y, Prozessrauschen w, Messrauschen v. Dynamik x_(k+1) = f(x_k, u_k, w_k), Messung y_k = h(x_k, v_k), Kosten J = Σ_k l(x_k, u_k, x_(k+1)). Im Lernen heißt dasselbe Zustand s, Aktion a, Übergang T und Belohnung R, genau wie in Kapitel 2 von Teil I.</p></div>
+        <details>
+          <summary><span class="ttl">Entwurfsproblem und Verifikationsproblem</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Entwurf</h4><p>Finde den Regler g, eine Abbildung von y nach u, der die erwarteten Kosten E[J | y] minimiert, unter der Dynamik, der Messgleichung und u_k = g(x_k). Das ist die Aufgabe von Teil II.</p></div>
+              <div class="tile"><h4>Verifikation</h4><p>Gegeben eine Sicherheitsspezifikation S und alle möglichen Rauschwerte in Dynamik und Messung: Erfüllt die Trajektorie unter dem entworfenen g immer S? Das ist die Aufgabe von Teil I.</p></div>
+            </div>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l1/folie-029.webp" alt="Folie 29 der Vorlesung 1: Entwurfsproblem als Minimierung der erwarteten Kosten unter Dynamik, Messung und Regelgesetz" loading="lazy"><figcaption><b>Folie 29</b>: Das Entwurfsproblem. Minimiert werden die erwarteten Kosten gegeben die Messung; Nebenbedingungen sind Kostenfunktion, Dynamik, Messgleichung und Regelgesetz. <span class="src">Quelle: Liu, 16-883 L1.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l1/folie-030.webp" alt="Folie 30 der Vorlesung 1: Verifikationsproblem, gegeben Spezifikation S und alle Rauschwerte" loading="lazy"><figcaption><b>Folie 30</b>: Das Verifikationsproblem ist die Frage von Teil I: Hält die Trajektorie unter g die Spezifikation S für alle zugelassenen Rauschwerte? <span class="src">Quelle: Liu, 16-883 L1.</span></figcaption></figure>
+            <p><b>Eigene Einordnung:</b> Die beiden Folien sind die Naht zwischen den Kursteilen. Teil I nimmt g als gegeben und sucht Fehler oder Garantien. Teil II dreht die Reihenfolge um: Erst wird g so gebaut, dass die Nebenbedingung im Entwurf steckt, dann wird nur noch geprüft, ob die Annahmen des Entwurfs stimmen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Modular oder Ende-zu-Ende<span class="oneline">Vier Module und eine Lernschleife, oder ein Netz, das alles auf einmal macht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die <b>modulare Architektur</b> zerlegt den Agenten in Wahrnehmung, Vorhersage, Planung und Regelung. Ein Lernmodul darf jedes der vier Module verbessern. Die <b>Ende-zu-Ende-Architektur</b> <span class="en">(end-to-end)</span> bildet Messung direkt auf Aktion ab, meist mit einem großen Netz.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-013.webp" alt="Folie 13 der Vorlesung 2: modulare Architektur mit Wahrnehmung, Vorhersage, Planung, Regelung, einem Lernmodul und der physischen Welt" loading="lazy"><figcaption><b>Folie 13</b>: Die modulare Architektur, die Lius Labor als Composable Agent Toolbox veröffentlicht hat. Lernen (gestrichelt) wirkt auf alle vier Module. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th></th><th>Modular</th><th>Ende-zu-Ende</th></tr></thead>
+          <tbody>
+            <tr><td><b>Dafür</b></td><td>Interpretierbar, erweiterbar, Leistungsgarantie möglich</td><td>Wenig menschliche Arbeit</td></tr>
+            <tr><td><b>Dagegen</b></td><td>Entwurf kostet Handarbeit</td><td>Datenhungrig, schwer zu verifizieren</td></tr>
+          </tbody>
+        </table></div>
+        <p>Liu wählt für den Rest des Kurses die modulare Architektur, aus drei Gründen: Sie ist <b>leichter zu verifizieren</b>, sie nimmt <b>Vorwissen</b> auf, und sie erlaubt, bestehende Verfahren zu <b>integrieren</b>. Das Labor unten zeigt, warum die Verifikation modulweise überhaupt nur so funktioniert.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-016.webp" alt="Folie 16 der Vorlesung 2: Tabelle mit Vor- und Nachteilen von modularem und Ende-zu-Ende-Entwurf" loading="lazy"><figcaption><b>Folie 16</b>: Modular ist interpretierbar, erweiterbar und mit Leistungsgarantie, kostet aber Entwurfsarbeit; Ende-zu-Ende spart Arbeit, braucht Daten und lässt sich schwer verifizieren. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Die Sicherheitskette und ihre Annahmen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Jedes Modul trägt eine Annahme. Schalte sie einzeln aus und lies ab, welche Aussage über die Sicherheit des Gesamtsystems übrig bleibt. Die Logik folgt Lius Folien 30 und 31 zur modularen und zur System-Verifikation; die Zuordnung ist ein <b>eigenes, vereinfachtes Modell</b>.</p>
+            <div class="lab" id="kette">
+              <div class="row">
+                <label class="toggle" for="kette-wahr"><input type="checkbox" id="kette-wahr" checked> Wahrnehmung ist perfekt</label>
+                <label class="toggle" for="kette-vorh"><input type="checkbox" id="kette-vorh" checked> Mensch bleibt im vorhergesagten Bereich</label>
+                <label class="toggle" for="kette-plan"><input type="checkbox" id="kette-plan" checked> Planung liefert nur zulässige Bahnen</label>
+                <label class="toggle" for="kette-dyn"><input type="checkbox" id="kette-dyn" checked> Unsicherheit der Dynamik beschränkt und im Regelgesetz berücksichtigt</label>
+              </div>
+              <div class="fig"><svg id="kette-svg" viewBox="0 0 640 150" width="640" height="150" role="img" aria-label="Kette aus vier Modulen, jedes mit dem Zustand seiner Annahme"><defs><marker id="kette-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs><g id="kette-g"></g></svg></div>
+              <div class="readout"><div><b id="kette-urteil">–</b><span>Aussage über die Sicherheit des Systems</span></div><div><b id="kette-eff">–</b><span>Nebenwirkung auf das Verhalten</span></div></div>
+              <p id="kette-msg" class="en"></p>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Warum Planung und Regelung eine Hierarchie brauchen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein einziger Optimierer für alles scheitert an einer Kette aus Folgen: Wer <b>optimal</b> sein will, braucht einen <b>langen Horizont</b>; ein langer Horizont kostet <b>lange Rechenzeit</b>; währenddessen wächst die <b>Unsicherheit</b> über den Menschen; große Unsicherheit zwingt zu <b>konservativem</b> Verhalten. Liu zeichnet die Unsicherheit als Kegel, der mit der Zeit breiter wird.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-023.webp" alt="Folie 23 der Vorlesung 2: Unsicherheitskegel um die vorhergesagte Bahn des Menschen, geplante und ausgeführte Bahn des Roboters" loading="lazy"><figcaption><b>Folie 23</b>: Die Unsicherheit über den Menschen wächst mit dem Vorhersagehorizont. Ein Rahmen ohne Hierarchie kann daran scheitern. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <p>Die Antwort sind zwei Regler: ein <b>Effizienzregler</b> für die lange Planung mit grober Schätzung und ein <b>Sicherheitsregler</b> für die kurzfristige, reaktive Planung mit den Unsicherheiten. Zusammen sind sie nicht konservativ, vermeiden lokale Optima und nehmen die Unsicherheit ernst. In Lektion 3 wird der Sicherheitsregler zum Sicherheitsfilter.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-025.webp" alt="Folie 25 der Vorlesung 2: Effizienzregler für die lange Planung und Sicherheitsregler für die kurze, reaktive Planung" loading="lazy"><figcaption><b>Folie 25</b>: Effizienzregler (lang, grob) und Sicherheitsregler (kurz, reaktiv, mit Unsicherheit). Die ausgeführte Bahn weicht von der geplanten ab, wo der Mensch den Kegel verlässt. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Bajcsys Sicht: Filter als Hülle um undurchsichtige Policies</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Bajcsy begründet den Sicherheitsfilter in ihrer Vorlesung 2 mit vier Gründen, warum sicheres Entscheiden schwer ist. Der erste: Die Policies sind komplex und undurchsichtig, etwa Diffusionspolicies oder Vision-Sprach-Modelle, die Ende-zu-Ende gelernt wurden. Statt sie zu verifizieren, legt man eine <b>Hülle</b> <span class="en">(wrapper)</span> darum, die das Risiko überwacht und die Aktion anpasst: u* = π_nom, wenn sicher, sonst π_safe. Das ist dieselbe Hierarchie wie bei Liu, nur mit dem Effizienzregler als Blackbox. Fisac fasst den Filter als Überwachung plus Eingriff plus Rückfalloption zusammen. Lektion 3 baut ihn.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Fallstudie Mensch-Roboter in vier Schritten<span class="oneline">Problem, Entwurf, Verifikation, Validierung: Welches Modul lässt sich sicher nachweisen, und wie testet man ohne Menschen?</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lius Vorlesung 2 geht ein ganzes Projekt durch: Ein Roboterarm teilt den Arbeitsraum mit einem Menschen und soll effizient helfen, ohne ihn je zu berühren. Die vier Schritte sind dieselben wie im Überblicksbild.</p>
+        <div class="cols">
+          <div class="tile"><h4>1 · Problem</h4><p>Spezifikation: Abstand zwischen jedem Körperteil des Menschen und dem Roboter nie unter einer Schwelle. Zugleich soll der Roboter seine Aufgabe erledigen. Der Mensch ist unsicher vorherzusagen.</p></div>
+          <div class="tile"><h4>2 · Entwurf</h4><p>Modular: Wahrnehmung liefert die Pose des Menschen, Vorhersage einen Bereich künftiger Positionen, Planung eine Bahn aus einer konvexen zulässigen Menge, Regelung einen Safe-Set-Algorithmus, der den letzten Stellbefehl korrigiert.</p></div>
+          <div class="tile"><h4>3 · Verifikation</h4><p>Modulweise am Modell, dann für das System. Ergebnis: Sicherheit nachweisbar, wenn die Wahrnehmung perfekt ist und der Mensch im vorhergesagten Bereich bleibt.</p></div>
+          <div class="tile"><h4>4 · Validierung</h4><p>Erst in virtueller Realität, dann mit einer Puppe, erst zuletzt mit einem Menschen. Jede Stufe prüft eine Annahme, die die Verifikation nicht abdeckt.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Schritt 3: Welches Modul lässt sich sicher nachweisen?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Liu prüft jedes Modul einzeln und kommt zu drei verschiedenen Arten von Aussage:</p>
+            <ul>
+              <li><b>Planung:</b> Der Algorithmus der konvexen zulässigen Menge <span class="en">(convex feasible set)</span> erzeugt nie eine unzulässige oder unsichere Bahn. Das ist eine formale Aussage.</li>
+              <li><b>Vorhersage:</b> Nur eine probabilistische Aussage ist möglich: Das echte Verhalten des Menschen liegt <i>fast immer</i> im vorhergesagten Bereich.</li>
+              <li><b>Regelung:</b> Der Safe-Set-Algorithmus hält die sichere Menge, solange die Unsicherheiten der Dynamik beschränkt sind und im Regelgesetz vollständig berücksichtigt werden. Formal, aber unter einer Annahme.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-030.webp" alt="Folie 30 der Vorlesung 2: modulare Verifikation für Planung, Vorhersage und Regelung" loading="lazy"><figcaption><b>Folie 30</b>: Planung formal, Vorhersage nur probabilistisch, Regelung formal unter beschränkter Unsicherheit. Die Wahrnehmung fehlt in der Liste, weil sich für sie keine Aussage gewinnen lässt. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <p>Für das <b>System</b> gilt dann: Weil der letzte Stellbefehl immer durch das sichere Regelungsmodul läuft, ist die Sicherheit des Systems nachweisbar, sofern die Wahrnehmung perfekt ist und der Mensch im vorhergesagten Bereich bleibt. Die zwei Bedingungen sind genau die Annahmen, die das Labor in Abschnitt 3 ausschalten lässt.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-031.webp" alt="Folie 31 der Vorlesung 2: System-Verifikation, Sicherheit nachweisbar unter perfekter Wahrnehmung und korrekter Vorhersage" loading="lazy"><figcaption><b>Folie 31</b>: Die Sicherheit des Systems hängt an zwei Annahmen: perfekte Wahrnehmung und Mensch im vorhergesagten Bereich. Alles andere fängt das Regelungsmodul ab. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <div class="note limit"><b class="h">Was offen bleibt, in Lius eigenen Worten</b><p>Keine Aussage über Stabilität, nicht einmal modulweise. Keine formale Sicherheitsgarantie, weil die Vorhersage nur probabilistisch sicher ist. Die Wahrnehmung ist schwer zu verifizieren. Und ob die Implementierung fehlerfrei ist, also kein Softwarefehler drinsteckt, lässt sich kaum zeigen.</p></div>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-032.webp" alt="Folie 32 der Vorlesung 2: vier offene Probleme der Verifikation" loading="lazy"><figcaption><b>Folie 32</b>: Vier Lücken: Stabilität, formale Garantie, Wahrnehmung, Implementierung. Sie motivieren die Validierung im nächsten Schritt. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Schritt 4: Validierung mit VR und Puppe, bevor ein Mensch dabei ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Frage der Folie lautet: Wie schützt man Versuchspersonen in der frühen Phase? Antwort in zwei Stufen, die den Abstand zwischen Mensch und echtem Roboter schrittweise verringern.</p>
+            <ul>
+              <li><b>Validierung in virtueller Realität.</b> Die Bewegung des Menschen wird erfasst, der Mensch sieht den Roboter nur in der VR-Brille. In der ersten Variante läuft der Roboter als Simulator in Software, in der zweiten läuft die echte Hardware, aber räumlich getrennt. Der Mensch bewegt sich echt, der Roboter kann ihn nicht treffen.</li>
+              <li><b>Puppe statt Mensch.</b> Der Mensch führt eine Puppe (auf der Folie ein Teddybär), deren Bewegung erfasst wird, während die echte Hardware daneben arbeitet. Eine Notfallprüfung <span class="en">(emergency check)</span> in der Software löst bei Bedarf den Notstopp aus. Trifft der Roboter die Puppe, war die Verifikation unvollständig, und niemand ist verletzt.</li>
+              <li><b>Mensch.</b> Erst zuletzt arbeitet ein Mensch neben dem Roboter. Das Laborvideo „Smooth human robot collaboration“ zeigt diese Stufe.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-034.webp" alt="Folie 34 der Vorlesung 2: zwei Aufbauten für die VR-Validierung, mit Robotersimulator und mit Roboterhardware" loading="lazy"><figcaption><b>Folie 34</b>: VR-Validierung in zwei Varianten. Oben wird der Roboter simuliert, unten läuft die echte Hardware, aber der Mensch sieht sie nur in der Brille. (Die Figur ist ein Avatar, kein Foto.) <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-036.webp" alt="Folie 36 der Vorlesung 2: Aufbau mit Puppe, Bewegungserfassung, Roboterhardware, Notfallprüfung und Notstopp" loading="lazy"><figcaption><b>Folie 36</b>: Die Puppe nimmt den Platz des Menschen ein; die Notfallprüfung in der Software hängt am Notstopp der Hardware. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+            <p><b>Eigene Einordnung:</b> Im Sprachgebrauch von Teil I ist Schritt 3 Verifikation (Beweis am Modell unter Annahmen) und Schritt 4 Validierung (Prüfung, ob die Annahmen in der Wirklichkeit gelten). VR prüft Wahrnehmung und Vorhersage am echten Menschen; die Puppe prüft die echte Hardware samt Latenzen und Implementierung. Keine der beiden Stufen prüft den physischen Kontakt, etwa die Kraft beim Zusammenstoß.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Entwurf und Verifikation gehören zusammen: der ISO-Stil und der Lebenszyklus</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>In seinem Vortrag „Scaling Robot Safety“ ordnet Liu die Fallstudie in den Dreischritt der funktionalen Sicherheit nach ISO ein: <b>Risikoanalyse und Spezifikation</b> (Gefahrenquellen finden, Bedürfnisse in Systemanforderungen übersetzen), <b>Entwurf</b> (Regelverfahren, die die Spezifikation erfüllen), <b>Verifikation</b> (Prüfung und Validierung). Beispiele für Spezifikationen: keine Kollision, keine Überhitzung.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-005.webp" alt="Folie 5 des Vortrags Scaling Robot Safety: Risikoanalyse und Spezifikation, Entwurf, Verifikation; rechts zwei Beispielspezifikationen" loading="lazy"><figcaption><b>Folie 5</b>: Der ISO-artige Dreischritt. Teil I dieses Kurses ist der dritte Kasten, Teil II der zweite. <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+            <p>Über die Lebenszeit eines Roboters wiederholt sich das: <b>Entwurf</b>, <b>Training</b>, <b>Ausführung</b>, mit Rückkopplungen von der Ausführung ins Training und vom Entwurf direkt in die Ausführung. Lius Schlussfolie der Vorlesung 2 lautet: Entwurf und Verifikation zusammen denken, nicht nacheinander.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-044.webp" alt="Folie 44 der Vorlesung 2: Lebenszyklus mit Entwurfsphase, Trainingsphase und Ausführungsphase und zwei Rückkopplungen" loading="lazy"><figcaption><b>Folie 44</b>: Entwurf, Training, Ausführung. Die Pfeile zurück bedeuten: Was im Einsatz auffällt, ändert das Training und den Entwurf. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Warum „Stopp an der Grenze“ nicht reicht<span class="oneline">Ein Fahrzeug, ein Hindernis, eine Regel, die gut klingt und nicht funktioniert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lius Einstiegsbeispiel: Ein Fahrzeug fährt mit Geschwindigkeit v auf ein stehendes Hindernis zu, d ist der Abstand. Die unsichere Zone beginnt kurz vor dem Hindernis. Vorschlag: <i>Wenn das Fahrzeug die unsichere Zone betritt, hält es an.</i> Funktioniert das?</p>
+        <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-007.webp" alt="Folie 7 des Vortrags Scaling Robot Safety: Fahrzeug mit Geschwindigkeit v, Abstand d zum Hindernis, sichere und unsichere Zone, die Frage, ob die Stopp-Regel funktioniert" loading="lazy"><figcaption><b>Folie 7</b>: Sichere Zone links, unsichere Zone rechts, und die Regel „Beim Betreten der unsicheren Zone anhalten“. Die Antwort steht auf der nächsten Folie. <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+        <p>Nein. Ein Fahrzeug hält nicht sofort an. Beim Betreten der Zone ist es, je nach Tempo, schon zu spät. Die Regel übersieht <b>verborgene Faktoren und zeitliche Wirkungen</b>: <b>dynamische Grenzen</b> (die Verzögerung ist beschränkt), <b>Unsicherheiten</b> (Messung, Stellglied, Modell) und <b>driftenden Kontext</b> (die Welt ändert sich, während man bremst). Im d-v-Diagramm ist nur ein Teil der nominell sicheren Zone wirklich sicher: die <b>sichere invariante Menge</b> unterhalb der Kurve, die das newtonsche Gesetz vorgibt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/scaling/folie-008.webp" alt="Folie 8 des Vortrags Scaling Robot Safety: d-v-Diagramm mit sicherer invarianter Menge unter einer Kurve, darüber Zustände, die jetzt sicher sind, aber nicht zu retten; drei Kästen Dynamic Limits, Uncertainties, Drifting Context" loading="lazy"><figcaption><b>Folie 8</b>: Oberhalb der Kurve ist das Fahrzeug jetzt sicher, aber kein Manöver hält es in Zukunft sicher. Gründe: dynamische Grenzen, Unsicherheiten, driftender Kontext. <span class="src">Quelle: Liu, Vortrag „Scaling Robot Safety“.</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Rechnung dahinter</b><p>Mit konstanter Verzögerung a braucht ein Fahrzeug den Bremsweg v²/(2a). Kommt eine Reaktionszeit Δt dazu, in der es ungebremst weiterfährt, addiert sich v·Δt. Beispiel: v = 3 m/s, a = 5 m/s², Δt = 0,1 s ergibt 9/10 = 0,9 m plus 0,3 m, zusammen 1,2 m. Liegt die Grenze der unsicheren Zone nur 0,5 m vor dem Hindernis, kommt es zur Kollision. Im Vortrag nimmt Liu a = 10 und erhält als Grenzkurve d = v²/20.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Die Stopp-Regel am Hindernis</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug bremst erst, wenn es die Grenze der unsicheren Zone erreicht. Stell Geschwindigkeit, Verzögerung, Reaktionszeit und Breite der Zone ein und lies ab, ob es vor dem Hindernis steht. <b>Eigenes, vereinfachtes Modell:</b> konstante Verzögerung, kein Rauschen, eine Dimension.</p>
+            <div class="lab" id="stopp">
+              <div class="controls">
+                <label for="stopp-v">Geschwindigkeit v = <output id="stopp-v-out">3,0</output> m/s<input id="stopp-v" type="range" min="0.5" max="5" step="0.1" value="3"></label>
+                <label for="stopp-a">maximale Verzögerung a = <output id="stopp-a-out">5,0</output> m/s²<input id="stopp-a" type="range" min="1" max="10" step="0.5" value="5"></label>
+                <label for="stopp-dt">Reaktionszeit Δt = <output id="stopp-dt-out">0,10</output> s<input id="stopp-dt" type="range" min="0" max="0.3" step="0.02" value="0.1"></label>
+                <label for="stopp-d">Breite der unsicheren Zone = <output id="stopp-d-out">0,5</output> m<input id="stopp-d" type="range" min="0.1" max="3" step="0.1" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="stopp-svg" viewBox="0 0 640 170" width="640" height="170" role="img" aria-label="Fahrbahn mit Grenze der unsicheren Zone, Hindernis und dem Weg, den das Fahrzeug nach dem Bremsbefehl noch braucht"></svg></div>
+              <div class="readout"><div><b id="stopp-brems">0</b><span>Bremsweg v²/(2a) in m</span></div><div><b id="stopp-ges">0</b><span>Weg nach dem Bremsbefehl in m</span></div><div><b id="stopp-urteil">–</b><span>Ergebnis</span></div></div>
+              <p id="stopp-msg" class="en"></p>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Sicher, aber nicht zu retten: Bajcsys Fahrrad und Fisacs Drohne</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys vierter Grund, warum sicheres Entscheiden schwer ist, ist das <b>unvermeidliche Scheitern</b> <span class="en">(inevitable failure)</span>: Ein Fahrrad fährt mit 1 m/s auf ein Hindernis zu, die Bremsen tun nicht, es kann nur lenken. Es gibt Zustände, aus denen jede Lenkung in der Fehlermenge endet. Diese Zustände sind noch nicht in F, gehören aber zur unsicheren Menge.</p>
+            <p>Fisac nennt denselben Unterschied <b>sichere Menge gegen Nebenbedingungsmenge</b> <span class="en">(safe set vs. constraint set)</span>: Eine Drohne, die zu schnell auf eine Wand zufliegt, erfüllt die Nebenbedingung noch, ist aber nicht mehr sicher. Die sichere Menge ist die <b>kontroll-invariante</b> Teilmenge der Nebenbedingungsmenge: Aus jedem ihrer Zustände gibt es eine Aktion, die in ihr bleibt. Wie man sie findet, ist das Thema von Lektion 2.</p>
+            <details>
+              <summary><span class="ttl">Was das für einen Humanoiden bedeutet</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <div class="note robot"><b class="h">Eigene Übertragung</b><p>Bei einem Humanoiden ist „Abstand zum Menschen größer als 30 cm“ die Nebenbedingung. Die sichere Menge ist kleiner: Sie hängt von der Geschwindigkeit der Hand, von der Trägheit des Oberkörpers und davon ab, ob der Roboter bremsen kann, ohne zu fallen. Ein Humanoid, der mit voller Armgeschwindigkeit 35 cm vom Menschen entfernt ist, erfüllt die Nebenbedingung und ist trotzdem nicht mehr zu retten. Genau dort muss der Sicherheitsfilter schon eingreifen.</p></div>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Die Garantie gilt nur unter Annahmen</b><p>Die Fallstudie zeigt Sicherheit nur unter perfekter Wahrnehmung, Mensch im vorhergesagten Bereich und beschränkter, berücksichtigter Unsicherheit. Jede der drei Annahmen ist im Einsatz verletzbar. Die Verifikation sagt nicht, wie oft.</p></div>
+    <div class="note limit"><b class="h">Wahrnehmung und Implementierung bleiben unverifiziert</b><p>Liu nennt beides ausdrücklich: Für das Wahrnehmungsmodul gibt es keine Aussage, und ob die Software das Verfahren fehlerfrei umsetzt, lässt sich kaum zeigen. Teil I liefert hier Werkzeuge (Modellvalidierung in Kapitel 2, Laufzeitüberwachung in Kapitel 12), aber keine Garantie.</p></div>
+    <div class="note limit"><b class="h">Keine Stabilitätsaussage</b><p>Sicherheit (nie in F) und Stabilität (konvergiert zum Ziel) sind verschiedene Eigenschaften. Die modulare Verifikation liefert nicht einmal modulweise Stabilität. Ein Roboter, der sicher zittert, erfüllt die Spezifikation.</p></div>
+    <div class="note limit"><b class="h">VR und Puppe prüfen keinen Kontakt</b><p>Beide Stufen vermeiden Berührung. Was bei einem tatsächlichen Zusammenstoß passiert (Kraft, Nachgiebigkeit, Verletzung), bleibt ungeprüft. Für Humanoide, die Lasten tragen, ist das die eigentliche Frage.</p></div>
+    <div class="note limit"><b class="h">Zustandsweise Bedingungen reichen nicht für alles</b><p>Die Spezifikation „bleibe in X_S“ kann Fristen und Reihenfolgen nicht ausdrücken. Fisac nennt als offene Richtungen Lernen zur Laufzeit, Interaktion mit mehreren Agenten und hochdimensionale Zustandsdarstellungen.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, Vorträge)</th><th>Bajcsy (CMU 16-886)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th><th>Bansal (AA 276 / EE 599)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Was ist Sicherheit?</b></td><td>Zustand bleibt in einer abgeschlossenen Menge X_S = {φ₀ ≤ 0}; Vorwärtsinvarianz und Konvergenz in endlicher Zeit</td><td>Zustand x_t ∉ F in einem Problem sequentieller Entscheidung; vier Gründe, warum das schwer ist</td><td>Fehlermenge F, Sicherheit für alle Zeiten, sichere Menge als kontroll-invariante Teilmenge von F^c</td><td>Laut Kursbeschreibung Erreichbarkeit und Barrierefunktionen; der USC-Syllabus war am 2026-12-04 nicht abrufbar, nur die Stanford-Kursbeschreibung</td></tr>
+        <tr><td><b>Architektur</b></td><td>Modular mit Lernmodul; Hierarchie aus Effizienz- und Sicherheitsregler</td><td>Beliebige, auch undurchsichtige Policy plus Filter als Hülle</td><td>Aufgabenpolicy plus Filter aus Überwachung, Eingriff und Rückfall</td><td>nicht aus erster Hand bekannt</td></tr>
+        <tr><td><b>Nachweis</b></td><td>Modulweise: Planung formal, Vorhersage probabilistisch, Regelung formal unter Annahmen</td><td>Garantie über die sichere Menge und den sicheren Regler, unabhängig von der Policy</td><td>Vereinheitlichter Satz: Monitor plus Eingriff hält die Invarianz</td><td>nicht aus erster Hand bekannt</td></tr>
+        <tr><td><b>Validierung</b></td><td>VR, Puppe, Mensch; Notstopp als letzte Instanz</td><td>in den gelesenen Notizen nicht behandelt</td><td>Betriebsbereich (ODD) und Laufzeitüberwachung als Themen genannt</td><td>nicht aus erster Hand bekannt</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 1, 2 und 3, der Vortrag „Scaling Robot Safety“ (Folien) und das Princeton-Seminar (Transkript); Bajcsys Notizen zu Vorlesung 2 und 3/4; der Artikel von Hsu, Hu und Fisac vollständig. Zu Bansal nur die Stanford-Kursbeschreibung.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Verifikationsproblem</b> (Folie 30)</td><td>Kapitel 1: System, Spezifikation, Validierungsalgorithmus</td><td>Teil I ist genau dieses Problem; Teil II liefert das g, das dort geprüft wird</td></tr>
+        <tr><td><b>Dynamik x_(k+1) = f(x_k, u_k, w_k)</b></td><td>Kapitel 2: Übergangsmodell T(s′ | s, a)</td><td>Dieselbe Größe, einmal als Funktion mit Rauschen, einmal als Verteilung</td></tr>
+        <tr><td><b>Perfekte Wahrnehmung</b> als Annahme</td><td>Kapitel 2: Sensormodell O(o | s) und seine Validierung</td><td>Teil I prüft, wie weit die Annahme von der Wirklichkeit entfernt ist</td></tr>
+        <tr><td><b>Mensch im vorhergesagten Bereich</b></td><td>Kapitel 2: Modelle anderer Agenten; Kapitel 7: Fehlerwahrscheinlichkeit (folgt)</td><td>Aus „fast immer“ wird eine schätzbare Zahl</td></tr>
+        <tr><td><b>Zustandsweise Nebenbedingung</b></td><td>Kapitel 3: Temporallogik (folgt)</td><td>Teil I kann ausdrücken, was Teil II nicht kann: Fristen, Reihenfolgen</td></tr>
+        <tr><td><b>Notfallprüfung und Notstopp</b></td><td>Kapitel 12: Laufzeitüberwachung (folgt)</td><td>Die Puppe testet den Monitor, bevor er am Menschen gebraucht wird</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Annahmen als Monitore</b><p>Die drei Annahmen der Fallstudie (Wahrnehmung, Vorhersagebereich, Unsicherheitsschranke) sind heute Text auf einer Folie. Man könnte jede als Laufzeitmonitor bauen, der meldet, wenn sie verletzt ist, und messen, wie oft das bei einem Humanoiden im Alltag passiert. Das verbindet Lektion 1 direkt mit Kapitel 12 von Teil I.</p></div>
+    <div class="note idea"><b class="h">Modulare Verifikation für VLA-Policies</b><p>Ende-zu-Ende-Policies haben keine Module. Die Frage, ob man in ein Vision-Sprach-Aktions-Modell eine prüfbare Schnittstelle einziehen kann (etwa ein explizites Vorhersagemodul für den Menschen), ohne die Leistung zu verlieren, ist offen.</p></div>
+    <div class="note idea"><b class="h">Validierung mit Kontakt</b><p>VR und Puppe vermeiden Berührung. Für Humanoide, die Kisten übergeben, braucht es eine Stufe, die Kontaktkräfte misst, etwa mit instrumentierten Puppen. Welche Kraftgrenzen die Spezifikation setzen soll, ist eine Normfrage, die der Kurs nicht beantwortet.</p></div>
+    <div class="note idea"><b class="h">Die sichere Menge eines Humanoiden</b><p>Für das Fahrzeug ist die sichere Menge eine Kurve im d-v-Diagramm. Für einen Humanoiden mit Dutzenden Gelenken und der Nebenbedingung „nicht fallen, niemanden treffen“ ist sie unbekannt. Lektion 2 und die Lektionen zu gelernten Zertifikaten zeigen, womit man sie annähern könnte.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Wie breit muss die unsichere Zone sein? (15 Minuten, Papier oder Python)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein mobiler Roboter fährt mit v ∈ {1, 2, 3} m/s und bremst mit a ∈ {2, 5} m/s². Die Reaktionszeit ist 0,1 s. (a) Berechne für alle sechs Kombinationen den Weg, den er nach dem Bremsbefehl noch braucht. (b) Wie breit muss die unsichere Zone mindestens sein, damit die Regel „Stopp beim Betreten“ in allen Fällen reicht? (c) Welche Breite braucht man, wenn die Geschwindigkeit um 20 % unterschätzt wird?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Der Weg ist v·Δt + v²/(2a). Bei v = 3 und a = 2 sind das 0,3 + 2,25 = 2,55 m, der größte Wert; bei v = 1 und a = 5 nur 0,1 + 0,1 = 0,2 m. (b) 2,55 m. (c) Mit v = 3,6 statt 3: 0,36 + 3,24 = 3,6 m. Die Zone muss also nicht 20 % breiter sein, sondern etwa 41 %, weil der Bremsweg quadratisch in v ist.</p>
+        <pre>import itertools
+dt = 0.1
+for v, a in itertools.product([1, 2, 3], [2, 5]):
+    print(v, a, round(v*dt + v**2/(2*a), 3))
+print("mit 20 % Fehler:", round(3.6*dt + 3.6**2/(2*2), 3))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Wie oft verlässt der Mensch den vorhergesagten Bereich? (45 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Simuliere einen Menschen auf einer Linie: Position p, pro Schritt Bewegung aus einer Normalverteilung mit Standardabweichung 0,05 m, manchmal (Wahrscheinlichkeit 0,02 pro Schritt) ein Sprung von 0,3 m. Die Vorhersage sagt für die nächsten H Schritte ein Intervall p ± 0,1·√H voraus. (1) Miss über 10 000 Schritte, wie oft der Mensch das Intervall verlässt, für H = 1, 5, 20. (2) Der Roboter hält 0,4 m Abstand zum Intervallrand. Wie oft kommt er dem Menschen trotzdem näher als 0,2 m? (3) Was ändert sich, wenn die Sprungwahrscheinlichkeit 0 ist?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Ohne Sprünge liegt die Verletzungsrate nahe bei dem, was die Normalverteilung vorhersagt (für ±2σ etwa 5 %). Mit Sprüngen steigt sie bei kleinem H deutlich, weil ein Sprung von 0,3 m das Intervall ±0,1 sofort sprengt. Das ist Lius Satz „fast immer im vorhergesagten Bereich“ in Zahlen: Die Vorhersage ist nur probabilistisch sicher, und wie sicher, hängt vom Modell des Menschen ab, nicht vom Roboter.</p>
+        <pre>import numpy as np
+rng = np.random.default_rng(0)
+def lauf(H, p_sprung=0.02, n=10_000):
+    p = 0.0; verletzt = 0
+    for _ in range(n):
+        start = p
+        for _ in range(H):
+            p += rng.normal(0, 0.05) + (0.3 if rng.random() &lt; p_sprung else 0)
+        verletzt += abs(p - start) &gt; 0.1*np.sqrt(H)
+    return verletzt / n
+for H in (1, 5, 20): print(H, lauf(H), lauf(H, 0))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Die vier Schritte für einen Humanoiden (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid übergibt einem Menschen eine Kiste. Schreibe die Fallstudie in vier Schritten auf: (1) Problem und Spezifikation als Menge X_S, mit mindestens zwei Zustandsgrößen. (2) Entwurf mit den vier Modulen und der Angabe, welches Modul lernt. (3) Verifikation: Für jedes Modul die Art der Aussage (formal, probabilistisch, keine) und die Annahme dahinter. (4) Validierung: drei Stufen vor dem Menschen, und was jede Stufe prüft, was die vorige nicht konnte.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: X_S aus Abstand Hand–Mensch, Geschwindigkeit der Hand und Lage des Schwerpunkts über der Stützfläche. Wahrnehmung lernt (Pose des Menschen aus Kamera), daher keine Aussage. Vorhersage probabilistisch. Planung formal, wenn sie aus einer konvexen zulässigen Menge wählt. Regelung formal, wenn die Störungen (Kistengewicht, Reibung) beschränkt sind. Validierung: Simulation mit aufgezeichneten Menschenbewegungen, dann VR, dann Puppe mit Kraftsensoren; die letzte Stufe prüft als einzige den Kontakt.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Nebenbedingung</td><td>constraint</td><td>Bedingung, die zu jeder Zeit gelten muss, hier: x ∈ X_S</td></tr>
+        <tr><td>die sichere Menge</td><td>safe set</td><td>Menge von Zuständen, die der Roboter halten kann</td></tr>
+        <tr><td>die Fehlermenge</td><td>failure set</td><td>Zustände, die als Unfall gelten (Fisac, Bajcsy: F)</td></tr>
+        <tr><td>die Vorwärtsinvarianz</td><td>forward invariance</td><td>wer in der Menge startet, bleibt darin</td></tr>
+        <tr><td>die Konvergenz in endlicher Zeit</td><td>finite-time convergence</td><td>wer außerhalb startet, kehrt in endlicher Zeit zurück</td></tr>
+        <tr><td>die zustandsweise Bedingung</td><td>statewise constraint</td><td>Bedingung an jeden einzelnen Zustand, ohne Zeitbezug</td></tr>
+        <tr><td>der Agent / der Regler</td><td>agent / controller</td><td>die Robotersoftware, in zwei Fachsprachen</td></tr>
+        <tr><td>die Wahrnehmung</td><td>perception</td><td>Modul, das aus Messungen den Zustand schätzt</td></tr>
+        <tr><td>die Vorhersage</td><td>prediction</td><td>Modul, das künftige Zustände anderer Agenten schätzt</td></tr>
+        <tr><td>die Planung</td><td>planning</td><td>Modul, das eine Bahn über einen längeren Horizont wählt</td></tr>
+        <tr><td>die Regelung</td><td>control</td><td>Modul, das den Stellbefehl für den nächsten Schritt bestimmt</td></tr>
+        <tr><td>die modulare Architektur</td><td>modular architecture</td><td>Wahrnehmung, Vorhersage, Planung, Regelung als getrennte Module</td></tr>
+        <tr><td>Ende-zu-Ende</td><td>end-to-end</td><td>ein Modell von der Messung bis zur Aktion</td></tr>
+        <tr><td>die Verifikation</td><td>verification</td><td>Beweis am Modell, dass die Spezifikation gilt</td></tr>
+        <tr><td>die Validierung</td><td>validation</td><td>Prüfung, ob Modell und Annahmen zur Wirklichkeit passen</td></tr>
+        <tr><td>der Safe-Set-Algorithmus</td><td>safe set algorithm</td><td>Lius Regelverfahren, das den letzten Stellbefehl sicher macht (Lektion 2 und 3)</td></tr>
+        <tr><td>der Sicherheitsfilter</td><td>safety filter</td><td>Hülle um eine Policy, die unsichere Aktionen ersetzt (Lektion 3)</td></tr>
+        <tr><td>der Bremsweg</td><td>braking distance</td><td>v²/(2a) bei konstanter Verzögerung a</td></tr>
+        <tr><td>die kontroll-invariante Menge</td><td>control-invariant set</td><td>aus jedem Zustand gibt es eine Aktion, die in der Menge bleibt</td></tr>
+        <tr><td>der Notstopp</td><td>emergency stop</td><td>letzte Instanz der Hardware, ausgelöst von der Notfallprüfung</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 1 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">← Übersicht</a>
+    <span class="eyebrow">Als Nächstes: Lektion 2 · Sichere Menge, Sicherheitsindex, Phasenporträt</span>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 1 bis 3 (Folien, C. Liu) · Vortrag „Scaling Robot Safety“ (Folien) · Princeton Robotics Seminar (Transkript) · CMU 16-886, Vorlesung 2 und 3/4 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Was heißt „Sicherheit“ in Lius Definition?', opts: ['Die Kosten J bleiben unter einer Schwelle, die der Entwickler vorgibt', 'Der Zustand bleibt zu jeder Zeit in einer abgeschlossenen Menge X_S', 'Der Roboter erreicht sein Ziel, ohne dabei die Spezifikation zu verletzen', 'Die Policy ist interpretierbar und lässt sich modulweise prüfen'], a: 1, why: 'Sicherheit ist eine zustandsweise Nebenbedingung: x(t) ∈ X_S für alle t. Ziel und Kosten sind davon getrennt.' },
+  { q: 'Das System startet außerhalb der sicheren Menge. Welches Problem stellt Liu dafür?', opts: ['Vorwärtsinvarianz: Es darf die Menge nie wieder verlassen', 'Stabilität: Es muss zum Gleichgewicht konvergieren', 'Konvergenz in endlicher Zeit: Es muss in endlicher Zeit zurückkehren', 'Robustheit: Es muss Störungen in der Messung verkraften'], a: 2, why: 'Problem 2 ist die Konvergenz in endlicher Zeit. Problem 1, die Vorwärtsinvarianz, setzt voraus, dass man schon in der Menge ist.' },
+  { q: 'Welches Begriffspaar bezeichnet dieselbe Sache in Regelungstechnik und Lernen?', opts: ['Optimaler Regler und rationaler Agent', 'Prozessrauschen und Belohnung', 'Messung y und Aktion a', 'Regler und Übergangsmodell T'], a: 0, why: 'Robotersoftware mit Ziel heißt in der Regelungstechnik optimaler Regler und im Lernen rationaler Agent.' },
+  { q: 'Welche Aufgabe gehört zu Teil II dieses Kurses?', opts: ['Prüfen, ob die Trajektorie unter einem gegebenen g die Spezifikation S erfüllt', 'Aus Daten ein Modell der Dynamik lernen und es validieren', 'Die Wahrscheinlichkeit eines Fehlers mit Importance Sampling schätzen', 'Den Regler g von y nach u so entwerfen, dass S im Entwurf steckt'], a: 3, why: 'Teil II entwirft g. Prüfen, modellieren und schätzen sind Aufgaben von Teil I.' },
+  { q: 'Warum wählt Liu die modulare Architektur, obwohl sie mehr Entwurfsarbeit kostet?', opts: ['Weil sie weniger Daten braucht und deshalb schneller trainiert', 'Weil Ende-zu-Ende-Modelle in Echtzeit zu langsam rechnen', 'Weil sie leichter zu verifizieren ist, Vorwissen aufnimmt und Verfahren integriert', 'Weil sie ohne Lernmodul auskommt und deshalb deterministisch ist'], a: 2, why: 'Die drei Gründe der Folie. Das Lernmodul bleibt, es wirkt auf alle vier Module.' },
+  { q: 'Für welches Modul der Fallstudie gibt es nur eine probabilistische Aussage?', opts: ['Für die Regelung, weil der Safe-Set-Algorithmus mit Rauschen rechnet', 'Für die Vorhersage, weil der Mensch nur fast immer im Bereich bleibt', 'Für die Planung, weil die zulässige Menge geschätzt wird', 'Für die Wahrnehmung, weil die Kamera ein Rauschmodell hat'], a: 1, why: 'Die Vorhersage des Menschen ist nur „fast immer“ richtig. Planung und Regelung sind formal, die Wahrnehmung hat gar keine Aussage.' },
+  { q: 'Unter welchen zwei Annahmen ist die Sicherheit des Gesamtsystems nachweisbar?', opts: ['Modell exakt und Rechenzeit unbegrenzt', 'Planung konvex und Lernen abgeschaltet', 'Stabilität bewiesen und Implementierung fehlerfrei', 'Wahrnehmung perfekt und Mensch im vorhergesagten Bereich'], a: 3, why: 'Folie 31: Der letzte Stellbefehl läuft durch das sichere Regelungsmodul; dann reichen diese zwei Annahmen.' },
+  { q: 'Was prüft die Validierung mit der Puppe, was die VR-Validierung nicht prüfen kann?', opts: ['Die echte Hardware samt Latenzen, Notfallprüfung und Notstopp', 'Die Vorhersage des Menschen, weil die Puppe sich wie ein Mensch bewegt', 'Die Stabilität des Reglers, weil die Puppe Kräfte überträgt', 'Die Kalibrierung der Kamera, weil die Puppe stillsteht'], a: 0, why: 'In der VR arbeitet der Roboter simuliert oder getrennt vom Menschen. Mit der Puppe läuft die echte Hardware im echten Arbeitsraum, inklusive Notstopp.' },
+  { q: 'v = 2 m/s, a = 4 m/s², Δt = 0,1 s. Welchen Weg braucht das Fahrzeug nach dem Bremsbefehl?', opts: ['0,5 m', '0,6 m', '0,7 m', '1,0 m'], a: 2, why: 'v·Δt + v²/(2a) = 0,2 + 4/8 = 0,2 + 0,5 = 0,7 m.' },
+  { q: 'Fisac unterscheidet sichere Menge und Nebenbedingungsmenge. Was ist der Unterschied?', opts: ['Die sichere Menge enthält zusätzlich die Zustände, aus denen man zurückkehren kann', 'Die sichere Menge ist die kontroll-invariante Teilmenge der Nebenbedingungsmenge', 'Die Nebenbedingungsmenge ist probabilistisch, die sichere Menge ist deterministisch', 'Die Nebenbedingungsmenge gilt für Planung, die sichere Menge für Regelung'], a: 1, why: 'Manche Zustände erfüllen die Nebenbedingung, sind aber nicht mehr zu retten. Die sichere Menge lässt sie weg.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+
+  /* --- Labor 1: Sicherheitskette (nach Liu, Vorlesung 2, Folien 30 und 31) --- */
+  const kette = $('#kette');
+  if (kette) {
+    const g = $('#kette-g');
+    const ids = ['wahr', 'vorh', 'plan', 'dyn'];
+    const draw = () => {
+      const on = {}; ids.forEach(i => { on[i] = $('#kette-' + i).checked; });
+      g.replaceChildren();
+      const mods = [['Wahrnehmung', on.wahr], ['Vorhersage', on.vorh], ['Planung', on.plan], ['Regelung', on.dyn]];
+      mods.forEach((m, i) => {
+        const x = 14 + i * 157;
+        g.append(el('rect', { x, y: 30, width: 138, height: 58, rx: 8, class: m[1] ? 's-safe' : 's-fail' }),
+          el('text', { x: x + 69, y: 54, 'text-anchor': 'middle', class: 't-b' }, m[0]),
+          el('text', { x: x + 69, y: 74, 'text-anchor': 'middle', class: 't-sm s-muted' }, m[1] ? 'Annahme gilt' : 'Annahme verletzt'));
+        if (i < 3) g.append(el('path', { d: 'M' + (x + 138) + ' 59 L' + (x + 155) + ' 59', class: 's-line', 'marker-end': 'url(#kette-ar)' }));
+      });
+      g.append(el('path', { d: 'M485 88 C485 130 83 130 83 90', class: 's-line', 'stroke-dasharray': '4 4', 'marker-end': 'url(#kette-ar)' }),
+        el('text', { x: 284, y: 128, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Stellbefehl an die physische Welt, Messung zurück'));
+      let urteil, msg;
+      if (!on.wahr) { urteil = 'Keine Aussage'; msg = 'Ohne perfekte Wahrnehmung rechnet das Regelungsmodul mit einem falschen Zustand. Liu nennt die Wahrnehmung das Modul, für das sich keine Aussage gewinnen lässt.'; }
+      else if (!on.dyn) { urteil = 'Keine Garantie'; msg = 'Der Safe-Set-Algorithmus hält die sichere Menge nur, wenn die Unsicherheit der Dynamik beschränkt ist und im Regelgesetz vollständig berücksichtigt wird (Folie 30).'; }
+      else if (!on.vorh) { urteil = 'Nur probabilistisch'; msg = 'Der Mensch bleibt fast immer im vorhergesagten Bereich, nie sicher. Mehr als eine Wahrscheinlichkeitsaussage gibt die Vorhersage nicht her (Folie 30 und 32).'; }
+      else { urteil = 'Formal, unter Annahmen'; msg = 'Alle Annahmen gelten: Die Sicherheit des Systems ist nachweisbar, weil der letzte Stellbefehl durch das sichere Regelungsmodul läuft (Folie 31).'; }
+      $('#kette-urteil').textContent = urteil;
+      $('#kette-eff').textContent = on.plan ? 'Verhalten wie geplant' : 'Konservativ, oft gestoppt';
+      $('#kette-msg').textContent = msg + (on.plan ? '' : ' Liefert die Planung unzulässige Bahnen, bleibt das System sicher, aber das Regelungsmodul greift ständig ein (eigene Einordnung).');
+    };
+    ids.forEach(i => $('#kette-' + i).addEventListener('change', draw));
+    draw();
+  }
+
+  /* --- Labor 2: Stopp-Regel am Hindernis (eigenes Modell: konstante Verzögerung, eine Dimension) --- */
+  const stopp = $('#stopp');
+  if (stopp) {
+    const svg = $('#stopp-svg');
+    const W = 640, H = 170, X0 = 30, XOBS = 600, Y = 110;
+    const draw = () => {
+      const v = +$('#stopp-v').value, a = +$('#stopp-a').value, dt = +$('#stopp-dt').value, dz = +$('#stopp-d').value;
+      $('#stopp-v-out').textContent = de(v, 1); $('#stopp-a-out').textContent = de(a, 1); $('#stopp-dt-out').textContent = de(dt, 2); $('#stopp-d-out').textContent = de(dz, 1);
+      const brems = v * v / (2 * a), ges = v * dt + brems, crash = ges > dz;
+      const L = Math.max(4, dz + 0.5, ges + 0.5);            // dargestellte Länge in m, Hindernis bei d = 0
+      const X = d => XOBS - d / L * (XOBS - X0);          // d = Abstand zum Hindernis
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(dz), y: 60, width: XOBS - X(dz), height: 70, class: 's-fail' }),
+        el('text', { x: (X(dz) + XOBS) / 2, y: 56, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'unsichere Zone'),
+        el('line', { x1: X0, y1: Y + 20, x2: XOBS, y2: Y + 20, class: 'axis' }),
+        el('rect', { x: XOBS, y: 50, width: 14, height: 80, fill: 'var(--muted)' }),
+        el('text', { x: XOBS + 7, y: 164, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Hindernis'),
+        el('line', { x1: X(dz), y1: 50, x2: X(dz), y2: 130, stroke: 'var(--fail)', 'stroke-dasharray': '4 4' }),
+        el('text', { x: X(dz) - 6, y: 44, 'text-anchor': 'end', class: 't-sm' }, 'Bremsbefehl bei ' + de(dz, 1) + ' m'));
+      // Fahrzeug an der Grenze
+      const xv = X(dz);
+      svg.append(el('rect', { x: xv - 44, y: Y - 14, width: 44, height: 22, rx: 4, class: 's-acc' }),
+        el('circle', { cx: xv - 34, cy: Y + 12, r: 5, fill: 'var(--ink)' }), el('circle', { cx: xv - 10, cy: Y + 12, r: 5, fill: 'var(--ink)' }),
+        el('text', { x: xv - 22, y: Y - 20, 'text-anchor': 'middle', class: 't-sm' }, 'v = ' + de(v, 1) + ' m/s'));
+      // Wegbalken: Reaktionsweg und Bremsweg
+      const xr = X(dz - v * dt), xb = X(dz - ges);
+      svg.append(el('rect', { x: xv, y: Y + 26, width: xr - xv, height: 8, fill: 'var(--warn)' }),
+        el('rect', { x: xr, y: Y + 26, width: Math.max(0, Math.min(xb, W) - xr), height: 8, fill: crash ? 'var(--fail)' : 'var(--safe)' }),
+        el('text', { x: Math.min(xb, W - 60), y: Y + 48, 'text-anchor': 'end', class: 't-sm' }, 'Stillstand nach ' + de(ges, 2) + ' m'));
+      if (crash) svg.append(el('text', { x: XOBS + 7, y: 40, 'text-anchor': 'middle', class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      $('#stopp-brems').textContent = de(brems, 2); $('#stopp-ges').textContent = de(ges, 2);
+      $('#stopp-urteil').textContent = crash ? 'Kollision' : 'Steht vor dem Hindernis';
+      $('#stopp-msg').textContent = crash
+        ? 'Reaktionsweg ' + de(v * dt, 2) + ' m plus Bremsweg ' + de(brems, 2) + ' m ist mehr als die Zone breit ist (' + de(dz, 1) + ' m). Die Zone müsste mindestens ' + de(ges, 2) + ' m breit sein, oder das Fahrzeug müsste früher bremsen: Das ist die sichere Menge aus Lektion 2.'
+        : 'Reaktionsweg ' + de(v * dt, 2) + ' m plus Bremsweg ' + de(brems, 2) + ' m passt in die Zone. Erhöhe v: Der Bremsweg wächst quadratisch, die Zone nicht.';
+    };
+    ['v', 'a', 'dt', 'd'].forEach(i => $('#stopp-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>
