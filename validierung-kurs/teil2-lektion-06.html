@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 6 · Sichere Planung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-6">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-05.html">← Lektion 5</a> · <span class="eyebrow">Teil II · Lektion 6 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil F · Robustheit, Planung, Lernen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sichere Planung</h1>
+    <p class="lead">Trajektorien, die den Filter gar nicht erst brauchen: Wer die Nebenbedingung schon beim Planen einhält, muss hinterher nichts abfangen. Diese Lektion zeigt, wie modellprädiktive Regelung das tut, warum ein kurzer Horizont trotzdem in die Sackgasse führt, und wie Model-Predictive Shielding Planer und Filter wieder zusammenbringt.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 10 · Erreichbarkeit, diskret: Planen über Graphen und Model Checking arbeiten auf denselben Zustandsräumen; eine Terminalmenge ist eine invariante Menge, die Teil I beweist. Kapitel 5 · Falsifikation durch Planung: Dieselben Suchbäume, die hier Wege finden, suchen dort Fehler.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Planen</b> heißt, eine Folge künftiger Stellgrößen oder Zustände zu wählen; <b>Regeln</b> heißt, die eine Stellgröße für jetzt zu wählen. Dazwischen liegt der <b>Zeithorizont</b>: lang genug, um Hindernisse zu sehen, kurz genug, um rechtzeitig fertig zu rechnen.</span></li>
+      <li><span class="n">2</span><span><b>Trajektorienoptimierung</b> löst das Planungsproblem mit Nebenbedingungen an Zustand, Stellgröße und Hindernisse. Hindernisse machen das Problem <b>nichtkonvex</b>; Lius CFS-Algorithmus ersetzt es durch eine Folge <b>konvexer</b> Probleme in einem Korridor.</span></li>
+      <li><span class="n">3</span><span><b>MPC</b> löst das Problem in jedem Takt neu über <span class="m">N</span> Schritte, führt nur den ersten aus und plant mit dem gemessenen Zustand weiter: <b>rezedierender Horizont</b>. Das Ergebnis ist ein Regler, obwohl in jedem Takt geplant wird.</span></li>
+      <li><span class="n">4</span><span>Ein lösbares Problem heute garantiert kein lösbares morgen. <b>Rekursive Realisierbarkeit</b> braucht eine <b>Terminalmenge</b> <span class="m">X<sub>f</sub></span>, die kontroll-invariant ist: Dann ist die verschobene Lösung von gestern plus ein sicherer Schritt immer ein Kandidat.</span></li>
+      <li><span class="n">5</span><span><b>Model-Predictive Shielding</b> dreht das um: Der Planer darf alles, solange nach seinem nächsten Schritt eine <b>Backup-Policy</b> das System sicher in eine Endmenge bringt. Sonst übernimmt der Backup. Die Garantie ist rekursiv und gilt nur, soweit das Modell stimmt.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Zeit waagerecht, Zustand senkrecht: Aus dem Zustand x_k wird eine Bahn über N Schritte geplant, die in der grünen Terminalmenge endet; nur der erste Schritt wird ausgeführt, aus dem gemessenen Zustand x_k+1 beginnt die nächste Planung; oben die verbotene Menge">
+        <defs><marker id="l6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="60" y="20" width="700" height="30" class="s-fail"/><text x="70" y="40" class="t-sm s-muted">verbotene Menge F (Hindernis)</text>
+        <line x1="60" y1="230" x2="760" y2="230" class="axis"/><line x1="60" y1="230" x2="60" y2="20" class="axis"/>
+        <text x="760" y="252" text-anchor="end" class="t-sm s-muted">Zeit</text><text x="40" y="30" text-anchor="end" class="t-sm s-muted">x</text>
+        <rect x="560" y="150" width="60" height="60" rx="6" class="s-safe"/><text x="590" y="186" text-anchor="middle" class="t-sm t-b">X<tspan baseline-shift="sub" font-size="9">f</tspan></text>
+        <text x="590" y="226" text-anchor="middle" class="t-sm s-muted">Terminalmenge, invariant</text>
+        <path d="M120 200 C 200 150 300 100 400 110 S 560 160 590 180" stroke="var(--accent)" stroke-width="2" fill="none" stroke-dasharray="7 4"/>
+        <text x="230" y="80" class="t-sm" fill="var(--accent)">Plan aus x_k: N Schritte, endet in X_f</text>
+        <path d="M120 200 L 182 168" stroke="var(--ink)" stroke-width="3" fill="none"/>
+        <circle cx="120" cy="200" r="5" fill="var(--ink)"/><text x="110" y="204" text-anchor="end" class="t-sm">x_k</text>
+        <circle cx="190" cy="176" r="5" fill="var(--ink)"/><text x="196" y="196" class="t-sm">x_k+1 gemessen (Störung)</text>
+        <path d="M190 176 C 280 120 380 92 470 104 S 600 150 650 182" stroke="var(--muted)" stroke-width="1.6" fill="none" stroke-dasharray="4 4"/>
+        <text x="530" y="94" class="t-sm s-muted">neuer Plan aus x_k+1</text>
+        <line x1="120" y1="240" x2="590" y2="240" class="s-line" marker-end="url(#l6a)"/><text x="140" y="256" class="t-sm s-muted">Horizont N</text>
+        <text x="150" y="224" class="t-sm">ausgeführt: nur der erste Schritt (dick)</text>
+      </svg>
+      </div>
+      <figcaption>Rezedierender Horizont (eigene Zeichnung). Aus <span class="m">x<sub>k</sub></span> wird eine Bahn über <span class="m">N</span> Schritte geplant, die in der Terminalmenge endet; ausgeführt wird nur der erste Schritt. Weil die Störung den Zustand verschiebt, beginnt die nächste Planung aus dem gemessenen <span class="m">x<sub>k+1</sub></span>. Der Rest des alten Plans bleibt als Rückversicherung.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Planen oder regeln?<span class="oneline">Zeithorizont, Vorausschau und die Frage, wo im Regelkreis der Filter sitzt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu trennt die beiden Begriffe am Zeithorizont. <b>Planung</b> <span class="en">(planning)</span> liefert eine Folge künftiger Stellgrößen oder Zustände, die ein Ziel erreicht; <b>Regelung</b> <span class="en">(control)</span> liefert die eine Stellgröße, die jetzt angelegt wird. Lektion 3 bis 5 haben den Filter als Regler gebaut: ein Schritt voraus, Index oder Wertfunktion als Prüfgröße. Diese Lektion schaut weiter voraus. Das Bild dazu ist der <b>Konfigurationsraum über der Zeit</b>: Start unten, Ziel oben, das Hindernis als Säule, die Trajektorie als Faden, der die Säule meidet.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-004.webp" alt="Folie 4 der Vorlesung 6: Planung als Folge künftiger Stellgrößen, Regelung als Stellgröße für jetzt; rechts Konfigurationsraum über der Zeit mit Start, Ziel und Hindernissäule" loading="lazy"><figcaption><b>Folie 4</b>: Planung gegen Regelung. Rechts der Konfigurationsraum mit Zeitachse; das Hindernis wird zur Säule, die Bahn muss daran vorbei. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Globale Planung</h4><p>Langer Horizont, braucht Information über die ganze Szene, die es in dynamischen Umgebungen selten gibt. Rechnet lange, findet dafür das Optimum.</p></div>
+          <div class="tile"><h4>Lokale Planung</h4><p>Kurzer Horizont, schnell, in Echtzeit absicherbar. Läuft leicht in <b>lokale Optima</b> und wird im Grenzfall zur reaktiven Regelung, also zum Filter aus Lektion 3.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-007.webp" alt="Folie 7 der Vorlesung 6: Planungshorizont, globale Planung braucht globale Information, lokale Planung bleibt in lokalen Optima hängen; rechts Roboter mit kurzem Plan vor einem Hindernis und langem Plan zum Ziel" loading="lazy"><figcaption><b>Folie 7</b>: Der lange Plan führt um das Hindernis, der kurze sieht nur die Wand davor. Beides zusammen ist die hierarchische Planung aus Abschnitt 7. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Das Planungsproblem in Lius Notation</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sechs Zutaten: das Planungsobjekt (Pfad <span class="m">p</span> über der Bogenlänge, Geschwindigkeitsprofil <span class="m">s</span> über der Zeit, Trajektorie <span class="m">T</span> als Pfad, abgefahren nach dem Profil), der Horizont (feste Endzeit <span class="m">t<sub>e</sub></span> oder festes Ziel <span class="m">p<sub>e</sub></span>), Randbedingungen <span class="m">A</span> (Start) und <span class="m">Z</span> (Ziel), dynamische Nebenbedingungen an Geschwindigkeit und Beschleunigung, die Sicherheitsnebenbedingung und das Ziel. Zusammen:</p>
+<span class="eq">min<sub>T</sub> J(T<sub>A→Z</sub>)</span>
+<span class="eq">F(T, Ṫ, T̈, …) ∈ Ω</span>
+<span class="eq">T(t) ∉ O<sub>t</sub> für alle t</span>
+<p><span class="m">O<sub>t</sub></span> ist der unsichere Bereich zur Zeit <span class="m">t</span>; bei bewegten Hindernissen entsteht er aus einer <b>Vorhersage</b>. Das Ziel <span class="m">J</span> mischt Glätte, Abstand zum Hindernis, Abstand zum Ziel und Stellaufwand.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-012.webp" alt="Folie 12 der Vorlesung 6: Planungsproblem als Minimierung von J über die Trajektorie unter dynamischer Nebenbedingung in Ω und T(t) nicht in O_t" loading="lazy"><figcaption><b>Folie 12</b>: Das vollständige Planungsproblem. Die letzte Zeile ist die Sicherheitsnebenbedingung: zu keiner Zeit im unsicheren Bereich. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+            <p><b>Eigene Einordnung:</b> Die Zeile <span class="m">T(t) ∉ O<sub>t</sub></span> ist dieselbe Spezifikation wie <span class="m">x(t) ∈ X<sub>S</sub></span> aus Lektion 2, nur über eine ganze Bahn statt über den nächsten Schritt geschrieben. Wer sie beim Planen einhält, braucht den Filter nicht, solange die Bahn auch gefahren wird, wie sie geplant war.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Wo der Filter sitzt: Bajcsys Hülle um einen beliebigen Planer</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsy beschreibt den Sicherheitsfilter als <b>Hülle</b> <span class="en">(wrapper)</span> um eine beliebige Basispolicy, und ihre Beispiele für die Basis sind ausdrücklich Planer: ein Sprachmodell, eine Diffusionspolicy, eine MPC. Die Hülle überwacht, ob das System in Gefahr ist, die Menge zu verlassen, und greift erst dann in die Basis ein. Das heißt für diese Lektion: Ein Planer mit Nebenbedingung ersetzt den Filter nicht, er macht ihn nur seltener nötig. Beides zusammen ist Abschnitt 5.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l2/folie-004.webp" alt="Notizseite 4 der Vorlesung 2 von Bajcsy: Sicherheitsfilter als Hülle um eine beliebige Basispolicy wie VLM, Diffusion oder MPC; einfachste Strategie: nominale Policy, wenn sicher, sonst sichere Policy" loading="lazy" style="max-width:520px"><figcaption><b>Notizseite 4</b>: Die Hülle überwacht und korrigiert; die Basis darf eine MPC sein. Unten die einfachste Umschaltregel, die Abschnitt 5 mit einem Rollout füllt. <span class="src">Quelle: Bajcsy, 16-886 L2.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Hierarchie: langsam global, schnell lokal</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Lius Antwort auf den Zielkonflikt aus Folie 7 ist die <b>hierarchische Planung</b>: eine langsame Schicht mit langem Horizont für die Optimalität, eine schnelle Schicht mit kurzem Horizont für die Echtzeitsicherheit. Die Schichten dürfen sich in Ziel, Horizont, Abtastrate, Modellgenauigkeit und Umplanfrequenz unterscheiden. Wichtig ist Lius Zusatz: Die untere Schicht folgt nicht einfach der langen Bahn, sie <b>sichert das System</b>, während die obere noch rechnet. Zwei Probleme bleiben: Springen zwischen langfristigen Entscheidungen (Stabilität zwischen den Planern) und Blockaden (Deadlock), wenn jede Schicht auf die andere wartet.</p>
+                <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-036.webp" alt="Folie 36 der Vorlesung 6: Tabelle globale gegen lokale Planung, Vorteile Optimalität gegen Echtzeit und Sicherheitszusage, Nachteile lange Rechenzeit gegen lokale Optimalität" loading="lazy"><figcaption><b>Folie 36</b>: Global rechnet lange und ist schwer in Echtzeit abzusichern; lokal ist schnell und sicher, aber nur lokal optimal. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Trajektorienoptimierung mit Nebenbedingungen<span class="oneline">Zustand, Stellgröße, Hindernis: Warum Hindernisse das Problem nichtkonvex machen und wie ein Korridor es wieder konvex macht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu teilt die Planungsverfahren in zwei Familien. <b>Konstruktion</b>: Der Zustandsraum wird abgetastet (Gitter oder Zufallspunkte), eine A-Stern-Suche oder ein Zufallsbaum (RRT) setzt die Bahn aus Stücken zusammen (Abschnitt 6). <b>Modifikation</b>: Eine Referenzbahn wird durch Optimierung verformt, bis sie zulässig und glatt ist; die elastische Band-Methode und die Trajektorienoptimierung gehören hierher. In der Praxis liefert die Suche den groben Weg und die Optimierung das Endergebnis, Liu nennt das „Glätten“.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-013.webp" alt="Folie 13 der Vorlesung 6: Planung durch Konstruktion mit Gitterpunkten über der Zeit (A*, D*, RRT) gegen Planung durch Modifikation einer Referenzbahn (Optimierung, elastisches Band)" loading="lazy"><figcaption><b>Folie 13</b>: Konstruktion aus Abtastpunkten gegen Modifikation einer Referenz. Die rechte Familie ist das Thema dieses Abschnitts. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <p>Das Kernproblem der Optimierung: Mit Hindernissen ist die zulässige Menge <b>nichtkonvex</b>. Zwei zulässige Bahnen links und rechts an einem Hindernis vorbei lassen sich nicht mischen; die Mischung läuft durch das Hindernis. Gradientenverfahren brauchen aber genau das, kleine Schritte in Richtung einer besseren Lösung, die zulässig bleiben.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-017.webp" alt="Folie 17 der Vorlesung 6: zwei zulässige Bahnen um Hindernisse herum, deren Interpolation durch ein Hindernis führt" loading="lazy"><figcaption><b>Folie 17</b>: Zwei zulässige Bahnen, deren Zwischenwerte unzulässig sind. Das ist Nichtkonvexität in einem Bild. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Konvexifizierung: Korridor und der CFS-Algorithmus</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Idee: das nichtkonvexe Problem durch eine <b>Folge konvexer Probleme</b> ersetzen. Um die aktuelle Bahn wird ein <b>konvexer Korridor</b> gelegt, der kein Hindernis enthält; darin ist das Problem ein quadratisches Programm und schnell lösbar. Dann wird der Korridor um die neue Bahn neu gelegt. Lius Algorithmus der <b>konvexen zulässigen Menge</b> <span class="en">(convex feasible set, CFS)</span> macht das systematisch:</p>
+<span class="eq">x<sup>(0)</sup> = x<sup>r</sup> (Referenz), k = 0</span>
+<span class="eq">F(x<sup>(k)</sup>) ⊂ Γ konvexe zulässige Menge um x<sup>(k)</sup></span>
+<span class="eq">x<sup>(k+1)</sup> = argmin<sub>x ∈ F(x<sup>(k)</sup>)</sub> J(x)</span>
+<span class="eq">Abbruch, wenn ‖x<sup>(k+1)</sup> − x<sup>(k)</sup>‖ &lt; ε</span>
+<p>Voraussetzung: konvexe Kosten <span class="m">J</span>, lineare Gleichungen (Dynamik) und nichtkonvexe Ungleichungen (Hindernisse). Liu, Lin und Tomizuka beweisen Konvergenz und lokale Optimalität; global optimal ist das Ergebnis nicht, es bleibt in der Homotopieklasse der Referenz.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-022.webp" alt="Folie 22 der Vorlesung 6: Konstruktion der konvexen zulässigen Menge in drei Fällen: Γ_i konvex, Komplement von Γ_i konvex (Halbraum am Referenzpunkt), sonst" loading="lazy"><figcaption><b>Folie 22</b>: Drei Fälle für jede Nebenbedingung <span class="m">Γ<sub>i</sub></span>: schon konvex, Komplement konvex (dann schneidet ein Halbraum am Referenzpunkt das Hindernis ab), sonst eine innere konvexe Näherung. Die Schnittmenge über alle <span class="m">i</span> ist der Korridor. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+            <p><b>Nachgerechnet</b> für ein rundes Hindernis mit Mittelpunkt <span class="m">c</span> und Radius <span class="m">R</span> (Fall 2, Komplement konvex). Die Nebenbedingung lautet:</p>
+<span class="eq">‖x − c‖ ≥ R</span>
+<p>Am Referenzpunkt <span class="m">x<sup>r</sup></span> mit Abstand 3 zum Mittelpunkt und <span class="m">R = 2</span> wird daraus der Halbraum</p>
+<span class="eq">(x<sup>r</sup> − c)ᵀ(x − c) / ‖x<sup>r</sup> − c‖ ≥ R</span>
+<ul><li>Der Referenzpunkt selbst erfüllt ihn mit 3 ≥ 2.</li><li>Jeder Punkt des Halbraums hat mindestens Abstand 2 vom Mittelpunkt: zulässig, und die Menge ist konvex.</li><li>Punkte hinter dem Hindernis, die auch zulässig wären, sind ausgeschlossen: Deshalb bleibt der Algorithmus auf einer Seite.</li></ul>
+            <details>
+              <summary><span class="ttl">Warum Konvexität zählt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Eine Menge ist konvex, wenn mit zwei Punkten auch ihre Verbindungsstrecke dazugehört; eine Funktion ist konvex, wenn sie unter jeder Sehne liegt. Beides zusammen gibt dem Optimierer zwei Freiheiten: Er darf linear interpolieren und linear stören (Gradientenschritte), ohne die zulässige Menge zu verlassen, und jedes lokale Minimum ist das globale. Dazu kommen reife Löser: Quadratische Programme mit Tausenden Variablen lösen sich im Millisekundenbereich, deshalb lässt sich der CFS-Schritt in jedem Takt einer MPC rechnen. Liu zeigt auf Folie 23 denselben Korridor im Trajektorienraum mit <span class="m">2·N</span> Dimensionen: ein Polytop um die Referenzbahn, in dem jede Bahn hindernisfrei ist.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · MPC: in jedem Takt neu planen<span class="oneline">Rezedierender Horizont, das quadratische Programm, und warum der Plan von morgen nicht der Rest von heute ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Modellprädiktive Regelung</b> <span class="en">(model predictive control, MPC)</span> löst in jedem Takt <span class="m">k</span>, ausgehend vom gemessenen Zustand, ein Optimalsteuerungsproblem über einen endlichen Horizont von <span class="m">N</span> Schritten. Angelegt wird nur die erste Stellgröße <span class="m">u<sub>k|k</sub>*</span>, im nächsten Takt beginnt alles von vorn: der <b>rezedierende Horizont</b> <span class="en">(receding horizon)</span>. Liu nennt das die Näherung an das unendliche Problem: Die Wertfunktion jenseits des Horizonts wird durch die Endkosten ersetzt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu714-l9/folie-025.webp" alt="Folie 25 der Vorlesung 9 von 16-714: Gitter aus Planungsschritt gegen Zeitschritt, die Diagonale der ausgeführten Stellgrößen u_k|k rot, die geplanten, nie ausgeführten Stellgrößen gelb" loading="lazy"><figcaption><b>Folie 25</b>: In jedem Takt ein ganzer Plan (gelb), ausgeführt wird die Diagonale (rot). Die gelben Punkte sind nicht umsonst: Sie bewerten die Folgen des ersten Schritts. <span class="src">Quelle: Liu, 16-714 L9.</span></figcaption></figure>
+        <p>Warum nicht einfach den Plan von Takt <span class="m">k</span> abfahren? Weil der Plan von Takt <span class="m">k+1</span> <b>kein Teilproblem</b> des Plans von Takt <span class="m">k</span> ist. Erstens weicht der gemessene Zustand vom vorhergesagten ab (Störung). Zweitens ändert sich das Ziel: Der Horizont ist um einen Schritt weitergewandert, und die neue Lösung sieht einen Schritt mehr.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu714-l9/folie-027.webp" alt="Folie 27 der Vorlesung 9 von 16-714: Das Problem in Takt k+1 ist kein Teilproblem von Takt k; Grund 1 gemessener Zustand weicht ab, Grund 2 das Ziel wandert mit dem Horizont" loading="lazy"><figcaption><b>Folie 27</b>: Zwei Gründe, warum <span class="m">u<sub>k+1|k+1</sub>* ≠ u<sub>k+1|k</sub>*</span>. Der zweite gilt auch ohne jede Störung. <span class="src">Quelle: Liu, 16-714 L9.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Das quadratische Programm mit Nebenbedingungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für lineare Dynamik und quadratische Kosten lautet das Problem in Takt <span class="m">k</span>:</p>
+<span class="eq">min<sub>u<sub>k</sub>, …, u<sub>k+N−1</sub></sub> J<sub>k:k+N</sub> = Σ<sub>k'=k</sub><sup>k+N−1</sup> ½(x<sub>k'</sub>ᵀQx<sub>k'</sub> + u<sub>k'</sub>ᵀRu<sub>k'</sub>) + ½x<sub>k+N</sub>ᵀSx<sub>k+N</sub></span>
+<span class="eq">x<sub>k'+1</sub> = Ax<sub>k'</sub> + Bu<sub>k'</sub></span>
+<span class="eq">x<sub>k'</sub> ∈ X, u<sub>k'</sub> ∈ U für k' = k, …, k+N−1</span>
+<span class="eq">x<sub>k+N</sub> ∈ X<sub>f</sub></span>
+<p>Sind <span class="m">X</span>, <span class="m">U</span> und <span class="m">X<sub>f</sub></span> Polyeder, also durch lineare Ungleichungen gegeben, ist das ein <b>quadratisches Programm</b> <span class="en">(quadratic program, QP)</span>. Liu stapelt dafür die Zustände und Stellgrößen des Horizonts zu Vektoren <span class="m">X<sub>k</sub></span> und <span class="m">U<sub>k</sub></span>, schreibt die Dynamik und das Ziel als</p>
+<span class="eq">X<sub>k</sub> = f̄ + B̄·U<sub>k</sub></span>
+<span class="eq">min<sub>U</sub> ½·Uᵀ(B̄ᵀQ̄B̄ + R̄)·U + f̄ᵀQ̄B̄·U</span>
+<p>mit linearen Nebenbedingungen allein an <span class="m">U</span>, weil die Dynamik die Zustände ersetzt. Die Sicherheitsnebenbedingung aus Abschnitt 1 steckt in <span class="m">X</span>; ein Hindernis macht <span class="m">X</span> nichtkonvex, und der CFS-Korridor aus Abschnitt 2 macht es wieder zum Polyeder.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu899-l10/folie-004.webp" alt="Folie 4 der Vorlesung 10 von 16-899: MPC mit linearen Nebenbedingungen als quadratisches Programm, Endkosten und Terminalmenge unterstrichen, Hinweis dass die Terminalmenge ein Entwurfsparameter für die Realisierbarkeit der Folgeprobleme ist" loading="lazy"><figcaption><b>Folie 4</b>: Das QP. Unterstrichen sind Endkosten und Terminalmenge; die Terminalmenge ist laut Liu ein Entwurfsparameter, der die Lösbarkeit der <b>Folgeprobleme</b> sichert. Abschnitt 4 erklärt, warum. <span class="src">Quelle: Liu, 16-899 L10.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Horizont und Endkosten: zwei Stellschrauben, ein Zielkonflikt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Am Doppelintegrator ohne Nebenbedingungen zeigt Liu, was <span class="m">N</span> und die Endkosten <span class="m">S</span> bewirken. Jeder Horizont entspricht einer anderen Reglerverstärkung; je länger, desto näher kommt die MPC dem unendlichen LQR, und die Konvergenz der Riccati-Gleichung bestimmt, wie schnell. Ein Horizont von einem Schritt hängt fast nur an den Endkosten. Setzt man <span class="m">S</span> gleich der Wertfunktion des unendlichen Problems, spielt <span class="m">N</span> keine Rolle mehr. Nur: Die wahre Wertfunktion kennt man nicht, sonst bräuchte man keine MPC.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu714-l9/folie-038.webp" alt="Folie 38 der Vorlesung 9 von 16-714: Sprungantworten des Doppelintegrators für MPC mit Horizont 1 bis 10 neben endlichem und unendlichem LQR; kurze Horizonte schwingen stärker" loading="lazy"><figcaption><b>Folie 38</b>: Horizont 1 bis 10 am Doppelintegrator. Lang nähert sich dem unendlichen LQR; MPC-1 reagiert vor allem auf die Endkosten. <span class="src">Quelle: Liu, 16-714 L9.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu714-l9/folie-041.webp" alt="Folie 41 der Vorlesung 9 von 16-714: Entwurfsraum aus Endkosten und Horizont mit Bereichen suboptimal, instabil, rechenineffizient und optimal" loading="lazy"><figcaption><b>Folie 41</b>: Der Entwurfsraum. Zu kurzer Horizont mit schlechten Endkosten: suboptimal bis instabil; zu lang: Rechenzeit. Ein guter Ersatz für die Wertfunktion erlaubt einen kürzeren Horizont. <span class="src">Quelle: Liu, 16-714 L9.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Umplanen nach Zeit oder nach Ereignis</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>MPC plant in jedem Takt neu, unabhängig davon, ob sich etwas geändert hat. Liu stellt die Alternative daneben: <b>ereignisgesteuertes Umplanen</b>, nur wenn ein Auslöser kommt, etwa die geplante Bahn kollidiert mit einem bewegten Hindernis. Zeitgesteuert ist robust gegen Störungen (Abweichung vom Plan durch Stellrauschen) und Unsicherheiten (die Umgebung ändert sich), kostet aber in jedem Takt Rechenzeit, die zwischen Planen und Ausführen verloren geht. Ereignisgesteuert spart Rechenzeit, verlangt aber einen zuverlässigen Auslöser. Im Bild der Zeitbalken: Die Rechenzeit des Plans muss kürzer sein als der ausgeführte Teil, sonst fährt der Roboter ohne gültigen Plan.</p>
+                <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-031.webp" alt="Folie 31 der Vorlesung 6: Zeitbalken für MPC mit Plan 1, 2, 3 und für ereignisgesteuertes Umplanen; jeder Plan hat Planungshorizont, ausgeführten Horizont und Rechenzeit" loading="lazy"><figcaption><b>Folie 31</b>: Oben MPC, jeder Takt ein Plan; unten ereignisgesteuert, der nächste Plan kommt erst beim Auslöser. Die rote Rechenzeit liegt immer vor dem ausgeführten Teil. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Rekursive Realisierbarkeit und Terminalmenge<span class="oneline">Lösbar heute heißt nicht lösbar morgen. Ohne Terminalmenge läuft MPC in die Sackgasse; die verschobene Lösung ist die Rückversicherung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu stellt zwei Fragen: Hat das QP im jetzigen Takt eine Lösung? Und hat es in jedem künftigen Takt eine, wenn man den berechneten Stellgrößen folgt? Die zweite heißt <b>anhaltende</b> oder <b>rekursive Realisierbarkeit</b> <span class="en">(persistent, recursive feasibility)</span>. Das Beispiel 13.1 aus Borrellis Buch zeigt, dass die erste Frage die zweite nicht beantwortet: Ein Doppelintegrator mit Stellgrenze ±0,5 und Zustandsgrenze ±5 findet aus <span class="m">x = (1, 2)</span> noch einen Plan über drei Schritte, aber jeder dieser Pläne endet in einem Zustand, aus dem kein Plan mehr möglich ist. Die Bahn läuft gegen die Wand: eine <b>Sackgasse</b>.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu899-l10/folie-019.webp" alt="Folie 19 der Vorlesung 10 von 16-899: Beispiel 13.1 aus Borrelli, Doppelintegrator mit Stellgrenze ±0,5 und Zustandsgrenze ±5, Bahn aus (1, 2) wird unlösbar, Rechnung über drei Schritte bis 5,5" loading="lazy"><figcaption><b>Folie 19</b>: Aus <span class="m">x<sub>k</sub> = (1, 2)</span> kommt die Bahn bei Vollbremsung nach drei Schritten bei <span class="m">x<sub>1</sub> = 5,5</span> an, jenseits der Grenze 5. Unlösbar, obwohl das QP davor jedes Mal lösbar war. <span class="src">Quelle: Liu, 16-899 L10.</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Quelle 1 der Unlösbarkeit</h4><p>Schon das Problem mit unendlichem Horizont ist aus diesem Zustand unlösbar. Der Zustand ist verloren, wie der zu schnelle Wagen in Lektion 2. Keine MPC-Einstellung hilft.</p></div>
+          <div class="tile"><h4>Quelle 2 der Unlösbarkeit</h4><p>Das unendliche Problem wäre lösbar, aber die MPC hat mit kurzem Horizont <b>kurzsichtige Entscheidungen</b> getroffen und sich in einen Zustand der Quelle 1 gefahren. Das ist vermeidbar.</p></div>
+        </div>
+        <p>Die <b>Terminalmenge</b> <span class="m">X<sub>f</sub></span> ist Lius Antwort auf beide: Sie zeigt an, ob der Startzustand überhaupt ein lösbares unendliches Problem hat, und sie verhindert die zweite Quelle. Bedingung: <span class="m">X<sub>f</sub></span> ist <b>kontroll-invariant</b> (Lektion 2), aus jedem Zustand in <span class="m">X<sub>f</sub></span> gibt es ein erlaubtes <span class="m">u</span>, das in <span class="m">X<sub>f</sub></span> bleibt und <span class="m">X</span> nicht verlässt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu899-l10/folie-022.webp" alt="Folie 22 der Vorlesung 10 von 16-899: Die Terminalmenge ist ein Entwurfsparameter, um zu erkennen, ob der Startzustand ein lösbares unendliches Problem hat, und um die Realisierbarkeit der MPC zu sichern" loading="lazy"><figcaption><b>Folie 22</b>: Zwei Aufgaben der Terminalmenge: Startzustand prüfen und die zweite Quelle der Unlösbarkeit ausschließen. <span class="src">Quelle: Liu, 16-899 L10.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Nachgerechnet: Borrelli 13.1 Schritt für Schritt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Dynamik und Grenzen:</p>
+<span class="eq">x<sub>k+1</sub> = [1 1; 0 1]·x<sub>k</sub> + [0; 1]·u<sub>k</sub>, u<sub>k</sub> ∈ [−0,5; 0,5], |x<sub>1</sub>| ≤ 5, |x<sub>2</sub>| ≤ 5</span>
+<p><span class="m">x<sub>1</sub></span> ist die Position, <span class="m">x<sub>2</sub></span> die Geschwindigkeit, <span class="m">u</span> die Beschleunigung. Aus <span class="m">x<sub>k</sub> = (1, 2)</span> bremst man so stark wie erlaubt:</p>
+<span class="eq">x<sub>k+1</sub> = (1 + 2, 2 − 0,5) = (3; 1,5)</span>
+<span class="eq">x<sub>k+2</sub> = (3 + 1,5; 1,5 − 0,5) = (4,5; 1)</span>
+<span class="eq">x<sub>k+3</sub> = (4,5 + 1; 1 − 0,5) = (5,5; 0,5)</span>
+<p>5,5 verletzt die Grenze. Die Geschwindigkeit baut sich nur um 0,5 pro Schritt ab, die Position wächst währenddessen weiter: dieselbe Rechnung wie der Bremsweg <span class="m">v²/(2a)</span> in Lektion 2, hier diskret. Liu betont auf der Folie: Der Startzustand <span class="m">x = (−4,5; 3)</span> ist mit Horizont 3 lösbar, mit Horizont über 4 nicht mehr; die kurze Vorschau sieht die Wand erst, wenn es zu spät ist.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu899-l10/folie-025.webp" alt="Folie 25 der Vorlesung 10 von 16-899: links Bahnen aus zwei Startzuständen, rechts die graue Menge X_0 der Startzustände mit zulässiger Bahn im geschlossenen Kreis; der Punkt (−4,5, 3) ist mit N gleich 3 lösbar, mit N größer 4 nicht" loading="lazy"><figcaption><b>Folie 25</b>: Rechts die Menge <span class="m">X<sub>0</sub></span> der Startzustände, deren geschlossener Kreis zulässig bleibt. Der rote Punkt liegt außerhalb und ist mit <span class="m">N = 3</span> trotzdem lösbar: nicht anhaltend realisierbar. <span class="src">Quelle: Liu, 16-899 L10.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Labor: MPC vor der Wand, mit und ohne Terminalmenge</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Fahrzeug auf einer Geraden, Zustand <span class="m">(p, v)</span>, Stellgröße <span class="m">u ∈ {−a<sub>max</sub>, 0, a<sub>max</sub>}</span>, Takt 0,5 s. Ziel ist <span class="m">p = 28</span> m, die Wand steht bei 30 m, die Nebenbedingung lautet <span class="m">p ≤ 30</span> in jedem Schritt des Horizonts. Kosten:</p>
+<span class="eq">J = Σ (28 − p<sub>k</sub>)² + r·u<sub>k</sub>²</span>
+<p>Die MPC prüft in jedem Takt alle Stellfolgen über den Horizont (drei Werte, <span class="m">N</span> Schritte, also 3 hoch <span class="m">N</span> Folgen), nimmt die günstigste zulässige und fährt ihren ersten Schritt. Die <b>Terminalmenge</b> ist die Menge aller Zustände, aus denen die Vollbremsung noch vor der Wand endet; sie ist kontroll-invariant, weil Bremsen aus ihr nicht herausführt. Findet die MPC keine zulässige Folge, meldet sie <b>Sackgasse</b> und bremst voll. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="mpc">
+              <label class="toggle" for="mpc-term"><input type="checkbox" id="mpc-term"> Terminalmenge <span class="m">X<sub>f</sub></span> = „Vollbremsung reicht noch“ verlangen</label>
+              <div class="controls">
+                <label for="mpc-n">Horizont <span class="m">N</span> = <output id="mpc-n-out">4</output> Schritte<input id="mpc-n" type="range" min="1" max="10" step="1" value="4"></label>
+                <label for="mpc-r">Gewicht Komfort <span class="m">r</span> = <output id="mpc-r-out">2</output><input id="mpc-r" type="range" min="0" max="40" step="1" value="2"></label>
+                <label for="mpc-a"><span class="m">a<sub>max</sub></span> = <output id="mpc-a-out">2,0</output> m/s²<input id="mpc-a" type="range" min="1" max="4" step="0.5" value="2"></label>
+                <label for="mpc-v0">Startgeschwindigkeit <span class="m">v₀</span> = <output id="mpc-v0-out">0,0</output> m/s<input id="mpc-v0" type="range" min="0" max="10" step="1" value="0"></label>
+              </div>
+              <div class="fig"><svg id="mpc-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zeit waagerecht, Position senkrecht, Wand oben als rote Zone, gefahrene Bahn dick, geplante Bahnen jedes Takts blass, Sackgassen als rote Punkte"></svg></div>
+              <div class="readout"><div><b id="mpc-min">0</b><span>kleinster Abstand zur Wand in m</span></div><div><b id="mpc-dead">0</b><span>Takte ohne zulässigen Plan (Sackgasse)</span></div><div><b id="mpc-goal">–</b><span>Ankunft am Ziel, Sekunden</span></div><div><b id="mpc-urteil">–</b><span>Ergebnis</span></div></div>
+              <p id="mpc-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ohne Terminalmenge beschleunigt die MPC mit kurzem Horizont, solange sie die Wand nicht sieht, und steht dann vor einem unlösbaren QP; die Notbremsung kommt zu spät. Mit Terminalmenge endet jeder Plan in einem Zustand, aus dem Bremsen noch reicht, und das Fahrzeug fährt genau bis an diese Grenze. Ein langer Horizont ersetzt die Terminalmenge nur zufällig: Höhere Startgeschwindigkeit oder kleineres <span class="m">a<sub>max</sub></span> holen die Sackgasse zurück. Ein hohes Komfortgewicht zeigt das lokale Optimum: Beschleunigen lohnt sich innerhalb des Horizonts nicht, das Fahrzeug bleibt stehen.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Warum die verschobene Lösung die Garantie trägt</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Der Beweis der rekursiven Realisierbarkeit ist ein Induktionsschritt. Angenommen, in Takt <span class="m">k</span> gibt es eine zulässige Folge <span class="m">u<sub>k</sub>*</span>, …, <span class="m">u<sub>k+N−1</sub>*</span>, deren Bahn in <span class="m">X<sub>f</sub></span> endet, und das Modell stimmt. In Takt <span class="m">k+1</span> steht das System bei <span class="m">x<sub>k+1|k</sub>*</span>. Dann ist</p>
+<span class="eq">u<sub>k+1</sub>*, …, u<sub>k+N−1</sub>*, κ(x<sub>k+N</sub>*)</span>
+<p>ein zulässiger Kandidat: die alten Schritte bleiben zulässig, und <span class="m">κ</span> ist die Stellgröße, die <span class="m">X<sub>f</sub></span> kraft Invarianz in sich hält. Das QP hat also mindestens eine Lösung, und dieselbe Überlegung gilt im nächsten Takt wieder. Mit passenden Endkosten (Lyapunov-artig auf <span class="m">X<sub>f</sub></span>) folgt daraus auch Stabilität; das ist der Satz von Mayne, Rawlings, Rao und Scokaert (2000), auf den Hsu, Hu und Fisac als Referenz für Schlauch-MPC verweisen. <b>Eigene Einordnung:</b> Diese verschobene Folge ist dieselbe Figur wie die Backup-Policy in Abschnitt 5: ein Plan, den man nie fährt, der aber immer da ist.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Model-Predictive Shielding<span class="oneline">Nominal planen, Backup prüfen, umschalten: ein Rollout-Filter nach Hsu, Hu und Fisac, und Lius Ausfallsicherung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für hochdimensionale Systeme ist die Wertfunktion aus Lektion 5 nicht berechenbar, und Barrierefunktionen fehlt die Konstruktionsvorschrift. Die dritte Familie bei Hsu, Hu und Fisac prüft Sicherheit deshalb <b>zur Laufzeit durch Vorwärtssimulation</b>: <b>Rollout-basierte Filter</b>. Der einfachste ist <b>Model-Predictive Shielding</b> <span class="en">(MPS)</span> nach Bastani: Gegeben ein exaktes Modell, eine <b>Backup-Policy</b> <span class="m">π<sup>backup</sup></span> <span class="en">(fallback policy)</span> und eine kleine <b>sichere Endmenge</b> <span class="m">Ω</span>, die unter dem Backup invariant ist, etwa „Stillstand“.</p>
+        <div class="cols">
+          <div class="tile"><h4>Überwachen</h4><p>In jedem Takt: den nominalen Befehl <span class="m">π<sup>task</sup>(x)</span> einen Schritt anwenden, dann den Backup <span class="m">H</span> Schritte simulieren. Bleibt die Bahn außerhalb von <span class="m">F</span> und endet sie in <span class="m">Ω</span>, ist der Befehl bestanden.</p></div>
+          <div class="tile"><h4>Eingreifen</h4><p>Bestanden: nominaler Befehl durch. Durchgefallen: Backup-Befehl <span class="m">π<sup>backup</sup>(x)</span> anlegen. Dessen Sicherheit aus <span class="m">x</span> wurde im Takt davor bewiesen, deshalb ist die Umschaltung immer möglich.</p></div>
+        </div>
+        <p>Daraus folgt eine <b>rekursive Garantie</b>: Kann der Backup aus dem Startzustand sicher nach <span class="m">Ω</span>, kann er es aus jedem folgenden Zustand auch, denn der Filter lässt nur Befehle durch, die diese Fähigkeit erhalten. Der Filter bewahrt die Option, den Backup zu nutzen; er muss ihn nie anwenden. Die Prüfung ist hinreichend, nicht notwendig, also konservativ: Ein schlechter Backup oder eine kleine, schwer erreichbare Endmenge führt zu häufigen Eingriffen. Mit der größten sicheren Menge <span class="m">Ω*</span> und der optimalen Sicherheitspolicy <span class="m">π*</span> als Backup wird MPS zum am wenigsten einschränkenden Filter aus Lektion 3.</p>
+        <p>Liu nennt dieselbe Idee <b>Ausfallsicherung</b> <span class="en">(fail-safe strategy)</span>: immer die Realisierbarkeit des Plans für den schlimmsten Fall sichern. Ihr Bild ist ein Fahrzeug hinter einem anderen: neben der optimalen Bahn liegt stets ein Notmanöver mit kürzerem Horizont, das die Belegungsmenge des Vordermanns meidet; im nächsten Takt wird es neu gerechnet.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-045.webp" alt="Folie 45 der Vorlesung 6: Ausfallsicherung, immer die Realisierbarkeit des Plans für den schlimmsten Fall sichern; Bild mit Host- und Lead-Fahrzeug, optimaler Bahn, Notmanöver und Belegungsmenge in zwei aufeinanderfolgenden Takten" loading="lazy"><figcaption><b>Folie 45</b>: Grün die optimale Bahn, rot das Notmanöver, grau die Belegungsmenge des Vordermanns. Oben Takt <span class="m">t<sub>i</sub></span>, unten Takt <span class="m">t<sub>i+1</sub></span> mit neu gerechnetem Notmanöver. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Labor: Shielding um einen Planer, der zu dicht vorbei will</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Punktroboter in der Ebene fährt von links nach rechts, ein rundes Hindernis liegt im Weg. Der <b>nominale Planer</b> ist ein Potentialfeld: Zug zum Ziel mit <span class="m">v<sub>max</sub></span>, dazu ein Ausweichen, das mit der Nähe wächst. Der <b>Backup</b> bremst mit 3 m/s² bis zum Stillstand; steht der Roboter dann innerhalb der Marge, weicht er mit 0,5 m/s zurück. Der Monitor simuliert nach jedem nominalen Schritt diesen Backup bis zu <span class="m">H</span> Sekunden: Bleibt er außerhalb der um die <b>Marge</b> m vergrößerten Menge <span class="m">F̂ (F ⊂ F̂)</span> und endet im Stillstand außerhalb der Marge, darf der Planer. Reaktionszeit und Stöße sind dem Monitor unbekannt. <b>Eigenes, vereinfachtes Modell</b> mit Takt 0,05 s über 16 s.</p>
+            <div class="lab" id="mps">
+              <label class="toggle" for="mps-on"><input type="checkbox" id="mps-on" checked> Shielding ein</label>
+              <div class="controls">
+                <label for="mps-vmax">Tempo des Planers <span class="m">v<sub>max</sub></span> = <output id="mps-vmax-out">4,0</output> m/s<input id="mps-vmax" type="range" min="1" max="6" step="0.5" value="4"></label>
+                <label for="mps-krep">Ausweichen im Planer = <output id="mps-krep-out">1,50</output><input id="mps-krep" type="range" min="0" max="3" step="0.25" value="1.5"></label>
+                <label for="mps-h">Rollout <span class="m">H</span> = <output id="mps-h-out">3,00</output> Sekunden<input id="mps-h" type="range" min="0.5" max="4" step="0.25" value="3"></label>
+                <label for="mps-tau">Reaktionszeit <span class="m">τ</span> = <output id="mps-tau-out">0,00</output> Sekunden<input id="mps-tau" type="range" min="0" max="0.4" step="0.05" value="0"></label>
+                <label for="mps-sigma">Stöße bis <output id="mps-sigma-out">0,0</output> m/s²<input id="mps-sigma" type="range" min="0" max="2" step="0.1" value="0"></label>
+                <label for="mps-m">Marge m im Monitor = <output id="mps-m-out">0,2</output> m<input id="mps-m" type="range" min="0" max="2.5" step="0.1" value="0.2"></label>
+              </div>
+              <div class="row"><button type="button" id="mps-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="mps-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Ebene mit Start links, Ziel rechts, rundem Hindernis in der Mitte, gefahrener Bahn und dem ersten Backup-Rollout, der durchfiel"></svg></div>
+              <div class="readout"><div><b id="mps-sw">0</b><span>Umschaltungen auf den Backup</span></div><div><b id="mps-over">0</b><span>Takte mit Backup</span></div><div><b id="mps-min">0</b><span>kleinster Abstand zum Hindernis in m</span></div><div><b id="mps-goal">–</b><span>Ziel erreicht nach Sekunden</span></div><div><b id="mps-urteil">–</b><span>Ergebnis</span></div></div>
+              <p id="mps-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ohne Shielding schneidet der schnelle Planer die Kurve; mit Shielding greift der Backup genau einmal ein, dort, wo der Rollout nach dem nächsten Schritt durchfallen würde, nicht schon am Rand. Ein zu kurzer Rollout lässt jeden schnellen Kandidaten durchfallen, der Roboter kriecht; ein Planer ohne Ausweichen friert vor dem Hindernis ein, weil Bremsen keinen Weg zum Ziel kennt. Reaktionszeit oder Stöße brechen die Garantie, bis die Marge sie abdeckt: das ist die vergrößerte Menge <span class="m">F̂</span> des robusten MPS. Eine Marge, die der Planer nicht kennt, friert ihn an der Marge ein.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Robustes MPS: vorwärts-erreichbare Mengen statt einer Bahn</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ist das Modell nicht exakt, sondern mit beschränkter Störung <span class="m">d ∈ D</span> behaftet, ersetzt man die eine Backup-Bahn durch die <b>vorwärts-erreichbare Menge</b> <span class="en">(forward-reachable set, FRS)</span>: alle Zustände, die unter dem Backup und irgendeiner Störung erreichbar sind. Hsu, Hu und Fisac fassen das als Korollar ihres allgemeinen Filtersatzes:</p>
+<span class="eq">φ(x, u) = u, falls X̂<sub>τ</sub> ∩ F = ∅ für alle τ ≤ H und X̂<sub>H</sub> ⊆ Ω</span>
+<span class="eq">φ(x, u) = π<sup>backup</sup>(x) sonst</span>
+<span class="eq">X̂<sub>0</sub> = {x}, X̂<sub>1</sub> = {f(x, u, d) : d ∈ D}, X̂<sub>τ+1</sub> = {f(x̂, π<sup>backup</sup>(x̂), d) : x̂ ∈ X̂<sub>τ</sub>, d ∈ D}</span>
+<p>Der Filter hält die Sicherheit aus jedem Startzustand in <span class="m">Ω</span> aufrecht. Verwandt: Reachability-based Trajectory Design berechnet die erreichbaren Mengen der Folgefehler um parametrisierte Bahnen vorab und schließt zur Laufzeit alle Parameter aus, deren Menge nicht ohne Kollision zum Stillstand kommt; <b>Schlauch-MPC</b> (Abschnitt 7) rechnet den Backup stattdessen in jedem Takt neu. Der Preis in allen Fällen: Die Menge ist größer als die Bahn, der Filter konservativer.</p>
+            <details>
+              <summary><span class="ttl">Der allgemeine Filtersatz: Monitor, Backup, Eingriff</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Hsu, Hu und Fisac definieren einen <b>Sicherheitsmonitor</b> <span class="m">Δ(x, u) ≥ 0</span> als Zusage: Nach <span class="m">u</span> ist der Zustand nicht in <span class="m">F</span>, und der Backup hält von dort aus die Sicherheit für immer. Ein <b>Filter</b> ist ein Tripel aus Backup, Monitor und Eingriffsschema <span class="m">φ</span> mit der Eigenschaft: Besteht der Backup selbst den Monitor, besteht auch der gefilterte Befehl <span class="m">φ(x, u)</span>. Satz 1: Startet das System in einem Zustand, in dem der Backup den Monitor besteht, bleibt es unter <span class="m">φ</span> für jede Aufgabenpolicy sicher. Alle Filter aus Lektion 3 bis 6 sind Spezialfälle: HJ-Filter (Monitor <span class="m">min<sub>d</sub> V(f(x, u, d))</span>, Backup <span class="m">π*</span>), CBF-QP (Monitor <span class="m">min{h, ḣ + α(h)}</span>), MPS (Monitor = Indikator des Rollouts minus ½). Lektion 11 nutzt denselben Satz für Humanoide.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Sampling-basierte Planer mit Sicherheitsprüfung<span class="oneline">Ein Zufallsbaum wächst durch den freien Raum; jede Kante ist eine kleine Erreichbarkeitsprüfung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Konstruktionsfamilie aus Abschnitt 2 braucht keine Konvexität. Ein <b>schnell erkundender Zufallsbaum</b> <span class="en">(rapidly-exploring random tree, RRT)</span> zieht einen Zufallspunkt im Konfigurationsraum, sucht den nächsten Knoten im Baum, geht von dort ein Stück in Richtung des Punkts und prüft, ob das Stück frei ist. Freie Stücke werden Kanten, bis ein Knoten das Ziel erreicht. Weil die Punkte zufällig sind, findet der Baum auch Wege durch enge Passagen und um Hindernisse in allen Homotopieklassen, die ein Gradientenverfahren nie wechseln würde. Sein Ergebnis ist zackig; Abschnitt 2 glättet es.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Zufallsbaum von links nach rechts um ein rechteckiges Hindernis, eine Kante durch das Hindernis rot verworfen, eine Kante mit Erreichbarkeitsschlauch um sie herum, Ziel rechts">
+            <rect x="250" y="60" width="120" height="110" rx="4" class="s-fail"/><text x="310" y="120" text-anchor="middle" class="t-sm s-muted">Hindernis</text>
+            <g class="s-line">
+              <line x1="60" y1="120" x2="120" y2="80"/><line x1="60" y1="120" x2="130" y2="160"/><line x1="120" y1="80" x2="180" y2="40"/><line x1="180" y1="40" x2="260" y2="28"/><line x1="260" y1="28" x2="340" y2="36"/><line x1="340" y1="36" x2="420" y2="60"/><line x1="130" y1="160" x2="200" y2="200"/><line x1="200" y1="200" x2="290" y2="210"/><line x1="290" y1="210" x2="380" y2="196"/><line x1="380" y1="196" x2="450" y2="150"/><line x1="120" y1="80" x2="190" y2="110"/><line x1="420" y1="60" x2="500" y2="100"/><line x1="500" y1="100" x2="560" y2="120"/>
+            </g>
+            <g fill="var(--ink)"><circle cx="60" cy="120" r="4"/><circle cx="120" cy="80" r="3"/><circle cx="130" cy="160" r="3"/><circle cx="180" cy="40" r="3"/><circle cx="260" cy="28" r="3"/><circle cx="340" cy="36" r="3"/><circle cx="420" cy="60" r="3"/><circle cx="200" cy="200" r="3"/><circle cx="290" cy="210" r="3"/><circle cx="380" cy="196" r="3"/><circle cx="450" cy="150" r="3"/><circle cx="190" cy="110" r="3"/><circle cx="500" cy="100" r="3"/></g>
+            <line x1="190" y1="110" x2="300" y2="140" stroke="var(--fail)" stroke-width="2" stroke-dasharray="5 3"/><circle cx="300" cy="140" r="3" fill="var(--fail)"/><text x="196" y="134" class="t-sm" fill="var(--fail)">Kante verworfen: schneidet F</text>
+            <path d="M380 190 L450 144 L450 156 L380 202 Z" fill="var(--accent-soft)" opacity=".8"/><text x="372" y="226" class="t-sm" fill="var(--accent)">Kante mit Schlauch der Folgefehler: frei</text>
+            <circle cx="560" cy="120" r="7" class="s-safe"/><text x="560" y="104" text-anchor="middle" class="t-sm s-muted">Ziel</text><text x="60" y="142" text-anchor="middle" class="t-sm s-muted">Start</text>
+          </svg>
+          </div>
+          <figcaption>Ein Zufallsbaum um ein Hindernis (eigene Zeichnung). Jede neue Kante wird gegen <span class="m">F</span> geprüft; eine Kante, die das Hindernis schneidet, fällt weg. Der blaue Schlauch um eine Kante steht für die Prüfung mit Folgefehlern aus Abschnitt 5 und 7.</figcaption>
+        </figure>
+        <details>
+          <summary><span class="ttl">Kantenprüfung als Erreichbarkeitsprüfung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigene Einordnung:</b> Die Kollisionsprüfung einer Kante ist eine Erreichbarkeitsanalyse im Kleinen. Für einen Punktroboter ohne Dynamik genügt die Strecke: Schneidet sie <span class="m">F</span>? Für ein dynamisches System ist die Kante eine Bahn unter einem Regler, und geprüft wird die Menge aller Zustände entlang dieser Bahn, bei Störung die vorwärts-erreichbare Menge aus Abschnitt 5. Zwei Fehler, die im Humanoiden-Kontext häufig sind: nur die Knoten zu prüfen und nicht die Kante dazwischen, und die Kante als Strecke zu prüfen, obwohl der Roboter ihr nur mit Folgefehler folgen kann.</p>
+<pre>def kante_frei(x_von, x_zu, regler, F, D, schritte=20):
+    # Eigene Fassung: Vorwaertssimulation der Kante unter dem Regler, Stoerungen aus D als Ecken
+    for d in ecken(D):
+        x = x_von
+        for _ in range(schritte):
+            x = f(x, regler(x, x_zu), d)
+            if x in F: return False          # Kante schneidet die verbotene Menge
+    return True                              # alle Stoerecken frei: Kante annehmen</pre>
+            <p>Der Zusammenhang mit Teil I: Kapitel 5 (Falsifikation durch Planung) baut denselben Baum, sucht aber nicht den Weg zum Ziel, sondern den Weg nach <span class="m">F</span> hinein. Wer die Prüfung hier beherrscht, hat den Fehlersucher dort schon halb gebaut.</p>
+            <details>
+              <summary><span class="ttl">Homotopieklassen, Unsicherheit und das Wechseln der Seite</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Liu erklärt an einem bewegten Hindernis, warum Umplanen manchmal die <b>Homotopieklasse</b> wechseln muss: Die Bahn, die links vorbei wollte, ist nach einer Störung nicht mehr realisierbar, weil es Zeit kostet, von der Abweichung zurückzukommen (dynamische Grenzen), und einige Klassen wegfallen. Im schlimmsten Fall ist die Kollision unvermeidbar. Ein Zufallsbaum findet die neue Klasse, eine Optimierung bleibt in der alten; MPC mit Suche im Korridor braucht deshalb den Baum als Vorstufe, wenn sich die Szene ändert.</p>
+                <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-028.webp" alt="Folie 28 der Vorlesung 6: Planung und Umplanen, ohne Umplanen nicht robust gegen Störungen und Unsicherheiten, rezedierender Horizont plant ständig, ereignisgesteuert nur bei Bedarf" loading="lazy"><figcaption><b>Folie 28</b>: Drei Strategien. Ohne Umplanen ist weder die Abweichung vom Plan noch die Änderung der Umgebung aufzufangen. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Planung unter Unsicherheit<span class="oneline">Störungen und Unsicherheiten, der Knoten aus Optimalität und Realisierbarkeit, und Schlauch-MPC als Antwort.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu unterscheidet <b>Störungen</b> (das System weicht vom Plan ab, etwa durch Stellrauschen) und <b>Unsicherheiten</b> (die Umgebung ändert sich unerwartet). Beides ist ein Problem, weil die Rückkehr zur Bahn Zeit kostet, Wahlmöglichkeiten wegfallen und im Grenzfall eine Kollision unvermeidbar wird. Die Folie „Mehr Probleme hängen zusammen“ zeichnet den Knoten: Optimalität braucht einen langen Horizont und lange Rechenzeit; Realisierbarkeit braucht Konservativität, weil sich die Unsicherheit über den Horizont ansammelt. Rechenzeit und Unsicherheit ziehen an beiden Enden.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l6/folie-033.webp" alt="Folie 33 der Vorlesung 6: Optimalität und Realisierbarkeit als gekoppelte Probleme, langer Horizont und lange Rechenzeit gegen Konservativität und angesammelte Unsicherheit, unten Rechengrenzen und Unsicherheit" loading="lazy"><figcaption><b>Folie 33</b>: Links die Kette der Effizienz, rechts die Kette der Sicherheit; das Kreuz in der Mitte ist der Zielkonflikt. Lius drei Antworten: schneller rechnen, Unsicherheit verringern (sichere Vorhersage), bessere Umplanstrategie. <span class="src">Quelle: Liu, 16-883 L6 (2024).</span></figcaption></figure>
+        <p>Drei Strategien für sicherheitskritische, interaktive Umgebungen: <b>hierarchische Planung</b> (Abschnitt 1), eine <b>nicht-konservativ defensive Strategie</b> (unten) und die <b>Ausfallsicherung</b> (Abschnitt 5).</p>
+        <details>
+          <summary><span class="ttl">Schlauch-MPC in Fisacs Notation</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Schlauch-MPC</b> <span class="en">(tube MPC)</span> plant eine nominale Bahn mit störungsfreier Dynamik und legt um sie einen Schlauch aller möglichen Folgeabweichungen. Statt den Schlauch zur Laufzeit zu berechnen, verschärft man die Nebenbedingungen vorab: eine vergrößerte Fehlermenge <span class="m">F̂</span> mit <span class="m">F ⊂ F̂</span>, eine verkleinerte Endmenge <span class="m">Ω̂ ⊂ Ω</span>, eine verkleinerte Stellmenge <span class="m">Û ⊂ U</span>, damit der Hilfsregler die Abweichung noch ausregeln kann. Als Filter nach Wabersich und Zeilinger:</p>
+<span class="eq">min<sub>û<sub>k</sub> ∈ Û</sub> ‖û<sub>0</sub> − π<sup>task</sup>(x)‖²</span>
+<span class="eq">x̂<sub>k</sub> ∉ F̂ für k = 0, …, H−1</span>
+<span class="eq">x̂<sub>H</sub> ∈ Ω̂</span>
+<p>Die Überwachung steckt in der Lösbarkeit, der Eingriff ist die Lösung <span class="m">û<sub>0</sub></span>: ein Optimierungsfilter wie das CBF-QP, aber über einen Horizont. Ist das Programm unlösbar, dient die verschobene Lösung des letzten lösbaren Takts als Backup, genau die Rückversicherung aus Abschnitt 4. Erweiterungen behandeln nichtlineare Dynamik durch Abtasten, statistische Schranken oder probabilistische erreichbare Mengen; FaSTrack berechnet die Schranke der Folgefehler vorab als Spiel zwischen einem genauen und einem groben Modell. Der Preis bleibt die Rechenzeit, vor allem in hoher Dimension.</p>
+            <p><b>Eigene Einordnung:</b> Die Marge im Labor zu Abschnitt 5 ist die einfachste Form von <span class="m">F̂</span>: ein fester Rand um <span class="m">F</span>, der Verzögerung und Stöße abdecken soll. Schlauch-MPC rechnet diesen Rand aus der Störschranke <span class="m">D</span> aus, statt ihn zu raten.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Nicht-konservativ defensiv: mehrere Zukünfte offen halten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lius Strategie aus dem Stadtverkehr (Zhan et al., 2016): Statt sich früh auf eine langfristige Entscheidung festzulegen (durchfahren oder dem Fußgänger den Vortritt lassen), berechnet der Planer beide langfristigen Bahnen und wählt eine <b>gemeinsame kurzfristige Bahn</b>, die für beide realisierbar bleibt. Die Wahrscheinlichkeit jeder Zukunft wird aus Beobachtungen fortgeschrieben; im Beispiel steigt die geschätzte Wahrscheinlichkeit, dass der Fußgänger den Vortritt bekommt, innerhalb von 0,75 s von 0,02 auf 0,94, und erst dann legt sich das Fahrzeug fest. Das vermeidet sowohl das Einfrieren (immer bremsen) als auch das frühe Festlegen (zu spät umplanen). <b>Eigene Einordnung:</b> Das ist eine Terminalmenge in anderer Gestalt: Die kurzfristige Bahn muss in einem Zustand enden, aus dem beide Pläne noch möglich sind.</p>
+            <details>
+              <summary><span class="ttl">Was Hsu, Hu und Fisac zu Interaktion sagen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Übersichtsarbeit ordnet solche Verfahren unter Filtern für Mehragentensysteme ein. Worst-Case-Annahmen über andere Agenten führen zum <b>eingefrorenen Roboter</b> <span class="en">(freezing robot problem)</span>. Auswege: <b>adaptive Filter</b>, die die Störmenge <span class="m">D</span> aus beobachtetem Verhalten verkleinern (mit dem Preis, dass die Allzeit-Garantie meist verloren geht), <b>probabilistische Filter</b> mit Szenario-MPC und Zufallsnebenbedingungen (Schildbach und Borrelli), die versagen, wenn der andere etwas Unwahrscheinliches tut, und <b>filterbewusste Aufgabenpolicies</b>, die den Filter in die Planung einbeziehen, damit Eingriffe seltener und sanfter werden (Leung et al., SHARP von Hu et al.). Der zweite Fall im Labor zu Abschnitt 5, die Marge, die der Planer nicht kennt, ist genau das Problem, das filterbewusste Planung löst.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Lösbar heute, verloren morgen</b><p>Ein lösbares QP sagt nichts über den nächsten Takt. Ohne kontroll-invariante Terminalmenge ist MPC mit kurzem Horizont eine Wette; der lange Horizont verschiebt die Sackgasse nur. Die Terminalmenge zu finden ist dieselbe Arbeit wie die sichere Menge in Lektion 2, 4 und 5.</p></div>
+    <div class="note limit"><b class="h">Nichtkonvex heißt lokal</b><p>Trajektorienoptimierung und CFS liefern lokale Optima in der Homotopieklasse der Referenz. Den Seitenwechsel um ein Hindernis muss ein Suchverfahren liefern; wer nur optimiert, bleibt auf der falschen Seite stehen.</p></div>
+    <div class="note limit"><b class="h">Rechenzeit ist Teil der Sicherheit</b><p>Ein Plan, der länger rechnet, als sein ausgeführter Teil dauert, kommt zu spät. Das Labor zählt 3 hoch <span class="m">N</span> Folgen; ein Humanoid mit Dutzenden Gelenken braucht QP-Löser und Korridore, und auch die haben Grenzen in hoher Dimension (Schlauch-MPC).</p></div>
+    <div class="note limit"><b class="h">Das Modell muss stimmen</b><p>MPS beweist Sicherheit für das simulierte System. Reaktionszeit, Stöße, Modellfehler brechen die rekursive Garantie, wie das Labor zeigt; robustes MPS und Schlauch-MPC kaufen sie mit Konservativität zurück. Was die Störmenge <span class="m">D</span> ist, muss Teil I liefern.</p></div>
+    <div class="note limit"><b class="h">Konservativ, zitternd, eingefroren</b><p>Kleine Endmenge, schlechter Backup oder kurzer Rollout bedeuten häufige Eingriffe. Umschaltfilter zittern am Rand der sicheren Menge; ein Backup, der nur bremst, kennt keinen Weg zum Ziel. Planer und Filter müssen dieselbe verbotene Menge sehen, sonst friert der Roboter an der Marge ein.</p></div>
+    <div class="note limit"><b class="h">Vorhersage ist die eigentliche Unsicherheit</b><p>Die Sicherheitsnebenbedingung <span class="m">T(t) ∉ O<sub>t</sub></span> braucht die künftige unsichere Menge. Für bewegte Menschen ist das eine Vorhersage; Lius Lösung „Unsicherheit verringern“ verweist auf sichere Vorhersage, die diese Lektion nicht behandelt (Lektion 8).</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883 L6, 16-714 L9, 16-899 L10)</th><th>Bajcsy (CMU 16-886 L2)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Planung oder Filter</b></td><td>Planung als Folge von Stellgrößen mit Sicherheitsnebenbedingung <span class="m">T(t) ∉ O<sub>t</sub></span>; der Filter ist die lokale, schnelle Schicht der Hierarchie</td><td>Der Filter ist eine Hülle um einen beliebigen Planer (VLM, Diffusion, MPC); Planung bleibt die Basis</td><td>MPC und Rollouts sind eine Filterfamilie (rollout-basiert) neben Wertfunktionen und CBF</td></tr>
+        <tr><td><b>Backup-Policy</b></td><td>Ausfallsicherung: immer ein realisierbares Notmanöver für den schlimmsten Fall neben dem optimalen Plan</td><td>Die „sichere Policy“ in der einfachsten Umschaltregel <span class="m">u* = π<sup>nom</sup></span>, falls sicher, sonst <span class="m">π<sup>safe</sup></span></td><td>Jeder Filter beruht auf einer Backup-Policy; MPS prüft sie per Rollout, Schlauch-MPC berechnet sie pro Takt neu</td></tr>
+        <tr><td><b>Garantie</b></td><td>Rekursive Realisierbarkeit durch kontroll-invariante Terminalmenge; CFS: Konvergenz und lokale Optimalität</td><td>Policy sicher, wenn <span class="m">h</span> einen Schritt später nicht negativ wird (Lektion 2)</td><td>Satz 1: Monitor + Backup + Eingriff halten Allzeit-Sicherheit; Korollar 1.3 für robustes MPS mit FRS</td></tr>
+        <tr><td><b>Unsicherheit</b></td><td>Störungen und Umgebungsänderungen; Umplanen, Hierarchie, nicht-konservativ defensiv</td><td>CBF-Rahmen handhabt Störungen noch nicht (Verweis auf Lektion 3/4)</td><td>FRS, Schlauch-MPC, adaptive und probabilistische Filter, filterbewusste Planung</td></tr>
+        <tr><td><b>Grenzen, die die Quelle selbst nennt</b></td><td>Nichtkonvexität, Rechenzeit gegen Horizont, Deadlock und Springen zwischen Planern</td><td>Gültige, nicht konservative Menge <span class="m">S</span> ist schwer zu finden</td><td>MPS konservativ bei schlechtem Backup oder kleiner Endmenge; Schlauch-MPC rechenintensiv; eingefrorener Roboter</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 6 von 16-883 (2024) vollständig, Vorlesung 9 von 16-714 (MPC) und Vorlesung 10 von 16-899 (Realisierbarkeit) vollständig; Bajcsys Notizen zu Vorlesung 2; der Artikel von Hsu, Hu und Fisac, Abschnitte 3.3, 3.5 und 4. Zu dieser Lektion gibt es keinen öffentlichen Vortrag mit Transkript, deshalb kein Videoabschnitt.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Horizont <span class="m">N</span>, geplante Bahn</b></td><td>Kapitel 10: Erreichbarkeit, diskret (folgt)</td><td>Planen über Graphen und Model Checking teilen die Zustandsräume; eine erreichbare Menge über <span class="m">N</span> Schritte ist die Menge aller Pläne</td></tr>
+        <tr><td><b>Terminalmenge <span class="m">X<sub>f</sub></span></b></td><td>Kapitel 8 bis 9: Erreichbarkeit linear und nichtlinear (folgt)</td><td>Kontroll-invariante Mengen sind das Ergebnis einer Erreichbarkeitsanalyse rückwärts; Teil I beweist, was Teil II als Rückversicherung braucht</td></tr>
+        <tr><td><b>Kantenprüfung im Zufallsbaum</b></td><td>Kapitel 5: Falsifikation durch Planung (folgt)</td><td>Derselbe Baum, andere Frage: Weg zum Ziel oder Weg nach <span class="m">F</span>; eigene Einordnung</td></tr>
+        <tr><td><b>Rekursive Realisierbarkeit</b></td><td>Kapitel 1: formale Garantie als Ergebnisart</td><td>Ein Induktionsbeweis über die Zeit statt vieler Rollouts</td></tr>
+        <tr><td><b>Backup-Rollout als Monitor</b></td><td>Kapitel 12: Laufzeitüberwachung (folgt); Kapitel 1: Rollouts</td><td>Der Monitor ist eine Vorwärtssimulation zur Laufzeit; Teil I misst, wie oft er falsch liegt</td></tr>
+        <tr><td><b>Störmenge <span class="m">D</span> für robustes MPS</b></td><td>Kapitel 2: Modellvalidierung, Mengen statt Verteilungen</td><td>Die Marge im Labor ist geraten; Teil I liefert die Schranke aus Daten</td></tr>
+        <tr><td><b>Humanoid: Schrittplanung über Hindernisse</b></td><td>Kapitel 5 und 10; Lektion 11</td><td>Eigene Einordnung: Jeder Fußtritt ist eine Kante, die Terminalmenge ist ein Zustand, aus dem Stehen noch möglich ist (Capture-Point-Idee); die Falsifikation sucht die Trittfolge, aus der kein Stehen mehr folgt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Sackgassen zählen statt vermeiden</b><p>Das Labor zählt Takte ohne zulässigen Plan. Für einen Humanoiden mit gelerntem Planer wäre dieser Zähler eine Validierungsgröße aus Teil I: Wie oft im Betrieb ist das QP unlösbar, in welchen Zuständen, und wie weit lag die Terminalmenge daneben?</p></div>
+    <div class="note idea"><b class="h">Terminalmenge aus Teil I beziehen</b><p>Die kontroll-invariante Menge für Laufen oder Greifen muss jemand beweisen. Kapitel 8 bis 10 berechnen erreichbare Mengen; eine Promotion könnte zeigen, welche davon als <span class="m">X<sub>f</sub></span> taugen, und wie konservativ der Planer mit ihnen wird.</p></div>
+    <div class="note idea"><b class="h">Marge aus Daten statt aus dem Bauch</b><p>Im Labor ist die Marge geraten. Aus Messungen der Reaktionszeit und der Stöße (Kapitel 2, Mengen statt Verteilungen) ließe sich die kleinste Marge ableiten, die das robuste MPS noch sicher macht, und prüfen, ob der Planer dann noch ans Ziel kommt.</p></div>
+    <div class="note idea"><b class="h">Backup, der nicht nur bremst</b><p>Hsu, Hu und Fisac: Je besser der Backup, desto freier der Filter. Für einen Humanoiden ist Bremsen oft gar nicht möglich; ein gelernter Fangschritt als Backup (Lektion 7) mit Rollout-Prüfung zur Laufzeit wäre ein Vorhaben, das Entwurf und Validierung verbindet.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Borrelli 13.1 aus einem anderen Start (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Dynamik und Grenzen wie in Abschnitt 4. Starte in <span class="m">x = (0, 3)</span> und bremse in jedem Schritt mit <span class="m">u = −0,5</span>. (1) Nach wie vielen Schritten wird <span class="m">x<sub>1</sub> &gt; 5</span>? (2) Ist der Zustand <span class="m">x = (0, 3)</span> verloren (Quelle 1) oder nur die Entscheidung kurzsichtig (Quelle 2)? (3) Welche Terminalbedingung an <span class="m">x<sub>2</sub></span> hätte das verhindert?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Bremsen aus <span class="m">v = 3</span> mit 0,5 pro Schritt dauert 6 Schritte, die Position wächst um 3 + 2,5 + 2 + 1,5 + 1 + 0,5 = 10,5.</p>
+<ul><li>Nach Schritt 2 ist <span class="m">x<sub>1</sub> = 5,5 &gt; 5</span>.</li><li>Jede Stellfolge verletzt die Grenze, also Quelle 1: Der Zustand ist verloren, keine MPC rettet ihn.</li><li>Die Terminalmenge „Bremsweg passt“: <span class="m">x<sub>1</sub> + x<sub>2</sub>(x<sub>2</sub> + 0,5)/1 ≤ 5</span>, hier als Summe der Bremsschritte. Für <span class="m">x = (0, 3)</span> ist sie verletzt, und ein Planer mit dieser Bedingung hätte den Start nie zugelassen.</li></ul>
+        <pre>def bremsweg(v, a=0.5):
+    s = 0.0
+    while v &gt; 0: s += v; v -= a
+    return s
+print(bremsweg(3.0))      # 10.5 &gt; 5: verloren</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · MPC mit Terminalmenge nachbauen (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue das Labor aus Abschnitt 4 nach: Fahrzeug <span class="m">(p, v)</span>, Takt 0,5 s, <span class="m">u ∈ {−2, 0, 2}</span>, Wand bei 30 m, Ziel 28 m. (1) Erzeuge für <span class="m">N ∈ {2, 4, 6, 8}</span> die gefahrene Bahn ohne Terminalmenge und zähle unlösbare Takte. (2) Füge die Terminalmenge <span class="m">v<sub>N</sub>² ≤ 2·a<sub>max</sub>·(30 − p<sub>N</sub>)</span> hinzu und wiederhole. (3) Ersetze die Terminalmenge durch <span class="m">v<sub>N</sub> = 0</span> und vergleiche die Ankunftszeit. (4) Bonus: Ersetze die Aufzählung durch ein QP mit kontinuierlichem <span class="m">u</span> (scipy.optimize) und vergleiche.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Ohne Terminalmenge erscheint die Sackgasse für kleine <span class="m">N</span>; mit der Bremsmenge nie. <span class="m">v<sub>N</sub> = 0</span> ist ebenfalls rekursiv realisierbar (Stillstand ist invariant mit <span class="m">u = 0</span>), aber konservativer: Das Fahrzeug darf nur so schnell werden, dass es innerhalb des Horizonts anhalten kann, und kommt später an.</p>
+        <pre>import itertools
+DT, WALL, GOAL = 0.5, 30.0, 28.0
+def schritt(p, v, u):
+    vn = max(0.0, v + u*DT); return p + (v+vn)/2*DT, vn
+def brems_ok(p, v, a):
+    while v &gt; 1e-9:
+        p, v = schritt(p, v, -a)
+        if p &gt; WALL: return False
+    return True
+def plan(p, v, N, a, r, term):
+    best = None
+    for seq in itertools.product((-a, 0.0, a), repeat=N):
+        pp, vv, J, ok = p, v, 0.0, True
+        for u in seq:
+            pp, vv = schritt(pp, vv, u); J += (GOAL-pp)**2 + r*u*u
+            if pp &gt; WALL: ok = False; break
+        if ok and (not term or brems_ok(pp, vv, a)) and (best is None or J &lt; best[0]): best = (J, seq[0])
+    return None if best is None else best[1]
+def fahrt(N, a=2.0, r=2.0, term=False, v0=0.0):
+    p, v, tot = 0.0, v0, 0
+    for k in range(28):
+        u = plan(p, v, N, a, r, term)
+        if u is None: tot += 1; u = -a
+        p, v = schritt(p, v, u)
+        if p &gt; WALL: return 'Kollision', tot
+    return round(p, 2), tot
+for N in (2, 4, 6, 8): print(N, fahrt(N), fahrt(N, term=True))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Shielding um einen gelernten Planer in SPARK (90 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Nimm einen beliebigen Planer (das Potentialfeld aus Abschnitt 5 oder einen Regler aus SPARK) und baue einen MPS-Filter darum: Backup = Bremsen, Endmenge = Stillstand, Rollout <span class="m">H</span>. (1) Miss Umschaltungen und kleinsten Abstand für <span class="m">H ∈ {0,5; 1; 2; 4}</span> Sekunden. (2) Ersetze den Rollout durch eine vorwärts-erreichbare Menge: Simuliere den Backup für die vier Ecken einer Störmenge <span class="m">|d| ≤ d<sub>max</sub></span> und verlange, dass alle vier Bahnen frei bleiben. (3) Vergleiche die Zahl der Eingriffe mit und ohne FRS bei gleicher Störung in der Simulation. (4) Was passiert, wenn der Planer die Störmenge kennt und seine Bahn um <span class="m">d<sub>max</sub>·H</span> vom Hindernis weghält (filterbewusste Planung)?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit kurzem <span class="m">H</span> fallen schnelle Kandidaten durch, weil der Backup nicht zum Stillstand kommt; die Eingriffe steigen, der Abstand auch. Die Ecken-FRS macht den Filter konservativer, aber unter Störung erst sicher; Korollar 1.3 bei Hsu, Hu und Fisac ist der Beweis dafür. Kennt der Planer die Störung, sinkt die Zahl der Eingriffe fast auf null, bei gleichem kleinsten Abstand: Das ist der Gewinn filterbewusster Planung.</p>
+        <pre>def monitor(x, u, backup, f, F, Omega, H, ecken):
+    # Rollout nach dem Kandidaten u fuer jede Stoerecke; alle muessen F meiden und in Omega enden
+    for d in ecken:
+        y = f(x, u, d)
+        for _ in range(H):
+            if y in F: return False
+            if y in Omega: break
+            y = f(y, backup(y), d)
+        else:
+            if y not in Omega: return False
+    return True
+def filter(x, u, **kw): return u if monitor(x, u, **kw) else kw['backup'](x)</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Planung</td><td>planning</td><td>Folge künftiger Stellgrößen oder Zustände bis zum Ziel</td></tr>
+        <tr><td>die Regelung</td><td>control</td><td>die eine Stellgröße für jetzt</td></tr>
+        <tr><td>der Zeithorizont</td><td>time horizon</td><td>wie weit der Plan in die Zukunft reicht, <span class="m">N</span> Schritte</td></tr>
+        <tr><td>die Trajektorienoptimierung</td><td>trajectory optimization</td><td>Bahn als Variable, Kosten minimieren unter Nebenbedingungen</td></tr>
+        <tr><td>die Konvexifizierung</td><td>convexification</td><td>nichtkonvexes Problem durch eine Folge konvexer ersetzen</td></tr>
+        <tr><td>der konvexe Korridor</td><td>convex corridor</td><td>hindernisfreie konvexe Umgebung einer Bahn</td></tr>
+        <tr><td>die konvexe zulässige Menge (CFS)</td><td>convex feasible set</td><td>Lius Korridor pro Nebenbedingung, Schnitt über alle</td></tr>
+        <tr><td>die Homotopieklasse</td><td>homotopy class</td><td>alle Bahnen, die sich ohne Hindernisdurchgang ineinander verformen lassen</td></tr>
+        <tr><td>die modellprädiktive Regelung (MPC)</td><td>model predictive control</td><td>in jedem Takt planen, ersten Schritt ausführen</td></tr>
+        <tr><td>der rezedierende Horizont</td><td>receding horizon</td><td>der Horizont wandert mit jedem Takt einen Schritt weiter</td></tr>
+        <tr><td>das quadratische Programm (QP)</td><td>quadratic program</td><td>quadratische Kosten, lineare Nebenbedingungen, schnell lösbar</td></tr>
+        <tr><td>die rekursive Realisierbarkeit</td><td>recursive (persistent) feasibility</td><td>lösbar in jedem künftigen Takt, nicht nur jetzt</td></tr>
+        <tr><td>die Terminalmenge</td><td>terminal set</td><td>kontroll-invariante Menge, in der jeder Plan enden muss</td></tr>
+        <tr><td>die Sackgasse</td><td>dead end, infeasibility</td><td>Takt ohne zulässigen Plan</td></tr>
+        <tr><td>das Model-Predictive Shielding (MPS)</td><td>model predictive shielding</td><td>Rollout-Filter: Backup nach dem nominalen Schritt prüfen, sonst umschalten</td></tr>
+        <tr><td>die Backup-Policy</td><td>fallback policy</td><td>sicherheitsorientierte Policy, deren Option der Filter bewahrt</td></tr>
+        <tr><td>die sichere Endmenge</td><td>terminal safe set</td><td>unter dem Backup invariante Menge, etwa Stillstand</td></tr>
+        <tr><td>die vorwärts-erreichbare Menge (FRS)</td><td>forward-reachable set</td><td>alle Zustände unter Policy und allen Störungen bis Takt <span class="m">k</span></td></tr>
+        <tr><td>der Schlauch-MPC</td><td>tube MPC</td><td>nominale Bahn plus Schlauch der Folgefehler, verschärfte Nebenbedingungen</td></tr>
+        <tr><td>der Zufallsbaum (RRT)</td><td>rapidly-exploring random tree</td><td>Sampling-basierter Planer, Kanten einzeln auf Kollision geprüft</td></tr>
+        <tr><td>die Ausfallsicherung</td><td>fail-safe strategy</td><td>Lius Notmanöver, das in jedem Takt realisierbar bleibt</td></tr>
+        <tr><td>der eingefrorene Roboter</td><td>freezing robot problem</td><td>zu konservativer Filter oder Planer ohne Ausweg: Stillstand</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 6 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-05.html">← Lektion 5 · Robuste Sicherheit und Hamilton-Jacobi</a>
+    <a href="teil2-lektion-07.html"><span class="eyebrow">Als Nächstes: Lektion 7 · Sicheres Lernen</span></a>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 6 (Folien, C. Liu, 2024) · CMU 16-714, Vorlesung 9 und CMU 16-899, Vorlesung 10 (MPC, Folien, C. Liu) · CMU 16-886, Vorlesung 2 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Fahrzeug mit v = 8 m/s, a_max = 2 m/s², Wand in 15 m. Die MPC mit N = 4 Schritten à 0,5 s findet einen zulässigen Plan (nach 2 s: 12 m gefahren, v = 4 m/s). Ein Kollege sagt: lösbar, also sicher. Was folgt?', opts: ['Richtig: ein lösbares QP garantiert, dass auch das nächste QP lösbar ist', 'Falsch: der Bremsweg v²/(2a) = 16 m ist länger als 15 m, der Zustand ist verloren', 'Richtig, weil 12 m plus restlicher Bremsweg 4 m genau die Wand erreichen', 'Falsch: das QP ist unlösbar, weil der Horizont kürzer als die Bremszeit 4 s ist'], a: 1, why: 'Denkmuster kurzer Horizont: Das QP sieht nur 2 s und ist lösbar, aber das unendliche Problem ist es nicht mehr (Quelle 1 der Unlösbarkeit). Nach dem Plan steht das Fahrzeug bei 12 m mit 4 m/s und braucht noch 4 m, zusammen 16 m. Eine Terminalmenge hätte den Plan verworfen.' },
+  { q: 'Im Test verschwand die Sackgasse, als dein Kollege den Horizont von 4 auf 8 Schritte verdoppelte. Er will die Terminalmenge deshalb streichen. Was folgt?', opts: ['Zustimmen: ab N = 8 ist die MPC rekursiv realisierbar, das zeigt der Test', 'Zustimmen, wenn zusätzlich die Endkosten S gleich der Wertfunktion gesetzt werden', 'Ablehnen: der längere Horizont verschiebt die Sackgasse nur zu höherem Tempo', 'Ablehnen: ein Horizont über 6 Schritte macht das QP numerisch instabil und langsam'], a: 2, why: 'Denkmuster Terminalmenge als Rückversicherung: Ohne kontroll-invariante Endmenge gibt es keinen Induktionsschritt. Der Test zeigt nur, dass bei dieser Geschwindigkeit 4 s Vorschau reichen; mit höherem v₀ oder kleinerem a_max läuft die MPC wieder in die Wand, wie das Labor zeigt.' },
+  { q: 'Vorschlag: Terminalbedingung v_N = 0, also Stillstand am Ende des Horizonts. Mit N = 2 (1 s) und a_max = 2 m/s² fährt der Wagen dann höchstens 2 m/s. Was folgt?', opts: ['Die Bedingung ist falsch, weil Stillstand keine kontroll-invariante Menge ist', 'Die Bedingung ist falsch, weil sie nur mit Endkosten S statt als Menge wirkt', 'Die Bedingung ist richtig, und die Bremsmenge {v² ≤ 2a·d} wäre genauso langsam', 'Richtig, aber konservativ: die Bremsmenge {v² ≤ 2a·d} ist größer und invariant'], a: 3, why: 'Denkmuster Größe der Terminalmenge: Stillstand ist invariant (u = 0 hält ihn), also gilt die Garantie. Aber je kleiner X_f, desto früher muss der Plan dort ankommen; die Bremsmenge ist ebenfalls invariant und erlaubt volle Fahrt bis zur Bremsgrenze.' },
+  { q: 'Trajektorienoptimierung mit Gradientenabstieb, Startlösung links am Hindernis vorbei; die kürzere Route liegt rechts. Was liefert der Optimierer?', opts: ['Die rechte Route, weil die Kosten dort niedriger sind und der Gradient dorthin zeigt', 'Die linke Route, verfeinert: nichtkonvex, er bleibt in der Homotopieklasse des Starts', 'Eine Mischung beider Routen, die mitten durch das Hindernis führt', 'Keine Lösung, weil Gradientenverfahren bei Hindernissen nicht konvergieren'], a: 1, why: 'Denkmuster nichtkonvex = lokal: Die Zwischenwerte zweier zulässiger Bahnen sind unzulässig, der Optimierer kann die Seite nicht wechseln. CFS beweist genau das: Konvergenz und lokale Optimalität. Die Seite wählt ein Suchverfahren oder ein Zufallsbaum.' },
+  { q: 'Der CFS-Algorithmus bricht in Iteration 3 ab, weil ‖x⁽³⁾ − x⁽²⁾‖ < ε. Dein Kollege nennt x⁽³⁾ die optimale Bahn. Was ist bewiesen?', opts: ['Ein lokales Optimum des nichtkonvexen Problems, nicht das globale', 'Das globale Optimum, weil jedes Teilproblem konvex und global lösbar war', 'Nur Zulässigkeit; über Optimalität sagt die Konvergenz nichts aus', 'Nichts, weil ε-Abbruch ohne Schranke an die Kosten keine Aussage trägt'], a: 0, why: 'Denkmuster Korridor: Jedes Teilproblem ist konvex und wird global gelöst, aber der Korridor liegt um die jeweilige Bahn; die Folge konvergiert zu einem lokalen Optimum in der Homotopieklasse der Referenz. Liu, Lin und Tomizuka beweisen Konvergenz und lokale Optimalität, nicht mehr.' },
+  { q: 'MPS-Filter, Roboter 1 m vor einem Hindernis. Der Backup-Rollout nach dem nominalen Schritt endet bei 0,3 m Abstand im Stillstand. Was tut der Filter?', opts: ['Er schaltet um, weil 0,3 m unter dem heutigen Sicherheitsabstand von 1 m liegt', 'Er lässt den nominalen Befehl durch: der Backup bleibt sicher, der Abstand zählt nicht', 'Er mischt nominalen Befehl und Backup, gewichtet mit dem Abstand', 'Er schaltet um, weil der Rollout die Endmenge nicht weit genug vor dem Hindernis erreicht'], a: 1, why: 'Denkmuster Shielding greift nur, wenn der Backup unsicher würde: Der Monitor prüft, ob der Backup nach dem nächsten Schritt F meidet und in Ω endet. 0,3 m außerhalb von F im Stillstand erfüllt beides. Der Filter ist am Rand nicht aktiv, sondern erst dort, wo die Option Backup verloren ginge.' },
+  { q: 'Im Labor kollidiert der Roboter trotz Shielding, sobald die Reaktionszeit 0,25 s beträgt. Dein Kollege folgert, der Satz von Hsu, Hu und Fisac sei falsch. Was folgt?', opts: ['Der Satz gilt nur für lineare Systeme, das Potentialfeld ist nichtlinear', 'Der Satz gilt, aber nur, wenn der Backup eine Wertfunktion statt einer Bremsung nutzt', 'Der Satz setzt ein exaktes Modell voraus; die Verzögerung gehört in Rollout oder Marge', 'Der Satz ist falsch, weil Umschaltfilter grundsätzlich keine Garantie tragen'], a: 2, why: 'Denkmuster Planung ersetzt den Filter nicht bei Modellfehler: MPS beweist Sicherheit für das simulierte System. Reaktionszeit, Stöße und Modellfehler sind Störungen; robustes MPS rechnet sie als vorwärts-erreichbare Menge oder vergrößerte Menge F̂ mit F ⊂ F̂ ein, mit dem Preis der Konservativität.' },
+  { q: 'Zwei Backups für denselben Filter: A bremst nur, B weicht erst aus und bremst dann. Welcher Filter greift seltener ein, und warum?', opts: ['A, weil ein einfacher Backup einen kürzeren Rollout braucht und schneller besteht', 'Beide gleich, weil der Monitor nur die Endmenge prüft, nicht den Weg dorthin', 'A, weil Ausweichen die Endmenge Stillstand später erreicht als Bremsen', 'B, weil ein Backup, der weiter kommt, mehr nominale Kandidaten bestehen lässt'], a: 3, why: 'Denkmuster Backup-Qualität: Der Filter bewahrt die Option, den Backup zu nutzen. Je mehr Zustände der Backup sicher nach Ω bringt, desto größer die Menge, in der der nominale Befehl bestehen kann. Hsu, Hu und Fisac: Je wirksamer der Backup, desto mehr Freiheit gewährt der Filter.' },
+  { q: 'Ein RRT verbindet zwei freie Knoten mit einer geraden Kante, die eine Ecke des Hindernisses schneidet. Dein Kollege hat nur die Knoten geprüft. Was folgt?', opts: ['Die Kante bleibt, weil Zufallsbäume nur über Knoten argumentieren', 'Die Kante bleibt, wenn der Roboter kleiner ist als die Ecke', 'Die Kante wird verworfen: geprüft wird die ganze Kante, nicht nur ihre Endpunkte', 'Die Kante wird halbiert, und nur die Hälfte mit dem Schnitt wird aus dem Baum verworfen'], a: 2, why: 'Denkmuster Kollisionsprüfung = Erreichbarkeitsprüfung: Eine Kante ist eine Bahn, und alle Zustände entlang der Bahn müssen F meiden, bei Störung sogar die erreichbare Menge um sie. Nur Knoten zu prüfen ist derselbe Fehler wie nur den Rand der sicheren Menge zu prüfen.' },
+  { q: 'Ein Humanoid plant Fußtritte über ein Hindernisfeld mit Horizont 2 Schritte. Nach dem zweiten Tritt gibt es keinen zulässigen Tritt mehr und er fällt. Was fehlte im Planer?', opts: ['Ein längerer Horizont von mindestens 5 Tritten, der die ganze Trittfolge im Voraus sieht', 'Eine Terminalmenge: der letzte Tritt endet in einem Zustand, aus dem Stehen möglich ist', 'Ein konvexer Korridor um die Trittfolge, damit das QP lösbar bleibt', 'Ein Zufallsbaum statt Optimierung, weil Tritte diskret sind'], a: 1, why: 'Denkmuster Übertragung auf Laufplanung: Die Sackgasse beim Fahrzeug ist der Sturz beim Humanoiden. Ein längerer Horizont verschiebt sie nur; die Terminalmenge (Zustand, aus dem ein Stehen oder ein sicherer Schritt folgt, die Capture-Point-Idee) macht jeden Plan rekursiv realisierbar.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const norm = (x, y) => Math.hypot(x, y);
+
+  /* --- Labor 1: MPC am Fahrzeug vor einer Wand. Stellgröße aus {−a_max, 0, +a_max}, Horizont N, Kosten Σ (p_ziel − p)² + r·u²,
+     Zustandsnebenbedingung p ≤ p_wand, optional Terminalmenge = „Vollbremsung reicht noch“ (kontroll-invariant). --- */
+  const mpc = $('#mpc');
+  if (mpc) {
+    const svg = $('#mpc-svg'), W = 640, H = 300, P = 44, DT = 0.5, T = 14, WALL = 30, GOAL = 28, PMAX = 34;
+    const X = t => P + (W - P - 12) * t / T, Y = p => H - 30 - (H - 50) * p / PMAX;
+    const draw = () => {
+      const N = +$('#mpc-n').value, r = +$('#mpc-r').value, amax = +$('#mpc-a').value, v0 = +$('#mpc-v0').value, term = $('#mpc-term').checked;
+      $('#mpc-n-out').textContent = N; $('#mpc-r-out').textContent = r; $('#mpc-a-out').textContent = de(amax, 1); $('#mpc-v0-out').textContent = de(v0, 1);
+      const U = [-amax, 0, amax];
+      const step = (p, v, u) => { const vn = Math.max(0, v + u * DT); return [p + (v + vn) / 2 * DT, vn]; };
+      const brakeOK = (p, v) => { let pp = p, vv = v; while (vv > 1e-9) { [pp, vv] = step(pp, vv, -amax); if (pp > WALL) return false; } return pp <= WALL; };
+      // Simulation: in jedem Schritt alle 3^N Stellfolgen (mit Abschneiden), beste zulässige ausführen
+      let p = 0, v = v0, dead = 0, hit = false, maxp = 0, tgoal = null, pts = [[0, 0, v0]], plans = [], deads = [];
+      for (let k = 0; k < T / DT; k++) {
+        let bestJ = Infinity, bestSeq = null; const seq = [];
+        const dfs = (pp, vv, d, J) => {
+          if (J >= bestJ) return;
+          if (d === N) { if (!term || brakeOK(pp, vv)) { bestJ = J; bestSeq = seq.slice(); } return; }
+          for (const u of U) { const [p2, v2] = step(pp, vv, u); if (p2 > WALL) continue; seq.push(u); dfs(p2, v2, d + 1, J + (GOAL - p2) ** 2 + r * u * u); seq.pop(); }
+        };
+        dfs(p, v, 0, 0);
+        let u;
+        if (bestSeq === null) { dead++; deads.push([k * DT, p]); u = -amax; }          // Sackgasse: Notbremsung
+        else { u = bestSeq[0]; let pp = p, vv = v; const pl = [[k * DT, p]]; for (const uu of bestSeq) { [pp, vv] = step(pp, vv, uu); pl.push([(k + pl.length) * DT, pp]); } plans.push(pl); }
+        [p, v] = step(p, v, u); maxp = Math.max(maxp, p); pts.push([(k + 1) * DT, p, v]);
+        if (tgoal === null && Math.abs(p - GOAL) <= 0.5 && v < 1e-9) tgoal = (k + 1) * DT;
+        if (p > WALL) { hit = true; break; }
+      }
+      // Zeichnung: Zeit waagerecht, Position senkrecht, Wand oben
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(PMAX), width: X(T) - X(0), height: Y(WALL) - Y(PMAX), class: 's-fail' }),
+        el('text', { x: X(T) - 6, y: Y(WALL) - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Wand: p > 30 m verboten'),
+        el('line', { x1: X(0), y1: Y(GOAL), x2: X(T), y2: Y(GOAL), stroke: 'var(--safe)', 'stroke-dasharray': '4 4' }),
+        el('text', { x: X(0) + 4, y: Y(GOAL) + 13, class: 't-sm', fill: 'var(--safe)' }, 'Ziel p = 28 m'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(T), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(PMAX), class: 'axis' }),
+        el('text', { x: X(T), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Zeit t in s'), el('text', { x: P + 4, y: Y(PMAX) - 8, class: 't-sm s-muted' }, 'Position p in m'));
+      for (let t = 2; t <= T; t += 2) svg.append(el('text', { x: X(t), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, t));
+      for (let pp = 10; pp <= 30; pp += 10) svg.append(el('text', { x: P - 6, y: Y(pp) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, pp));
+      plans.forEach(pl => svg.append(el('polyline', { points: pl.map(q => X(q[0]).toFixed(1) + ',' + Y(Math.min(q[1], PMAX)).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1, opacity: .35 })));
+      svg.append(el('polyline', { points: pts.map(q => X(q[0]).toFixed(1) + ',' + Y(Math.min(q[1], PMAX)).toFixed(1)).join(' '), class: 'traj ' + (hit ? 'bad' : 'ok'), 'stroke-width': 2.4, opacity: 1 }));
+      deads.forEach(([t, pp], i) => { svg.append(el('circle', { cx: X(t), cy: Y(pp), r: 4, fill: 'var(--fail)' })); if (i === 0) svg.append(el('text', { x: X(t) + 7, y: Y(pp) + 4, class: 't-b', fill: 'var(--fail)' }, 'Sackgasse')); });
+      svg.append(el('text', { x: X(T) - 6, y: Y(0) - 8, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'blau: geplante Bahnen, Horizont N = ' + N + ' (' + de(N * DT, 1) + ' s)'));
+      if (hit) svg.append(el('text', { x: X(pts[pts.length - 1][0]) - 6, y: Y(WALL) + 16, 'text-anchor': 'end', class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      // Ablesen
+      $('#mpc-min').textContent = hit ? '< 0' : de(WALL - maxp, 2); $('#mpc-dead').textContent = String(dead);
+      $('#mpc-goal').textContent = tgoal === null ? '–' : de(tgoal, 1);
+      $('#mpc-urteil').textContent = hit ? 'Kollision' : dead ? 'Sackgasse, Notbremsung rettet' : tgoal === null ? 'Sicher, Ziel nicht erreicht' : 'Sicher, Ziel erreicht';
+      let msg;
+      if (hit) msg = 'Der Horizont von ' + de(N * DT, 1) + ' s sieht die Wand erst, wenn der Bremsweg v²/(2a) schon länger ist als der Abstand. Das QP war bis dahin in jedem Schritt lösbar; die Sackgasse ist die zweite Quelle der Unlösbarkeit: zulässig heute, unlösbar morgen. Terminalmenge einschalten oder N vergrößern.';
+      else if (dead) msg = 'Das QP wurde ' + dead + '-mal unlösbar, die Notbremsung hat die Wand gerade noch gehalten. Eine Garantie ist das nicht: Mit mehr Anfangsgeschwindigkeit oder kleinerem a_max kippt es in die Kollision.';
+      else if (term && tgoal === null) msg = 'Mit Terminalmenge ist jedes QP lösbar, weil die verschobene Lösung von gestern plus Bremsen ein zulässiger Kandidat ist. ' + (WALL - maxp > 10 ? 'Mit r = ' + r + ' lohnt sich das Beschleunigen innerhalb des kurzen Horizonts nicht: lokales Optimum, das Fahrzeug bleibt stehen.' : 'Das Fahrzeug bremst vor der Wand, trifft das Ziel aber mit der groben Stellgröße nicht genau.');
+      else if (term) msg = 'Terminalmenge = Zustände, aus denen die Vollbremsung noch vor der Wand endet. Jeder Plan endet dort, deshalb hat der nächste Schritt immer einen zulässigen Plan; das Fahrzeug fährt bis an die Bremsgrenze und steht nach ' + de(tgoal, 1) + ' s am Ziel.';
+      else if (tgoal === null) msg = 'Ohne Terminalmenge, aber ohne Sackgasse: ' + (WALL - maxp > 10 ? 'Mit r = ' + r + ' bleibt das Fahrzeug stehen, das Beschleunigen lohnt sich im Horizont nicht.' : 'der Horizont reicht hier zufällig aus. Verkürze N oder erhöhe v₀, und die Sackgasse erscheint.');
+      else msg = 'Ohne Terminalmenge geht es hier gut, weil der Horizont von ' + de(N * DT, 1) + ' s länger ist als die Bremszeit v/a_max. Das ist Glück, keine Garantie: Verkürze N oder erhöhe v₀.';
+      $('#mpc-msg').textContent = msg;
+    };
+    ['n', 'r', 'a', 'v0'].forEach(i => $('#mpc-' + i).addEventListener('input', draw));
+    $('#mpc-term').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 2: Model-Predictive Shielding. Punktroboter in der Ebene, nominaler Planer = Zug zum Ziel plus schwaches Ausweichen.
+     Backup = Vollbremsung; steht der Roboter innerhalb der Marge m, zieht er sich mit 0,5 m/s radial zurück. Verbotene Menge F = Hindernis,
+     im Monitor um die Marge vergrößert (F̂ ⊃ F); Endmenge Ω̂ = Stillstand außerhalb der Marge. Monitor: nach dem nominalen Schritt den
+     Backup bis zu H Sekunden vorwärts simulieren; bleibt er außerhalb von F̂ und endet in Ω̂, darf der Planer, sonst bremst der Roboter. --- */
+  const mps = $('#mps');
+  if (mps) {
+    const svg = $('#mps-svg'), W = 640, H = 300, DT = 0.05, T = 16, AMAX = 3, R = 2, VRET = 0.5, GOAL = [8, 0], START = [-8, 0], OBS = [0, 0.9], SC = 30;
+    const X = x => W / 2 + x * SC, Y = y => H / 2 - y * SC;
+    let seed = 7;
+    const draw = () => {
+      const vmax = +$('#mps-vmax').value, krep = +$('#mps-krep').value, Hb = +$('#mps-h').value, tau = +$('#mps-tau').value, sigma = +$('#mps-sigma').value, m = +$('#mps-m').value, on = $('#mps-on').checked;
+      $('#mps-vmax-out').textContent = de(vmax, 1); $('#mps-krep-out').textContent = de(krep, 2); $('#mps-h-out').textContent = de(Hb, 2); $('#mps-tau-out').textContent = de(tau, 2); $('#mps-sigma-out').textContent = de(sigma, 1); $('#mps-m-out').textContent = de(m, 1);
+      let s = seed >>> 0; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; };
+      const clipA = (ax, ay) => { const n = norm(ax, ay); return n > AMAX ? [ax * AMAX / n, ay * AMAX / n] : [ax, ay]; };
+      const dist = p => norm(p[0] - OBS[0], p[1] - OBS[1]) - R;
+      const nominal = (p, v) => {                                           // Potentialfeld: Zug zum Ziel, schwaches Ausweichen
+        const dx = GOAL[0] - p[0], dy = GOAL[1] - p[1], dg = Math.max(norm(dx, dy), 1e-9);
+        let vx = vmax * dx / dg, vy = vmax * dy / dg;
+        if (dg < 2) { vx *= dg / 2; vy *= dg / 2; }
+        const ox = p[0] - OBS[0], oy = p[1] - OBS[1], d = dist(p);
+        if (d < 3) { const f = krep * vmax * (1 / Math.max(d, 0.05) - 1 / 3); vx += f * ox / (d + R); vy += f * oy / (d + R); }
+        const n = norm(vx, vy); if (n > vmax) { vx *= vmax / n; vy *= vmax / n; }
+        return clipA(4 * (vx - v[0]), 4 * (vy - v[1]));
+      };
+      const stepF = (p, v, a) => { const vx = v[0] + a[0] * DT, vy = v[1] + a[1] * DT; return [[p[0] + (v[0] + vx) / 2 * DT, p[1] + (v[1] + vy) / 2 * DT], [vx, vy]]; };
+      const stepBackup = (p, v) => {                                        // Backup: bremsen; im Stillstand innerhalb der Marge zurückweichen
+        const n = norm(v[0], v[1]);
+        if (n > AMAX * DT) { const f = (n - AMAX * DT) / n; const vn = [v[0] * f, v[1] * f]; return [[p[0] + (v[0] + vn[0]) / 2 * DT, p[1] + (v[1] + vn[1]) / 2 * DT], vn]; }
+        const pp = [p[0] + v[0] * DT / 2, p[1] + v[1] * DT / 2];           // kommt in diesem Schritt zum Stehen
+        if (dist(pp) < m) { const ox = pp[0] - OBS[0], oy = pp[1] - OBS[1], r = norm(ox, oy); return [[pp[0] + VRET * DT * ox / r, pp[1] + VRET * DT * oy / r], [0, 0]]; }
+        return [pp, [0, 0]];
+      };
+      const inOmega = (p, v) => norm(v[0], v[1]) < 1e-9 && dist(p) >= m;
+      const rollout = (p, v, a) => {                                        // Rollout nach dem Kandidaten: Bahn und Urteil des Monitors
+        let [pp, vv] = stepF(p, v, a); const pts = [pp]; let ok = dist(pp) >= m, rest = inOmega(pp, vv);
+        for (let i = 0; ok && !rest && i < Hb / DT; i++) { [pp, vv] = stepBackup(pp, vv); pts.push(pp); if (dist(pp) < m) ok = false; rest = inOmega(pp, vv); }
+        return { ok: ok && rest, pts };
+      };
+      let p = START.slice(), v = [0, 0], q = [], mind = Infinity, sw = 0, over = 0, prev = false, reached = null, hit = false, pts = [p.slice()], firstRoll = null, gust = [0, 0], shadow = 0;
+      const delay = Math.round(tau / DT);
+      for (let k = 0; k < T / DT; k++) {
+        if (sigma && k % 10 === 0) { const ang = rnd() * 2 * Math.PI, g = sigma * rnd(); gust = [g * Math.cos(ang), g * Math.sin(ang)]; }   // Stoß: alle 0,5 s neu
+        let a = nominal(p, v), ov = false;
+        const ro = rollout(p, v, a); if (!ro.ok) { if (!firstRoll) firstRoll = ro.pts; if (on) ov = true; else shadow++; }
+        if (ov && !prev) sw++; if (ov) over++; prev = ov;
+        q.push(ov ? null : a); const act = q.length > delay ? q.shift() : [0, 0];
+        if (act === null) [p, v] = stepBackup(p, v); else [p, v] = stepF(p, v, act);
+        if (sigma) { v[0] += gust[0] * DT; v[1] += gust[1] * DT; }
+        const d = dist(p); mind = Math.min(mind, d); pts.push(p.slice());
+        if (d < 0) { hit = true; break; }
+        if (reached === null && norm(p[0] - GOAL[0], p[1] - GOAL[1]) < 0.5) { reached = (k + 1) * DT; break; }
+      }
+      // Zeichnung
+      svg.replaceChildren();
+      if (m > 0) svg.append(el('circle', { cx: X(OBS[0]), cy: Y(OBS[1]), r: (R + m) * SC, fill: 'none', stroke: 'var(--fail)', 'stroke-dasharray': '4 4' }));
+      svg.append(el('circle', { cx: X(OBS[0]), cy: Y(OBS[1]), r: R * SC, class: 's-fail' }),
+        el('text', { x: X(OBS[0]), y: Y(OBS[1]) + 4, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Hindernis F'),
+        el('circle', { cx: X(START[0]), cy: Y(START[1]), r: 4, fill: 'var(--ink)' }), el('text', { x: X(START[0]), y: Y(START[1]) - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Start'),
+        el('circle', { cx: X(GOAL[0]), cy: Y(GOAL[1]), r: 6, class: 's-safe' }), el('text', { x: X(GOAL[0]), y: Y(GOAL[1]) - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Ziel'));
+      if (firstRoll) svg.append(el('polyline', { points: firstRoll.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--warn)', 'stroke-width': 2, 'stroke-dasharray': '3 3' }),
+        el('text', { x: X(firstRoll[0][0]), y: Y(firstRoll[0][1]) + 22, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--warn)' }, on ? 'erster Backup-Rollout, der durchfiel' : 'hier hätte das Shielding übernommen'));
+      svg.append(el('polyline', { points: pts.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' '), class: 'traj ' + (hit ? 'bad' : 'ok'), 'stroke-width': 2.2, opacity: 1 }));
+      const last = pts[pts.length - 1];
+      svg.append(el('circle', { cx: X(last[0]), cy: Y(last[1]), r: 5, fill: hit ? 'var(--fail)' : 'var(--accent)' }));
+      if (hit) svg.append(el('text', { x: X(last[0]) + 9, y: Y(last[1]) + 4, class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      svg.append(el('text', { x: 8, y: H - 8, class: 't-sm s-muted' }, on ? 'Shielding ein: Rollout bis H = ' + de(Hb, 2) + ' s, Marge m = ' + de(m, 1) + ' m (gestrichelt), Endmenge = Stillstand außerhalb der Marge' : 'Shielding aus: nominaler Planer allein; der Monitor (H = ' + de(Hb, 2) + ' s, m = ' + de(m, 1) + ' m) hätte in ' + shadow + ' Takten eingegriffen'));
+      // Ablesen
+      $('#mps-sw').textContent = on ? String(sw) : '–'; $('#mps-over').textContent = on ? String(over) : '–';
+      $('#mps-min').textContent = de(mind, 2); $('#mps-goal').textContent = reached === null ? '–' : de(reached, 1);
+      $('#mps-urteil').textContent = hit ? 'Kollision' : reached === null ? 'Sicher, Ziel nicht erreicht' : 'Sicher, Ziel erreicht';
+      let msg;
+      const tBrake = vmax / AMAX;
+      if (hit) msg = on ? 'Kollision trotz Shielding: Der Monitor simuliert den Backup mit dem idealen Modell. ' + (tau ? 'Mit ' + de(tau, 2) + ' s Reaktionszeit fährt der Roboter erst v·τ ≈ ' + de(vmax * tau, 2) + ' m weiter und bremst dann aus höherer Geschwindigkeit. ' : '') + (sigma ? 'Die Stöße schieben den Roboter, was der Rollout nicht kennt. ' : '') + 'Abhilfe: die Marge m so groß wählen, dass sie Verzögerung und Stöße abdeckt; das ist die vergrößerte Menge F̂ ⊃ F des robusten MPS.' : 'Ohne Shielding schneidet der Planer die Kurve: Sein Ausweichen ist ein Wunsch, keine Garantie. Schalte das Shielding ein.';
+      else if (on && over > 100 && krep < 0.5) msg = 'Der Roboter friert ein: Der Planer zieht geradeaus ins Hindernis, der Backup kann nur bremsen und zurückweichen. Shielding hält sicher, bringt aber nicht ans Ziel; der Ausweg muss aus dem Planer kommen (Ausweichen erhöhen).';
+      else if (on && over > 100 && Hb < tBrake) msg = 'Viele Eingriffe: Der Rollout von ' + de(Hb, 2) + ' s reicht nicht, um bei v_max = ' + de(vmax, 1) + ' m/s zum Stillstand zu kommen (Bremszeit v/a = ' + de(tBrake, 2) + ' s). Dann fällt jeder schnelle Kandidat durch, und der Roboter kriecht: ein zu kurzer Horizont macht den Filter konservativ.';
+      else if (on && over > 100) msg = 'Viele Eingriffe, kleinster Abstand ' + de(mind, 2) + ' m: ' + (sigma ? 'Die Stöße werfen den Roboter immer wieder in die Marge, jeder Rückzug kostet Zeit.' : 'Der Planer will dichter heran, als die Marge m = ' + de(m, 1) + ' m erlaubt; an der Marge friert er ein. Planer und Filter müssen dieselbe verbotene Menge kennen (filterbewusste Planung).');
+      else if (on && over === 0) msg = 'Kein Eingriff nötig: Bei dieser Geschwindigkeit endet der Backup-Rollout immer außerhalb der Marge. Der Filter läuft mit, greift aber nie; der Planer allein war schon sicher.';
+      else if (on) msg = sw + '-mal auf den Backup umgeschaltet (' + over + ' Backup-Schritte), kleinster Abstand ' + de(mind, 2) + ' m' + (mind < m ? ', also in der Marge: Stöße oder Verzögerung haben den Rollout überholt, die Marge hat es aufgefangen.' : '. Das Shielding greift nur, wenn der Backup nach dem nächsten Schritt unsicher würde, nicht schon am Rand: rekursive Garantie, solange das Modell stimmt.');
+      else msg = 'Ohne Shielding kommt der Planer hier durch, kleinster Abstand ' + de(mind, 2) + ' m. Erhöhe v_max oder senke das Ausweichen, und er schneidet die Kurve.';
+      $('#mps-msg').textContent = msg;
+    };
+    ['vmax', 'krep', 'h', 'tau', 'sigma', 'm'].forEach(i => $('#mps-' + i).addEventListener('input', draw));
+    $('#mps-on').addEventListener('change', draw);
+    $('#mps-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

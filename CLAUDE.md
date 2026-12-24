@@ -4,6 +4,7 @@ Zwei Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, Com
 
 ## validierung-kurs/ (Stanford AA228V + CMU Provably Safe Robotics)
 
+- Quellen, Stand und Syflo-IDs des Kurses: `validierung-kurs/CLAUDE.md` (zuerst lesen).
 - Eine HTML-Datei pro Kapitel (`kapitel-NN.html`, `teil2-lektion-NN.html`), gemeinsames `course.css` / `course.js`.
   `index.html` ist die Startseite. Server: `./start.sh` (python http.server 8765; über `file://` sperrt YouTube).
 - Kapitelweise arbeiten: Buchkapitel + Transkript + Folien lesen, echte Zeitmarken aus dem Transkript,
@@ -17,6 +18,12 @@ Zwei Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, Com
 - `folien/`, `quellen/`, `.backup/` und `syflo-upload/` sind gitignored (fremdes Material ohne Lizenz bzw. generiert).
   `build_syflo.py` baut die Syflo-Fassung (CSS/JS inline, Folien als WebP, Quiz statisch) nach `syflo-upload/`.
 - Neue UI zuerst als Mockup in `design/` (Generatoren `design/build-mockup-*.py`), Varianten A/B/C ohne Empfehlung.
+- Mathe im Fließtext (`X_S*`, `φ̇ ≤ 0`) trägt `<span class="m">` (Mono-Box, Entscheidung B 2026-12-04): nach jeder
+  Textänderung `python3 tools/mathe.py` laufen lassen (idempotent, setzt auch `<sub>/<sup>`); Quiz-Texte in Skripten bleiben roh.
+- Rechnungen und Sätze nie als Fließtext (Entscheidung A 2026-12-14, Anlass: „Die Rechnung dahinter“ in Syflo unlesbar):
+  jede Formel als eigene Zeile `<span class="eq">…</span>` (Mono, weiße Zeile, `<sub>/<sup>` von Hand), kurze Sätze dazwischen,
+  Zahlenbeispiele als `<ul>`. `mathe.py` lässt `.eq` in Ruhe. Verworfen: B zwei Spalten, C nummerierte Schritte
+  (`design/build-mockup-rechnung.py`). Teil I (Kapitel 1/2) hat noch 4 solche Absätze, erst nach OK.
 - Falle: `summary { background: inherit }` ist transparent; Ebenen-Farben explizit setzen.
 - Transkripte: venv `~/.venvs/kurs` mit youtube-transcript-api (`api.fetch(id)`).
 

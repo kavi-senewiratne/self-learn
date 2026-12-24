@@ -2,7 +2,7 @@
 """Rendert ausgewählte Folien der lokalen Decks (folien/lectures/…) als WebP nach bilder/folien/<kapitel>/.
 
 Aufruf:  python3 tools/render_folien.py            (alle Kapitel aus AUSWAHL)
-         python3 tools/render_folien.py 01 14 19   (nur Kapitel 01, nur Folien 14 und 19)
+         python3 tools/render_folien.py 01 14 19   (nur Kapitel 01, nur Folien 14 und 19; Nummern müssen nicht in der Auswahl stehen)
 Braucht den laufenden Server (./start.sh), weil die Decks React von unpkg laden.
 Jede Folie wird im Endzustand ihrer Builds aufgenommen (ArrowRight so oft wie data-builds).
 Auswahl und Bildunterschriften stehen in tools/folien_auswahl.py (eine Quelle für Render und Build).
@@ -33,8 +33,8 @@ def render(kapitel, only=None):
         # Präsentationsmodus: versteckt die Thumbnail-Leiste und den Zähler
         pg.evaluate("() => window.postMessage({__omelette_presenting: true}, '*')")
         pg.keyboard.press("p"); pg.wait_for_timeout(800)
-        for n, info in deck["slides"].items():
-            if only and n not in only: continue
+        numbers = sorted(only) if only else list(deck["slides"])   # explizite Nummern gehen auch ohne Eintrag in der Auswahl
+        for n in numbers:
             idx = n - 1
             pg.evaluate(f"() => document.querySelector('deck-stage').goTo({idx})")
             pg.wait_for_timeout(500)

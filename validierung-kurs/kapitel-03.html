@@ -1,0 +1,841 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 3 · Eigenschaften spezifizieren</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="3">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-02.html">← Kapitel 2</a> · <span class="eyebrow">Kapitel 3 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil A · Das Problem aufstellen</span>
+    <h1>Eigenschaften spezifizieren</h1>
+    <p class="lead">Ein Validierungsalgorithmus braucht neben dem Modell eine zweite Eingabe: Was soll das System eigentlich tun? Dieses Kapitel macht aus „nicht umkippen“ und „nicht zu oft Alarm“ Zahlen, Wahrheitswerte und Formeln, die ein Algorithmus prüfen kann.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Eine <b>Metrik</b> bildet das Verhalten auf eine reelle Zahl ab (Missabstand in Metern), eine <b>Spezifikation</b> auf wahr oder falsch. Eine Schwelle macht aus der Metrik eine Spezifikation; die Wahrscheinlichkeit der Erfüllung macht aus der Spezifikation wieder eine Metrik.</span></li>
+      <li><span class="n">2</span><span>Stochastische Systeme liefern eine <b>Verteilung</b> über Trajektorien. Erwartungswert und Varianz fassen sie zusammen; für Sicherheit zählen die schlechten Ausläufer, also <b>VaR</b> und <b>CVaR</b>.</span></li>
+      <li><span class="n">3</span><span>Mehrere Ziele widersprechen sich (Alarmrate gegen Kollisionsrate). Die <b>Pareto-Front</b> zeigt den Zielkonflikt, eine <b>zusammengesetzte Metrik</b> wählt einen Punkt, und paarweise Fragen an Fachleute liefern die Gewichte.</span></li>
+      <li><span class="n">4</span><span>Spezifikationen schreibt man als <b>Logikformeln</b>: Aussagenlogik, Prädikatenlogik mit ∀ und ∃, dann Temporallogik mit „immer“ □, „irgendwann“ ◇ und „bis“ <span class="m">U</span>. <b>STL</b> ergänzt Zeitfenster und reellwertige Signale.</span></li>
+      <li><span class="n">5</span><span>Die <b>Robustheit</b> <span class="m">ρ</span> sagt, wie knapp eine STL-Formel erfüllt oder verletzt ist. Sie wird ab Kapitel 4 zur Zielfunktion der Fehlersuche. <b>Erreichbarkeit</b> (eine Zielmenge erreichen oder meiden) ist die Form, die Kapitel 8 bis 10 prüfen.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 215" width="800" height="215" role="img" aria-label="Metrik und Spezifikation als zwei Beschreibungen desselben Verhaltens, darunter die Leiter der Logiken">
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="30" width="150" height="64" rx="8" class="s-box"/><text x="85" y="57" text-anchor="middle" class="t-b">Verhalten</text><text x="85" y="76" text-anchor="middle" class="t-sm">Trajektorie τ aus Rollouts</text>
+        <rect x="230" y="22" width="200" height="80" rx="8" class="s-acc"/><text x="330" y="48" text-anchor="middle" class="t-b">Metrik f(τ)</text><text x="330" y="68" text-anchor="middle" class="t-sm">eine reelle Zahl, z. B. Missabstand</text><text x="330" y="88" text-anchor="middle" class="t-sm s-muted">Abschnitt 3.2 und 3.3</text>
+        <rect x="560" y="22" width="230" height="80" rx="8" class="s-safe"/><text x="675" y="48" text-anchor="middle" class="t-b">Spezifikation ψ(τ)</text><text x="675" y="68" text-anchor="middle" class="t-sm">wahr oder falsch, z. B. □(|θ| &lt; π/4)</text><text x="675" y="88" text-anchor="middle" class="t-sm s-muted">Abschnitt 3.4 bis 3.6</text>
+        <path d="M160 62 L228 62" class="s-line" marker-end="url(#a3)"/>
+        <path d="M430 48 L558 48" class="s-line" marker-end="url(#a3)"/><text x="494" y="42" text-anchor="middle" class="t-sm s-muted">Schwelle f(τ) &gt; c</text>
+        <path d="M560 74 L432 74" class="s-line" marker-end="url(#a3)"/><text x="494" y="97" text-anchor="middle" class="t-sm s-muted">Wahrscheinlichkeit, Robustheit ρ</text>
+        <rect x="10" y="140" width="140" height="60" rx="8" class="s-box"/><text x="80" y="164" text-anchor="middle" class="t-b">Aussagenlogik</text><text x="80" y="184" text-anchor="middle" class="t-sm">¬ ∧ ∨ →</text>
+        <rect x="170" y="140" width="140" height="60" rx="8" class="s-box"/><text x="240" y="164" text-anchor="middle" class="t-b">Prädikatenlogik</text><text x="240" y="184" text-anchor="middle" class="t-sm">Prädikate, ∀ und ∃</text>
+        <rect x="330" y="140" width="120" height="60" rx="8" class="s-box"/><text x="390" y="164" text-anchor="middle" class="t-b">LTL</text><text x="390" y="184" text-anchor="middle" class="t-sm">□ ◇ U über die Zeit</text>
+        <rect x="470" y="140" width="150" height="60" rx="8" class="s-acc"/><text x="545" y="164" text-anchor="middle" class="t-b">STL</text><text x="545" y="184" text-anchor="middle" class="t-sm">Fenster [a, b], μ &gt; c, ρ</text>
+        <rect x="640" y="140" width="150" height="60" rx="8" class="s-safe"/><text x="715" y="164" text-anchor="middle" class="t-b">Erreichbarkeit</text><text x="715" y="184" text-anchor="middle" class="t-sm">◇R oder ¬◇R</text>
+        <path d="M150 170 L168 170" class="s-line" marker-end="url(#a3)"/><path d="M310 170 L328 170" class="s-line" marker-end="url(#a3)"/><path d="M450 170 L468 170" class="s-line" marker-end="url(#a3)"/><path d="M620 170 L638 170" class="s-line" marker-end="url(#a3)"/>
+        <text x="400" y="128" text-anchor="middle" class="t-sm s-muted">jede Stufe erweitert die vorige; der Pfeil zur Erreichbarkeit ist eine Umformung, kein Zusatz</text>
+      </svg>
+      </div>
+      <figcaption>Oben die zwei Beschreibungen desselben Verhaltens und die Wege dazwischen, unten die Leiter der Logiken, die das Kapitel hinaufsteigt.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel verteilt sich auf zwei Vorlesungen: <a href="https://www.youtube.com/watch?v=AgZH1k9yObs&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 3 auf YouTube</b></a> ab Minute 53 (die ersten 53 Minuten gehören zu Kapitel 2) und <a href="https://www.youtube.com/watch?v=rBGh5uJhAmo&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 4 auf YouTube</b></a> ganz. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="AgZH1k9yObs"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 3 im Überblick (ab Minute 53)<span class="oneline">„Property Specification 1“, 14 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3204s" data-v="AgZH1k9yObs" data-t="3204"><span class="t">53:24</span></a><span><b>Zweite Eingabe des Validierungsproblems.</b> Nach dem Modell kommt die Frage, was das System tun soll. Zwei Wege, Verhalten greifbar zu machen: auf eine reelle Zahl abbilden (Metrik) oder auf wahr/falsch (Spezifikation).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3253s" data-v="AgZH1k9yObs" data-t="3253"><span class="t">54:13</span></a><span><b>Hin und zurück.</b> Aus dem Missabstand zweier Flugzeuge wird mit „größer als 50 m“ eine Spezifikation; aus der Spezifikation wird mit „Wahrscheinlichkeit, dass sie erfüllt ist“ wieder eine Metrik.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3309s" data-v="AgZH1k9yObs" data-t="3309"><span class="t">55:09</span></a><span><b>Müssen Spezifikationen boolesch sein?</b> Für diesen Kurs ja. Die Dozentin sagt offen, dass die Begriffe für das Buch so festgelegt wurden und anderswo abweichen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3336s" data-v="AgZH1k9yObs" data-t="3336"><span class="t">55:36</span></a><span><b>Eine Trajektorie oder viele.</b> Das Diagramm zeigt die relative Höhe über der Zeit bis zur Kollision; bei null Restzeit ist der Höhenabstand der Missabstand. Über viele Trajektorien nimmt man den mittleren Missabstand.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3420s" data-v="AgZH1k9yObs" data-t="3420"><span class="t">57:00</span></a><span><b>Metriken für stochastische Systeme.</b> Startzustände und Rauschen variieren, also entsteht eine Verteilung über Trajektorien und damit eine Verteilung über Missabstände. Gesucht sind knappe Zusammenfassungen davon.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3481s" data-v="AgZH1k9yObs" data-t="3481"><span class="t">58:01</span></a><span><b>Erwartungswert und Varianz.</b> Der Erwartungswert einer binären Metrik ist eine Wahrscheinlichkeit (Kapitel 7). Drei Verteilungen mit gleichem Mittelwert sehen völlig verschieden aus; die Varianz unterscheidet sie.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3540s" data-v="AgZH1k9yObs" data-t="3540"><span class="t">59:00</span></a><span><b>Risikometriken.</b> Bei Sicherheit zählen die schlimmsten Fälle. Eine Risikometrik ist eine, bei der größer schlechter ist: Verlust an Separation = 2000 m minus Missabstand.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3643s" data-v="AgZH1k9yObs" data-t="3643"><span class="t">1:00:43</span></a><span><b>Value at Risk.</b> Der höchste Risikowert, der mit Wahrscheinlichkeit <span class="m">α</span> nicht überschritten wird, also das <span class="m">α</span>-Quantil. Je höher der VaR, desto riskanter das System.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3682s" data-v="AgZH1k9yObs" data-t="3682"><span class="t">1:01:22</span></a><span><b>Conditional Value at Risk.</b> Der Mittelwert aller Risikowerte oberhalb des VaR, also der Erwartungswert der schlimmsten Fälle. Die Formel soll nicht abschrecken: Es ist nur ein bedingter Mittelwert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3723s" data-v="AgZH1k9yObs" data-t="3723"><span class="t">1:02:03</span></a><span><b>Intuition mit <span class="m">α = 0,7</span>.</b> VaR: „Mit 70 % Sicherheit ist das Risiko nicht höher als dieser Wert.“ CVaR: „Statt des Erwartungswerts über alles der Erwartungswert über die 30 % schlimmsten Fälle.“</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3833s" data-v="AgZH1k9yObs" data-t="3833"><span class="t">1:03:53</span></a><span><b>Demo mit <span class="m">α</span>-Regler.</b> Bei <span class="m">α</span> gegen 1 betrachtet man nur noch den allerschlimmsten Fall. Bei <span class="m">α</span> gegen 0 wandert der VaR ganz nach links, und der CVaR wird zum gewöhnlichen Erwartungswert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=3930s" data-v="AgZH1k9yObs" data-t="3930"><span class="t">1:05:30</span></a><span><b>Zusammengesetzte Metriken und Pareto.</b> Alarmrate und Kollisionsrate sollen beide klein sein. Ein Entwurf ist Pareto-optimal, wenn keine Metrik besser wird, ohne dass eine andere schlechter wird; alle solchen Punkte bilden die Pareto-Front.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=4062s" data-v="AgZH1k9yObs" data-t="4062"><span class="t">1:07:42</span></a><span><b>Gewichtete Summe.</b> Gewichte sagen, wie wichtig jede Metrik relativ ist, etwa 0,8 für die Kollisionsrate und 0,2 für die Alarmrate; der Punkt mit dem besten gewichteten Wert wird gewählt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=AgZH1k9yObs&t=4104s" data-v="AgZH1k9yObs" data-t="4104"><span class="t">1:08:24</span></a><span><b>Zielabstand und Utopiepunkt.</b> Der Utopiepunkt (keine Alarme, keine Kollisionen) ist unerreichbar, aber der Entwurf mit dem kleinsten Abstand dazu gewinnt. Die gewichtete Exponentialsumme kombiniert beides. Woher die Gewichte kommen, klärt die nächste Vorlesung mit Süßigkeiten.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 4 im Überblick<span class="oneline">„Property Specification 2“, 14 Zeitmarken: Präferenzerhebung, Logik, LTL, STL, Robustheit.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=183s" data-v="rBGh5uJhAmo" data-t="183"><span class="t">3:03</span></a><span><b>Woher kommen die Gewichte?</b> Niemanden kann man fragen „Wie lautet dein Gewichtsvektor?“. Stattdessen: „Welchen von zwei Entwürfen nimmst du?“ Aus vielen solchen Paarvergleichen lässt sich der Vektor herleiten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=416s" data-v="rBGh5uJhAmo" data-t="416"><span class="t">6:56</span></a><span><b>Das Süßigkeiten-Experiment, vorgerechnet.</b> Ein Student zieht Tüte <span class="m">A</span> (1 M&amp;M, 3 Sour Patch Kids, 6 Skittles) der Tüte <span class="m">B</span> (7 M&amp;M, 1 Sour Patch Kids, 2 Skittles) vor. Daraus folgt eine Ungleichung in den Gewichten, mit „Summe 1“ eingesetzt 5w₁ + w₂ &lt; 2: ein Halbraum im Gewichtsraum.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=887s" data-v="rBGh5uJhAmo" data-t="887"><span class="t">14:47</span></a><span><b>Zwei Fragen aus dem Hörsaal.</b> Fragen so wählen, dass sie den Restraum halbieren, ist aktives Lernen. Widersprüchliche Antworten lassen den Raum leer; dann relaxiert man die Annahme perfekter Rationalität und schätzt eine Verteilung über Gewichte, wie bei RLHF.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=1105s" data-v="rBGh5uJhAmo" data-t="1105"><span class="t">18:25</span></a><span><b>Logische Spezifikationen, Aussagenlogik.</b> Die Dozentin gibt zu, das Thema immer langweilig gefunden zu haben, aber der Rest des Kurses braucht es. Atomare Aussagen sind nicht weiter zerlegbar; Operatoren ¬, ∧, ∨, →, ↔ bauen daraus Formeln, erklärt an Wahrheitstafeln.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=1493s" data-v="rBGh5uJhAmo" data-t="1493"><span class="t">24:53</span></a><span><b>Prädikatenlogik.</b> Variablen stehen für Objekte (den Zustand), Prädikate werten Aussagen über Variablen aus, Quantoren ∀ und ∃ über ganze Sammlungen, etwa alle Zustände einer Trajektorie.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=1658s" data-v="rBGh5uJhAmo" data-t="1658"><span class="t">27:38</span></a><span><b>Gitterwelt.</b> „Nie ins Hindernis“ ist ∀<span class="m">x</span> ¬<span class="m">O(x)</span>; „und irgendwann ins Ziel“ ergänzt ∃<span class="m">x</span>: <span class="m">G(x)</span>. Auf Nachfrage: Das Ziel ist im Kurs ein Endzustand; könnte der Agent weiterlaufen, wäre die Formel trotzdem erfüllt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=1848s" data-v="rBGh5uJhAmo" data-t="1848"><span class="t">30:48</span></a><span><b>Lineare Temporallogik.</b> Immer □, irgendwann ◇ und bis U, erklärt an Punktdiagrammen über zehn Zeitschritte: Ein Operator wird ab Zeitschritt <span class="m">t</span> nach vorn ausgewertet, und meist fragt man nach <span class="m">t = 1</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=2217s" data-v="rBGh5uJhAmo" data-t="2217"><span class="t">36:57</span></a><span><b>Beispiel mit Checkpoint.</b> ◇<span class="m">G</span> ∧ (¬<span class="m">G U C</span>) ∧ □¬<span class="m">F</span>: irgendwann ins Ziel, nicht ins Ziel vor dem Checkpoint, nie ins Hindernis. Die Frage, wie man „Ziel, dann Checkpoint, dann wieder Ziel“ zulässt, bleibt offen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=2391s" data-v="rBGh5uJhAmo" data-t="2391"><span class="t">39:51</span></a><span><b>Signal-Temporallogik.</b> Ein Signal ist eine Folge reeller Werte mit Zeitstempeln, nicht zwingend äquidistant. STL ergänzt Zeitfenster <span class="m">[a, b]</span> und Prädikate <span class="m">μ</span>(s<sub><span class="m">t</span></sub>) &gt; <span class="m">c</span>. Konvention: geschlossene Intervalle.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=2709s" data-v="rBGh5uJhAmo" data-t="2709"><span class="t">45:09</span></a><span><b>Die Tabelle des Kurses.</b> Kontinuumswelt: ◇<span class="m">G</span> ∧ □¬F. Pendel: □<span class="m">(|θ| &lt; π/4)</span>. Flugzeug: zwischen Sekunde 40 und 41 mindestens 50 m Höhenabstand, □<sub>[40,41]</sub> S. Alles im Julia-Paket SignalTemporalLogic.jl mit den echten Unicode-Zeichen schreibbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=2979s" data-v="rBGh5uJhAmo" data-t="2979"><span class="t">49:39</span></a><span><b>Wie es sich anfühlt.</b> Vier Signale, zweimal erfüllt, zweimal verletzt: knapp bestanden fühlt sich anders an als locker bestanden. Ein boolescher Wert sieht den Unterschied nicht; die Robustheit ist die Zahl dafür: positiv = Erfolg, negativ = Fehler, Betrag = Abstand.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=3196s" data-v="rBGh5uJhAmo" data-t="3196"><span class="t">53:16</span></a><span><b>Robustheit ausrechnen.</b> Für ein Prädikat ist die Robustheit <span class="m">μ(s) − c</span>. Negation dreht das Vorzeichen, Konjunktion nimmt das Minimum (beides muss gelten), Disjunktion das Maximum, Implikation steht als Übung im Buch. Die Skala hängt vom Problem ab, beim Flugzeug sind es Meter; fürs Minimieren ist sie egal.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=3692s" data-v="rBGh5uJhAmo" data-t="3692"><span class="t">1:01:32</span></a><span><b>Das Gradientenproblem.</b> Bei ◇ ist die Robustheit das Maximum, also der Wert eines einzigen Zeitschritts. Der Gradient nach allen anderen Zeitschritten ist null, nach dem einen ist er eins. Damit lässt sich schlecht optimieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=3813s" data-v="rBGh5uJhAmo" data-t="3813"><span class="t">1:03:33</span></a><span><b>Glatte Robustheit.</b> <span class="m">min</span> und <span class="m">max</span> durch Softmin und Softmax mit Parameter <span class="m">w</span> ersetzen. In der Notebook-Demo verteilt sich der Gradient auf alle Punkte. Zur Richtung von <span class="m">w</span> gab es Verwirrung; die Folie war falsch herum, es gilt wie im Buch: <span class="m">w</span> gegen 0 ist das echte Minimum oder Maximum, <span class="m">w</span> groß der Mittelwert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=rBGh5uJhAmo&t=4241s" data-v="rBGh5uJhAmo" data-t="4241"><span class="t">1:10:41</span></a><span><b>Erreichbarkeit nur geblättert.</b> Fortgeschrittenes Thema, nicht im Quiz: Man kann andere Spezifikationen in Erreichbarkeit umformen, über Automaten und ein Produktsystem, die Lieblingsabbildung der Dozentin im ganzen Buch.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 3, Seiten 61 bis 92. Die Vorlesung lässt die gewichtete Exponentialsumme (3.3.2), die Q-Eval-Fragenwahl (3.3.3), die Logikgatter (3.4.1) und den Abschnitt zur Erreichbarkeit (3.6, Büchi-Automat und Produktsystem) aus.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/04-property-specification/index.html"><a href="folien/lectures/04-property-specification/index.html">Lecture 04/05 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 04/05 „Property Specification“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/04-property-specification/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Metrik oder Spezifikation?<span class="oneline">Eine Zahl oder ein Wahrheitswert, und wie man zwischen beiden wechselt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Validierungsproblem hat zwei Eingaben: das Modell aus Kapitel 2 und eine Beschreibung dessen, was das System tun soll. Das Buch kennt dafür zwei Formen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Metrik</h4><p>Bildet Verhalten auf eine <b>reelle Zahl</b> ab. Beispiel: der Missabstand zweier Flugzeuge in Metern, der Gewinn einer Handelsstrategie.</p></div>
+          <div class="tile"><h4>Spezifikation</h4><p>Bildet Verhalten auf <b>wahr oder falsch</b> ab. Beispiel: „erreicht das Ziel, ohne ein Hindernis zu berühren“.</p></div>
+          <div class="tile"><h4>Worauf?</h4><p>Beides gibt es für eine einzelne Trajektorie, für eine Menge von Trajektorien und für die ganze Verteilung über Trajektorien.</p></div>
+        </div>
+        <div class="note def"><b class="h">Hin und zurück</b><p>Eine <b>Schwelle</b> macht aus der Metrik eine Spezifikation: „Missabstand größer als 50 m“. Die <b>Wahrscheinlichkeit</b>, dass die Spezifikation erfüllt ist, macht daraus wieder eine Metrik. Ab Abschnitt 5 kommt ein dritter Weg dazu: die Robustheit, ein vorzeichenbehafteter Abstand zur Schwelle.</p></div>
+        <figure class="book"><img src="bilder/buch/fig-3-1.svg" alt="Zwei Diagramme relative Höhe über Restzeit bis zur Kollision: oben eine Trajektorie mit markiertem Missabstand, unten ein Bündel mit mittlerem Missabstand" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.1</b> aus dem Buch: dieselbe Metrik auf einer Trajektorie (oben, der Missabstand bei Restzeit null) und auf einer Menge von Trajektorien (unten, der mittlere Missabstand). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Beispiele aus Buch und Vorlesung, und was dem Humanoiden entspricht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>System</th><th>Metrik (Zahl)</th><th>Spezifikation (wahr/falsch)</th></tr></thead>
+              <tbody>
+                <tr><td>Kollisionsvermeidung</td><td>Missabstand in Metern; Alarmrate; Kollisionsrate</td><td>Missabstand &gt; 50 m; Kollisionswahrscheinlichkeit unter einer Schwelle</td></tr>
+                <tr><td>Gitterwelt</td><td>Abstand zum Ziel oder zum Hindernis</td><td>Ziel erreichen, Hindernis nie berühren</td></tr>
+                <tr><td>Pendel</td><td>größter Winkel <span class="m">|θ|</span> im Lauf</td><td>□<span class="m">(|θ| &lt; π/4)</span>, nie umkippen</td></tr>
+                <tr><td>Zahnröntgen (Übung 3.1)</td><td>Falsch-positiv-Rate, Genauigkeit</td><td>Falsch-positiv-Rate unter 5 %</td></tr>
+                <tr><td>Humanoid (eigene Einordnung)</td><td>kleinster Abstand zum Menschen; Rumpfneigung; Zahl der Eingriffe des Sicherheitsfilters</td><td>Abstand nie unter 0,5 m; Kiste erst greifen, dann ablegen</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Dozentin betont, dass „Spezifikation = boolesch“ eine Festlegung des Buchs ist. Andere Quellen, etwa die Robotik-Übersichten in der Robotik-Brücke, nennen auch die Robustheit „Spezifikation mit Grad“.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Metriken für stochastische Systeme<span class="oneline">Erwartungswert, Varianz, Value at Risk und Conditional Value at Risk.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Variiert man Startzustände und Rauschen, entsteht eine Verteilung über Trajektorien. Wendet man eine Metrik <span class="m">f(τ)</span> auf jede an, entsteht eine Verteilung über Zahlen. Die Aufgabe ist, diese Verteilung in <b>einer</b> Zahl zusammenzufassen.</p>
+        <figure class="book"><img src="bilder/buch/fig-3-2.svg" alt="Dichtekurve über dem Missabstand eines Kollisionsvermeidungssystems" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.2</b> aus dem Buch: Verteilung der Metrik Missabstand über viele Rollouts. Eine solche Verteilung fasst man mit einer zweiten Metrik zusammen, etwa dem Erwartungswert. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Erwartungswert</h4><p>Der Mittelwert über die Verteilung. Für eine binäre Metrik (1 = Fehler) ist er die <b>Fehlerwahrscheinlichkeit</b>, das Thema von Kapitel 7.</p></div>
+          <div class="tile"><h4>Varianz</h4><p>Wie stark die Metrik um den Erwartungswert streut. Zwei Systeme mit gleichem Mittel können sich hier stark unterscheiden.</p></div>
+          <div class="tile"><h4>Risikometriken</h4><p>Für Sicherheit zählen die schlechten Ausläufer. Eine Risikometrik ist eine, bei der <b>größer schlechter</b> ist; VaR und CVaR fassen ihren Schwanz zusammen.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-3-3.svg" alt="Drei Dichtekurven über dem Missabstand von 0 bis 2000 m mit gleichem Mittelwert und von links nach rechts abnehmender Breite" loading="lazy" style="max-width:431px"><figcaption><b>Abbildung 3.3</b> aus dem Buch: drei Verteilungen des Missabstands mit demselben Erwartungswert und abnehmender Varianz. Die schmalste arbeitet am ehesten sicher. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">VaR und CVaR in einem Satz</b><p>Der <b>Value at Risk</b> <span class="en">(value at risk, VaR)</span> zum Niveau <span class="m">α</span> ist das <span class="m">α</span>-Quantil der Risikometrik: der Wert, den das Risiko mit Wahrscheinlichkeit <span class="m">α</span> nicht überschreitet. Der <b>Conditional Value at Risk</b> <span class="en">(conditional value at risk, CVaR)</span> ist der Mittelwert aller Werte oberhalb des VaR, also der Erwartungswert der schlimmsten <span class="m">(1 − α)</span>-Fälle.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: VaR und CVaR am Verlust an Separation<span class="oneline">Verschiebe α und die Verteilung und beobachte, was die drei Kennzahlen tun.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="risk">
+              <div class="controls">
+                <label for="risk-a">Niveau <span class="m">α</span> = <output id="risk-a-out">0,70</output><input id="risk-a" type="range" min="0.5" max="0.99" step="0.01" value="0.7"></label>
+                <label for="risk-m">typischer Missabstand = <output id="risk-m-out">600</output> m<input id="risk-m" type="range" min="100" max="1200" step="50" value="600"></label>
+                <label for="risk-s">Streuung = <output id="risk-s-out">500</output> m<input id="risk-s" type="range" min="100" max="900" step="50" value="500"></label>
+              </div>
+              <div class="fig"><svg id="risk-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Histogramm des Verlusts an Separation mit Erwartungswert, VaR und CVaR"></svg></div>
+              <div class="readout">
+                <div><b id="risk-e">0</b><span>Erwartungswert in m</span></div>
+                <div><b id="risk-var">0</b><span>VaR<sub><span class="m">α</span></sub> in m</span></div>
+                <div><b id="risk-cvar">0</b><span>CVaR<sub><span class="m">α</span></sub> in m</span></div>
+                <div><b id="risk-tail">0</b><span>Läufe oberhalb des VaR</span></div>
+              </div>
+              <div class="row"><button type="button" id="risk-again">Neu würfeln</button></div>
+              <p id="risk-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 600 Läufe, jeder mit einem Missabstand, umgerechnet in Verlust an Separation = 2000 m minus Missabstand. Der Erwartungswert bewegt sich kaum, wenn man die Streuung erhöht; VaR und CVaR wandern nach rechts, weil sie den schlechten Ausläufer messen. Mit <span class="m">α</span> gegen 1 rückt der VaR an den schlimmsten Lauf heran, mit <span class="m">α</span> gegen 0,5 nähert sich der CVaR dem Mittelwert. Die Verteilung ist eine Annahme fürs Labor, kein Messwert.</p>
+            <figure class="book"><img src="bilder/buch/fig-3-4.svg" alt="Fünf Dichtekurven für α = 0,9 bis 0,1 mit Linien für Erwartungswert, VaR und CVaR, die mit sinkendem α nach links wandern" loading="lazy" style="max-width:429px"><figcaption><b>Abbildung 3.4</b> aus dem Buch: der Einfluss von <span class="m">α</span>. Hohe Werte sind konservativer, VaR und CVaR rücken an den Rand der Verteilung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-020.webp" alt="Folie mit α-Regler auf 0,7 und einer Dichtekurve des Verlusts an Separation; Erwartungswert 1600 m, VaR 1757 m, CVaR 1851 m" loading="lazy"><figcaption><b>Folie 20</b>: die Demo der Vorlesung mit Zahlen: Erwartungswert 1600 m, VaR 1757 m und CVaR 1851 m bei <span class="m">α = 0,7</span>. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die vier Kennzahlen als Formeln</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Mit <span class="m">p(τ)</span> als Verteilung über Trajektorien und <span class="m">f(τ)</span> als Metrik auf einer Trajektorie:</p>
+            <span class="eq">E[f(τ)] = ∫ f(τ) · p(τ) dτ</span>
+            <span class="eq">Var[f(τ)] = E[(f(τ) − E[f(τ)])²]</span>
+            <span class="eq">VaR<sub>α</sub>[f(τ)] = α-Quantil von f(τ)</span>
+            <span class="eq">CVaR<sub>α</sub>[f(τ)] = E[f(τ) | f(τ) ≥ VaR<sub>α</sub>[f(τ)]]</span>
+            <p>Das Integral ist selten analytisch lösbar; Kapitel 7 schätzt es aus Stichproben. Für <span class="m">α</span> gegen 1 wird der CVaR zum schlimmsten Fall, für <span class="m">α</span> gegen 0 zum Erwartungswert.</p>
+            <figure class="book"><img src="bilder/buch/bsp-3-1-var-cvar.svg" alt="Drei Dichtekurven des Verlusts an Separation mit gleichem Erwartungswert; VaR und CVaR als Linien, die von links nach rechts nach links wandern" loading="lazy" style="max-width:401px"><figcaption><b>Beispiel 3.1</b> aus dem Buch: Verlust an Separation = 2000 m minus Missabstand, <span class="m">α = 0,7</span>. Gleicher Erwartungswert, aber VaR und CVaR sinken von links nach rechts: Die rechte Verteilung ist die am wenigsten riskante. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Zwei Zahlenbeispiele aus den Übungen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Gleichverteilung</b> zwischen 1 und 2, <span class="m">α = 0,6</span> (Übung 3.4):</p>
+                <ul>
+                  <li>VaR = 0,6-Quantil = 1 + 0,6 · 1 = 1,6</li>
+                  <li>CVaR = Mittelwert über [1,6; 2] = 1,8</li>
+                </ul>
+                <p><b>Normalverteilung</b> mit Mittel 0 und Varianz 1, <span class="m">α = 0,8</span> (Übung 3.3): VaR = 0,8-Quantil ≈ 0,84. Der CVaR liegt darüber, er ist der Mittelwert des oberen Fünftels.</p>
+                <figure class="book"><img src="bilder/buch/ue-3-4.svg" alt="Rechteckige Dichte zwischen 1 und 2 mit senkrechter VaR-Linie bei 1,6, schattiertem Bereich rechts davon und gestrichelter CVaR-Linie bei 1,8" loading="lazy" style="max-width:298px"><figcaption><b>Lösungsbild zu Übung 3.4</b> aus dem Buch: VaR bei 1,6, schattiert die oberen 40 %, CVaR bei 1,8. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Zusammengesetzte Metriken und Präferenzen<span class="oneline">Pareto-Front, Gewichte, Utopiepunkt, und wie man Gewichte aus Paarvergleichen lernt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Meist zählt mehr als eine Metrik, und die Metriken widersprechen sich: Ein Kollisionsvermeidungssystem soll selten kollidieren <b>und</b> selten Alarm schlagen. Jeder Entwurf ist ein Punkt im Raum der Metriken.</p>
+        <div class="cols">
+          <div class="tile"><h4>Pareto-optimal</h4><p>Ein Entwurf, bei dem sich keine Metrik verbessern lässt, ohne eine andere zu verschlechtern. Alle solchen Entwürfe bilden die <b>Pareto-Front</b> <span class="en">(Pareto frontier)</span>.</p></div>
+          <div class="tile"><h4>Gewichtete Summe</h4><p><span class="m">f(τ) = Σ</span><sub><span class="m">i</span></sub> <span class="m">w</span><sub><span class="m">i</span></sub> <span class="m">f</span><sub><span class="m">i</span></sub><span class="m">(τ)</span>. Die Gewichte sagen, wie wichtig jede Metrik relativ ist; jede Gewichtung wählt einen Punkt der Front.</p></div>
+          <div class="tile"><h4>Zielabstand</h4><p>Abstand zum <b>Utopiepunkt</b> <span class="en">(utopia point)</span>, dem unerreichbaren Besten in jeder Metrik. Der nächste Punkt gewinnt.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/fig-3-5.svg" alt="Streudiagramm Kollisionsrate über Alarmrate mit grauen Punkten, die von oben links nach unten rechts fallen" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.5</b> aus dem Buch: jeder Punkt ein Entwurf, weniger Alarme heißt mehr Kollisionen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/fig-3-6.svg" alt="Dasselbe Streudiagramm, die Punkte der Pareto-Front blau hervorgehoben" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.6</b> aus dem Buch: die Pareto-Front in Blau. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/fig-3-7.svg" alt="Streudiagramm mit Farbskala; vom Utopiepunkt unten links (blauer Stern) laufen graue Linien zu den Punkten, der nächste ist grün markiert" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.7</b> aus dem Buch: Zielabstand mit der L2-Norm zum Utopiepunkt (Stern). Der grüne Punkt liegt am nächsten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Rechnen mit der Front: Übung 3.5 nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Fünf Entwürfe mit (Alarmrate, Kollisionsrate): (0,2; 0,8), (0,3; 0,6), (0,4; 0,4), (0,5; 0,2), (0,8; 0,1). Beide Metriken sollen klein sein.</p>
+            <p><b>Gewichtete Summe</b> mit <span class="m">w = [0,8; 0,2]</span>, kleinster Wert gewinnt:</p>
+            <ul>
+              <li>0,8 · 0,2 + 0,2 · 0,8 = 0,32</li>
+              <li>0,8 · 0,3 + 0,2 · 0,6 = 0,36</li>
+              <li>0,8 · 0,4 + 0,2 · 0,4 = 0,40</li>
+              <li>0,8 · 0,5 + 0,2 · 0,2 = 0,44</li>
+              <li>0,8 · 0,8 + 0,2 · 0,1 = 0,66</li>
+            </ul>
+            <p>Gewählt wird (0,2; 0,8): Das hohe Gewicht auf der Alarmrate nimmt viele Kollisionen in Kauf.</p>
+            <p><b>Zielabstand</b> zum Utopiepunkt (0, 0) mit der L2-Norm:</p>
+            <span class="eq">‖f − f<sub>goal</sub>‖<sub>2</sub> = √(Alarmrate² + Kollisionsrate²)</span>
+            <ul>
+              <li><span class="m">√(0,04 + 0,64) ≈ 0,82</span></li>
+              <li><span class="m">√(0,09 + 0,36) ≈ 0,67</span></li>
+              <li><span class="m">√(0,16 + 0,16) ≈ 0,57</span></li>
+              <li><span class="m">√(0,25 + 0,04) ≈ 0,54</span></li>
+              <li><span class="m">√(0,64 + 0,01) ≈ 0,81</span></li>
+            </ul>
+            <p>Gewählt wird (0,5; 0,2). Dieselbe Front, zwei verschiedene Sieger: Die zusammengesetzte Metrik <i>ist</i> die Entscheidung.</p>
+            <figure class="book"><img src="bilder/buch/bsp-3-2-gewichte.svg" alt="Zwei Streudiagramme der Pareto-Front mit Gewichtsvektor w1 steil und w2 flach als blaue Pfeile, der beste Punkt jeweils grün" loading="lazy" style="max-width:347px"><figcaption><b>Beispiel 3.2</b> aus dem Buch: Gewichtsvektor [0,8; 0,2] links, [0,2; 0,8] rechts. Der Gewichtsvektor steht am besten Entwurf senkrecht auf der Front. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: die drei zusammengesetzten Metriken</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <span class="eq">f(τ) = Σ<sub>i</sub> w<sub>i</sub> f<sub>i</sub>(τ) = wᵀ f(τ)</span>
+                <span class="eq">f(τ) = ‖f(τ) − f<sub>goal</sub>‖<sub>p</sub></span>
+                <span class="eq">f(τ) = Σ<sub>i</sub> w<sub>i</sub> (f<sub>i</sub>(τ) − f<sub>goal,i</sub>)<sup>p</sup></span>
+                <p>Die erste ist die gewichtete Summe, die zweite der Zielabstand mit einer <span class="m">L</span><sub><span class="m">p</span></sub>-Norm, die dritte die gewichtete Exponentialsumme, die beides verbindet; dort sind die Gewichte positiv mit Summe 1 und <span class="m">p ≥ 1</span>. Das Buch nennt weitere Varianten (gewichtetes Min-Max), die auf denselben Ideen aufbauen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Präferenzerhebung: Gewichte aus Paarvergleichen<span class="oneline">Niemand nennt dir seinen Gewichtsvektor. Aber jeder kann zwischen zwei Entwürfen wählen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Präferenzerhebung</b> <span class="en">(preference elicitation)</span> zeigt einer Fachperson zwei Entwürfe als Metrikvektoren <span class="m">f</span><sub>1</sub> und <span class="m">f</span><sub>2</sub> und fragt, welcher besser ist. Zieht sie <span class="m">f</span><sub>2</sub> vor und sind kleine Werte besser, muss für die gewichtete Summe gelten:</p>
+            <span class="eq">wᵀ f<sub>1</sub> &gt; wᵀ f<sub>2</sub>, also wᵀ (f<sub>1</sub> − f<sub>2</sub>) &gt; 0</span>
+            <p>Das ist eine lineare Ungleichung in <span class="m">w</span>: ein <b>Halbraum</b>. Jede Antwort schneidet einen Halbraum vom Raum der möglichen Gewichte ab; mit der Bedingung „Gewichte positiv, Summe 1“ bleibt am Ende ein kleines Gebiet, aus dem man einen Vektor wählt, oft den, der die gezeigten Entwürfe am stärksten trennt.</p>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-3-8.svg" alt="Quadrat mit Achsen w_alert und w_collision, eine blaue Gerade von (0, 1) nach (1, 0)" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.8</b> aus dem Buch: alle Gewichte mit Summe 1 liegen auf der Geraden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/bsp-3-3-praeferenz.svg" alt="Drei Diagramme im Gewichtsraum: Punkte f1 und f2, dann der lila schattierte Halbraum, dann der Schnitt mit der Geraden" loading="lazy" style="max-width:439px"><figcaption><b>Beispiel 3.3</b> aus dem Buch: Die Fachperson zieht <span class="m">f</span><sub>1</sub> = [0,8; 0,4] dem <span class="m">f</span><sub>2</sub> = [0,4; 0,8] vor. Der lila Halbraum enthält die passenden Gewichte, rechts der Schnitt mit „Summe 1“. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-3-9.svg" alt="Vier Diagramme: drei Abfragen mit jeweils einem lila Halbraum und rechts der verbleibende Gewichtsraum als kurzes Stück der Geraden" loading="lazy" style="max-width:473px"><figcaption><b>Abbildung 3.9</b> aus dem Buch: Drei Abfragen nacheinander. Der verbleibende Gewichtsraum ist der Schnitt aller Halbräume mit der Geraden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-036.webp" alt="Folie Candy Example: Gewichtsraum w1 über w2 mit blau ausgeschlossenem Dreieck und vier Abfragen mit Vektoren a und b" loading="lazy"><figcaption><b>Folie 36</b>: die Demo der Vorlesung. Drei Sorten Süßigkeiten, vier Paarvergleiche; der blaue Bereich verletzt schon „Summe 1“. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Die Rechnung aus der Vorlesung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Tüte <span class="m">A = [1, 3, 6]</span>, Tüte <span class="m">B = [7, 1, 2]</span> (M&amp;M, Sour Patch Kids, Skittles). Der Student nimmt <span class="m">A</span>, hier ist größer besser:</p>
+                <span class="eq">w₁ + 3w₂ + 6w₃ &gt; 7w₁ + w₂ + 2w₃</span>
+                <span class="eq">−6w₁ + 2w₂ + 4w₃ &gt; 0</span>
+                <p>Mit <span class="m">w₃ = 1 − w₁ − w₂</span> eingesetzt:</p>
+                <span class="eq">−6w₁ + 2w₂ + 4 − 4w₁ − 4w₂ &gt; 0</span>
+                <span class="eq">5w₁ + w₂ &lt; 2</span>
+                <p>Nach vier Antworten wählte die Dozentin per Augenmaß <span class="m">w = [0,2; 0,6; 0,2]</span> und sagte die letzte Wahl richtig voraus. Zwei Einschränkungen aus dem Hörsaal: Die Fragen könnten adaptiv gewählt werden (aktives Lernen), und widersprüchliche Antworten lassen den Raum leer. Dann relaxiert man die Annahme perfekter Rationalität und schätzt eine <b>Verteilung</b> über <span class="m">w</span>, mit den bayesianischen Werkzeugen aus Kapitel 2. Das ist dieselbe Idee wie bei RLHF für Sprachmodelle.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Logische Spezifikationen: Aussagen und Prädikate<span class="oneline">Von „wenn sicher, dann keine Kollision“ zu einer Formel, die ein Programm auswertet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>logische Spezifikation</b> <span class="m">ψ</span> ist eine Formel, die zu wahr oder falsch auswertet. Baustein sind <b>atomare Aussagen</b> <span class="en">(atomic propositions)</span>, die sich nicht weiter zerlegen lassen: <span class="m">S</span> = „der Agent ist in einem sicheren Zustand“, <span class="m">C</span> = „der Agent ist in einem Kollisionszustand“. Die Aussagenlogik verbindet sie mit Operatoren.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Formel</th><th>Gesprochen</th><th>Wahr, wenn …</th><th>Aus ¬ und ∧ gebaut</th></tr></thead>
+          <tbody>
+            <tr><td>¬<span class="m">P</span></td><td>nicht <span class="m">P</span></td><td><span class="m">P</span> falsch ist</td><td>–</td></tr>
+            <tr><td><span class="m">P</span> ∧ <span class="m">Q</span></td><td><span class="m">P</span> und <span class="m">Q</span></td><td>beide wahr sind</td><td>–</td></tr>
+            <tr><td><span class="m">P</span> ∨ <span class="m">Q</span></td><td><span class="m">P</span> oder <span class="m">Q</span></td><td>mindestens eines wahr ist</td><td>¬(¬<span class="m">P</span> ∧ ¬<span class="m">Q</span>)</td></tr>
+            <tr><td><span class="m">P → Q</span></td><td><span class="m">P</span> impliziert <span class="m">Q</span></td><td>nicht „<span class="m">P</span> wahr und <span class="m">Q</span> falsch“</td><td>¬<span class="m">P</span> ∨ <span class="m">Q</span></td></tr>
+            <tr><td><span class="m">P</span> ↔ <span class="m">Q</span></td><td><span class="m">P</span> genau dann, wenn <span class="m">Q</span></td><td>beide gleich sind</td><td>(P ∧ <span class="m">Q</span>) ∨ (¬<span class="m">P</span> ∧ ¬<span class="m">Q</span>)</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Beispiel 3.4</b><p>„Wenn der Agent in einem sicheren Zustand ist, dann ist er nicht in einem Kollisionszustand“ wird zu <span class="m">S</span> → ¬C. Die Falle der Implikation: Ist <span class="m">S</span> falsch, ist die Formel wahr, egal was <span class="m">C</span> tut. Sie verlangt nichts für unsichere Zustände.</p></div>
+        <details>
+          <summary><span class="ttl">Wahrheitstafeln und Logikgatter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine Wahrheitstafel listet alle Kombinationen der Eingaben; für zwei Aussagen sind das vier Zeilen. Dieselben Operatoren gibt es als Gatter in digitalen Schaltungen, eine Spezifikation ist in diesem Sinn eine Schaltung, die am Ende ein Bit ausgibt.</p>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-3-11a.svg" alt="UND-Gatter mit Eingängen P und Q und Ausgang P und Q" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.11</b> aus dem Buch: UND-Gatter. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/fig-3-11b.svg" alt="ODER-Gatter mit Eingängen P und Q" loading="lazy" style="max-width:220px"><figcaption>ODER-Gatter: Ausgang wahr, sobald <span class="m">P</span> oder <span class="m">Q</span> wahr ist. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/fig-3-11c.svg" alt="NICHT-Gatter mit Eingang P und Ausgang nicht P" loading="lazy" style="max-width:220px"><figcaption>NICHT-Gatter: Ausgang ist das Gegenteil von <span class="m">P</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-3-11d.svg" alt="Implikation aus NICHT- und ODER-Gatter: P negiert, dann mit Q verodert" loading="lazy" style="max-width:264px"><figcaption>Implikation <span class="m">P → Q</span> als ¬<span class="m">P</span> ∨ <span class="m">Q</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/fig-3-11e.svg" alt="Bikonditional aus zwei UND-Gattern, zwei NICHT-Gattern und einem ODER-Gatter" loading="lazy" style="max-width:406px"><figcaption>Bikonditional <span class="m">P</span> ↔ <span class="m">Q</span> als (P ∧ <span class="m">Q</span>) ∨ (¬<span class="m">P</span> ∧ ¬<span class="m">Q</span>). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p><b>Übung 3.8 nachgerechnet:</b> <span class="m">(P → Q)</span> ∧ ¬<span class="m">P</span> ist wahr genau dann, wenn <span class="m">P</span> falsch ist, denn dann ist die Implikation wahr und ¬<span class="m">P</span> ebenfalls. Die Tafel lautet also wahr, wahr, falsch, falsch für <span class="m">(P, Q) = (f, f)</span>, <span class="m">(f, w)</span>, <span class="m">(w, f)</span>, <span class="m">(w, w)</span>.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Prädikatenlogik: Variablen, Prädikate, Quantoren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>Prädikatenlogik</b> <span class="en">(first-order logic)</span> ergänzt drei Dinge:</p>
+            <ul>
+              <li><b>Variablen</b> stehen für Objekte eines Bereichs, etwa <span class="m">x</span> für den Zustand des Agenten.</li>
+              <li><b>Prädikate</b> sind Funktionen, die aus einer Variablen eine Aussage machen: <span class="m">P(x)</span> ist wahr, wenn <span class="m">x</span> ein sicherer Zustand ist. Das Beispiel oben wird zu <span class="m">P(x)</span> → ¬<span class="m">Q(x)</span>.</li>
+              <li><b>Quantoren</b> werten über einen ganzen Bereich aus: ∀<span class="m">x</span> („für alle“) verlangt die Aussage für jedes <span class="m">x</span>, ∃<span class="m">x</span> („es gibt“) für mindestens eines.</li>
+            </ul>
+            <p>Nimmt man als Bereich die Zustände einer Trajektorie, entstehen Spezifikationen über ganze Läufe:</p>
+            <span class="eq">ψ₁ = ∀x ¬O(x)</span>
+            <span class="eq">ψ₂ = (∀x ¬O(x)) ∧ (∃x G(x))</span>
+            <p><span class="m">ψ₁</span>: Kein Zustand ist ein Hindernis. <span class="m">ψ₂</span>: zusätzlich ist mindestens ein Zustand das Ziel.</p>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/bsp-3-6a.svg" alt="Zwei Gitterwelten mit rotem Hindernis und grünem Ziel; links ein Pfad, der das Hindernis meidet (ψ1 wahr), rechts einer, der es trifft (ψ1 falsch)" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 3.6</b> aus dem Buch: <span class="m">ψ₁</span> wahr und falsch. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/bsp-3-6b.svg" alt="Drei Gitterwelten: Pfad erreicht das Ziel ohne Hindernis (ψ2 wahr), Pfad verfehlt das Ziel (ψ2 falsch), Pfad trifft das Hindernis (ψ2 falsch)" loading="lazy" style="max-width:314px"><figcaption><span class="m">ψ₂</span> einmal wahr, zweimal falsch: Ziel verfehlt oder Hindernis berührt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <details>
+              <summary><span class="ttl">Code: Operatoren und Quantoren über eine Trajektorie</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch zeigt Julia; ¬, ∧ und ∨ sind dort <code>!</code>, <code>&amp;&amp;</code>, <code>||</code>, die Implikation definiert man selbst. In Python:</p>
+<pre>implies = lambda p, q: (not p) or q          # P → Q  =  ¬P ∨ Q
+iff     = lambda p, q: p == q                # P ↔ Q
+
+def psi2(traj, is_obstacle, is_goal):
+    """ψ₂ = (∀x ¬O(x)) ∧ (∃x G(x)) über die Zustände einer Trajektorie."""
+    return all(not is_obstacle(s) for s in traj) and any(is_goal(s) for s in traj)</pre>
+                <p><code>all</code> ist der Allquantor, <code>any</code> der Existenzquantor. Mehr braucht eine Spezifikation ohne Zeitbezug nicht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Temporallogik: LTL, STL und Robustheit<span class="oneline">Immer, irgendwann, bis; Zeitfenster und Schwellen; und eine Zahl dafür, wie knapp es war.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Quantoren über alle Zustände einer Trajektorie kennen keine Reihenfolge. Die <b>lineare Temporallogik</b> <span class="en">(linear temporal logic, LTL)</span> ergänzt drei Operatoren, die ab einem Zeitschritt <span class="m">t</span> in die Zukunft schauen:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Operator</th><th>Gesprochen</th><th>Bedeutung ab Zeitschritt <span class="m">t</span></th><th>Konstruktion</th></tr></thead>
+          <tbody>
+            <tr><td>□<span class="m">P</span></td><td>immer <span class="m">P</span></td><td><span class="m">P</span> gilt jetzt und zu jedem späteren Zeitschritt</td><td>¬◇(¬<span class="m">P</span>)</td></tr>
+            <tr><td>◇<span class="m">P</span></td><td>irgendwann <span class="m">P</span></td><td><span class="m">P</span> gilt jetzt oder zu mindestens einem späteren Zeitschritt</td><td>wahr <span class="m">U P</span></td></tr>
+            <tr><td><span class="m">P U Q</span></td><td><span class="m">P</span> bis Q</td><td><span class="m">Q</span> wird irgendwann wahr, und <span class="m">P</span> gilt bis dahin</td><td>∃<span class="m">t Q</span><sub><span class="m">t</span></sub> ∧ ∀<span class="m">t′ &lt; t</span>: <span class="m">P</span><sub><span class="m">t′</span></sub></td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/fig-3-12.svg" alt="Drei Punktdiagramme über zehn Zeitschritte: P bis Q, immer P und irgendwann P, jeweils die Eingaben oben und das Ergebnis unten" loading="lazy" style="max-width:451px"><figcaption><b>Abbildung 3.12</b> aus dem Buch: ein Punkt heißt wahr. „Immer <span class="m">P</span>“ wird erst wahr, wenn <span class="m">P</span> bis zum Ende nicht mehr falsch wird; „irgendwann <span class="m">P</span>“ wird falsch, sobald kein späteres <span class="m">P</span> mehr kommt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Beispiel 3.7: Checkpoint vor dem Ziel</b><p>„Irgendwann ins Ziel, aber nicht vor dem Checkpoint, und nie ins Hindernis“: <span class="m">ψ</span> = ◇<span class="m">G</span> ∧ (¬<span class="m">G U C</span>) ∧ □¬F. Das „bis“ verlangt zweierlei: dass <span class="m">C</span> irgendwann kommt und dass <span class="m">G</span> bis dahin falsch bleibt. Für die ganze Trajektorie wertet man ab Zeitschritt 1 aus.</p></div>
+        <figure class="book"><img src="bilder/buch/bsp-3-7-checkpoint.svg" alt="Gitterwelt mit blauem Checkpoint, grünem Ziel und rotem Hindernis; der Pfad läuft über den Checkpoint zum Ziel" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 3.7</b> aus dem Buch: eine Trajektorie, die <span class="m">ψ</span> erfüllt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">STL: Zeitfenster und reellwertige Signale</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>Signal-Temporallogik</b> <span class="en">(signal temporal logic, STL)</span> arbeitet auf Signalen, also Folgen reeller Werte mit Zeitstempeln. Zwei Erweiterungen:</p>
+            <ul>
+              <li><b>Zeitfenster:</b> ◇<sub><span class="m">[a,b]</span></sub> <span class="m">P</span> verlangt <span class="m">P</span> zu irgendeinem Zeitpunkt zwischen <span class="m">a</span> und <span class="m">b</span>, □<sub><span class="m">[a,b]</span></sub> <span class="m">P</span> zu jedem. Ohne Fenster gilt [0, ∞).</li>
+              <li><b>Schwellenprädikate:</b> <span class="m">μ</span><sub><span class="m">c</span></sub>(s<sub><span class="m">t</span></sub>) ist wahr, wenn <span class="m">μ</span>(s<sub><span class="m">t</span></sub>) &gt; <span class="m">c</span>, für eine reelle Funktion <span class="m">μ</span> des Zustands.</li>
+            </ul>
+            <div class="tbl"><table>
+              <thead><tr><th>System</th><th>Anforderung</th><th>Prädikate</th><th>STL-Formel</th></tr></thead>
+              <tbody>
+                <tr><td>Kontinuumswelt</td><td>Ziel erreichen, Hindernis meiden</td><td><span class="m">G</span>: im Zielkreis, <span class="m">F</span>: im Hinderniskreis</td><td>◇<span class="m">G</span> ∧ □¬<span class="m">F</span></td></tr>
+                <tr><td>Pendel</td><td>aufrecht bleiben</td><td><span class="m">B</span>: |<span class="m">θ</span><sub><span class="m">t</span></sub>| ≤ <span class="m">π/4</span></td><td>□<span class="m">B</span></td></tr>
+                <tr><td>Kollisionsvermeidung</td><td>zwischen Sekunde 40 und 41 mindestens 50 m Höhenabstand</td><td><span class="m">S</span>: |<span class="m">h</span><sub><span class="m">t</span></sub>| ≥ 50</td><td>□<sub>[40,41]</sub> <span class="m">S</span></td></tr>
+              </tbody>
+            </table></div>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/tab-3-3a.svg" alt="Kontinuumswelt: Quadrat mit rotem Hinderniskreis, grünem Zielkreis und einer Trajektorie zum Ziel" loading="lazy" style="max-width:220px"><figcaption><b>Tabelle 3.3</b> aus dem Buch: Kontinuumswelt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/tab-3-3b.svg" alt="Pendel mit grünem Sektor zwischen −π/4 und π/4 und roten Sektoren außerhalb" loading="lazy" style="max-width:220px"><figcaption>Pendel: grün ist erlaubt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/tab-3-3c.svg" alt="Relative Höhe über 41 Sekunden mit rotem Band um null; die Trajektorie bleibt oberhalb" loading="lazy" style="max-width:220px"><figcaption>Kollisionsvermeidung: Das rote Band ist <span class="m">|h| &lt; 50</span> m. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p>Die Auswertung bleibt einfach: Man schneidet die Zustände des Fensters aus der Trajektorie aus und übergibt sie der Formel (Algorithmus 3.2).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Robustheit: wie knapp war es?<span class="oneline">Eine Zahl statt wahr/falsch. Positiv = erfüllt, negativ = verletzt, Betrag = Abstand.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwei Signale können dieselbe Formel erfüllen und sich völlig verschieden anfühlen: einmal knapp an der Schwelle, einmal weit weg. Die <b>Robustheit</b> <span class="en">(robustness)</span> <span class="m">ρ</span> misst das. Für ein Prädikat ist sie der Abstand zur Schwelle:</p>
+            <span class="eq">ρ(s<sub>t</sub>, μ<sub>c</sub>) = μ(s<sub>t</sub>) − c</span>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-081.webp" alt="Folie mit vier Signalen über zehn Zeitschritten und einer Schwelle c; zwei erfüllt, zwei verletzt, jeweils knapp und deutlich" loading="lazy"><figcaption><b>Folie 81</b>: „fühlt sich anders an“. Links knapp, rechts deutlich; oben erfüllt, unten verletzt. Der boolesche Wert sieht den Unterschied nicht. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+            <p>Für zusammengesetzte Formeln gilt: Was <i>beides</i> braucht, bekommt das Minimum (der schwächere Teil entscheidet), was <i>eines</i> braucht, das Maximum.</p>
+            <span class="eq">ρ(¬P) = −ρ(P)</span>
+            <span class="eq">ρ(P ∧ Q) = min(ρ(P), ρ(Q))</span>
+            <span class="eq">ρ(P ∨ Q) = max(ρ(P), ρ(Q))</span>
+            <span class="eq">ρ(P → Q) = max(−ρ(P), ρ(Q))</span>
+            <p>Die letzte Zeile folgt aus <span class="m">P → Q</span> = ¬<span class="m">P</span> ∨ <span class="m">Q</span> (Übung 3.12). Über die Zeit genauso: „irgendwann“ braucht einen guten Zeitschritt, „immer“ muss den schlechtesten aushalten.</p>
+            <span class="eq">ρ(s<sub>t</sub>, ◇<sub>[a,b]</sub> P) = max<sub>t′ ∈ [t+a, t+b]</sub> ρ(s<sub>t′</sub>, P)</span>
+            <span class="eq">ρ(s<sub>t</sub>, □<sub>[a,b]</sub> P) = min<sub>t′ ∈ [t+a, t+b]</sub> ρ(s<sub>t′</sub>, P)</span>
+            <span class="eq">ρ(s<sub>t</sub>, P U<sub>[a,b]</sub> Q) = max<sub>t′</sub> min(ρ(s<sub>t′</sub>, Q), min<sub>t″ ∈ [t, t′]</sub> ρ(s<sub>t″</sub>, P))</span>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-097.webp" alt="Folie Robustness of Temporal Operators: die drei Formeln für irgendwann, immer und bis neben einem Signal mit Schwelle null, Maximum und Minimum markiert" loading="lazy"><figcaption><b>Folie 97</b>: die drei Zeitoperatoren an einem Signal mit <span class="m">c = 0</span>. Der höchste Punkt gibt <span class="m">ρ</span> für ◇, der tiefste für □. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-3-9-robustheit.svg" alt="Signal über zehn Zeitschritte zwischen −4 und 4 mit markiertem höchstem Punkt ρ1 = 3 und tiefstem Punkt ρ2 = −4" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 3.9</b> aus dem Buch: Signal <span class="m m-wrap">τ = [−1; −3,2; 2; 1,5; 3; 0,5; −0,5; −2; −4; −1,5]</span> und Schwelle 0. <span class="m">ρ</span>(◇<span class="m">μ₀</span>) = 3: Man müsste alles um 3 senken, bis die Formel kippt. <span class="m">ρ</span>(□<span class="m">μ₀</span>) = −4: Man müsste alles um 4 heben, bis sie gilt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Übung 3.13 nachgerechnet:</b> Höhenabstand 100 m bei <span class="m">t = 40</span>, 105 m bei <span class="m">t = 41</span>, Spezifikation □<sub>[40,41]</sub> |<span class="m">h</span><sub><span class="m">t</span></sub>| ≥ 50. Dann ist <span class="m m-wrap">ρ = min(100 − 50, 105 − 50) = 50</span> m. Was vor Sekunde 40 passiert, zählt nicht.</p>
+            <div class="note def"><b class="h">Warum das den Rest des Kurses trägt</b><p>Die Robustheit ist eine Metrik, die aus der Spezifikation entsteht. Ab Kapitel 4 sucht ein Optimierer Störungen, die <span class="m">ρ</span> unter null drücken: Fehlersuche als Minimierung. Dafür ist die Skala egal, nur das Vorzeichen zählt. In der Vorlesung kam die Frage, ob <span class="m">ρ</span> nicht beliebig groß werden kann. Ja, und beim Flugzeug hat <span class="m">ρ</span> sogar eine Einheit (Meter); nahe null heißt „fast gescheitert“.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Robustheit am Pendelsignal<span class="oneline">Verschiebe Schwelle, Stoß und Zeitfenster und lies ρ für □ und ◇ ab.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="rho">
+              <div class="controls">
+                <label for="rho-c">Schwelle <span class="m">c</span> = <output id="rho-c-out">0,80</output> rad<input id="rho-c" type="range" min="0.3" max="1.5" step="0.05" value="0.8"></label>
+                <label for="rho-th0">Startwinkel <span class="m">θ₀</span> = <output id="rho-th0-out">0,60</output> rad<input id="rho-th0" type="range" min="-1" max="1" step="0.05" value="0.6"></label>
+                <label for="rho-push">Stoß bei 1 s = <output id="rho-push-out">1,5</output> rad/<span class="m">s</span><input id="rho-push" type="range" min="0" max="3" step="0.1" value="1.5"></label>
+                <label for="rho-a">Fenster ab <span class="m">a</span> = <output id="rho-a-out">0,00</output> <span class="m">s</span><input id="rho-a" type="range" min="0" max="2.5" step="0.05" value="0"></label>
+                <label for="rho-b">Fenster bis <span class="m">b</span> = <output id="rho-b-out">3,00</output> <span class="m">s</span><input id="rho-b" type="range" min="0.5" max="3" step="0.05" value="3"></label>
+              </div>
+              <div class="fig"><svg id="rho-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Winkel des Pendels über der Zeit mit erlaubtem Band, Zeitfenster und markiertem Zeitschritt, der die Robustheit bestimmt"></svg></div>
+              <div class="readout">
+                <div><b id="rho-always">0</b><span><span class="m">ρ</span>(□<sub><span class="m">[a,b]</span></sub> <span class="m">|θ| &lt; c</span>) in rad</span></div>
+                <div><b id="rho-ev">0</b><span><span class="m">ρ</span>(◇<sub><span class="m">[a,b]</span></sub> <span class="m">|θ| &lt; c</span>) in rad</span></div>
+                <div><b id="rho-verdict">–</b><span>□ im Fenster</span></div>
+              </div>
+              <p id="rho-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ein PD-Regler zieht das Pendel aus dem Startwinkel zurück, bei 1 s trifft ein Stoß. Die Robustheit von „immer im Band“ ist der kleinste Abstand <span class="m">c − |θ|</span> im Fenster, markiert durch den Kreis: Sie wird negativ, sobald die Kurve das Band irgendwo verlässt. Die Robustheit von „irgendwann im Band“ ist der größte Abstand und bleibt fast immer positiv. Schiebst du das Fenster hinter den Stoß, kann aus „verletzt“ wieder „erfüllt“ werden: Ein Fenster ist Teil der Spezifikation. Das Pendelmodell ist eine eigene Vereinfachung fürs Labor.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Glatte Robustheit: min und max für Gradienten weich machen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für die Fehlersuche per Gradient (Kapitel 4) braucht man <span class="m">∂ρ/∂s</span><sub><span class="m">t</span></sub>. Bei ◇ ist <span class="m">ρ</span> das Maximum, also der Wert eines einzigen Zeitschritts. Der Gradient ist dort 1 und überall sonst 0: Der Optimierer sieht die anderen Zeitschritte gar nicht. Abhilfe sind weiche Versionen von <span class="m">min</span> und <span class="m">max</span> mit einem Gewicht <span class="m">w</span>:</p>
+            <span class="eq">softmin(s; w) = Σ<sub>i</sub> s<sub>i</sub> exp(−s<sub>i</sub>/w) / Σ<sub>j</sub> exp(−s<sub>j</sub>/w)</span>
+            <span class="eq">softmax(s; w) = Σ<sub>i</sub> s<sub>i</sub> exp(s<sub>i</sub>/w) / Σ<sub>j</sub> exp(s<sub>j</sub>/w)</span>
+            <p>Für <span class="m">w</span> gegen 0 sind das die echten <span class="m">min</span> und <span class="m">max</span>, für <span class="m">w</span> gegen unendlich der Mittelwert. Dazwischen trägt jeder Zeitschritt etwas zum Gradienten bei. Die Vorlesung hatte die Richtung von <span class="m">w</span> auf der Folie vertauscht; hier steht die Fassung des Buchs.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-104.webp" alt="Folie mit den Formeln für Softmin und Softmax und einer Achse w von 0 (echtes min oder max) bis unendlich (Mittelwert)" loading="lazy"><figcaption><b>Folie 104</b>: die beiden Formeln und die w-Achse. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-3-13.svg" alt="Glatte Robustheit über w von 0 bis 15: Die Kurve startet bei 3 und fällt auf den Mittelwert des Signals nahe null" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.13</b> aus dem Buch: glatte Robustheit für Beispiel 3.9. Bei <span class="m">w = 0</span> gleich <span class="m">ρ₁ = 3</span>, für großes <span class="m">w</span> nähert sie sich dem Mittelwert des Signals. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/fig-3-14.svg" alt="Fünf Balkendiagramme des Gradienten über die Zeitschritte für w = 0, 1, 2, 5, 20: erst ein einzelner Balken, dann immer gleichmäßiger verteilt" loading="lazy" style="max-width:429px"><figcaption><b>Abbildung 3.14</b> aus dem Buch: der Gradient nach den Signalwerten. Bei <span class="m">w = 0</span> ist nur ein Balken ungleich null, mit wachsendem <span class="m">w</span> verteilt er sich auf alle Zeitschritte. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <details>
+              <summary><span class="ttl">Code: Robustheit und glatte Robustheit in Python</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>import numpy as np
+
+def rho_pred(theta, c):            # |θ| &lt; c  als  c − |θ|
+    return c - np.abs(theta)
+
+def rho_always(r, a, b):           # □_[a,b]: das Schwächste im Fenster
+    return r[a:b + 1].min()
+
+def rho_eventually(r, a, b):       # ◇_[a,b]: das Beste im Fenster
+    return r[a:b + 1].max()
+
+def softmin(s, w):                 # w → 0: min,  w → ∞: Mittelwert
+    e = np.exp(-(s - s.min()) / w)   # Verschiebung gegen Überlauf
+    return (s * e).sum() / e.sum()
+
+r = rho_pred(theta, np.pi / 4)
+print(rho_always(r, 0, len(r) - 1), softmin(r, 0.1))</pre>
+                <p>Die Verschiebung um den kleinsten Wert ändert den Wert nicht, verhindert aber <span class="m">exp</span>-Überlauf bei kleinem <span class="m">w</span>. Für die Gradienten nutzt man in der Praxis eine Autodiff-Bibliothek; das Buch verweist auf die Arbeit von Leung, Aréchiga und Pavone zur Rückwärtsableitung durch STL-Formeln.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Erreichbarkeit als Spezifikation<span class="oneline">Eine Zielmenge erreichen oder meiden, und wie man LTL dorthin umformt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>Erreichbarkeitsspezifikation</b> <span class="en">(reachability specification)</span> nennt eine Zielmenge <span class="m">S</span><sub><span class="m">T</span></sub> von Zuständen und ein Prädikat <span class="m">R</span>(s<sub><span class="m">t</span></sub>), das wahr ist, wenn <span class="m">s</span><sub><span class="m">t</span></sub> darin liegt. Dann gibt es nur zwei Formen:</p>
+        <span class="eq">ψ = ◇R(s<sub>t</sub>)</span>
+        <span class="eq">ψ = ¬◇R(s<sub>t</sub>) = □¬R(s<sub>t</sub>)</span>
+        <p>Die erste verlangt, die Menge irgendwann zu erreichen (ein Ziel), die zweite, sie nie zu erreichen (eine Fehlermenge). Fürs Pendel ist <span class="m">S</span><sub><span class="m">T</span></sub> die Menge der umgekippten Zustände, <span class="m">|θ|</span> außerhalb <span class="m">[−π/4, π/4]</span>, und die Spezifikation ist ¬◇<span class="m">R</span> (Beispiel 3.10). Diese Form ist die natürliche Eingabe für Modellprüfung und für die Erreichbarkeitsalgorithmen der Kapitel 8 bis 10.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-112.webp" alt="Folie Reachability: R wahr, wenn der Zustand in der Zielmenge liegt; Gitterwelt mit Checkpoint und Ziel; der Zustand wird um den Automatenzustand q erweitert, Zielmenge {((7,8), q1)}" loading="lazy"><figcaption><b>Folie 112</b>: die Idee der Umformung. Der Zustand bekommt ein Gedächtnis <span class="m">q</span> („Checkpoint schon erreicht?“), und die Zielmenge ist das Ziel mit dem richtigen <span class="m">q</span>. <span class="src">Quelle: Lecture 04/05 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: wahr/falsch gegen Robustheit über viele Rollouts<span class="oneline">Zähle, wie viele Läufe die Kippmenge erreichen, und sieh, was die Zählung verschweigt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="roll">
+              <div class="controls">
+                <label for="roll-sig">Rauschen <span class="m">σ</span> = <output id="roll-sig-out">0,20</output><input id="roll-sig" type="range" min="0" max="0.6" step="0.02" value="0.2"></label>
+                <label for="roll-s0">Streuung des Startwinkels = <output id="roll-s0-out">0,30</output> rad<input id="roll-s0" type="range" min="0" max="0.7" step="0.05" value="0.3"></label>
+                <label for="roll-m">Rollouts m = <output id="roll-m-out">60</output><input id="roll-m" type="range" min="10" max="200" step="10" value="60"></label>
+              </div>
+              <div class="fig"><svg id="roll-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links Pendelwinkel vieler Rollouts mit Kippzone, rechts die sortierten Robustheitswerte aller Läufe"></svg></div>
+              <div class="readout">
+                <div><b id="roll-k">0 von 0</b><span>Läufe erreichen die Kippmenge (boolesch)</span></div>
+                <div><b id="roll-p">0</b><span>Anteil, Schätzung von <span class="m">E</span>[Fehler]</span></div>
+                <div><b id="roll-min">0</b><span>kleinste Robustheit in rad</span></div>
+                <div><b id="roll-close">–</b><span>knappster erfüllter Lauf in rad</span></div>
+              </div>
+              <div class="row"><button type="button" id="roll-again">Neu würfeln</button></div>
+              <p id="roll-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Jeder Lauf ist dasselbe Pendel mit verrauschtem Regler und zufälligem Startwinkel über 2 s. Links entscheidet die Erreichbarkeit boolesch: rot, wenn <span class="m">|θ|</span> irgendwann <span class="m">π/4</span> überschreitet. Rechts steht für jeden Lauf die Robustheit <span class="m">ρ = min</span><sub><span class="m">t</span></sub> (π/4 − |θ<sub><span class="m">t</span></sub>|), sortiert. Bei kleinem Rauschen sind null Läufe rot, und die Zählung sagt „keine Fehler“; die Balken zeigen trotzdem, wie nah die knappsten Läufe am Rand waren. Genau diesen Abstand nutzt Kapitel 4, um gezielt nach Fehlern zu suchen. Modell und Rauschen sind Annahmen fürs Labor.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Von LTL zur Erreichbarkeit: Büchi-Automat und Produktsystem</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>„Checkpoint vor dem Ziel“ lässt sich nicht als Zustandsmenge ausdrücken: Ob der Zustand „Ziel“ gut oder schlecht ist, hängt davon ab, was vorher war. Die Lösung ist ein Gedächtnis.</p>
+            <ol>
+              <li><b>LTL-Formel in einen Büchi-Automaten übersetzen.</b> Ein <b>Büchi-Automat</b> <span class="en">(Büchi automaton)</span> hat Zustände <span class="m">Q</span>, einen Startzustand, atomare Aussagen, eine Übergangsfunktion <span class="m">δ</span> und akzeptierende Zustände. Er akzeptiert eine unendliche Folge, wenn sie einen akzeptierenden Zustand unendlich oft besucht. Jede LTL-Formel hat einen solchen Automaten; Werkzeuge wie Spot bauen ihn.</li>
+              <li><b>Produktsystem bilden.</b> Der neue Zustand ist das Paar <span class="m">(s, q)</span> aus Systemzustand und Automatenzustand. Eine Beschriftungsfunktion <span class="m">L(s)</span> liest aus dem Systemzustand ab, welche atomaren Aussagen gelten, und der Automat schaltet mit.</li>
+              <li><b>Zielmenge wählen.</b> <span class="m">S</span><sub><span class="m">T</span></sub> sind die Paare, von denen aus der akzeptierende Zustand unendlich oft besucht wird. Dann ist <span class="m">ψ</span> = ◇<span class="m">R</span>((s<sub><span class="m">t</span></sub>, <span class="m">q</span><sub><span class="m">t</span></sub>)) auf dem Produktsystem gleichwertig zur LTL-Formel auf dem Original.</li>
+            </ol>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/bsp-3-11-buechi.svg" alt="Automat mit Startzustand q1 und akzeptierendem Zustand q2 (Doppelkreis); Übergang q1 zu q2 bei A und B, Schleifen sonst" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 3.11</b> aus dem Buch: Büchi-Automat für ◇(A ∧ <span class="m">B</span>). Sobald <span class="m">A</span> und <span class="m">B</span> zugleich gelten, wechselt er nach <span class="m">q₂</span> und bleibt dort. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/bsp-3-12-buechi.svg" alt="Automat mit vier Zuständen: von q1 nach q3 beim Checkpoint, nach q2 beim Ziel ohne Checkpoint (Sackgasse), von q3 nach q4 beim Ziel; q4 akzeptierend" loading="lazy" style="max-width:306px"><figcaption><b>Beispiel 3.12</b> aus dem Buch: Automat für ◇<span class="m">G</span> ∧ (¬<span class="m">G U C</span>). <span class="m">q₂</span> ist die Sackgasse „Ziel vor Checkpoint“, <span class="m">q₄</span> akzeptiert. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-3-15c.svg" alt="Vier gestapelte Gitterwelten in Grau, Rot, Blau und Grün, verbunden durch Pfeile: das Produktsystem aus Gitterwelt und Automat" loading="lazy" style="max-width:347px"><figcaption><b>Abbildung 3.15</b> aus dem Buch, die Lieblingsabbildung der Dozentin: das Produktsystem. Man startet in der grauen Gitterwelt. Das Ziel ohne Checkpoint führt in die rote Welt (für immer), der Checkpoint in die blaue, und von dort das Ziel in die grüne Welt, die Zielmenge der Erreichbarkeit. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: Übergangsmodell des Produktsystems und Übung 3.14</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <span class="eq">T((s′, q′) | (s, q), a) = T(s′ | s, a), falls q′ = δ(q, L(s)), sonst 0</span>
+                <p>Der Automat ist deterministisch mitgeführt: Nur der eine passende Folgezustand <span class="m">q′</span> bekommt Wahrscheinlichkeit. Nicht jede LTL-Formel hat einen deterministischen Büchi-Automaten; dann braucht man Rabin-Automaten, was das Buch nur in einer Fußnote erwähnt.</p>
+                <p><b>Übung 3.14 nachgerechnet.</b> Drei Zustände, Automat aus Beispiel 3.11, <span class="m">L(s₁) = A</span> ∧ ¬<span class="m">B</span>, <span class="m">L(s₃) = A</span> ∧ B. Von <span class="m">s₁</span> nach <span class="m">s₂</span> mit 0,3, von <span class="m">s₃</span> nach <span class="m">s₃</span> mit 1.</p>
+                <ul>
+                  <li><span class="m">T((s₂, q₁) | (s₁, q₁))</span>: <span class="m">δ</span>(q₁, A ∧ ¬<span class="m">B</span>) = <span class="m">q₁</span> passt, also 0,3</li>
+                  <li><span class="m">T((s₂, q₂) | (s₁, q₁))</span>: <span class="m">q₂ ≠ δ(q₁, L(s₁))</span>, also 0</li>
+                  <li><span class="m">T((s₃, q₂) | (s₃, q₁))</span>: <span class="m">δ</span>(q₁, A ∧ <span class="m">B</span>) = <span class="m">q₂</span> passt, also 1</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Robotik-Übersichten.</p>
+    <div class="note limit"><b class="h">Woher kommt die Schwelle?</b><p>„Missabstand größer als 50 m“ macht aus der Metrik eine Spezifikation, aber die 50 stehen nirgends her. Das Kapitel zeigt die Umwandlung, nicht die Wahl. Für den Humanoiden ist genau das die schwere Frage: Welcher Abstand zum Menschen gilt als sicher, und für wen?</p></div>
+    <div class="note limit"><b class="h">Robustheit hat Einheiten, die sich nicht mischen</b><p>Bei <span class="m">P</span> ∧ <span class="m">Q</span> nimmt <span class="m">ρ</span> das Minimum über Meter und Radiant, als wären sie vergleichbar. Das Buch verweist in einer Fußnote auf gewichtete STL, löst es aber nicht. Die Vorlesung sagt offen: Die Skala hängt vom Problem ab.</p></div>
+    <div class="note limit"><b class="h">Endliche Trajektorien</b><p>LTL ist für unendliche Folgen gedacht, der Kurs wertet auf endlichen Rollouts aus. „Immer“ heißt dann „bis zum Ende des Laufs“, und „irgendwann“ wird am letzten Schritt falsch, obwohl es einen Schritt später wahr geworden wäre. Der Horizont ist Teil der Spezifikation, ohne dass man ihn hinschreibt.</p></div>
+    <div class="note limit"><b class="h">Spezifikation ist nicht Absicht</b><p>Die Hörsaalfrage „Ziel, dann Checkpoint, dann wieder Ziel“ blieb offen: Die Formel schließt aus, was man eigentlich erlauben wollte. Umgekehrt erfüllt ein Agent, der am Ziel vorbeiläuft, ◇G. Jede Formel kann umgangen werden, und ein Optimierer aus Kapitel 4 findet die Lücke zuerst.</p></div>
+    <div class="note limit"><b class="h">Lineare Präferenzen</b><p>Die Präferenzerhebung nimmt an, dass im Kopf der Fachperson eine gewichtete Summe sitzt. Widersprüchliche Antworten leeren den Gewichtsraum. Die Vorlesung nennt den Ausweg (Verteilung über Gewichte, Rauschmodell der Wahl), das Buch behandelt ihn nicht.</p></div>
+    <div class="note limit"><b class="h">Das Produktsystem wächst</b><p>Jeder Automatenzustand vervielfacht den Zustandsraum. Für die Gitterwelt sind das vier Kopien, für einen Humanoiden mit vielen Teilzielen ein Vielfaches eines ohnehin kontinuierlichen Raums. Die Umformung ist elegant, aber nicht gratis.</p></div>
+    <div class="note limit"><b class="h">Nur Zustände, keine Wahrnehmung</b><p>Alle Prädikate lesen den wahren Zustand. Ein Roboter kennt ihn nicht, er schätzt ihn aus Sensoren. Ob eine Spezifikation über geschätzte Zustände dasselbe bedeutet wie über wahre, ist eine offene Frage, die die Übersicht „No Free Checker“ als Hauptgrund nennt, warum formale Prüfer auf Hardware selten sind.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy; den Rahmen gibt die Übersichtsarbeit <a href="https://arxiv.org/abs/2309.05837">„The Safety Filter“</a> von Hsu, Hu und Fisac. Zuordnungen sind eigene Einordnung.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 3</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wie wird „sicher“ ausgedrückt?</b></td><td>Als Formel über eine Trajektorie, etwa □<span class="m">(|θ| &lt; π/4)</span></td><td>Als Menge über Zustände: die sichere Menge <span class="m">X</span><sub><span class="m">S</span></sub> = <span class="m">{φ ≤ 0}</span></td><td>Als Fehlermenge, die nie betreten werden darf, und eine Wertfunktion, deren Vorzeichen „sicher“ sagt</td></tr>
+        <tr><td><b>Grad der Erfüllung</b></td><td>Robustheit <span class="m">ρ</span>: vorzeichenbehafteter Abstand zur Schwelle, <span class="m">min</span> über die Zeit</td><td>Sicherheitsindex <span class="m">φ</span>: vorzeichenbehafteter Abstand zum Rand plus Geschwindigkeitsanteil, damit der Regler früh reagiert</td><td>Wertfunktion: kleinster Abstand zur Fehlermenge entlang der bestmöglichen Zukunft</td></tr>
+        <tr><td><b>Zeitbezug</b></td><td>Zeitfenster <span class="m">[a, b]</span>, endlicher Rollout</td><td>Für alle Zeit: Vorwärtsinvarianz der Menge</td><td>Unendlicher Horizont, Vermeiden für immer</td></tr>
+        <tr><td><b>Mehrere Ziele</b></td><td>Pareto-Front, Gewichte, Präferenzerhebung</td><td>Lexikographisch: Sicherheit als harte Bedingung, Aufgabe darunter</td><td>Filter greift so wenig wie möglich ein (least restrictive)</td></tr>
+        <tr><td><b>Was geprüft wird</b></td><td>Ob Rollouts die Formel erfüllen und wie knapp (Kapitel 4 bis 7)</td><td>Ob die Menge haltbar ist, per Beweis über die Ableitung von <span class="m">φ</span></td><td>Ob die Menge trotz Störungen haltbar ist</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-02.html">Lektion 2 · Sichere Menge, Sicherheitsindex, Phasenporträt</a>: Die sichere Menge <span class="m">X</span><sub><span class="m">S</span></sub> ist eine Spezifikation über Zustände, nämlich □¬<span class="m">R</span> mit <span class="m">R</span> = Komplement von <span class="m">X</span><sub><span class="m">S</span></sub>, also genau die negierte Erreichbarkeit aus Abschnitt 6. Der Sicherheitsindex <span class="m">φ</span> ist ein Robustheitsmaß wie <span class="m">ρ</span>, nur um einen Geschwindigkeitsterm ergänzt, damit der Regler reagieren kann, bevor der Abstand null ist. Hier wird gemessen, wie knapp es war; dort wird dafür gesorgt, dass es nie knapp wird.</p></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Mengen statt Formeln</b><p>Liu schreibt Sicherheit als Zustandsmenge, nicht als Temporallogik. Das ist die Erreichbarkeitsform aus Abschnitt 6 von vornherein: eine Menge, die nie verlassen werden darf. Reihenfolgen wie „erst greifen, dann ablegen“ passen dort schlecht hinein; dafür braucht man das Gedächtnis des Produktsystems.</p></div>
+        <div class="note robot"><b class="h">Der Index schaut nach vorn</b><p>Die Robustheit <span class="m">ρ</span> misst den Abstand jetzt. Lius Index <span class="m">φ</span> enthält die Geschwindigkeit, weil ein Stellsignal auf die Beschleunigung wirkt und der Abstand allein zu spät warnt (Lektion 2). Für die Validierung reicht „jetzt“; für die Regelung nicht.</p></div>
+        <div class="note robot"><b class="h">Temporallogik in der Roboterforschung</b><p>Die Übersicht von Manganaris et al. (TMLR 2026) zeigt STL in beiden Rollen: Als Belohnung beim Lernen (Robustheit über die Episode, auch mit Gradienten durch die Formel) und als Prüfmaßstab danach (Robustheit aufgezeichneter oder vorhergesagter Trajektorien, Laufzeitüberwachung). Automaten für LTL tauchen dort als Belohnungsmaschinen wieder auf.</p></div>
+        <div class="note robot"><b class="h">Robustheit als Prüfer für gelernte Policies</b><p>„No Free Checker“ nennt die STL-Robustheit <i>satisfaction margin</i> und zählt sie zu den regelbasierten Prüfern: billig, dicht, zu jedem Zeitschritt verfügbar, aber nur so glaubwürdig wie die Zustandsschätzung, die die Prädikate füttert. Kalibrieren lässt sich die Marge mit konformer Vorhersage.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Metrik und Schwelle</b></td><td>Abstand zum Menschen, Rumpfneigung, Fußkraft; Schwellen aus Normen für kollaborative Roboter</td><td>Die Schwellen sind für Arme geschrieben, nicht für einen 70-kg-Körper, der fallen kann</td></tr>
+            <tr><td><b>VaR und CVaR</b></td><td>Verteilung des kleinsten Abstands über tausend Simulationen; CVaR mit <span class="m">α = 0,99</span> als Zulassungsmaß</td><td>Die Ausläufer stammen aus seltenen Kontaktereignissen, die der Simulator schlecht trifft (Kapitel 2)</td></tr>
+            <tr><td><b>Pareto und Gewichte</b></td><td>Eingriffe des Sicherheitsfilters gegen Stürze, wie Alarme gegen Kollisionen</td><td>Die Gewichte kommen von Bedienern mit widersprüchlichen Antworten</td></tr>
+            <tr><td><b>LTL mit „bis“</b></td><td>Aufgabenfolgen: nicht loslassen, bis die Kiste aufliegt</td><td>„Bis“ verlangt, dass das Ereignis kommt; bricht die Aufgabe ab, ist die Formel verletzt, obwohl nichts Gefährliches geschah</td></tr>
+            <tr><td><b>STL-Fenster</b></td><td>Nach einem Stoß innerhalb von 0,5 s wieder im Gleichgewichtsband</td><td>Zeitstempel aus Sensoren sind unregelmäßig; STL erlaubt das, die Auswertung muss es können</td></tr>
+            <tr><td><b>Robustheit</b></td><td>Trainingssignal und Prüfmaß für VLA-Policies, siehe beide Übersichten</td><td>Aus Kamerabildern gibt es keinen wahren Zustand; <span class="m">ρ</span> wird zur Schätzung mit eigener Unsicherheit</td></tr>
+            <tr><td><b>Produktsystem</b></td><td>Aufgabenschritte als Automatenzustand neben dem Körperzustand</td><td>Der Zustandsraum eines Humanoiden ist schon ohne Automat zu groß für Kapitel 8 bis 10</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Robustheit mit Einheiten</b><p><span class="m">ρ</span>(P ∧ <span class="m">Q</span>) nimmt das Minimum über Meter und Radiant. Eine normierte Robustheit, deren Gewichte man wie in Abschnitt 3 aus Paarvergleichen lernt, würde STL-Spezifikationen für Humanoiden vergleichbar machen. Das Buch verweist genau darauf: gewichtete STL plus Präferenzlernen.</p></div>
+    <div class="note idea"><b class="h">Spezifikation aus Bildern</b><p>Alle Prädikate lesen den wahren Zustand. Für eine Policy aus Kamerabildern wird <span class="m">ρ</span> zur Schätzung. „No Free Checker“ nennt konforme Vorhersage als Kalibrierung der Marge. Offen ist, wie man das für einen Humanoiden mit Kontakt und verdeckten Objekten durchzieht und was eine kalibrierte Marge für die Zulassung wert ist.</p></div>
+    <div class="note idea"><b class="h">Gewichte von inkonsistenten Bedienern</b><p>Die Vorlesung nennt den Ausweg für widersprüchliche Antworten nur: eine Verteilung über Gewichte. Ein Versuch mit echten Bedienern eines Roboters, der Eingriffe gegen Aufgabenerfolg abwägt, würde zeigen, wie stabil solche Gewichte sind und ob sie zwischen Personen übertragbar sind.</p></div>
+    <div class="note idea"><b class="h">Produktsystem trifft Sicherheitsfilter</b><p>Aufgabenfolgen leben im Automaten, Sicherheit in der Menge <span class="m">X</span><sub><span class="m">S</span></sub> aus Lektion 2. Ein Filter auf dem Produktsystem könnte beides zugleich halten: nie in die Fehlermenge und nie in eine Automaten-Sackgasse wie <span class="m">q₂</span>. Ob die sichere Menge dann noch berechenbar bleibt, ist die Forschungsfrage.</p></div>
+    <div class="note idea"><b class="h">Robustheit als Ziel lädt zum Schummeln ein</b><p>Wer eine Policy direkt auf <span class="m">ρ</span> trainiert, bekommt eine Policy, die die Formel maximiert, nicht die Absicht. Die Lücke zwischen beiden systematisch zu messen (Kapitel 4 findet sie, Kapitel 11 erklärt sie) wäre ein Beitrag zu dem, was „No Free Checker“ Reward Hacking nennt.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Risiko und Wahrheitstafel (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>(a) Ein Risikomaß ist gleichverteilt zwischen 1 und 2. Bestimme VaR und CVaR für <span class="m">α = 0,6</span> (Übung 3.4). (b) Dasselbe für <span class="m">α = 0,9</span>. (c) Fülle die Wahrheitstafel von <span class="m">(P → Q)</span> ∧ ¬<span class="m">P</span> aus (Übung 3.8) und erkläre in einem Satz, warum <span class="m">Q</span> keine Rolle spielt.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) VaR = 1 + 0,6 = 1,6; CVaR = Mittelwert von [1,6; 2] = 1,8. (b) VaR = 1,9, CVaR = 1,95. (c) Die Formel ist wahr genau dann, wenn <span class="m">P</span> falsch ist: Dann ist die Implikation automatisch wahr und ¬<span class="m">P</span> ebenfalls. Ist <span class="m">P</span> wahr, ist ¬<span class="m">P</span> falsch, und die Konjunktion kippt, egal was <span class="m">Q</span> tut.</p>
+        <figure class="book"><img src="bilder/buch/ue-3-10.svg" alt="Punktdiagramm der Aussagen P und Q über zehn Zeitschritte" loading="lazy" style="max-width:220px"><figcaption><b>Zusatz, Übung 3.10</b> aus dem Buch: Für welche <span class="m">t</span> gilt ◇<span class="m">(P → Q)</span>? Lösung im Buch: <span class="m">t = 1</span> bis 6. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · STL-Robustheit für Pendel-Rollouts (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Simuliere 200 Rollouts eines Pendels mit PD-Regler und Rauschen über 40 Schritte (das Modell aus Kapitel 1 reicht). (1) Implementiere <span class="m">ρ</span> für <span class="m">μ</span><sub><span class="m">c</span></sub>, ¬, ∧, □<sub><span class="m">[a,b]</span></sub> und ◇<sub><span class="m">[a,b]</span></sub>. (2) Berechne für jeden Rollout <span class="m">ρ</span>(□<span class="m">|θ| &lt; π/4</span>) und <span class="m">ρ</span>(◇<sub>[20,40]</sub> <span class="m">|θ| &lt; 0,1</span>), zeichne Histogramme und gib VaR und CVaR der negierten Robustheit (als Risikomaß) für <span class="m">α = 0,9</span> an. (3) Ersetze <span class="m">min</span> durch softmin mit <span class="m">w = 0,05</span> und <span class="m">w = 1</span> und vergleiche den Gradienten nach <span class="m">θ</span><sub><span class="m">t</span></sub> per finiten Differenzen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Robustheit von □ ist der kleinste Abstand zum Band; die Verteilung über Rollouts hat einen Ausläufer ins Negative, dort sitzen die Fehler. Bei <span class="m">w = 0,05</span> ist der Gradient fast nur am argmin ungleich null, bei <span class="m">w = 1</span> verteilt er sich und der Wert von softmin liegt deutlich über dem echten Minimum: Glätte kostet Genauigkeit. Die zweite Formel („irgendwann in der zweiten Hälfte nahe aufrecht“) ist bei starkem Rauschen öfter verletzt als die erste, obwohl sie harmloser klingt.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Spezifikation für einen Humanoiden, der Kisten umsetzt (45 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Der Humanoid soll eine Kiste greifen (C), zum Regal tragen und ablegen (G), dabei nie den Sperrbereich um den Menschen betreten (F) und nach jedem Stoß binnen 0,5 s wieder eine Rumpfneigung unter 0,3 rad haben. (1) Schreibe die Spezifikation in STL. (2) Zeichne den Büchi-Automaten für den Reihenfolge-Teil und beschreibe das Produktsystem. (3) Welche Teile würdest du boolesch prüfen, welche über Robustheit, und welche Einheitenfrage entsteht bei ∧? (4) Welches Prädikat lässt sich aus Kamerabildern nicht zuverlässig auswerten?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Reihenfolge: ◇<span class="m">G</span> ∧ (¬<span class="m">G U C</span>) ∧ □¬F. Stoß: □(Stoß → ◇<sub>[0, 0,5]</sub> |Neigung| &lt; 0,3). Der Automat hat wie Beispiel 3.12 vier Zustände mit einer Sackgasse „abgelegt ohne gegriffen“. Boolesch prüft man die Reihenfolge, über Robustheit Abstand und Neigung; deren Minimum mischt Meter und Radiant, also normieren oder getrennt berichten. Aus Bildern am wenigsten zuverlässig: ob die Kiste wirklich gegriffen ist (Kontakt ist nicht sichtbar).</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Metrik</td><td>metric</td><td>Verhalten als reelle Zahl, z. B. Missabstand</td></tr>
+        <tr><td>die Spezifikation</td><td>specification</td><td>Verhalten als wahr oder falsch</td></tr>
+        <tr><td>die Risikometrik</td><td>risk metric</td><td>Metrik, bei der größer schlechter ist</td></tr>
+        <tr><td>der Value at Risk</td><td>value at risk (VaR)</td><td><span class="m">α</span>-Quantil der Risikometrik</td></tr>
+        <tr><td>der bedingte Value at Risk</td><td>conditional value at risk (CVaR)</td><td>Mittelwert der Werte über dem VaR</td></tr>
+        <tr><td>die Pareto-Front</td><td>Pareto frontier</td><td>alle Entwürfe, bei denen keine Metrik ohne Verlust bei einer anderen besser wird</td></tr>
+        <tr><td>die zusammengesetzte Metrik</td><td>composite metric</td><td>mehrere Metriken in einer Zahl: gewichtete Summe, Zielabstand</td></tr>
+        <tr><td>der Utopiepunkt</td><td>utopia point</td><td>das unerreichbare Beste in jeder Metrik zugleich</td></tr>
+        <tr><td>die Präferenzerhebung</td><td>preference elicitation</td><td>Gewichte aus Paarvergleichen herleiten; jede Antwort ein Halbraum</td></tr>
+        <tr><td>die atomare Aussage</td><td>atomic proposition</td><td>wahr oder falsch, nicht weiter zerlegbar</td></tr>
+        <tr><td>das Prädikat</td><td>predicate</td><td>Funktion, die aus einer Variablen eine Aussage macht</td></tr>
+        <tr><td>der Quantor</td><td>quantifier</td><td>∀ für alle, ∃ es gibt</td></tr>
+        <tr><td>die lineare Temporallogik</td><td>linear temporal logic (LTL)</td><td>immer □, irgendwann ◇, bis U über eine Zustandsfolge</td></tr>
+        <tr><td>die Signal-Temporallogik</td><td>signal temporal logic (STL)</td><td>LTL mit Zeitfenstern und Schwellen auf reellen Signalen</td></tr>
+        <tr><td>die Robustheit</td><td>robustness</td><td>vorzeichenbehafteter Abstand zur Erfüllung: positiv erfüllt, negativ verletzt</td></tr>
+        <tr><td>die glatte Robustheit</td><td>smooth robustness</td><td><span class="m">min</span> und <span class="m">max</span> durch softmin und softmax ersetzt, damit Gradienten fließen</td></tr>
+        <tr><td>die Erreichbarkeitsspezifikation</td><td>reachability specification</td><td>eine Zielmenge erreichen (◇<span class="m">R</span>) oder nie erreichen (□¬<span class="m">R</span>)</td></tr>
+        <tr><td>das Produktsystem</td><td>product system</td><td>Systemzustand gepaart mit Automatenzustand als Gedächtnis</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 3 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-02.html">← Kapitel 2</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 4 · Falsifikation durch Optimierung</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 3 · Vorlesung 3 ab Minute 53 und Vorlesung 4 „Property Specification“ (Transkripte gelesen) · Folien Lecture 04/05 · Kursseiten CMU 16-883 und 16-886 · Hsu, Hu, Fisac „The Safety Filter“ · Manganaris et al. „Formal Methods in Robot Policy Learning and Verification“ (TMLR 2026) · „No Free Checker“ 2026 · Luckcuck et al., <a href="https://arxiv.org/abs/1807.00048">arXiv 1807.00048</a>. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet für den Humanoiden: „Kleinster Abstand zum Menschen im Test: 0,42 m.“ Die Zulassung fragt: bestanden oder nicht? Was fehlt?', opts: ['Nichts; 0,42 m ist eine Spezifikation, weil es eine Messung an einer echten Trajektorie ist', 'Ein Erwartungswert: Eine einzelne Zahl aus einem Lauf ist noch keine Metrik', 'Eine Logikformel: Abstände lassen sich nicht in Prädikatenlogik ausdrücken', 'Eine Schwelle: Erst „Abstand größer als c“ macht aus der Metrik eine Spezifikation'], a: 3, why: 'Metrik = reelle Zahl, Spezifikation = wahr oder falsch. Die Schwelle wandelt um; rückwärts macht die Wahrscheinlichkeit der Erfüllung aus der Spezifikation wieder eine Metrik. Die Wahl der Schwelle ist eine Entscheidung, keine Messung.' },
+  { q: 'Zwei Regler haben denselben mittleren Missabstand von 1000 m. Regler A streut kaum, Regler B hat einen Ausläufer bis 0 m. Dein Kollege sagt: gleich gut. Was folgt?', opts: ['Er hat recht: Für stochastische Systeme ist der Erwartungswert die vollständige Zusammenfassung', 'Nur die Varianz entscheidet: Der Regler mit kleinerer Varianz ist in jedem Fall sicherer', 'Risikometriken ansehen: VaR und CVaR von B sind höher, weil sein Ausläufer die Kollisionen enthält', 'Mehr Rollouts fahren, bis sich beide Erwartungswerte messbar unterscheiden'], a: 2, why: 'Der Erwartungswert verdeckt die Form der Verteilung; Sicherheit sitzt im Schwanz. Verlust an Separation ist eine Risikometrik (größer = schlechter), VaR ist ihr α-Quantil, CVaR der Mittelwert darüber. Varianz allein unterscheidet nicht, ob der Ausläufer auf der guten oder der schlechten Seite liegt.' },
+  { q: 'Dein Risikomaß „Verlust an Separation“ ist gleichverteilt zwischen 1000 und 2000 m. Die Zulassung verlangt CVaR mit α = 0,6 unter 1750 m. Was folgt?', opts: ['Nicht bestanden: VaR = 1600 m, CVaR als Mittel des oberen Rests = 1800 m, also über 1750 m', 'Bestanden: VaR = 1600 m, CVaR = 1800 m, und nur der VaR zählt gegen die Grenze', 'Bestanden: CVaR ist der Erwartungswert 1500 m, der unter 1750 m liegt', 'Nicht entscheidbar: CVaR braucht eine Normalverteilung und ist bei Gleichverteilung undefiniert'], a: 0, why: 'VaR = 0,6-Quantil = 1000 + 0,6 · 1000 = 1600 m. CVaR = Erwartungswert über [1600, 2000] = 1800 m. Das Denkmuster: Der CVaR ist immer mindestens der VaR und schaut nur auf die schlechten 40 %.' },
+  { q: 'Fünf Regler für den Humanoiden liegen auf der Pareto-Front von Eingriffsrate und Sturzrate. Der Projektleiter sagt: Nimm den mit der kleinsten Sturzrate, das ist der Pareto-optimale. Was folgt?', opts: ['Zustimmen: Auf der Pareto-Front ist der Punkt mit der kleinsten Sturzrate der beste', 'Alle fünf sind Pareto-optimal; erst Gewichte oder ein Zielabstand wählen einen aus', 'Den Punkt mit der kleinsten Eingriffsrate nehmen, weil Eingriffe den Betrieb stören', 'Den Mittelpunkt der Front nehmen, weil er beide Metriken gleich gewichtet'], a: 1, why: 'Pareto-optimal heißt nur: keine Metrik lässt sich verbessern, ohne eine andere zu verschlechtern. Das gilt für jeden Punkt der Front. Die Auswahl ist eine Wertentscheidung, die eine zusammengesetzte Metrik explizit macht, etwa gewichtete Summe oder Abstand zum Utopiepunkt.' },
+  { q: 'Eine Bedienerin zieht Regler A (Eingriffsrate 0,2; Sturzrate 0,8) dem Regler B (0,4; 0,4) vor; kleiner ist besser. Ein Kollege leitet daraus w = [0,5; 0,5] ab. Was folgt?', opts: ['Zulässig: Jedes Gewichtspaar, das zu 1 summiert, passt zu einer einzelnen Antwort', 'Zulässig, aber nur, wenn die Bedienerin die Antwort dreimal wiederholt', 'Unzulässig: Aus einer Antwort folgt eindeutig w = [2/3; 1/3], nicht ein Bereich', 'Unzulässig: Die Antwort verlangt w₂ < w₁/2, also w₂ < 1/3; [0,5; 0,5] liegt außerhalb'], a: 3, why: 'A bevorzugt heißt wᵀ(f_A − f_B) < 0: −0,2·w₁ + 0,4·w₂ < 0, also w₂ < w₁/2. Mit w₁ + w₂ = 1 folgt w₂ < 1/3. Eine Antwort schneidet einen Halbraum ab, sie legt keinen Punkt fest; [0,5; 0,5] liegt im abgeschnittenen Teil.' },
+  { q: 'Für die Türfreigabe schreibt ein Kollege ¬Öffnen U Freigabe: nicht öffnen, bis die Freigabe kommt. Im Test bleibt die Tür bei einem Unbefugten korrekt zu, die Spezifikation meldet trotzdem „verletzt“. Warum?', opts: ['Weil „bis“ auch verlangt, dass die Freigabe irgendwann kommt; bei Unbefugten nie', 'Weil U nur für reellwertige Signale definiert ist und Türzustände boolesch sind', 'Weil ¬Öffnen und Freigabe sich an keinem Zeitschritt überlappen dürfen', 'Weil LTL nur ab Zeitschritt 1 ausgewertet wird und der Unbefugte später kommt'], a: 0, why: 'P U Q heißt: Q wird irgendwann wahr, und P gilt bis dahin. Das „irgendwann“ ist Teil der Definition (Übung 3.11). Gemeint war □(Öffnen → Freigabe) oder ein schwaches Bis. Das Denkmuster: Jeder Operator trägt eine Verpflichtung mit, die man nicht hingeschrieben hat.' },
+  { q: 'Zwei Testläufe des Humanoiden erfüllen □(|θ_Rumpf| < 0,3 rad). Lauf 1 kam bis 0,29 rad, Lauf 2 bis 0,05 rad. Dein Kollege trägt beide als „bestanden“ ein. Was geht verloren?', opts: ['Nichts; die Spezifikation ist boolesch, und beide Läufe erfüllen sie gleichermaßen', 'Die Robustheit: ρ = 0,01 rad gegen 0,25 rad zeigt, dass Lauf 1 fast gescheitert wäre', 'Der Erwartungswert: Zwei Läufe reichen nicht für eine Wahrscheinlichkeitsaussage', 'Das Zeitfenster: Ohne [a, b] ist eine STL-Formel nicht auswertbar'], a: 1, why: 'ρ(□P) = min über die Zeit von c − |θ_t|: 0,3 − 0,29 = 0,01 und 0,3 − 0,05 = 0,25. Die Robustheit ist das Maß für „wie knapp“, und genau diese Zahl treibt ab Kapitel 4 die Fehlersuche: Ein Optimierer drückt ρ unter null.' },
+  { q: 'Beim Flugzeug soll zwischen Sekunde 40 und 41 der Höhenabstand mindestens 50 m sein: □[40,41] |h| ≥ 50. Ein Lauf hat bei t = 40 genau 100 m, bei t = 41 genau 105 m, bei t = 20 nur 10 m. Welche Robustheit hat der Lauf?', opts: ['ρ = −40, weil der Wert bei t = 20 unter 50 m liegt und „immer“ alle Zeitschritte meint', 'ρ = 55, weil im Fenster das Maximum der Abstände zählt', 'ρ = 50: Minimum von 100 − 50 und 105 − 50 im Fenster; t = 20 liegt außerhalb', 'ρ = 0, weil der Lauf die Spezifikation erfüllt und Robustheit nur Verletzungen misst'], a: 2, why: 'Das Fenster [40, 41] ist Teil der Formel; was davor passiert, zählt nicht (Übung 3.13). „Immer“ im Fenster nimmt das Minimum, nicht das Maximum. Robustheit ist auf beiden Seiten der Null definiert: 50 m Reserve.' },
+  { q: 'Dein Kollege will das Pendelziel „nie umkippen“ als Erreichbarkeit formulieren und schreibt ◇R mit R = Zustände mit |θ| > π/4. Was folgt?', opts: ['Korrekt: ◇R ist die Standardform, die Kapitel 8 bis 10 prüfen', 'Die Negation fehlt: ¬◇R = □¬R, die Zielmenge darf nie erreicht werden', 'Erreichbarkeit braucht einen Büchi-Automaten, eine Mengenangabe reicht nicht', 'Falsch, weil R über Zustände definiert ist, nicht über Trajektorien'], a: 1, why: '◇R verlangt, die Menge irgendwann zu erreichen, das ist die Form für Ziele. Für eine Fehlermenge braucht man ¬◇R = □¬R (Beispiel 3.10). In Lektion 2 ist das die sichere Menge als Komplement der Fehlermenge, die für alle Zeit gehalten wird.' },
+  { q: 'Der Humanoid soll erst die Kiste greifen (C), dann zum Regal (G), nie in den Sperrbereich (F). Ein Kollege prüft nur □¬F per Erreichbarkeit und sagt, die Reihenfolge sei damit abgedeckt. Was folgt?', opts: ['Stimmt: Erreichbarkeit über Zustände erfasst jede LTL-Formel ohne weiteren Zusatz', 'Reihenfolgen lassen sich nur mit STL-Zeitfenstern ausdrücken, nicht mit LTL', 'Die Formel ◇G ∧ (¬G U C) ist äquivalent zu □¬F und damit schon geprüft', 'Die Reihenfolge braucht Gedächtnis: Automatenzustand q an s hängen, ◇R auf (s, q)'], a: 3, why: 'Ob „am Regal“ gut oder schlecht ist, hängt davon ab, ob C vorher kam. Eine Zustandsmenge kann das nicht ausdrücken. Büchi-Automat für ◇G ∧ (¬G U C), Produktsystem (s, q), Zielmenge = Paare mit akzeptierendem q (Abbildung 3.15). □¬F bleibt daneben eine eigene Erreichbarkeitsbedingung.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Labor 1: VaR und CVaR am Verlust an Separation (2000 m − Missabstand) --- */
+  const risk = $('#risk');
+  if (risk) {
+    const svg = $('#risk-svg'), W = 640, H = 300, L = 40, R = 14, T = 16, B = 34, N = 600, BINS = 40;
+    let seed = 21, z = [];
+    const roll = () => { const r = mkRng(seed); z = []; for (let i = 0; i < N; i++) z.push(Math.abs(r.g())); };
+    const X = v => L + (W - L - R) * v / 2000;
+    const draw = () => {
+      const a = +$('#risk-a').value, m0 = +$('#risk-m').value, sd = +$('#risk-s').value;
+      $('#risk-a-out').textContent = de(a, 2); $('#risk-m-out').textContent = m0; $('#risk-s-out').textContent = sd;
+      const loss = z.map(v => Math.max(0, Math.min(2000, 2000 - (m0 + sd * v)))).sort((p, q) => p - q);
+      const mean = loss.reduce((s, v) => s + v, 0) / N;
+      const k = Math.min(N - 1, Math.floor(a * N)), vaR = loss[k];
+      const tail = loss.filter(v => v >= vaR), cvar = tail.reduce((s, v) => s + v, 0) / tail.length;
+      const h = new Array(BINS).fill(0); loss.forEach(v => { h[Math.min(BINS - 1, Math.floor(v / 2000 * BINS))]++; });
+      const mx = Math.max(...h), Y = c => T + (H - T - B) * (1 - c / mx), bw = (W - L - R) / BINS;
+      svg.replaceChildren();
+      h.forEach((c, i) => { const x0 = L + i * bw, lo = i * 2000 / BINS; svg.append(el('rect', { x: x0 + 0.5, y: Y(c), width: bw - 1, height: H - B - Y(c), fill: lo + 2000 / BINS / 2 >= vaR ? 'var(--fail-soft)' : 'var(--accent-soft)', stroke: lo + 2000 / BINS / 2 >= vaR ? 'var(--fail)' : 'var(--accent)', 'stroke-width': 0.8 })); });
+      svg.append(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'axis' }));
+      [0, 500, 1000, 1500, 2000].forEach(v => svg.append(el('text', { x: X(v), y: H - 12, 'text-anchor': v === 2000 ? 'end' : 'middle', class: 't-sm s-muted' }, v + ' m')));
+      svg.append(el('text', { x: W - R, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Verlust an Separation (größer = schlechter)'));
+      const mark = (v, label, dash, dy) => { svg.append(el('line', { x1: X(v), x2: X(v), y1: T + 8, y2: H - B, stroke: dash === 'e' ? 'var(--muted)' : 'var(--fail)', 'stroke-width': dash === 'v' ? 2.2 : 1.6, 'stroke-dasharray': dash === 'v' ? '' : '5 4' }), el('text', { x: X(v) + (v > 1700 ? -4 : 4), y: T + dy, 'text-anchor': v > 1700 ? 'end' : 'start', class: 't-sm t-b', fill: dash === 'e' ? 'var(--muted)' : 'var(--fail)' }, label)); };
+      mark(mean, 'E = ' + Math.round(mean), 'e', 10); mark(vaR, 'VaR = ' + Math.round(vaR), 'v', 28); mark(cvar, 'CVaR = ' + Math.round(cvar), 'c', 46);
+      $('#risk-e').textContent = Math.round(mean); $('#risk-var').textContent = Math.round(vaR); $('#risk-cvar').textContent = Math.round(cvar); $('#risk-tail').textContent = tail.length + ' von ' + N;
+      const worst = loss[N - 1];
+      $('#risk-msg').textContent = a >= 0.95 ? 'Mit α = ' + de(a, 2) + ' zählen nur noch die ' + tail.length + ' schlimmsten Läufe; der CVaR rückt an den schlechtesten Lauf (' + Math.round(worst) + ' m) heran.'
+        : cvar - mean > 600 ? 'Der Erwartungswert sieht harmlos aus, der CVaR nicht: Die schlechtesten ' + Math.round((1 - a) * 100) + ' % verlieren im Mittel ' + Math.round(cvar) + ' m Separation.'
+          : 'VaR ist das α-Quantil (rote Linie), CVaR der Mittelwert der rot gefärbten Läufe rechts davon. Erhöhe die Streuung: E bewegt sich wenig, VaR und CVaR viel.';
+    };
+    roll();
+    ['a', 'm', 's'].forEach(i => $('#risk-' + i).addEventListener('input', draw));
+    $('#risk-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- gemeinsames Pendelmodell für Labor 2 und 3: θ'' = 9.81·sin θ + u, PD-Regler --- */
+  const DT = 0.05, KP = 30, KD = 6;
+  function pendulum(th0, steps, opts) {
+    let th = th0, w = 0; const out = [th];
+    for (let t = 1; t <= steps; t++) {
+      const obs = th + (opts.noise ? opts.noise() : 0);
+      let u = -KP * obs - KD * w;
+      if (opts.push && t === opts.pushAt) w += opts.push;
+      w += (9.81 * Math.sin(th) + u) * DT; th += w * DT;
+      out.push(th);
+    }
+    return out;
+  }
+
+  /* --- Labor 2: STL-Robustheit am Pendelsignal --- */
+  const rho = $('#rho');
+  if (rho) {
+    const svg = $('#rho-svg'), W = 640, H = 300, L = 44, R = 14, T = 14, B = 34, STEPS = 60, YM = 1.6;
+    const X = t => L + (W - L - R) * t / STEPS, Y = v => T + (H - T - B) * (1 - (Math.max(-YM, Math.min(YM, v)) + YM) / (2 * YM));
+    const draw = () => {
+      const c = +$('#rho-c').value, th0 = +$('#rho-th0').value, push = +$('#rho-push').value, a = +$('#rho-a').value; let b = +$('#rho-b').value;
+      $('#rho-c-out').textContent = de(c, 2); $('#rho-th0-out').textContent = de(th0, 2); $('#rho-push-out').textContent = de(push, 1); $('#rho-a-out').textContent = de(a, 2); $('#rho-b-out').textContent = de(b, 2);
+      if (b <= a) b = Math.min(STEPS * DT, a + DT);
+      const sig = pendulum(th0, STEPS, { push, pushAt: 20 });
+      const ia = Math.round(a / DT), ib = Math.min(STEPS, Math.round(b / DT));
+      let rmin = Infinity, rmax = -Infinity, tmin = ia, tmax = ia;
+      for (let t = ia; t <= ib; t++) { const r = c - Math.abs(sig[t]); if (r < rmin) { rmin = r; tmin = t; } if (r > rmax) { rmax = r; tmax = t; } }
+      svg.replaceChildren();
+      svg.append(el('rect', { x: L, y: T, width: W - L - R, height: Y(c) - T, class: 's-fail' }), el('rect', { x: L, y: Y(-c), width: W - L - R, height: H - B - Y(-c), class: 's-fail' }));
+      svg.append(el('rect', { x: X(ia), y: T, width: X(ib) - X(ia), height: H - T - B, fill: 'var(--accent-soft)', opacity: 0.55 }));
+      svg.append(el('text', { x: (X(ia) + X(ib)) / 2, y: H - B - 6, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--accent)' }, 'Fenster [a, b]'));
+      [[c, 'c'], [0, '0'], [-c, '−c']].forEach(([v, t]) => { svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'axis' }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm' }, t)); });
+      [0, 1, 2, 3].forEach(s => svg.append(el('text', { x: X(s / DT), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, s + ' s')));
+      svg.append(el('text', { x: 12, y: T + 10, class: 't-sm s-muted' }, 'θ'), el('text', { x: X(20) + 4, y: T + 12, class: 't-sm s-muted' }, 'Stoß'));
+      svg.append(el('line', { x1: X(20), x2: X(20), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-dasharray': '3 3' }));
+      svg.append(el('polyline', { points: sig.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), class: 'traj ' + (rmin > 0 ? 'ok' : 'bad'), opacity: 1, 'stroke-width': 2 }));
+      const edge = sig[tmin] >= 0 ? c : -c;
+      svg.append(el('line', { x1: X(tmin), x2: X(tmin), y1: Y(sig[tmin]), y2: Y(edge), stroke: rmin > 0 ? 'var(--safe)' : 'var(--fail)', 'stroke-width': 2.5 }));
+      svg.append(el('circle', { cx: X(tmin), cy: Y(sig[tmin]), r: 5, fill: 'none', stroke: rmin > 0 ? 'var(--safe)' : 'var(--fail)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: X(tmin) + 8, y: Y(sig[tmin]) + (sig[tmin] >= 0 ? 16 : -8), class: 't-sm t-b', fill: rmin > 0 ? 'var(--safe)' : 'var(--fail)' }, 'ρ□ = ' + de(rmin, 2)));
+      svg.append(el('circle', { cx: X(tmax), cy: Y(sig[tmax]), r: 4, fill: 'var(--accent)' }), el('text', { x: X(tmax) + (X(tmax) > W - 90 ? -8 : 8), y: Y(sig[tmax]) + 4, 'text-anchor': X(tmax) > W - 90 ? 'end' : 'start', class: 't-sm', fill: 'var(--accent)' }, 'ρ◇ = ' + de(rmax, 2)));
+      $('#rho-always').textContent = de(rmin, 2); $('#rho-ev').textContent = de(rmax, 2); $('#rho-verdict').textContent = rmin > 0 ? 'erfüllt' : 'verletzt';
+      const peak = Math.max(...sig.map(Math.abs));
+      $('#rho-msg').textContent = rmin > 0
+        ? (rmin < 0.1 ? 'Knapp erfüllt: Nur ' + de(rmin, 2) + ' rad Reserve bei t = ' + de(tmin * DT, 2) + ' s. Boolesch sieht das aus wie ein Lauf mit viel Reserve.' : 'Erfüllt mit ' + de(rmin, 2) + ' rad Reserve. Ein Optimierer, der Fehler sucht, müsste den Stoß so wählen, dass dieser Abstand unter null fällt.')
+        : (ib < 20 || ia > 25 ? 'Verletzt, obwohl das Fenster den Stoß nicht enthält: Der Startwinkel oder der Nachlauf liegt außerhalb des Bands. Verschiebe c oder das Fenster.' : 'Verletzt: Die Kurve verlässt das Band bei t = ' + de(tmin * DT, 2) + ' s um ' + de(-rmin, 2) + ' rad (größter Ausschlag ' + de(peak, 2) + ' rad). Rücke a hinter den Stoß, und dieselbe Trajektorie erfüllt die Formel.');
+    };
+    ['c', 'th0', 'push', 'a', 'b'].forEach(i => $('#rho-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 3: boolesche Erreichbarkeit gegen Robustheit über viele Rollouts --- */
+  const roll = $('#roll');
+  if (roll) {
+    const svg = $('#roll-svg'), W = 640, H = 300, L = 40, T = 14, B = 34, SPLIT = 400, STEPS = 40, LIM = Math.PI / 4, YM = 1.3;
+    let seed = 9;
+    const X = t => L + (SPLIT - L - 10) * t / STEPS, Y = v => T + (H - T - B) * (1 - (Math.max(-YM, Math.min(YM, v)) + YM) / (2 * YM));
+    const draw = () => {
+      const sg = +$('#roll-sig').value, s0 = +$('#roll-s0').value, m = +$('#roll-m').value;
+      $('#roll-sig-out').textContent = de(sg, 2); $('#roll-s0-out').textContent = de(s0, 2); $('#roll-m-out').textContent = m;
+      const r = mkRng(seed), runs = [];
+      for (let i = 0; i < m; i++) { const sig = pendulum(s0 * r.g(), STEPS, { noise: () => sg * r.g() }); const rh = Math.min(...sig.map(v => LIM - Math.abs(v))); runs.push({ sig, rho: rh, fail: rh <= 0 }); }
+      const k = runs.filter(q => q.fail).length;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: L, y: T, width: SPLIT - L - 10, height: Y(LIM) - T, class: 's-fail' }), el('rect', { x: L, y: Y(-LIM), width: SPLIT - L - 10, height: H - B - Y(-LIM), class: 's-fail' }));
+      [[LIM, 'π/4'], [0, '0'], [-LIM, '−π/4']].forEach(([v, t]) => { svg.append(el('line', { x1: L, x2: SPLIT - 10, y1: Y(v), y2: Y(v), class: 'axis' }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm' }, t)); });
+      [0, 1, 2].forEach(s => svg.append(el('text', { x: X(s / DT), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, s + ' s')));
+      svg.append(el('text', { x: L + 6, y: T + 14, class: 't-sm' }, 'Kippmenge R'), el('text', { x: 12, y: T + 10, class: 't-sm s-muted' }, 'θ'));
+      runs.filter(q => !q.fail).slice(0, 150).forEach(q => svg.append(el('polyline', { points: q.sig.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), class: 'traj ok' })));
+      runs.filter(q => q.fail).slice(0, 150).forEach(q => svg.append(el('polyline', { points: q.sig.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), class: 'traj bad' })));
+      /* rechts: sortierte Robustheit */
+      const sorted = runs.map(q => q.rho).sort((p, q) => p - q), RX = SPLIT + 24, RW = W - RX - 10, RM = 0.9;
+      const RY = v => T + (H - T - B) * (1 - (Math.max(-RM, Math.min(RM, v)) + RM) / (2 * RM));
+      svg.append(el('line', { x1: RX, x2: W - 10, y1: RY(0), y2: RY(0), class: 'axis' }), el('text', { x: RX - 4, y: RY(0) + 4, 'text-anchor': 'end', class: 't-sm' }, '0'));
+      svg.append(el('text', { x: RX, y: T + 10, class: 't-sm s-muted' }, 'ρ je Lauf, sortiert'), el('text', { x: RX - 4, y: RY(RM) + 10, 'text-anchor': 'end', class: 't-sm s-muted' }, '+'), el('text', { x: RX - 4, y: RY(-RM), 'text-anchor': 'end', class: 't-sm s-muted' }, '−'));
+      const bw = Math.max(1, RW / m);
+      sorted.forEach((v, i) => svg.append(el('rect', { x: RX + i * bw, y: Math.min(RY(0), RY(v)), width: Math.max(0.6, bw - 0.4), height: Math.abs(RY(v) - RY(0)), fill: v > 0 ? 'var(--safe)' : 'var(--fail)', opacity: 0.8 })));
+      const okRhos = sorted.filter(v => v > 0), closest = okRhos.length ? okRhos[0] : null;
+      $('#roll-k').textContent = k + ' von ' + m; $('#roll-p').textContent = de(k / m, 3); $('#roll-min').textContent = de(sorted[0], 3); $('#roll-close').textContent = closest == null ? '–' : de(closest, 3);
+      $('#roll-msg').textContent = k === 0
+        ? 'Boolesch: kein Lauf erreicht die Kippmenge, die Schätzung lautet 0. Die Robustheit widerspricht nicht, aber sie sagt mehr: Der knappste Lauf hatte nur ' + de(sorted[0], 3) + ' rad Reserve. Diese Zahl kann ein Optimierer verkleinern, die Null nicht.'
+        : k === m ? 'Jeder Lauf kippt. Die Balken zeigen trotzdem, welche Läufe nur knapp gekippt sind (ρ nahe null) und welche weit: Auch Fehler haben einen Grad.'
+          : k + ' von ' + m + ' Läufen erreichen die Kippmenge; der Anteil ' + de(k / m, 3) + ' ist der Erwartungswert der binären Metrik (Kapitel 7 macht daraus eine Fehlerwahrscheinlichkeit mit Unsicherheit). Die ' + (m - k) + ' grünen Läufe haben Reserven zwischen ' + de(closest, 3) + ' und ' + de(sorted[m - 1], 3) + ' rad.';
+    };
+    ['sig', 's0', 'm'].forEach(i => $('#roll-' + i).addEventListener('input', draw));
+    $('#roll-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

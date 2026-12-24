@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 3 · Sicherheitsfilter</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-3">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-02.html">← Lektion 2</a> · <span class="eyebrow">Teil II · Lektion 3 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sicherheitsfilter</h1>
+    <p class="lead">Lektion 2 hat die sichere Menge und den Sicherheitsindex gebaut. Diese Lektion setzt beides in den Regelkreis: Die Aufgaben-Policy darf vorschlagen, der Filter entscheidet. Drei Bauarten, ein Prinzip: Safe Set Algorithm, CBF-QP und Shielding ändern den Befehl nur dort, wo er die Menge verlassen würde, und sonst gar nicht.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 4 · Falsifikation durch Optimierung und Kapitel 5 · Falsifikation durch Planung: Ein Sicherheitsfilter ist selbst eine Policy. Alles, was Teil I über das Suchen von Fehlern einer Policy sagt, gilt für den gefilterten Regelkreis; die Fehler sitzen dann im Modell, in der Abtastung oder in der Menge, nicht in der Aufgaben-Policy.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Vorträge</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>Sicherheitsfilter</b> sitzt zwischen Aufgaben-Policy und Roboter: Er nimmt den Vorschlag <span class="m">u<sub>ref</sub></span>, prüft ihn und gibt ein <span class="m">u</span> aus, das die sichere Menge hält. Er besteht aus <b>Monitor</b>, <b>Eingriff</b> und <b>Rückfallpolitik</b>.</span></li>
+      <li><span class="n">2</span><span><b>Least restrictive</b> heißt: Der Filter ändert nur Befehle, die die Menge sofort verlassen würden. Innen lässt er alles durch. Deshalb ist er aufgabenblind, und die Policy ist sicherheitsblind: eine Art Trennungsprinzip.</span></li>
+      <li><span class="n">3</span><span>Bei Liu ist die Menge erlaubter Stellgrößen ein <b>Halbraum</b> <span class="m m-wrap">U<sub>S</sub>(x) = {u : L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η}</span>. Der <b>Safe Set Algorithm</b> projiziert <span class="m">u<sub>ref</sub></span> darauf, sobald <span class="m">φ ≥ 0</span>; für affine Systeme gibt es eine geschlossene Formel.</span></li>
+      <li><span class="n">4</span><span>Das <b>CBF-QP</b> fordert <span class="m">ḣ ≥ −α(h)</span> überall und löst ein kleines quadratisches Programm. Es greift weich und früher als der Umschaltfilter; <span class="m">α</span> stellt ein, wie nah man dem Rand kommt. Wörterbuch: <span class="m">φ = −h</span>.</span></li>
+      <li><span class="n">5</span><span><b>Shielding</b> prüft per Vorausrechnung, ob eine Rückfallpolitik nach dem Vorschlag noch in eine Endmenge führt. Alle drei Bauarten teilen Hsus Satz: Wer den Monitor positiv hält, hält Sicherheit. Was keiner liefert: Garantien bei falschem Modell, und Reserve gegen die Abtastung.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Blockschaltbild: Aufgaben-Policy schickt einen Vorschlag an den Sicherheitsfilter mit Monitor, Eingriff und Rückfallpolitik; der Filter gibt den Befehl an den Roboter, dessen Zustand an Policy und Filter zurückläuft. Rechts der Stellgrößenraum mit dem Halbraum erlaubter Stellgrößen und der Projektion des Vorschlags.">
+        <defs><marker id="l3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="l3b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <rect x="20" y="90" width="130" height="60" rx="8" class="s-box"/><text x="85" y="115" text-anchor="middle" class="t-b">Aufgaben-Policy</text><text x="85" y="135" text-anchor="middle" class="t-sm s-muted">π_task(x), sicherheitsblind</text>
+        <rect x="190" y="50" width="256" height="140" rx="8" class="s-rob"/><text x="318" y="72" text-anchor="middle" class="t-b">Sicherheitsfilter</text>
+        <rect x="202" y="84" width="112" height="40" rx="6" class="s-box"/><text x="258" y="101" text-anchor="middle" class="t-sm">Monitor Δ</text><text x="258" y="115" text-anchor="middle" class="t-sm s-muted">ist u_ref sicher?</text>
+        <rect x="322" y="84" width="112" height="40" rx="6" class="s-box"/><text x="378" y="101" text-anchor="middle" class="t-sm">Eingriff</text><text x="378" y="115" text-anchor="middle" class="t-sm s-muted">projizieren, umschalten</text>
+        <rect x="202" y="136" width="232" height="40" rx="6" class="s-box"/><text x="318" y="153" text-anchor="middle" class="t-sm">Rückfallpolitik π_fb</text><text x="318" y="167" text-anchor="middle" class="t-sm s-muted">bremsen, ausweichen, HJ-Policy</text>
+        <rect x="486" y="90" width="120" height="60" rx="8" class="s-box"/><text x="546" y="115" text-anchor="middle" class="t-b">Roboter</text><text x="546" y="135" text-anchor="middle" class="t-sm s-muted">ẋ = f(x) + g(x)u</text>
+        <path d="M150 120 L190 120" class="s-line" marker-end="url(#l3a)"/><text x="170" y="110" text-anchor="middle" class="t-sm">u_ref</text>
+        <path d="M446 120 L486 120" class="s-line" marker-end="url(#l3a)"/><text x="466" y="110" text-anchor="middle" class="t-sm">u</text>
+        <path d="M546 150 L546 225 L85 225 L85 150" class="s-line" fill="none" marker-end="url(#l3a)"/><path d="M318 225 L318 190" class="s-line" marker-end="url(#l3a)"/><text x="318" y="245" text-anchor="middle" class="t-sm s-muted">Zustand x</text>
+        <rect x="630" y="40" width="150" height="150" class="s-box"/><text x="705" y="30" text-anchor="middle" class="t-sm s-muted">Stellgrößenraum bei x</text>
+        <path d="M630 150 L780 110 L780 190 L630 190 Z" fill="var(--safe-soft)" opacity=".8"/><path d="M630 150 L780 110" stroke="var(--safe)" stroke-width="1.5"/>
+        <text x="700" y="178" text-anchor="middle" class="t-sm">U_S(x) erlaubt</text>
+        <circle cx="720" cy="80" r="4" fill="var(--fail)"/><text x="728" y="76" class="t-sm">u_ref</text>
+        <path d="M720 80 L705 136" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#l3b)"/><circle cx="703" cy="131" r="4" fill="var(--accent)"/><text x="660" y="128" class="t-sm" fill="var(--accent)">u</text>
+      </svg>
+      </div>
+      <figcaption>Links der Regelkreis mit Filter nach Hsu, Hu und Fisac: Monitor, Eingriff und Rückfallpolitik (eigene Zeichnung). Rechts das Bild aus Lius Vorlesung: Der Vorschlag <span class="m">u<sub>ref</sub></span> liegt außerhalb des Halbraums erlaubter Stellgrößen und wird senkrecht auf dessen Rand projiziert.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorträge und Videos</h2>
+    <p>Den Filter als Baustein von SPARK zeigt das <a href="https://www.youtube.com/watch?v=vIzeQ31YbCM"><b>Vorstellungsvideo des Werkzeugkastens</b></a> (Intelligent Control Lab). Die Projektion auf die Menge sicherer Stellgrößen erklärt Changliu Liu im <a href="https://www.youtube.com/watch?v=x4tladU50lU&t=1500s"><b>Princeton Robotics Seminar ab Minute 25</b></a>; die Folien der Vorlesungen 4 und 5 von CMU 16-883 (2024), die diese Lektion einbettet, haben keine Aufzeichnung (Kursseite geprüft am 2026-12-04).</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was ein Sicherheitsfilter ist<span class="oneline">Vorschlag rein, sicherer Befehl raus: Monitor, Eingriff, Rückfallpolitik, und was „least restrictive“ bedeutet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>Sicherheitsfilter</b> <span class="en">(safety filter)</span> ist nach Hsu, Hu und Fisac ein Prozess, der den Betrieb zur Laufzeit beobachtet und den beabsichtigten Befehl ändert, wenn er sonst in einen Fehlerzustand führen würde. Bajcsy nennt ihn einen <b>Wrapper</b> um eine beliebige Basis-Policy: ein Diffusions-Modell, ein VLM, ein MPC-Planer, egal. Die Policy liefert <span class="m">u<sub>ref</sub> = π<sub>task</sub>(x)</span>, der Filter liefert <span class="m">u</span> = ϕ<span class="m">(x, u<sub>ref</sub>)</span>, und nur <span class="m">u</span> erreicht den Roboter.</p>
+        <div class="cols">
+          <div class="tile"><h4>Monitor</h4><p>Eine Funktion <span class="m">Δ(x, u)</span>, die sagt, ob der Vorschlag <span class="m">u</span> gefährlich ist. Wertbasiert (eine Funktion wie <span class="m">φ</span>, <span class="m">h</span> oder <span class="m">V</span> auswerten) oder rolloutbasiert (das Modell vorausrechnen).</p></div>
+          <div class="tile"><h4>Eingriff</h4><p>Wie der Befehl geändert wird: <b>Umschalten</b> auf die Rückfallpolitik oder <b>Optimieren</b>, also den nächstgelegenen sicheren Befehl suchen.</p></div>
+          <div class="tile"><h4>Rückfallpolitik</h4><p>Eine Strategie <span class="m">π<sub>fb</sub></span>, die Sicherheit aus eigener Kraft hält: bremsen, zurückweichen, die HJ-Policy aus Lektion 2. Sie muss nie laufen; es reicht, dass sie laufen <i>könnte</i>.</p></div>
+        </div>
+        <div class="note def"><b class="h">Least restrictive</b><p>Die größte haltbare Menge <span class="m">Ω*</span> aus Lektion 2 ist kontroll-invariant. Daraus folgt, dass es einen <b>perfekten Filter</b> gibt: Er ändert nur Befehle, die den nächsten Zustand aus <span class="m">Ω*</span> hinausführen würden, und lässt jeden anderen unverändert durch. Für die Policy sieht der gefilterte Roboter aus wie ein System, das nicht scheitern kann; sie darf ihre Aufgabe ohne Rücksicht auf Sicherheit lernen oder optimieren. Der Preis steht in Abschnitt 4: Für die meisten Roboter ist <span class="m">Ω*</span> nicht berechenbar, und jeder praktische Filter ist restriktiver als nötig.</p></div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l2/folie-006.webp" alt="Notizseite 6 der Vorlesung 2 von Bajcsy: least restrictive safety filter als Fallunterscheidung, nominale Policy im Inneren, Sicherheits-Policy auf dem Rand; Skizze mit Spannung zwischen beiden; dann die CBF-Idee argmin über die Abweichung vom nominalen Befehl unter der Bedingung sicher" loading="lazy" style="max-width:520px"><figcaption><b>Notizseite 6</b>: Bajcsys Umschaltfilter (oben) und die CBF-Idee (unten): statt hart umzuschalten den sicheren Befehl suchen, der dem nominalen am nächsten liegt. <span class="src">Quelle: Bajcsy, 16-886 L2.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Der Umschaltfilter und sein Zittern</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die einfachste Bauart ist der <b>Umschaltfilter</b> <span class="en">(switching filter)</span>:</p>
+<span class="eq">u = π<sub>task</sub>(x), falls der nächste Zustand unter π<sub>task</sub> noch in Ω liegt</span>
+<span class="eq">u = π<sub>fb</sub>(x), sonst</span>
+<p>Mit der HJ-Wertfunktion <span class="m">V</span> und der optimalen Sicherheits-Policy <span class="m">π*</span> ist das genau der least-restrictive-Filter: Eingriff nur, wenn <span class="m">V</span> sonst negativ würde. Hsu und Bajcsy nennen denselben Nachteil: Eine Policy, die dauerhaft nach außen drängt, wird am Rand abwechselnd durchgelassen und überschrieben. Der Roboter <b>zittert</b> <span class="en">(control chatter)</span> entlang der Grenze. Bajcsys Skizze zeigt die „Spannung“ zwischen maximal sicherem und nominalem Befehl; das CBF-QP in Abschnitt 3 ist die Antwort darauf.</p>
+            <details>
+              <summary><span class="ttl">Hsus Definitionen: Monitor und Filter als Implikationen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Hsu, Hu und Fisac fassen alle Bauarten in zwei Definitionen. Eine Funktion <span class="m">Δ</span> ist ein <b>Sicherheitsmonitor</b> für die Rückfallpolitik <span class="m">π<sub>fb</sub></span>, wenn gilt:</p>
+<span class="eq">Δ(x, u) ≥ 0 ⇒ x ∉ F und f(x, u, d) ∈ Ω<sub>fb</sub> für alle d ∈ D</span>
+<p>Dabei ist <span class="m">Ω<sub>fb</sub></span> die Menge der Zustände, aus denen <span class="m">π<sub>fb</sub></span> die Sicherheit für immer hält. Ein positiver Monitor verspricht also: nicht jetzt gescheitert, und nach dem Befehl kann der Rückfall noch retten. Monitor, Rückfall und Eingriff ϕ bilden einen <b>Sicherheitsfilter</b>, wenn</p>
+<span class="eq">Δ(x, π<sub>fb</sub>(x)) ≥ 0 ⇒ Δ(x, ϕ(x, u)) ≥ 0 für alle u</span>
+<p>Der Filter darf also nie etwas ausgeben, was der Monitor ablehnt, solange der Rückfall selbst noch bestanden hätte. Daraus folgt der Satz: Startet man mit <span class="m">Δ(x₀, π<sub>fb</sub>(x₀)) ≥ 0</span>, bleibt der gefilterte Kreis für jede Aufgaben-Policy sicher. Der Beweis ist eine Induktion über die Takte; die Rückfallpolitik wird vielleicht nie ausgeführt, nur ihre Möglichkeit wird bewahrt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Safe Set Algorithm: Projektion auf die Menge sicherer Stellgrößen<span class="oneline">Für affine Systeme ist die Bedingung φ̇ ≤ −η ein Halbraum im Stellgrößenraum; der Filter projiziert, sobald φ ≥ 0.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu beginnt bei der Dynamik. Für ein <b>kontroll-affines</b> System <span class="m">ẋ = f(x) + g(x)·u</span> ist die Zeitableitung des Index linear in <span class="m">u</span>:</p>
+<span class="eq">φ̇ = (∂φ/∂x)·f + (∂φ/∂x)·g·u = L<sub>f</sub>φ + L<sub>g</sub>φ·u</span>
+<p>Die beiden Terme heißen <b>Lie-Ableitungen</b> <span class="en">(Lie derivatives)</span>. Die Bedingung aus Lektion 2 wird damit zu einer Bedingung an <span class="m">u</span>:</p>
+<span class="eq">U<sub>S</sub>(x) = {u ∈ Ω : L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η(φ)}</span>
+<p>Das ist ein <b>Halbraum</b>, begrenzt durch eine Ebene senkrecht zu <span class="m">L<sub>g</sub>φ</span>. Zwei Folgerungen: Die Richtung −<span class="m">L<sub>g</sub>φ</span> ist die sicherste (steilster Abstieg der Energie), und jede Komponente von <span class="m">u</span> senkrecht dazu ändert an der Sicherheit nichts. <span class="m">Ω</span> sind die übrigen Stellgrößengrenzen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-004.webp" alt="Folie 4 der Vorlesung 4 (2024): Menge sicherer Stellgrößen für ein affines System; φ-Punkt gleich L_f φ plus L_g φ u; rechts der Stellgrößenraum mit grauem Halbraum, Pfeil minus L_g φ als steilster Abstieg" loading="lazy"><figcaption><b>Folie 4</b>: Die Bedingung an <span class="m">φ̇</span> wird zu einem Halbraum im Stellgrößenraum. Die Komponente parallel zur Grenze berührt die Sicherheit nicht. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <p>Der <b>Safe Set Algorithm</b> (SSA, Liu und Tomizuka 2014) ist der <b>hierarchische Entwurf</b>: Erst liefert der nominale Regler <span class="m">u<sub>ref</sub></span>, dann wird er auf <span class="m">U<sub>S</sub>(x)</span> projiziert:</p>
+<span class="eq">u = argmin ‖u − u<sub>ref</sub>‖²<sub>Q</sub> unter L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η, falls φ ≥ 0</span>
+<p>Die Bedingung gilt nur <b>außerhalb und auf dem Rand</b> der Menge <span class="m">{φ ≤ 0}</span>; innen bleibt <span class="m">u<sub>ref</sub></span> unangetastet. Liu nennt das einen <b>umschaltenden</b> Regler, inspiriert von der Gleitregelung, und grenzt ihn so von der stetigen CBF-Bedingung ab.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-019.webp" alt="Folie 19 der Vorlesung 4 (2024): hierarchischer sicherer Regler, nominaler Regler liefert u^r, Sicherheitsregler liefert u; rechts Stellgrößenraum mit u^r außerhalb, u auf dem Rand des grauen Halbraums, Pfeil minus L_g φ" loading="lazy"><figcaption><b>Folie 19</b>: Hierarchischer Entwurf. Der Sicherheitsregler bekommt <span class="m">u<sup>r</sup></span> und den Zustand und gibt die Projektion auf den Halbraum aus. Die Fußnote: Die Projektion lässt sich auf viele Arten ausführen. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Die geschlossene Formel für affine Systeme</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ohne weitere Stellgrößengrenzen <span class="m">(Ω = ℝ<sup>m</sup>, Q = I)</span> ist die Projektion eines Punktes auf einen Halbraum elementar. Schreibe <span class="m">a = L<sub>g</sub>φ</span> (Zeilenvektor) und <span class="m">b = −η − L<sub>f</sub>φ</span>. Die Bedingung lautet <span class="m">a·u ≤ b</span>. Dann gilt (eigene Herleitung aus der Projektion auf einen Halbraum):</p>
+<span class="eq">u = u<sub>ref</sub>, falls a·u<sub>ref</sub> ≤ b</span>
+<span class="eq">u = u<sub>ref</sub> − ((a·u<sub>ref</sub> − b)/‖a‖²)·a<sup>T</sup>, sonst</span>
+<p>Der Befehl wird also genau so weit entlang −<span class="m">L<sub>g</sub>φ</span> verschoben, bis <span class="m">φ̇ = −η</span> gilt. Das ist Folie 21 als Formel: Direkte Summe <span class="m">u = u<sup>r</sup> + Δu</span> mit <span class="m">Δu</span> entlang der sichersten Richtung.</p>
+            <div class="note def"><b class="h">Nachgerechnet am Fahrzeug</b>
+<p>Zustand <span class="m">(d, v)</span>, <span class="m">ḋ = −v</span>, <span class="m">v̇ = u</span>, Index <span class="m">φ = d<sub>min</sub> − d + k·v</span> wie in Lektion 2. Dann</p>
+<span class="eq">φ̇ = v + k·u, also L<sub>f</sub>φ = v, L<sub>g</sub>φ = k</span>
+<p>Mit <span class="m">v = 3</span> m/s, <span class="m">k = 1</span> <span class="m">s</span>, <span class="m">η = 0,5</span> und nominal <span class="m">u<sub>ref</sub> = 1</span> m/s²:</p>
+<ul><li>Prüfung: <span class="m">a·u<sub>ref</sub> = 1</span>, <span class="m">b = −0,5 − 3 = −3,5</span>; <span class="m">1 &gt; −3,5</span>, also eingreifen.</li><li>Projektion: <span class="m">u = 1 − (1 + 3,5)/1 = −3,5</span> m/s². Probe: <span class="m">φ̇ = 3 + 1·(−3,5) = −0,5</span>.</li><li>Mit <span class="m">a<sub>max</sub> = 3</span> m/s² ist −3,5 nicht erlaubt; geklippt auf −3 bleibt <span class="m">φ̇ = 0</span>. Die Vorgabe ist nicht realisierbar (Abschnitt 5).</li></ul></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Punktroboter am Hindernis, Projektion gegen „Anhalten“</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Punktroboter in der Ebene, <span class="m">ṗ = u</span>, ‖<span class="m">u</span>‖ ≤ <span class="m">u<sub>max</sub> = 2</span> m/s. Ein nominaler Regler zieht ihn mit <span class="m">u<sub>ref</sub> = k<sub>p</sub>·(p<sub>Ziel</sub> − p)</span> zum Ziel, geradewegs durch ein kreisförmiges Hindernis. Spezifikation: Abstand <span class="m">d</span> zum Hindernismittelpunkt nie unter <span class="m">d<sub>min</sub> = r</span> + Sicherheitsabstand, also <span class="m">φ = d<sub>min</sub> − d</span>. Weil <span class="m">u</span> direkt auf <span class="m">ḋ</span> wirkt, braucht der Index keine höhere Ableitung:</p>
+<span class="eq">φ̇ = −ḋ = −e<sup>T</sup>·u mit e = (p − o)/d, also L<sub>f</sub>φ = 0, L<sub>g</sub>φ = −e<sup>T</sup></span>
+<p>Der <b>Safe Set Algorithm</b> projiziert <span class="m">u<sub>ref</sub></span> auf den Halbraum −<span class="m">e<sup>T</sup>·u ≤ −η</span>, sobald der nominale Schritt <span class="m">φ ≥ 0</span> brächte; übrig bleibt die Tangentialkomponente plus ein Rückweichen mit Rate <span class="m">η = 0,3</span>. Die Alternative <b>„Anhalten“</b> ist ein Umschaltfilter mit der Rückfallpolitik <span class="m">u = 0</span>. <b>Eigenes, vereinfachtes Modell</b> mit Euler-Schritten von 0,02 s über 24 s.</p>
+            <div class="lab" id="proj">
+              <label class="toggle" for="proj-stop"><input type="checkbox" id="proj-stop"> Rückfall „Anhalten“ statt Projektion</label>
+              <div class="controls">
+                <label for="proj-margin">Sicherheitsabstand = <output id="proj-margin-out">0,40</output> m<input id="proj-margin" type="range" min="0.1" max="1" step="0.05" value="0.4"></label>
+                <label for="proj-kp">Verstärkung <span class="m">k<sub>p</sub></span> = <output id="proj-kp-out">0,30</output> <span class="m">1/s</span><input id="proj-kp" type="range" min="0.1" max="0.6" step="0.05" value="0.3"></label>
+                <label for="proj-y0">Seitlicher Versatz des Starts = <output id="proj-y0-out">0,30</output> m<input id="proj-y0" type="range" min="0" max="1" step="0.05" value="0.3"></label>
+              </div>
+              <div class="fig"><svg id="proj-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Draufsicht: Start links, Ziel rechts, kreisförmiges Hindernis in der Mitte mit gestricheltem Sicherheitskreis, Bahn des Roboters mit Markierungen an den Schritten, in denen der Filter eingegriffen hat"></svg></div>
+              <div class="readout"><div><b id="proj-n">0</b><span>Eingriffe (Schritte, Anteil)</span></div><div><b id="proj-min">0</b><span>kleinster Abstand zum Hindernisrand in m</span></div><div><b id="proj-first">–</b><span>erster Eingriff nach <span class="m">s</span></span></div><div><b id="proj-t">–</b><span>Ziel erreicht nach <span class="m">s</span></span></div><div><b id="proj-vmax">0</b><span>größte Geschwindigkeit in m/s</span></div></div>
+              <p id="proj-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit Projektion gleitet der Roboter am Sicherheitskreis entlang und kommt an; die Eingriffe (Punkte) liegen nur auf dem Bogen, davor und danach ist der Filter unsichtbar. Mit „Anhalten“ ist der Roboter ebenfalls sicher, aber er friert vor dem Hindernis ein: Hsu nennt das das <b>Freezing-Robot-Problem</b>, der Filter ist weit entfernt von least restrictive. Mit Versatz 0 trifft <span class="m">u<sub>ref</sub></span> das Hindernis genau radial; dann hat die Projektion keine Tangentialkomponente, der Roboter weicht nur zurück und bleibt am Rand hängen. Ein größerer Sicherheitsabstand macht den Bogen länger und die Eingriffe zahlreicher.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Verwandte: Potentialfeld, Gleitregelung, CBF, und Lius Vergleich</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Liu ordnet vier Familien, die alle die unsichere Menge „abstoßend“ machen, nach ihrer Wahl von <span class="m">u</span>:</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Methode</th><th>Regel für <span class="m">u</span></th><th>Eigenart</th></tr></thead>
+              <tbody>
+                <tr><td><b>Potentialfeld</b> (PFM)</td><td><span class="m">u = u<sub>ref</sub> − k·∇φ</span></td><td>virtuelle Kraft, immer aktiv, keine Garantie</td></tr>
+                <tr><td><b>Gleitregelung</b> (SMA)</td><td><span class="m">u = u<sub>ref</sub> − k·L<sub>g</sub>φ</span> für <span class="m">φ ≥ 0</span></td><td>feste Abstoßung entlang der sichersten Richtung</td></tr>
+                <tr><td><b>Kontroll-Barrierefunktion</b> (CBF)</td><td><span class="m">min</span> ‖<span class="m">u − u<sub>ref</sub></span>‖ unter <span class="m">φ̇ ≤ −λφ</span></td><td>stetig, wirkt auch innen, siehe Abschnitt 3</td></tr>
+                <tr><td><b>Safe Set Algorithm</b> (SSA)</td><td><span class="m">min</span> ‖<span class="m">u − u<sub>ref</sub></span>‖ unter <span class="m">φ̇ ≤ −η</span> oder <span class="m">φ &lt; 0</span></td><td>umschaltend, Invarianz und Konvergenz in endlicher Zeit</td></tr>
+              </tbody>
+            </table></div>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-031.webp" alt="Folie 31 der Vorlesung 4 (2024): Abwägung Sicherheit gegen Effizienz; fünf Methoden mit Formeln, rechts ein Diagramm mit Sicherheitsbelohnung waagerecht und Effizienzbelohnung senkrecht und einer Leistungsgrenze" loading="lazy"><figcaption><b>Folie 31</b>: Lius Benchmark (Wei und Liu, CDC 2019): Jede Methode ist ein Punkt im Diagramm Sicherheit gegen Effizienz; die Leistungsgrenze zeigt, dass mehr Sicherheit Effizienz kostet. Kein Verfahren ist in beidem bestes. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Hierarchisch oder integriert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Der hierarchische Entwurf projiziert Takt für Takt. Der <b>integrierte Entwurf</b> sucht einmal offline eine ganze Policy <span class="m">g<sub>s</sub></span>, die überall in <span class="m">U<sub>S</sub>(x)</span> liegt und im schlimmsten Zustand möglichst wenig vom nominalen <span class="m">g(x)</span> abweicht:</p>
+<span class="eq">g<sub>s</sub> = argmin<sub>g′</sub> max<sub>x</sub> ‖g′(x) − g(x)‖ unter g′(x) ∈ U<sub>S</sub>(x) für alle x</span>
+<p>Das ist die Brücke zu Lektion 4 (Synthese) und zu Lektion 7, wo die Policy gelernt wird. Lius offene Fragen am Ende von Vorlesung 4: Stabilität zwischen nominalem und sicherem Regler, und die Bewertung der Verfahren in interaktiven Umgebungen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Kontroll-Barrierefunktion und CBF-QP<span class="oneline">h ≥ 0 statt φ ≤ 0, eine Bedingung an ḣ, die überall gilt, und ein quadratisches Programm, das in Mikrosekunden löst.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bajcsy und Hsu beschreiben die sichere Menge mit umgedrehtem Vorzeichen: <span class="m">Ω = {x : h(x) ≥ 0}</span>, innen positiv. Eine <b>Kontroll-Barrierefunktion</b> <span class="en">(control barrier function, CBF)</span> ist ein <span class="m">h</span>, für das es überall in <span class="m">Ω</span> einen Befehl gibt, der die Abnahme von <span class="m">h</span> begrenzt:</p>
+<span class="eq">sup<sub>u</sub> ∇h(x)·f(x, u) ≥ −α(h(x)) für alle x ∈ Ω</span>
+<p>Dabei ist <span class="m">α</span> eine <b>Klasse-K-Funktion</b>: stetig, streng wachsend, <span class="m">α(0) = 0</span>, meist einfach <span class="m">α(h) = λ·h</span>. Nahe am Rand <span class="m">(h → 0)</span> darf <span class="m">h</span> kaum noch sinken; tief innen darf es schnell fallen. Für kontroll-affine Dynamik ist die Bedingung linear in <span class="m">u</span>, und der Filter wird zum <b>CBF-QP</b>:</p>
+<span class="eq">u = argmin<sub>u ∈ U</sub> ½‖u − π<sub>task</sub>(x)‖²</span>
+<span class="eq">unter ∇h·f̄(x) + ∇h·ḡ(x)·u + α(h(x)) ≥ 0</span>
+<p>Ein quadratisches Ziel, eine lineare Nebenbedingung: Das löst ein Standardlöser in jedem Takt. Bajcsy leitet dieselbe Bedingung aus der Forderung „<span class="m">h</span> einen Schritt <span class="m">δ</span> später noch nicht negativ“ per Taylor-Entwicklung her (Lektion 2, Abschnitt 4).</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l2/folie-007.webp" alt="Notizseite 7 der Vorlesung 2 von Bajcsy: Taylor-Entwicklung von h(x(t+δ)), Kettenregel, der Sicherheitsfilter als argmin mit der Nebenbedingung h plus δ mal ∂h/∂x mal f(x,u) größer gleich null; kontroll-affine Dynamik macht daraus ein quadratisches Programm" loading="lazy" style="max-width:520px"><figcaption><b>Notizseite 7</b>: Von der Taylor-Entwicklung zum QP: Das Ziel ist quadratisch in <span class="m">u</span>, die Nebenbedingung linear in <span class="m">u</span>, sobald <span class="m">f = f₁(x) + f₂(x)·u</span>. <span class="src">Quelle: Bajcsy, 16-886 L2.</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Wörterbuch zu Liu</h4><p><span class="m">φ = −h</span>. Lius asymptotische Form <span class="m">φ̇ ≤ −λφ</span> ist genau <span class="m">ḣ ≥ −λh</span>. Lius Halbraum <span class="m">U<sub>S</sub>(x)</span> und die QP-Nebenbedingung sind dieselbe Menge; der Unterschied ist <span class="m">η(φ)</span> gegen <span class="m">α(h)</span>: beim SSA konstant und nur für <span class="m">φ ≥ 0</span>, bei der CBF proportional zu <span class="m">h</span> und überall.</p></div>
+          <div class="tile"><h4>Was <span class="m">α</span> einstellt</h4><p>Großes <span class="m">λ</span>: Die Bedingung bindet erst nahe am Rand, der Filter greift spät und hart. Kleines <span class="m">λ</span>: Er bremst früh und sanft, auf Kosten der Aufgabe. Mit <span class="m">λ → ∞</span> wird aus dem CBF-QP der Umschaltfilter aus Abschnitt 1.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-029.webp" alt="Folie 29 der Vorlesung 4 (2024): Kontroll-Barrierefunktion, Wahl der Stellgröße als argmin der gewichteten Abweichung unter φ-Punkt kleiner gleich minus λφ; Hinweis: diese Nebenbedingung ist stetig" loading="lazy"><figcaption><b>Folie 29</b>: Die CBF in Lius Vorzeichen. Die Nebenbedingung <span class="m">φ̇ ≤ −λφ</span> ist stetig und gilt im ganzen Zustandsraum, nicht nur bei <span class="m">φ ≥ 0</span>. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Nachgerechnet</b>
+<p>Fahrzeug mit <span class="m">h = d − d<sub>min</sub> − k·v</span>, also <span class="m">ḣ = −v − k·u</span>. Zustand <span class="m">d = 5</span> m, <span class="m">v = 3</span> m/s, <span class="m">d<sub>min</sub> = 1</span> m, <span class="m">k = 1</span> <span class="m">s</span>, nominal <span class="m">u<sub>ref</sub> = 1</span> m/s²:</p>
+<span class="eq">h = 5 − 1 − 3 = 1</span>
+<span class="eq">−3 − u ≥ −λ·1, also u ≤ λ − 3</span>
+<ul><li><span class="m">λ = 1</span>: <span class="m">u ≤ −2</span>. Der Filter bremst mit 2 m/s², obwohl noch 1 m Reserve im Index steckt.</li><li><span class="m">λ = 5</span>: <span class="m">u ≤ 2</span>. Der Vorschlag 1 m/s² geht unverändert durch.</li><li>Zum Vergleich der SSA mit <span class="m">η = 0,5</span>: Bei <span class="m">φ = −1 &lt; 0</span> greift er gar nicht ein.</li></ul></div>
+
+        <details>
+          <summary><span class="ttl">Labor: CBF-QP gegen Safe Set Algorithm am bremsenden Fahrzeug</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug aus Lektion 2: <span class="m">ḋ = −v</span>, <span class="m">v̇ = u</span>, <span class="m">|u| ≤ a<sub>max</sub></span>, verbotene Zone <span class="m">d &lt; 1</span> m. Der nominale Regler beschleunigt mit 1 m/s² auf 5 m/s. Beide Filter benutzen dieselbe Gerade <span class="m">φ = 1 − d + k·v = 0</span> (blau). <b>Safe Set Algorithm:</b> Eingriff nur, wenn der nominale Schritt <span class="m">φ ≥ 0</span> brächte, dann <span class="m">u = (−η − v)/k</span> mit <span class="m">η = 0,5</span>. <b>CBF-QP:</b> in jedem Takt <span class="m">u ≤ (λ·h − v)/k</span> mit <span class="m">h = −φ</span>; in einer Dimension ist das QP ein Minimum. Beide klippen auf ±<span class="m">a<sub>max</sub></span>; geklippte Schritte zählen als unlösbar. <b>Eigenes, vereinfachtes Modell</b>, Euler-Schritte von 0,05 s über 25 s.</p>
+            <div class="lab" id="cbf">
+              <label class="toggle" for="cbf-mode"><input type="checkbox" id="cbf-mode"> CBF-QP statt Safe Set Algorithm</label>
+              <div class="controls">
+                <label for="cbf-d0">Startabstand <span class="m">d₀</span> = <output id="cbf-d0-out">8,0</output> m<input id="cbf-d0" type="range" min="2" max="12" step="0.5" value="8"></label>
+                <label for="cbf-v0">Startgeschwindigkeit <span class="m">v₀</span> = <output id="cbf-v0-out">2,0</output> m/s<input id="cbf-v0" type="range" min="0" max="5" step="0.25" value="2"></label>
+                <label for="cbf-a"><span class="m">a<sub>max</sub></span> = <output id="cbf-a-out">4,0</output> m/s²<input id="cbf-a" type="range" min="1" max="10" step="0.5" value="4"></label>
+                <label for="cbf-k"><span class="m">k</span> im Index = <output id="cbf-k-out">1,00</output> <span class="m">s</span><input id="cbf-k" type="range" min="0.2" max="3" step="0.05" value="1"></label>
+                <label for="cbf-alpha"><span class="m">λ</span> in <span class="m">α(h) = λ·h</span> (nur CBF-QP) = <output id="cbf-alpha-out">1,0</output> <span class="m">1/s</span><input id="cbf-alpha" type="range" min="0.2" max="10" step="0.2" value="1"></label>
+              </div>
+              <div class="fig"><svg id="cbf-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenporträt mit Abstand waagerecht, Geschwindigkeit senkrecht, verbotener Zone, wahrer Grenzkurve, Indexgerade und simulierter Bahn; Punkte markieren die Schritte, in denen der Filter eingegriffen hat"></svg></div>
+              <div class="readout"><div><b id="cbf-n">0</b><span>Eingriffe (Schritte, Anteil)</span></div><div><b id="cbf-min">0</b><span>kleinster Abstand in m</span></div><div><b id="cbf-urteil">–</b><span>Ergebnis</span></div><div><b id="cbf-inf">0</b><span>unlösbare Schritte, auf <span class="m">a<sub>max</sub></span> geklippt</span></div></div>
+              <p id="cbf-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Der Safe Set Algorithm lässt die Bahn bis zur blauen Geraden laufen und hält sie dann per Umschalten dort; die Eingriffe beginnen abrupt. Das CBF-QP greift früher und weich, die Bahn biegt vor der Geraden ab; mit großem <span class="m">λ</span> rückt sie an die Gerade heran und die Eingriffe werden weniger, aber härter. Reicht <span class="m">a<sub>max</sub></span> nicht, zählt der Zähler unlösbare Schritte, und beide Filter verlieren die Menge: Die Menge war dann für diese Stellgrenze falsch gewählt, nicht der Löser.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wertfunktion als CBF: Fisacs Brücke</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine CBF beschreibt irgendeine haltbare Menge, nicht die größte. Hsu, Hu und Fisac zeigen die Verbindung: Ist die HJ-Wertfunktion <span class="m">V</span> aus Lektion 2 stetig differenzierbar, dann ist sie selbst eine gültige CBF für <span class="m">Ω*</span>. Man kann also den weichen QP-Eingriff mit der größten Menge verbinden, statt hart umzuschalten. Die Synthese einer CBF bleibt dagegen offen: analytisch, Summe-von-Quadraten, aus Demonstrationen gelernt, alles nur für enge Systemklassen. Lektion 4 und 9 greifen das auf.</p>
+            <details>
+              <summary><span class="ttl">Warum der Beweis des CBF-Filters an Δt hängt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Hsus Korollar 1.2 setzt den CBF-Filter in den Rahmen aus Abschnitt 1. Monitor: <span class="m m-wrap">Δ(x, u) = min{h(x), ḣ(x, u) + α(h(x))}</span>. Rückfall:</p>
+<span class="eq">π<sub>fb</sub>(x) = argmax<sub>u</sub> ḣ(x, u)</span>
+<p>der Befehl, der <span class="m">h</span> am stärksten hebt. Mit <span class="m">Δ &gt; 0</span> gilt im nächsten Takt</p>
+<span class="eq">h(x′) ≥ h(x) − α(h(x))·Δt &gt; h(x) − h(x) = 0</span>
+<p>sofern <span class="m">α(a) &lt; a/Δt</span> für alle <span class="m">a</span>. Die Bedingung ist also nicht Kosmetik: Ohne sie kann <span class="m">h</span> zwischen zwei Takten unter null fallen, obwohl jeder einzelne Takt die Ungleichung erfüllt. Abschnitt 6 rechnet das vor.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Shielding, Model-Predictive Shielding und der HJ-Filter<span class="oneline">Wenn keine Funktion die Menge beschreibt: vorausrechnen, ob die Rückfallpolitik nach dem Vorschlag noch rettet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für hochdimensionale Roboter gibt es weder die Wertfunktion (Gitter zu groß) noch eine konstruktive CBF-Synthese. <b>Rolloutbasierte Filter</b> ersetzen die Funktion durch Rechnung zur Laufzeit: Sie simulieren das Modell oder lösen ein Trajektorienproblem. Hsu, Hu und Fisac unterscheiden drei Vertreter.</p>
+        <div class="cols">
+          <div class="tile"><h4>Model-Predictive Shielding (MPS)</h4><p>Gegeben: exaktes Modell, Rückfallpolitik <span class="m">π<sub>fb</sub></span>, kleine Endmenge <span class="m">Ω</span> (etwa „steht still“), die unter <span class="m">π<sub>fb</sub></span> invariant ist. Monitor: Führt <span class="m">π<sub>fb</sub></span> nach dem Vorschlag innerhalb des Horizonts <span class="m">H</span> nach <span class="m">Ω</span>, ohne <span class="m">F</span> zu berühren? Eingriff: binäres Umschalten auf <span class="m">π<sub>fb</sub></span>.</p></div>
+          <div class="tile"><h4>Vorwärts-Erreichbarkeitsmengen</h4><p>Ist das Modell nur bis auf eine Schranke genau, rechnet man statt einer Bahn eine Menge voraus: alle Zustände, die unter <span class="m">π<sub>fb</sub></span> und jeder Störung erreichbar sind. Sicher, wenn die Menge in <span class="m">Ω</span> landet, ohne <span class="m">F</span> zu schneiden. Beispiel: RTD mit vorab berechneten Spurfehler-Schläuchen.</p></div>
+          <div class="tile"><h4>Tube MPC</h4><p>Statt eine feste Rückfallpolitik zu prüfen, optimiert man in jedem Takt eine nominale Bahn plus Schlauch: <span class="m">min</span> ‖<span class="m">û₀ − π<sub>task</sub>(x)</span>‖² unter „Bahn meidet <span class="m">F̂</span>, endet in <span class="m">Ω̂</span>“. Lösbarkeit ist der Monitor, <span class="m">û₀</span> der Eingriff.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 640 228" width="640" height="228" role="img" aria-label="Zeitleiste des Model-Predictive Shielding: vom aktuellen Zustand führt der Vorschlag einen Schritt, danach die Rückfallpolitik mehrere Schritte in die Endmenge; die Fehlermenge liegt oben rechts und wird nicht berührt">
+            <rect x="420" y="20" width="200" height="60" class="s-fail"/><text x="520" y="55" text-anchor="middle" class="t-sm s-muted">Fehlermenge F</text>
+            <rect x="490" y="140" width="136" height="50" rx="8" class="s-safe"/><text x="558" y="160" text-anchor="middle" class="t-sm">Endmenge Ω</text><text x="558" y="176" text-anchor="middle" class="t-sm s-muted">unter π_fb invariant</text>
+            <circle cx="60" cy="150" r="6" fill="var(--ink)"/><text x="60" y="176" text-anchor="middle" class="t-sm">x jetzt</text>
+            <path d="M66 148 L138 118" stroke="var(--accent)" stroke-width="2.5" fill="none"/><circle cx="140" cy="117" r="5" fill="var(--accent)"/><text x="100" y="118" text-anchor="middle" class="t-sm" fill="var(--accent)">Vorschlag u_ref</text>
+            <path d="M145 116 C 220 95, 300 100, 350 120 S 470 165, 520 165" class="s-line" stroke-dasharray="5 4"/>
+            <circle cx="210" cy="104" r="3.5" class="s-muted"/><circle cx="280" cy="101" r="3.5" class="s-muted"/><circle cx="350" cy="120" r="3.5" class="s-muted"/><circle cx="420" cy="146" r="3.5" class="s-muted"/><circle cx="480" cy="161" r="3.5" class="s-muted"/>
+            <text x="330" y="90" text-anchor="middle" class="t-sm s-muted">Rollout unter π_fb, Horizont H</text>
+            <path d="M145 112 C 230 60, 330 50, 430 58" stroke="var(--fail)" stroke-width="1.5" fill="none" stroke-dasharray="3 3"/><text x="250" y="40" text-anchor="middle" class="t-sm" fill="var(--fail)">Rollout eines anderen Vorschlags: abgelehnt</text>
+            <text x="20" y="206" class="t-sm s-muted">Monitor bestanden: Rollout meidet F und endet in Ω, u_ref geht durch.</text><text x="20" y="220" class="t-sm s-muted">Sonst läuft π_fb, dessen Rettung im vorigen Takt schon geprüft war.</text>
+          </svg>
+          </div>
+          <figcaption>Model-Predictive Shielding als Bild (eigene Zeichnung nach Hsu, Hu und Fisac, Abschnitt 3.3): Ein Schritt Vorschlag, dann Rückfall bis in die Endmenge.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Rekursive Garantie</b><p>Hält die Rückfallpolitik vom Startzustand aus die Sicherheit, hält sie sie von jedem späteren Zustand aus: Der Filter lässt nur Vorschläge durch, nach denen der Rückfall nachweislich noch rettet. Schlägt der Monitor fehl, ist der Rückfall aus dem letzten erfolgreichen Takt die sichere Wahl. Deshalb kann ein Shield mit einer gelernten, unbewiesenen Rückfallpolitik arbeiten: Geprüft wird zur Laufzeit, nicht offline (Hsu, Abschnitt 4.2). Mit der größten Menge <span class="m">Ω*</span> und der optimalen Policy <span class="m">π*</span> wird aus MPS wieder der least-restrictive-Filter.</p></div>
+        <details>
+          <summary><span class="ttl">Die Landkarte der Filter nach Monitor, Eingriff, Synthese und Garantie</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Filter</th><th>Monitor</th><th>Eingriff</th><th>Woher die Rückfallpolitik kommt</th><th>Garantie</th></tr></thead>
+              <tbody>
+                <tr><td><b>HJ-Filter</b></td><td>wertbasiert: <span class="m">V(f(x, u, d)) ≥ 0</span></td><td>Umschalten auf <span class="m">π*</span></td><td>dynamische Programmierung offline</td><td>robust, least restrictive; bis etwa sechs Zustandsgrößen</td></tr>
+                <tr><td><b>CBF-QP</b></td><td>wertbasiert: <span class="m">ḣ + α(h) ≥ 0</span></td><td>Optimieren (QP)</td><td>implizit: argmax <span class="m">ḣ</span></td><td>Invarianz von <span class="m">{h ≥ 0}</span>, wenn <span class="m">h</span> gültig und <span class="m">α(a) &lt; a/Δt</span></td></tr>
+                <tr><td><b>Safe Set Algorithm</b></td><td>wertbasiert: <span class="m">φ ≥ 0</span> im nächsten Schritt</td><td>Projektion auf <span class="m">U<sub>S</sub>(x)</span></td><td>implizit: −<span class="m">L<sub>g</sub>φ</span></td><td>Invarianz und Konvergenz, wenn <span class="m">U<sub>S</sub>(x) ∩ Ω</span> nie leer</td></tr>
+                <tr><td><b>Model-Predictive Shielding</b></td><td>rolloutbasiert: Bahn unter <span class="m">π<sub>fb</sub></span></td><td>Umschalten auf <span class="m">π<sub>fb</sub></span></td><td>beliebig, auch gelernt</td><td>exakt bei exaktem Modell; mit Erreichbarkeitsmengen robust</td></tr>
+                <tr><td><b>Tube MPC</b></td><td>Lösbarkeit des Programms</td><td>Optimieren (erster Schritt der Bahn)</td><td>zur Laufzeit optimiert</td><td>robust bei bekannter Störschranke; teuer</td></tr>
+                <tr><td><b>Gelernter Kritiker</b></td><td>wertbasiert: Netz</td><td>Umschalten oder Optimieren</td><td>Reinforcement Learning</td><td>keine, höchstens statistisch (Lektion 7 und 9)</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Spalten sind die vier Achsen aus Hsus Abbildung 3; die Zeilen für SSA und gelernte Kritiker sind eigene Einordnung in dieses Schema.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Realisierbarkeit und Stellgrößengrenzen<span class="oneline">Wann der Halbraum und die Box sich nicht schneiden, was der Löser dann meldet, und was man dagegen tut.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle drei Bauarten setzen voraus, dass es in jedem Zustand einen erlaubten sicheren Befehl gibt. Liu schreibt die Mindestanforderung als</p>
+<span class="eq">U<sub>S</sub>(x) ∩ Ω ≠ ∅ für alle x</span>
+<p>Der Halbraum <span class="m">U<sub>S</sub>(x)</span> muss die Box <span class="m">Ω</span> der Stellgrenzen schneiden. Zwei Dinge können das verhindern: Die <b>Singularität</b> <span class="m">L<sub>g</sub>φ = 0</span> (der Befehl wirkt nicht auf <span class="m">φ̇</span>; dann ist der Halbraum entweder alles oder nichts) und zu kleine <b>Stellgrenzen</b> (die Ebene liegt jenseits der Box). Für den Löser sieht beides gleich aus: Das QP ist <b>unlösbar</b> <span class="en">(infeasible)</span>.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-007.webp" alt="Folie 7 der Vorlesung 4 (2024): Um einen realisierbaren sicheren Befehl zu garantieren, muss der Index so entworfen werden, dass U_S(x) gleich der Menge aller u in Ω mit L_f φ plus L_g φ u kleiner gleich minus η(φ) überall nichtleer ist; Ω steht für Stellgrößengrenzen" loading="lazy"><figcaption><b>Folie 7</b>: Die Forderung an den Entwurf des Index: <span class="m">U<sub>S</sub>(x)</span> nirgends leer. Der Filter kann das nicht reparieren; es ist eine Eigenschaft von <span class="m">φ</span> und <span class="m">Ω</span>. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Denkmuster</b><p>Meldet der Löser „unlösbar“, ist nicht der Löser schuld und selten der nominale Befehl: <b>Die Menge passt nicht zur Stellgrenze.</b> Entweder ist <span class="m">φ</span> (oder <span class="m">h</span>) zu nah an der wahren Grenze entworfen, oder <span class="m">Ω</span> ist kleiner als angenommen (Sättigung, Drehmomentgrenze, Temperatur). Die Reparatur liegt im Entwurf aus Lektion 2 und 4: <span class="m">k</span> vergrößern, <span class="m">c</span> erhöhen, <span class="m">n</span> ändern, und die Bedingung für alle Zustände prüfen.</p></div>
+        <details>
+          <summary><span class="ttl">Lius Bedingung am Einradmodell, nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für das Einrad <span class="m">x = [p<sub>x</sub>, p<sub>y</sub>, v, θ]</span> mit Beschleunigungsgrenze <span class="m">ā</span>, Drehratengrenze <span class="m">w̄</span>, Höchstgeschwindigkeit <span class="m">v̄</span> und dem Index <span class="m">φ = c + d<sub>min</sub><sup>n</sup> − d<sup>n</sup> − k·ḋ</span> leitet Liu her, wann die Vorwärtsinvarianz realisierbar ist. Auf dem Rand <span class="m">φ = 0</span> und bei Annäherung <span class="m">(ḋ &lt; 0)</span> reicht es, wenn</p>
+<span class="eq">−n·(c + d<sub>min</sub><sup>n</sup> + k·v̄)<sup>(n−1)/n</sup>·v̄ + k·ā ≥ 0</span>
+<p>Die Herleitung nutzt, dass der Befehl <span class="m">d̈</span> höchstens um <span class="m m-wrap">ā·|cos(α − θ)| + w̄·v·|sin(α − θ)| + v²sin²(α − θ)/d</span> heben kann. Für <span class="m">n = 1</span> wird der Exponent null und die Bedingung einfach:</p>
+<span class="eq">k·ā ≥ v̄, also k ≥ v̄/ā</span>
+<ul><li><span class="m">v̄ = 2</span> m/s, <span class="m">ā = 4</span> m/s²: <span class="m">k ≥ 0,5</span> <span class="m">s</span>.</li><li>Das ist dieselbe Regel wie im Labor von Lektion 2: haltbar bis <span class="m">v = k·a<sub>max</sub> − η</span>; mit <span class="m">η → 0</span> wird daraus <span class="m">k ≥ v/a<sub>max</sub></span>.</li></ul>
+<p>Für allgemeine Dynamik gibt es keine solche Formel; dann sucht man <span class="m">c</span>, <span class="m">n</span>, <span class="m">k</span> numerisch, sodass</p>
+<span class="eq">max<sub>x</sub> min<sub>u∈Ω</sub> φ̇ + η(φ) ≤ 0</span>
+<p>Das ist Lektion 4.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-003.webp" alt="Folie 3 der Vorlesung 5 (2024): Mindestanforderung U_S(x) geschnitten Ω nichtleer für alle x; Formulierung als Optimierung max über φ von min über x des Maßes der Schnittmenge; Lösungsstrategie: φ parametrisieren und Minimax lösen" loading="lazy"><figcaption><b>Folie 3</b>: Die Synthese als Minimax-Problem: Wähle <span class="m">φ</span> so, dass der kleinste Schnitt von <span class="m">U<sub>S</sub>(x)</span> und <span class="m">Ω</span> über alle <span class="m">x</span> möglichst groß wird. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Schlupf, Rückfall und Fallbacks im Takt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Drei Auswege, wenn das Programm im Betrieb doch unlösbar wird (das erste ist gängige Praxis und steht so nicht in den gelesenen Quellen):</p>
+            <div class="cols">
+              <div class="tile"><h4>Schlupfvariable</h4><p>Die Nebenbedingung wird zu <span class="m">ḣ + α(h) ≥ −δ</span> mit <span class="m">δ ≥ 0</span> und hohem Gewicht <span class="m">ρ·δ²</span> im Ziel. Das QP ist immer lösbar; <span class="m">δ &gt; 0</span> heißt dann: Die Garantie ist in diesem Takt weg, und man sollte es protokollieren.</p></div>
+              <div class="tile"><h4>Sicherste Richtung</h4><p>Lius Fallback: <span class="m">u</span> in Richtung −<span class="m">L<sub>g</sub>φ</span> bis an die Stellgrenze. Die Energie sinkt dann so schnell, wie die Aktoren es zulassen; ob das reicht, entscheidet der Entwurf von <span class="m">φ</span>.</p></div>
+              <div class="tile"><h4>Letzter gültiger Rückfall</h4><p>Bei Shielding und Tube MPC: Der Rollout aus dem vorigen Takt war sicher; sein nächster Schritt wird ausgeführt. Hsu merkt an, dass diese Lösung meist ohnehin als Startwert des Lösers dient.</p></div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Diskrete Zeit und Abtastung<span class="oneline">Der Regler entscheidet im Takt; zwischen zwei Takten läuft das System weiter und frisst Reserve.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Formeln oben sind in stetiger Zeit geschrieben, der Roboter rechnet aber im Takt <span class="m">Δt</span>. Liu nennt zwei Wege:</p>
+        <div class="cols">
+          <div class="tile"><h4>Indirekt</h4><p>Die Ableitung durch den Differenzenquotienten ersetzen, <span class="m">φ̇ ≈ (φ(x<sub>k+1</sub>) − φ(x<sub>k</sub>))/Δt</span>, und die stetige Bedingung weiterverwenden.</p></div>
+          <div class="tile"><h4>Direkt</h4><p>Den nächsten Zustand fordern: <span class="m">φ(x<sub>k+1</sub>) ≤ 0</span>, für die Konvergenz <span class="m m-wrap">φ(x<sub>k+1</sub>) ≤ max{0, φ(x<sub>k</sub>) − η·Δt}</span>. Das Labor in Lektion 2 und beide Labore hier arbeiten so: einen Schritt vorausschauen.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-032.webp" alt="Folie 32 der Vorlesung 4 (2024): Umsetzung in diskreter Zeit; indirekt über den Differenzenquotienten, direkt über φ(x_k+1) kleiner gleich null bzw. kleiner gleich max von null und φ(x_k) minus η dt; Frage nach dem Unterschied" loading="lazy"><figcaption><b>Folie 32</b>: Indirekt oder direkt. Lius Frage am Ende, ob es einen Unterschied gibt, beantwortet die Rechnung unten: ja, sobald <span class="m">φ</span> nicht linear im Schritt ist oder die Rate zu groß gewählt wird. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Nachgerechnet: Abtastung frisst Reserve</b>
+<p>CBF mit <span class="m">α(h) = λ·h</span>, Reserve <span class="m">h = 0,2</span>, Takt <span class="m">Δt = 0,1</span> <span class="m">s</span>. Die Bedingung erlaubt <span class="m">ḣ ≥ −λ·h</span>; im schlimmsten Fall nutzt der Filter sie aus.</p>
+<ul><li><span class="m">λ = 15</span>: <span class="m">ḣ = −3</span>, nach einem Takt <span class="m">h ≈ 0,2 − 0,3 = −0,1</span>. Jeder Takt erfüllt die Ungleichung, die Menge ist trotzdem verlassen.</li><li><span class="m">λ = 5</span>: <span class="m">ḣ = −1</span>, nach einem Takt <span class="m">h ≈ 0,1 ≥ 0</span>.</li><li>Hsus Korollar: <span class="m">α(a) &lt; a/Δt</span>, hier <span class="m">λ &lt; 1/Δt = 10</span> pro Sekunde. Bei 1 kHz Takt dürfte <span class="m">λ</span> bis 1000 gehen, bei einem 10-Hz-Planer nur bis 10.</li></ul>
+<p>Beim Safe Set Algorithm ist es die Vorausschau, die dasselbe leistet: Geprüft wird <span class="m">φ(x<sub>k+1</sub>)</span>, nicht <span class="m">φ(x<sub>k</sub>)</span>. Ohne sie kriecht die Bahn, wie in Lektion 2 beobachtet, um Millimeter pro Takt in die Zone. Hsu ergänzt, dass praktische CBF-Filter <span class="m">ḣ ≥ ε &gt; 0</span> erzwingen, um den Integrationsfehler zwischen zwei Takten abzudecken.</p></div>
+        <details>
+          <summary><span class="ttl">Was die Abtastung mit der Eingriffsschwelle macht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>In diskreter Zeit ist die Frage nicht „bin ich auf dem Rand?“, sondern „komme ich im nächsten Takt über den Rand?“. Die Eingriffsschwelle rückt also um den Weg eines Takts nach innen: für das Fahrzeug um <span class="m">v·Δt</span> im Abstand. Bei 5 m/s und 0,1 s sind das 0,5 m; bei 1 ms Takt 5 mm. Deshalb sind Sicherheitsfilter die schnellste Schleife im Stapel (bei SPARK auf Reglerebene, nicht auf Planerebene), und deshalb sieht ein langsamer Planer die Menge kleiner als ein schneller Regler, obwohl beide dasselbe <span class="m">φ</span> verwenden.</p>
+            <p>Die Vorausschau verlangt ein Modell für einen Schritt. Ist das Modell um <span class="m">ε</span> falsch, ist die Schwelle um <span class="m">ε·Δt</span> falsch: Modellfehler und Abtastung multiplizieren sich. Lektion 5 setzt dort mit der Störschranke an, Lektion 8 mit der Frage, wann das Modell nicht mehr gilt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Die Eingriffsrate als Maß<span class="oneline">Wie oft der Filter den Vorschlag ändert, sagt mehr über Entwurf und Policy als jeder einzelne Eingriff.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Beide Labore zählen <b>Eingriffe</b>: Schritte, in denen <span class="m">u ≠ u<sub>ref</sub></span>. Der Anteil an allen Schritten ist die <b>Eingriffsrate</b>. Sie ist kein Sicherheitsmaß (sicher ist der Kreis bei jeder Rate, solange die Garantie gilt), sondern ein Maß dafür, wie weit Policy und Filter auseinanderliegen:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Befund</th><th>Lesart</th><th>Was folgt</th></tr></thead>
+          <tbody>
+            <tr><td>Rate null über lange Zeit</td><td>Die Policy hält sich von selbst innen, oder die Menge ist riesig</td><td>Nicht „Filter überflüssig“: Er ist für die seltene Situation da. Prüfen, ob er je ausgelöst wurde (Teil I, Falsifikation)</td></tr>
+            <tr><td>Rate hoch, Eingriffe klein</td><td>CBF-QP mit kleinem <span class="m">λ</span>, Policy drängt dauernd an den Rand</td><td>Aufgabe und Menge widersprechen sich; <span class="m">λ</span> oder die Menge ansehen, oder die Policy filterbewusst machen</td></tr>
+            <tr><td>Rate niedrig, Eingriffe hart</td><td>Umschaltfilter oder großes <span class="m">λ</span></td><td>Zittern und Stellgrößenspitzen prüfen; Realisierbarkeit am Rand prüfen</td></tr>
+            <tr><td>Eingriffe mit Schlupf <span class="m">δ &gt; 0</span></td><td>Garantie in diesen Takten verloren</td><td>Zustände protokollieren: Das sind die Gegenbeispiele für Lektion 4</td></tr>
+          </tbody>
+        </table></div>
+        <p>Hsu, Hu und Fisac beschreiben <b>filterbewusste Policies</b> <span class="en">(filter-aware task policies)</span>: Die Aufgaben-Policy bekommt die Wertfunktion in die Belohnung (Akametalu et al.) oder plant mit dem Filter im Modell (SHARP, Hu et al.), sodass Eingriffe seltener werden und die Bahn ruhiger. Das lockert die Trennung aus Abschnitt 1 bewusst: Die Policy weiß, dass es den Filter gibt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-024.webp" alt="Folie 24 der Vorlesung 5 (2024): Tabelle der Verfahren zur Synthese des Sicherheitsindex (regelbasiert, evolutionär, Constrained RL, adversarial, Summe von Quadraten) mit Garantie, Anwendbarkeit, Parametrisierung und Effizienz" loading="lazy"><figcaption><b>Folie 24</b>: Lius Übersicht, wie man einen Index mit nichtleerem <span class="m">U<sub>S</sub>(x)</span> findet: Nur regelbasiert, evolutionär und Summe-von-Quadraten geben Garantien, alle drei nur in niedriger Dimension. Lektion 4 führt das aus. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Eigene Einordnung: Eingriffsrate als Validierungsmaß</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Teil I zählt Fehler pro Rollout und schätzt daraus Wahrscheinlichkeiten (Kapitel 6 und 7). Für einen gefilterten Regelkreis sind Fehler definitionsgemäß selten; was übrig bleibt, sind Eingriffe, Schlupf und unlösbare Takte. Die Vorschläge der Labore, als Messgrößen für einen Humanoiden gedacht:</p>
+<ul><li><b>Eingriffsrate</b> pro Aufgabe und pro Zustandsregion: Wo greift der Filter ein, und ist das dort plausibel?</li><li><b>Unlösbare Takte</b> und <b>Schlupf</b>: jedes Vorkommen ist ein Gegenbeispiel gegen die Menge oder die Stellgrenze.</li><li><b>Kleinster Wert von <span class="m">h</span></b> (größter von <span class="m">φ</span>) im Betrieb: Die Reserve, die die Abtastung übrig lässt.</li><li><b>Zitterindex</b>: Zahl der Umschaltungen pro Sekunde am Rand.</li></ul>
+<p>Keine dieser Größen steht so in den Quellen; sie ergeben sich aus Hsus Satz (der Monitor muss positiv bleiben) und Lius Mindestanforderung (die Schnittmenge darf nie leer sein).</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Filter ist keine Garantie bei falschem Modell</b><p>Projektion, QP und Rollout rechnen mit <span class="m">f</span> und <span class="m">g</span>. Ist die Reibung anders, der Aktor träger oder der Mensch schneller als modelliert, gilt die Ungleichung für das Modell und nicht für den Roboter. Bajcsy sagt es ausdrücklich: Der CBF-Rahmen dieser Vorlesung behandelt Störungen nicht robust. Lektion 5 holt die Störschranke nach.</p></div>
+    <div class="note limit"><b class="h">Die Menge finden ist das eigentliche Problem</b><p>Eine gültige, nicht zu konservative CBF für ein allgemeines System zu finden ist nach Hsu ein offenes Forschungsproblem; Lius Synthese-Verfahren mit Garantie gelten nur in niedriger Dimension. Der Filter ist leicht, die Menge schwer.</p></div>
+    <div class="note limit"><b class="h">Zittern am Rand</b><p>Umschaltfilter und SSA sind unstetig. Eine Policy, die dauerhaft nach außen drängt, erzeugt schnelles Hin und Her: Stellgrößenspitzen, Verschleiß, unruhige Bewegung. Weiche Eingriffe (CBF-QP) und filterbewusste Policies mildern das, beseitigen es aber nicht.</p></div>
+    <div class="note limit"><b class="h">Konservativität und Einfrieren</b><p>Jede Menge unterhalb von <span class="m">Ω*</span> verbietet Zustände, die haltbar wären. Mit einer schlechten Rückfallpolitik oder zu kleiner Endmenge greift MPS so oft ein, dass die Aufgabe liegen bleibt; das Labor zeigt den Extremfall „Anhalten“. Hsu: das Freezing-Robot-Problem.</p></div>
+    <div class="note limit"><b class="h">Unlösbarkeit im Betrieb</b><p>Stellgrenzen, Singularitäten und Sättigung machen <span class="m">U<sub>S</sub>(x) ∩ Ω</span> leer. Schlupf hält den Löser am Laufen, die Garantie ist dann weg. Ob das nie passiert, ist eine Eigenschaft des Entwurfs, die man vorab prüfen muss.</p></div>
+    <div class="note limit"><b class="h">Abtastung und Rechenzeit</b><p>Die Garantie gilt für <span class="m">α(a) &lt; a/Δt</span>. Ein Rollout-Filter mit Horizont <span class="m">H</span> braucht in jedem Takt <span class="m">H</span> Modellauswertungen; wird er langsamer, wächst <span class="m">Δt</span>, und die Reserve schrumpft. Tube MPC ist nach Hsu in hoher Dimension rechenintensiv.</p></div>
+    <div class="note limit"><b class="h">Perfekte Wahrnehmung vorausgesetzt</b><p>Alle Filter hier kennen <span class="m">x</span> exakt. Verdeckungen, Sensorausfälle und unbekannte Absichten anderer Agenten verlangen Filter über dem Informationszustand (Hsu, Abschnitt 3.6) und sind Thema von Lektion 8.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, 2024/2025)</th><th>Bajcsy (CMU 16-886)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Name des Filters</b></td><td>Safe Set Algorithm, Sicherheitsregler im hierarchischen Entwurf</td><td>Safety filter, Wrapper um die Basis-Policy; CBF-Filter</td><td>Safety filter mit Monitor, Eingriff, Rückfallpolitik; HJ-Filter, CBF-QP, MPS, Tube MPC</td></tr>
+        <tr><td><b>Vorzeichen</b></td><td><span class="m">φ ≤ 0</span> sicher</td><td><span class="m">h ≥ 0</span> sicher</td><td><span class="m">h ≥ 0</span>, <span class="m">V ≥ 0</span> sicher</td></tr>
+        <tr><td><b>Bedingung</b></td><td><span class="m">L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η</span>, nur für <span class="m">φ ≥ 0</span>; diskret <span class="m m-wrap">φ(x<sub>k+1</sub>) ≤ max{0, φ(x<sub>k</sub>) − ηΔt}</span></td><td><span class="m">h + δ·∇h·f(x, u) ≥ 0</span> aus der Taylor-Entwicklung</td><td><span class="m">∇h·f̄ + ∇h</span>·ḡ·<span class="m">u + α(h) ≥ 0</span>; allgemein <span class="m">Δ(x, u) ≥ 0</span></td></tr>
+        <tr><td><b>Lösungsverfahren</b></td><td>Projektion auf einen Halbraum, geschlossen oder als QP mit <span class="m">Ω</span></td><td>QP, da Ziel quadratisch und Nebenbedingung linear in <span class="m">u</span></td><td>QP (CBF), Umschalten (HJ, MPS), Trajektorienoptimierung (Tube MPC)</td></tr>
+        <tr><td><b>Garantie</b></td><td>Invarianz und Konvergenz in endlicher Zeit, sofern <span class="m">U<sub>S</sub>(x) ∩ Ω</span> nie leer</td><td>Invarianz von <span class="m">S</span> bei gültigem <span class="m">h</span>; ohne Störung, ohne Stellgrenzen</td><td>Satz 1: Monitor positiv halten genügt; Korollare für HJ, CBF <span class="m">(α(a) &lt; a/Δt)</span>, robustes MPS</td></tr>
+        <tr><td><b>Grenzen, die die Quelle selbst nennt</b></td><td>Singularität, leere Stellgrößenmenge, Stabilität zwischen nominalem und sicherem Regler offen</td><td>gültige, nicht konservative Menge schwer; Störungen und Stellgrenzen nicht behandelt</td><td>least restrictive nicht berechenbar; Zittern; CBF-Synthese offen; perfekte Wahrnehmung vorausgesetzt</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 4 und 5 (2024) vollständig und der Schluss von Vorlesung 3 (2025); Bajcsys Notizen zu Vorlesung 2 (Seiten 5 bis 8); der Artikel von Hsu, Hu und Fisac, Abschnitte 2.3, 3, 4 und die Korollare 1.1 bis 1.4; die Vortragsfolien „Scaling Robot Safety“ zu SPARK (Folie 35, wegen eines Fotos nicht eingebettet).</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Gefilterter Regelkreis</b></td><td>Kapitel 4 und 5: Falsifikation durch Optimierung und Planung (folgt)</td><td>Der Filter ist eine Policy; ihre Fehler sucht man wie jede andere, mit Störungen im Modell, in der Abtastung und am Rand der Menge</td></tr>
+        <tr><td><b>Sichere Menge des Filters</b></td><td>Kapitel 8 und 9: Erreichbarkeitsanalyse (folgt)</td><td>Vorwärts erreichbare Mengen bestätigen, dass die Menge <span class="m">{φ ≤ 0}</span> unter dem Filter invariant ist</td></tr>
+        <tr><td><b>Monitor <span class="m">Δ(x, u)</span></b></td><td>Kapitel 12: Laufzeitüberwachung (folgt)</td><td>Der Monitor ist ein Laufzeitmonitor mit Eingriffsrecht; Teil I prüft, ob er je zu spät anschlägt</td></tr>
+        <tr><td><b>Modell <span class="m">f</span>, <span class="m">g</span> im Filter</b></td><td>Kapitel 2: Systemmodellierung und Modellvalidierung</td><td>Die Garantie gilt relativ zum Modell; Teil I misst, wie gut das Modell kalibriert ist</td></tr>
+        <tr><td><b>Eingriffsrate, Schlupf, unlösbare Takte</b></td><td>Kapitel 6 und 7: Fehlerverteilung, Wahrscheinlichkeit schätzen (folgt)</td><td>Statt seltener Fehler zählt man häufige Eingriffe; dieselben Schätzer, bessere Statistik</td></tr>
+        <tr><td><b>Humanoid mit Mensch im Arbeitsraum</b></td><td>Kapitel 2: Unsicherheit als Menge statt Verteilung</td><td><span class="m">φ</span> hängt vom Menschen ab; der Filter braucht eine Vorhersage, und Teil I prüft, wie oft sie bricht</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Den Filter falsifizieren, nicht die Policy</b><p>Kapitel 4 und 5 suchen Störungen, die eine Policy scheitern lassen. Auf den gefilterten Kreis angewandt, sucht man Modellabweichungen, Latenzen und Zustände am Rand, bei denen Schlupf <span class="m">δ &gt; 0</span> oder ein unlösbarer Takt auftritt. Das Ergebnis ist eine Karte der Zustände, in denen die Garantie bricht, statt einer Fehlerwahrscheinlichkeit.</p></div>
+    <div class="note idea"><b class="h"><span class="m">λ</span> als Funktion der Unsicherheit</b><p><span class="m">α(h) = λ·h</span> mit festem <span class="m">λ</span> ignoriert, dass Modell und Messung mal besser, mal schlechter sind. Ein <span class="m">λ(x)</span>, das mit der Unsicherheit aus Lektion 8 sinkt, würde den Filter dort vorsichtiger machen, wo das Modell wackelt, und sonst durchlässig lassen. Die Frage ist, ob die Garantie aus Hsus Korollar 1.2 dann noch gilt.</p></div>
+    <div class="note idea"><b class="h">Humanoiden-Arm mit Mensch: relative Ordnung und Vorhersage</b><p>Am Arm wirkt das Drehmoment auf die Gelenkbeschleunigung, der Abstand zum Menschen hängt von Gelenkwinkeln und Menschbewegung ab. Der Index braucht die erste Ableitung des Abstands, der Filter eine Vorhersage von <span class="m">x<sub>H</sub></span> einen Takt voraus (Liu, 2014). Welche Vorhersagefehler kann die Reserve <span class="m">η</span> schlucken, und ab wann muss sie in Lektion 5 zur Störschranke werden?</p></div>
+    <div class="note idea"><b class="h">Eingriffsrate als Betriebsmetrik</b><p>Ein Humanoid, der tausend Stunden läuft, erzeugt Millionen Takte mit Monitorwerten. Die Verteilung von <span class="m">h</span>, der Eingriffe und der Schlupfereignisse über Aufgaben und Zustandsregionen ist ein Datensatz, den Teil I (Kapitel 6 und 7) auswerten kann, ohne einen einzigen Fehler zu brauchen.</p></div>
+    <div class="note idea"><b class="h">Filterbewusste Policy für den Humanoiden</b><p>SHARP und die Belohnung mit Wertfunktion gibt es für Fahrzeuge. Für einen Humanoiden, dessen Policy ein Diffusions-Modell ist, wäre die Frage: Kann man die Eingriffe des Filters als Trainingssignal zurückspielen, sodass die Policy seltener am Rand drängt, ohne die Trennung von Sicherheit und Aufgabe aufzugeben?</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Projektion von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Punktroboter <span class="m">ṗ = u</span> bei <span class="m">p = (3, 0,5)</span>, Hindernis in <span class="m">o = (4, 0)</span>, <span class="m">d<sub>min</sub> = 1,2</span>, <span class="m">η = 0,3</span>. Nominal <span class="m">u<sub>ref</sub> = (1, 0)</span>. (1) Berechne <span class="m">d</span>, <span class="m">φ</span> und <span class="m">e = (p − o)/d</span>. (2) Prüfe die Bedingung −<span class="m">e<sup>T</sup>·u<sub>ref</sub> ≤ −η</span>. (3) Falls verletzt: projiziere und gib <span class="m">u</span> an. (4) Zeige, dass das neue <span class="m">u</span> die Bedingung mit Gleichheit erfüllt.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p><span class="m">p − o = (−1, 0,5)</span>, <span class="m">d = √1,25 ≈ 1,118</span>, <span class="m m-wrap">φ = 1,2 − 1,118 = 0,082 &gt; 0</span>: außerhalb, eingreifen. <span class="m">e ≈ (−0,894, 0,447)</span>.</p>
+<span class="eq">a·u<sub>ref</sub> = −e<sup>T</sup>·u<sub>ref</sub> = 0,894 &gt; −0,3</span>
+<span class="eq">u = u<sub>ref</sub> − (0,894 + 0,3)·(−e) = (1, 0) + 1,194·(−0,894, 0,447) ≈ (−0,068, 0,534)</span>
+<p>Probe nach Konstruktion: −<span class="m m-wrap">e<sup>T</sup>·u = a·u<sub>ref</sub> − (a·u<sub>ref</sub> + η) = −η = −0,3</span>. Der Roboter weicht mit 0,3 m/s radial zurück und behält die Tangentialkomponente 0,447·1 ≈ 0,447 m/s entlang des Kreises.</p>
+        <pre>import numpy as np
+p, o, dmin, eta, ur = np.array([3, .5]), np.array([4, 0]), 1.2, .3, np.array([1., 0])
+e = (p - o) / np.linalg.norm(p - o); a = -e
+u = ur if a @ ur &lt;= -eta else ur - (a @ ur + eta) * a
+print(u, a @ u)      # [-0.068  0.534] -0.3</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · CBF-QP in einer Dimension mit λ-Durchlauf (45 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Simuliere das Fahrzeug aus dem Labor <span class="m m-wrap">(ḋ = −v, v̇ = u, |u| ≤ 4, Δt = 0,05)</span> mit nominalem <span class="m">u<sub>ref</sub> = 1</span> bis <span class="m">v = 5</span>, Index <span class="m">h = d − 1 − v</span>, CBF-Bedingung −<span class="m">v − u ≥ −λh</span>. (1) Für <span class="m">λ ∈ {0,5; 1; 2; 5; 10; 30}</span>: kleinster Abstand, Eingriffsrate, Zahl der geklippten Schritte. (2) Ab welchem <span class="m">λ</span> wird <span class="m">h</span> negativ, und wie passt das zu <span class="m">λ &lt; 1/Δt</span>? (3) Ersetze die harte Nebenbedingung durch eine mit Schlupf <span class="m">(min (u − u<sub>ref</sub>)² + 1000·δ²)</span> und zähle Takte mit <span class="m">δ &gt; 0</span>. (4) Bonus: Variiere <span class="m">Δt</span> bei festem <span class="m">λ = 10</span>.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>In einer Dimension ist das QP <span class="m">u = min(u<sub>ref</sub>, λh − v)</span>, geklippt auf [−4, 4]. Kleines <span class="m">λ</span> bremst früh (hohe Rate, kleine Eingriffe, großer Mindestabstand), großes <span class="m">λ</span> spät; ab etwa <span class="m">λ = 20 = 1/Δt</span> sinkt <span class="m">h</span> zwischen zwei Takten unter null. Mit Schlupf verschwindet die Meldung „geklippt“, dafür ist <span class="m">δ &gt; 0</span> genau in den Takten, in denen vorher geklippt wurde.</p>
+        <pre>def lauf(lam, dt=0.05, amax=4, T=25):
+    d, v, n, clip, hmin, N = 8.0, 2.0, 0, 0, 9e9, 0
+    while N*dt &lt; T and d &gt; 0:
+        ur = 1.0 if v &lt; 5 else 0.0
+        h = d - 1 - v; ub = lam*h - v
+        u = min(ur, ub); u2 = max(-amax, min(amax, u))
+        clip += u2 != u; n += u2 != ur; u = u2
+        v = max(0, v + u*dt); d -= v*dt; N += 1; hmin = min(hmin, d - 1 - v)
+    return round(d, 3), round(n/N, 3), clip, round(hmin, 3)
+for lam in (0.5, 1, 2, 5, 10, 30): print(lam, lauf(lam))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Model-Predictive Shielding mit Brems-Rückfall (60 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Baue für dasselbe Fahrzeug einen Rollout-Filter: Rückfallpolitik <span class="m">π<sub>fb</sub> = −a<sub>max</sub></span>, Endmenge <span class="m">Ω = {v = 0, d ≥ 1}</span>, Horizont <span class="m">H</span> Takte. Monitor: Nach dem Vorschlag <span class="m">u<sub>ref</sub></span> einen Schritt, dann <span class="m">H − 1</span> Schritte bremsen; bestanden, wenn nie <span class="m">d &lt; 1</span> und am Ende <span class="m">v = 0</span>. Eingriff: sonst <span class="m">u = −a<sub>max</sub></span>. (1) Vergleiche kleinsten Abstand und Eingriffsrate mit dem CBF-QP aus Übung 2 für <span class="m">H ∈ {5, 20, 100}</span>. (2) Was passiert mit zu kleinem <span class="m">H</span>, und warum ist das trotzdem sicher? (3) Mache das Modell im Filter um 10 % optimistisch, <span class="m">a<sub>max</sub></span> im Rollout 4,4 statt 4, und miss, ob die Zone verletzt wird. (4) Bonus: In SPARK heißt dieser Baustein „Safety Algorithm“ und lässt sich gegen SSA und CBF austauschen; überlege, welche der drei Varianten am wenigsten Rechenzeit pro Takt braucht und welche am wenigsten Modellwissen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit großem <span class="m">H</span> ist der Monitor exakt die Bremswegkurve <span class="m">d − 1 ≥ v²/(2a<sub>max</sub>)</span>, also die größte haltbare Menge: least restrictive, weniger Eingriffe als jedes CBF-QP. Mit kleinem <span class="m">H</span> kann der Rollout nicht bis <span class="m">v = 0</span> kommen, der Monitor fällt dauernd durch, das Fahrzeug fährt nur langsam: sicher, aber eingefroren. Das optimistische Modell lässt die Bahn um den Fehler im Bremsweg, hier etwa 10 %, in die Zone laufen: Garantie nur relativ zum Modell.</p>
+        <pre>def monitor(d, v, ur, H, dt=0.05, amax=4, a_model=4):
+    v2 = max(0, v + ur*dt); d2 = d - v2*dt
+    for _ in range(H - 1):
+        if d2 &lt; 1: return False
+        v2 = max(0, v2 - a_model*dt); d2 -= v2*dt
+    return d2 &gt;= 1 and v2 == 0
+def lauf(H, a_model=4, dt=0.05, amax=4, T=25):
+    d, v, n, N = 8.0, 2.0, 0, 0
+    while N*dt &lt; T and d &gt; 0:
+        ur = 1.0 if v &lt; 5 else 0.0
+        u = ur if monitor(d, v, ur, H, dt, amax, a_model) else -amax
+        n += u != ur; v = max(0, v + u*dt); d -= v*dt; N += 1
+    return round(d, 3), round(n/N, 3)
+for H in (5, 20, 100): print(H, lauf(H), lauf(H, a_model=4.4))</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Sicherheitsfilter</td><td>safety filter</td><td>Prozess zwischen Policy und Roboter, der Befehle prüft und ändert</td></tr>
+        <tr><td>die Aufgaben-Policy, nominale Policy</td><td>task policy, nominal policy</td><td>liefert den Vorschlag <span class="m">u<sub>ref</sub></span>, ohne Sicherheit zu kennen</td></tr>
+        <tr><td>der Sicherheitsmonitor</td><td>safety monitor</td><td><span class="m">Δ(x, u) ≥ 0</span> verspricht: nach <span class="m">u</span> kann der Rückfall noch retten</td></tr>
+        <tr><td>der Eingriff</td><td>intervention</td><td>Umschalten oder Optimieren, wenn der Monitor ablehnt</td></tr>
+        <tr><td>die Rückfallpolitik</td><td>fallback policy</td><td>hält Sicherheit aus eigener Kraft; muss nie laufen</td></tr>
+        <tr><td>so wenig einschränkend wie möglich</td><td>least restrictive</td><td>Eingriff nur bei Befehlen, die die Menge sofort verlassen</td></tr>
+        <tr><td>die Menge sicherer Stellgrößen</td><td>set of safe control</td><td><span class="m">U<sub>S</sub>(x)</span>, bei affiner Dynamik ein Halbraum</td></tr>
+        <tr><td>die Lie-Ableitung</td><td>Lie derivative</td><td><span class="m">L<sub>f</sub>φ = (∂φ/∂x)·f</span>, Änderung von <span class="m">φ</span> entlang des Felds</td></tr>
+        <tr><td>die Projektion</td><td>projection</td><td>nächster Punkt der erlaubten Menge zum Vorschlag</td></tr>
+        <tr><td>das quadratische Programm</td><td>quadratic program (QP)</td><td>quadratisches Ziel, lineare Nebenbedingungen; schnell lösbar</td></tr>
+        <tr><td>die Kontroll-Barrierefunktion</td><td>control barrier function (CBF)</td><td><span class="m">h ≥ 0</span> innen, Bedingung <span class="m">ḣ ≥ −α(h)</span> überall</td></tr>
+        <tr><td>die Klasse-K-Funktion</td><td>class-K function</td><td>stetig, streng wachsend, <span class="m">α(0) = 0</span>; meist <span class="m">λ·h</span></td></tr>
+        <tr><td>der Umschaltfilter</td><td>switching filter</td><td>Policy oder Rückfall, nichts dazwischen</td></tr>
+        <tr><td>das Zittern</td><td>control chatter</td><td>schnelles Hin und Her am Rand bei unstetigem Eingriff</td></tr>
+        <tr><td>die Abschirmung, Shielding</td><td>(model predictive) shielding</td><td>Rollout der Rückfallpolitik als Monitor, Umschalten als Eingriff</td></tr>
+        <tr><td>die Endmenge</td><td>terminal safe set</td><td>kleine, unter dem Rückfall invariante Menge, in der der Rollout enden muss</td></tr>
+        <tr><td>die Realisierbarkeit, Lösbarkeit</td><td>feasibility</td><td><span class="m">U<sub>S</sub>(x) ∩ Ω</span> ≠ ∅; sonst meldet der Löser „unlösbar“</td></tr>
+        <tr><td>die Schlupfvariable</td><td>slack variable</td><td><span class="m">δ ≥ 0</span> lockert die Nebenbedingung; <span class="m">δ &gt; 0</span> heißt Garantie weg</td></tr>
+        <tr><td>die Eingriffsrate</td><td>intervention rate</td><td>Anteil der Takte mit <span class="m">u ≠ u<sub>ref</sub></span></td></tr>
+        <tr><td>das Einfrieren des Roboters</td><td>freezing robot problem</td><td>Filter so konservativ, dass die Aufgabe liegen bleibt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 3 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-02.html">← Lektion 2</a>
+    <span class="eyebrow">Als Nächstes: <a href="teil2-lektion-04.html">Lektion 4 · Synthese sicherer Regler</a></span>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 4 und 5 (Folien 2024) und Vorlesung 3 (Folien 2025, C. Liu) · Vortrag „Scaling Robot Safety“ (Folien) · CMU 16-886, Vorlesung 2 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023) · SPARK (Intelligent Control Lab). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege wertet 10 000 Takte eines Pick-and-Place-Laufs aus: Der Filter hat kein einziges Mal eingegriffen. Er schlägt vor, ihn aus dem Stapel zu nehmen. Was folgt?', opts: ['Er hat recht: Ein Filter, der nie eingreift, kostet nur Rechenzeit', 'Die Policy blieb innen; der Filter wirkt nur am Rand und ist für den seltenen Fall da', 'Der Monitor ist defekt, sonst hätte er in 10 000 Takten mindestens einmal angeschlagen', 'Die Menge ist zu groß gewählt und muss so weit verkleinert werden, bis er eingreift'], a: 1, why: 'Least restrictive heißt: innen unsichtbar. Null Eingriffe sagen, dass die Aufgabe die Menge nicht berührt hat, nicht, dass der Filter überflüssig ist. Ob er im Ernstfall greift, prüft man gezielt (Teil I, Falsifikation), nicht über die Rate im Normalbetrieb.' },
+  { q: 'Das CBF-QP am Arm meldet „infeasible“ bei h = 0,1 und einer Drehmomentgrenze von 3 Nm. Was folgt?', opts: ['Die Policy war schlecht; ein anderer nominaler Befehl macht das QP wieder lösbar', 'Der Löser braucht mehr Iterationen oder eine bessere Startlösung', 'Menge oder Stellgrenze passen nicht zusammen: U_S(x) ∩ Ω ist in diesem Zustand leer', 'λ auf null setzen, dann ist die Nebenbedingung in jedem Zustand erfüllbar'], a: 2, why: 'Unlösbar heißt: Kein erlaubtes u erfüllt die Bedingung, egal welcher Vorschlag kam. Das ist eine Eigenschaft von h und Ω, nicht des Lösers. Die Reparatur liegt im Entwurf der Menge (k, c, n) oder in ehrlicheren Stellgrenzen; Schlupf hält den Löser am Laufen, aber ohne Garantie.' },
+  { q: 'Du erhöhst λ in α(h) = λ·h von 1 auf 10. Im Labor ändert sich die Bahn. Was folgt für das Verhalten am Rand?', opts: ['Später und härter: Die Bahn rückt an die Grenze, die Stellgrößen werden größer', 'Der Filter greift früher und sanfter ein; die Bahn bleibt weiter von der Grenze weg', 'Die Eingriffsrate steigt, weil die Bedingung in mehr Zuständen bindet', 'Nichts am Rand; λ wirkt nur im Inneren der Menge und ändert die Konvergenzrate'], a: 0, why: 'ḣ ≥ −λh erlaubt bei großem λ eine schnelle Abnahme von h, solange h noch groß ist; die Bedingung bindet erst nahe am Rand. Großes λ heißt aggressiv und nah am Rand, kleines λ vorsichtig und früh. Mit λ → ∞ wird aus dem CBF-QP der Umschaltfilter.' },
+  { q: 'Reserve h = 0,2, Takt Δt = 0,1 s, λ = 15. Jeder Takt erfüllt ḣ ≥ −λh, trotzdem meldet der Logger h = −0,1. Was folgt?', opts: ['Ein Messfehler; bei erfüllter Ungleichung kann h nicht negativ werden', 'Die Nebenbedingung war falsch programmiert, vermutlich mit vertauschtem Vorzeichen', 'Die Policy hat zwischen zwei Takten einen zweiten Befehl geschickt', 'Abtastung frisst Reserve: ḣ = −3 über 0,1 s; es muss λ < 1/Δt = 10 gelten'], a: 3, why: 'Hsus Korollar 1.2: Die Garantie gilt nur für α(a) < a/Δt. Mit λ = 15 darf h in einem Takt um 0,3 fallen, mehr als die Reserve 0,2. Die Ungleichung ist pro Takt erfüllt, die Menge trotzdem verlassen. λ muss zur Taktrate passen, oder man schaut einen Schritt voraus.' },
+  { q: 'Das Modell im Filter nimmt Haftreibung an; der Boden ist nass, das Fahrzeug rutscht 10 % weiter. Der Filter hat in jedem Takt die Bedingung erfüllt, das Fahrzeug steht in der Zone. Was folgt?', opts: ['Der Filter war fehlerhaft implementiert; bei einem korrekt gelösten QP kann das nicht passieren', 'Die Garantie galt für das Modell, nicht für den Roboter; ohne Störschranke keine Robustheit', 'Die Abtastrate war zu niedrig; mit 1 kHz hätte der Filter rechtzeitig gebremst', 'Der nominale Regler hätte früher bremsen müssen; der Filter ist nur die letzte Instanz'], a: 1, why: 'Projektion, QP und Rollout rechnen mit f und g. Ist das Modell optimistisch, gilt die Ungleichung für das Modell. Bajcsy und Hsu sagen beide, dass der einfache CBF-Rahmen Störungen nicht robust behandelt; Lektion 5 fügt die Störschranke d ∈ D hinzu.' },
+  { q: 'Ein Humanoiden-Arm soll d(Hand, Mensch) ≥ d_min halten. φ hängt von x_H ab, der Roboter steuert nur x_R. Du willst den Safe Set Algorithm einsetzen. Was folgt?', opts: ['Unmöglich; der Index darf nur vom Roboterzustand abhängen, sonst ist L_gφ undefiniert', 'Den Menschen als festes Hindernis behandeln; seine Bewegung ist im Takt vernachlässigbar', 'x_H einen Takt voraus vorhersagen, dann projizieren; die Vorhersage wird zur prüfbaren Annahme', 'Den Filter auf die Planerebene mit 10 Hz verlegen, damit die Vorhersage des Menschen genug Zeit hat'], a: 2, why: 'Liu beschreibt den SSA von 2014 genau so: Vorhersage des Menschen, dann Entscheidung. Der Term L_fφ enthält die Menschbewegung, L_gφ nur die Roboterwirkung. Die Vorhersage ist eine Annahme wie das Modell; ihre Fehler sucht Teil I, und Lektion 5 macht daraus eine Störschranke.' },
+  { q: 'Fahrzeug mit v = 3 m/s, k = 1 s, η = 0,5, u_ref = 1 m/s². Die Projektion liefert u = −3,5 m/s², die Stellgrenze ist 3 m/s². Was folgt?', opts: ['Geklippt auf −3 ist φ̇ = 0 statt −0,5: Die Vorgabe ist nicht realisierbar, k ist zu klein', 'Geklippt auf −3 ist φ̇ = −0,5 weiterhin erfüllt, weil die Projektion die Grenze kennt', 'Der nominale Befehl muss auf 0,5 gesenkt werden, dann passt die Projektion in die Grenze', 'η auf 0 setzen, dann reicht −3 für die Invarianzbedingung in jedem Zustand'], a: 0, why: 'φ̇ = v + k·u = 3 − 3 = 0 bei u = −3. Die Energie sinkt nicht mehr, nur die Invarianz hält gerade noch. Lius Mindestanforderung: U_S(x) ∩ Ω darf nicht leer sein, und das ist eine Frage des Entwurfs von k, nicht des Vorschlags. Mit k ≥ (v + η)/a_max wäre es realisierbar.' },
+  { q: 'Mit dem HJ-Umschaltfilter ruckelt der Roboter am Rand der Menge: Der Planer will nach außen, der Filter schaltet im Takt hin und her. Was folgt?', opts: ['Die Wertfunktion V ist falsch berechnet; mit korrekt berechnetem V gäbe es kein Zittern am Rand', 'Die Menge ist zu klein; vergrößern, bis der Planer nicht mehr an den Rand kommt', 'Das Gitter von V war zu grob; mit feinerem Gitter wird die Umschaltung glatt', 'Typisch für Umschaltfilter: weicher Eingriff (CBF-QP mit V als h) oder filterbewusster Planer'], a: 3, why: 'Hsu beschreibt das Zittern als Folge des binären Eingriffs bei einer Policy, die dauerhaft hinaus will. Die Lösungen: V als CBF im weichen QP verwenden (V ist eine gültige CBF, wenn differenzierbar) oder die Policy filterbewusst machen (SHARP, Wertfunktion in der Belohnung).' },
+  { q: 'Model-Predictive Shielding mit Rückfall „bremsen“: Im Takt k lehnt der Monitor den Vorschlag ab. Welcher Befehl wird ausgeführt, und warum ist das sicher?', opts: ['Der Vorschlag mit halbierter Stellgröße; Halbieren ist in der Regel konservativ genug', 'Die Rückfallpolitik, deren Rettung schon im Takt k − 1 geprüft wurde: rekursive Garantie', 'Ein neuer Vorschlag der Policy; sie wird so lange befragt, bis der Monitor besteht', 'Stillstand (u = 0), weil der Stillstand immer in der Endmenge liegt'], a: 1, why: 'Der Monitor hat im vorigen Takt bestätigt, dass die Rückfallpolitik vom jetzigen Zustand aus in die Endmenge führt. Deshalb ist sie jetzt sicher ausführbar, ohne neue Rechnung. Die Policy mehrfach zu befragen hilft nicht, und u = 0 ist nur sicher, wenn der Zustand schon in der Endmenge liegt.' },
+  { q: 'Im Labor friert der Punktroboter mit dem Rückfall „Anhalten“ vor dem Hindernis ein und kommt nie an; mit Projektion kommt er an. Beide verletzen die Menge nie. Was folgt?', opts: ['Der Rückfall „Anhalten“ ist unsicher, weil der Roboter am Rand stehen bleibt', 'Die Projektion ist unsicher, weil sie den Roboter entlang des Randes fahren lässt', 'Beide sind sicher; „Anhalten“ ist nicht least restrictive und blockiert die Aufgabe', 'Die Projektion schummelt, weil sie den Sicherheitsabstand im Bogen unterschreitet'], a: 2, why: 'Sicherheit ist Invarianz, nicht Fortschritt. Der Umschaltfilter mit Anhalten hält die Menge, verweigert aber jeden Befehl mit radialer Komponente nach innen; die Projektion verwirft nur diese Komponente und lässt die tangentiale durch. Hsu nennt die erste Situation das Freezing-Robot-Problem.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const pct = (n, N) => n + ' (' + de(100 * n / Math.max(1, N), 0) + ' %)';
+
+  /* --- Labor 1: Punktroboter am kreisförmigen Hindernis, Projektion (SSA) gegen Umschaltfilter mit Rückfall "Anhalten" --- */
+  const proj = $('#proj');
+  if (proj) {
+    const svg = $('#proj-svg'), W = 640, H = 300, S = 80, OX = 0, OY = H / 2;      // 80 px per metre, world x in [0, 8], y in [-1.875, 1.875]
+    const O = [4, 0], R = 0.8, G = [7.5, 0], UMAX = 2, ETA = 0.3, DT = 0.02, T = 24;
+    const X = x => OX + x * S, Y = y => OY - y * S;
+    const draw = () => {
+      const margin = +$('#proj-margin').value, kp = +$('#proj-kp').value, y0 = +$('#proj-y0').value, stop = $('#proj-stop').checked;
+      $('#proj-margin-out').textContent = de(margin, 2); $('#proj-kp-out').textContent = de(kp, 2); $('#proj-y0-out').textContent = de(y0, 2);
+      const DMIN = R + margin;
+      let p = [0.5, y0], n = 0, N = 0, dmin = 9e9, tgoal = null, tfirst = null, vmax = 0, pts = [], marks = [], backOnly = 0;
+      for (let i = 0; i < T / DT; i++) {
+        if (i % 5 === 0) pts.push([p[0], p[1]]);
+        let ur = [kp * (G[0] - p[0]), kp * (G[1] - p[1])];
+        let nr = Math.hypot(ur[0], ur[1]); if (nr > UMAX) { ur = [ur[0] * UMAX / nr, ur[1] * UMAX / nr]; nr = UMAX; }
+        let u = ur, hit = false;
+        // one-step lookahead: would the nominal step bring φ = d_min − d to zero or above?
+        const pn = [p[0] + ur[0] * DT, p[1] + ur[1] * DT];
+        const dn = Math.hypot(pn[0] - O[0], pn[1] - O[1]);
+        if (DMIN - dn >= 0) {
+          if (stop) { u = [0, 0]; hit = true; }
+          else {
+            const d = Math.hypot(p[0] - O[0], p[1] - O[1]), e = [(p[0] - O[0]) / d, (p[1] - O[1]) / d];
+            const a = -(e[0] * ur[0] + e[1] * ur[1]);                     // L_gφ · u_ref, with L_gφ = −eᵀ and ‖L_gφ‖ = 1
+            if (a > -ETA) {
+              u = [ur[0] + (a + ETA) * e[0], ur[1] + (a + ETA) * e[1]];      // projection onto the half-space −eᵀu ≤ −η
+              const nu = Math.hypot(u[0], u[1]); if (nu > UMAX) u = [u[0] * UMAX / nu, u[1] * UMAX / nu];
+              hit = true;
+              if (Math.abs(u[0] * e[1] - u[1] * e[0]) < 1e-3) backOnly++;  // no tangential component: pure retreat
+            }
+          }
+        }
+        if (hit) { n++; if (tfirst === null) tfirst = i * DT; if (i % 5 === 0) marks.push([p[0], p[1]]); }
+        N++;
+        p = [p[0] + u[0] * DT, p[1] + u[1] * DT];
+        vmax = Math.max(vmax, Math.hypot(u[0], u[1]));
+        dmin = Math.min(dmin, Math.hypot(p[0] - O[0], p[1] - O[1]) - R);
+        if (tgoal === null && Math.hypot(p[0] - G[0], p[1] - G[1]) < 0.15) { tgoal = (i + 1) * DT; pts.push([p[0], p[1]]); break; }
+      }
+      if (tgoal === null) pts.push([p[0], p[1]]);
+      // drawing
+      svg.replaceChildren();
+      svg.append(el('rect', { x: 0, y: 0, width: W, height: H, class: 's-box' }),
+        el('circle', { cx: X(O[0]), cy: Y(O[1]), r: DMIN * S, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+        el('circle', { cx: X(O[0]), cy: Y(O[1]), r: R * S, class: 's-fail' }),
+        el('text', { x: X(O[0]), y: Y(O[1]) + 4, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Hindernis'),
+        el('text', { x: X(O[0]), y: Y(-DMIN) + 14, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--accent)' }, 'φ = 0'),
+        el('circle', { cx: X(G[0]), cy: Y(G[1]), r: 6, class: 's-safe' }), el('text', { x: X(G[0]), y: Y(G[1]) - 12, 'text-anchor': 'middle', class: 't-sm' }, 'Ziel'),
+        el('circle', { cx: X(0.5), cy: Y(y0), r: 4, fill: 'var(--ink)' }), el('text', { x: X(0.5), y: Y(y0) - 10, 'text-anchor': 'middle', class: 't-sm' }, 'Start'));
+      svg.append(el('polyline', { points: pts.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' '), class: 'traj ' + (dmin < margin - 1e-6 ? 'bad' : 'ok') }));
+      marks.forEach(q => svg.append(el('circle', { cx: X(q[0]).toFixed(1), cy: Y(q[1]).toFixed(1), r: 2.2, fill: 'var(--accent)' })));
+      svg.append(el('text', { x: 10, y: H - 10, class: 't-sm s-muted' }, 'Punkte: Takte mit Eingriff · gestrichelt: Sicherheitskreis d_min = r + Abstand'));
+      // readouts
+      $('#proj-n').textContent = pct(n, N); $('#proj-min').textContent = de(Math.max(0, dmin), 2);
+      $('#proj-t').textContent = tgoal === null ? 'nicht erreicht' : de(tgoal, 1); $('#proj-first').textContent = tfirst === null ? 'nie' : de(tfirst, 2); $('#proj-vmax').textContent = de(vmax, 2);
+      let msg;
+      if (stop) msg = tgoal === null ? 'Der Umschaltfilter mit Rückfall „Anhalten“ hält die Menge, aber der nominale Befehl zeigt weiter ins Hindernis: In jedem Takt wird er abgelehnt, der Roboter friert ' + de(Math.max(0, dmin), 2) + ' m vor dem Rand ein. Sicher, aber nicht least restrictive.' : 'Der Rückfall „Anhalten“ wurde nie gebraucht: Der Start liegt so weit seitlich, dass die gerade Bahn den Sicherheitskreis verfehlt.';
+      else if (tgoal === null) msg = backOnly > 0.5 * n ? 'Sattelpunkt: Mit Versatz 0 zeigt u_ref genau radial ins Hindernis. Die Projektion verwirft die ganze Radialkomponente und lässt nur ein Zurückweichen mit η = 0,3 m/s übrig; es gibt keine Tangentialkomponente, die um das Hindernis herumführt. Ein kleiner Versatz löst das.' : 'Der Roboter kommt in 24 s nicht an: Die Verstärkung ist klein und der Bogen lang. Erhöhe k_p oder verkleinere den Sicherheitsabstand.';
+      else msg = n === 0 ? 'Kein Eingriff: Die gerade Bahn verfehlt den Sicherheitskreis. Der Filter war in jedem Takt unsichtbar.' : 'Die Projektion verwirft nur die Radialkomponente von u_ref; die Tangentialkomponente bleibt, und der Roboter gleitet am Kreis entlang. ' + n + ' von ' + N + ' Takten wurden geändert, alle auf dem Bogen; davor und danach ist u = u_ref.';
+      $('#proj-msg').textContent = msg;
+    };
+    ['margin', 'kp', 'y0'].forEach(i => $('#proj-' + i).addEventListener('input', draw));
+    $('#proj-stop').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 2: bremsendes Fahrzeug im Phasenporträt, Safe Set Algorithm gegen CBF-QP mit demselben Index --- */
+  const cbf = $('#cbf');
+  if (cbf) {
+    const svg = $('#cbf-svg'), W = 640, H = 300, P = 44, DMAX = 12, VMAX = 6, DMIN = 1, ETA = 0.5, ANOM = 1, VZIEL = 5, T = 25, DT = 0.05;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const draw = () => {
+      const d0 = +$('#cbf-d0').value, v0 = +$('#cbf-v0').value, amax = +$('#cbf-a').value, k = +$('#cbf-k').value, lam = +$('#cbf-alpha').value, qp = $('#cbf-mode').checked;
+      $('#cbf-d0-out').textContent = de(d0, 1); $('#cbf-v0-out').textContent = de(v0, 1); $('#cbf-a-out').textContent = de(amax, 1); $('#cbf-k-out').textContent = de(k, 2); $('#cbf-alpha-out').textContent = de(lam, 1);
+      let d = d0, v = v0, t = 0, dmin = d0, pts = [], marks = [], hit = false, zone = false, n = 0, N = 0, ninf = 0, i = 0;
+      while (t < T && d > 0) {
+        if (i % 2 === 0) pts.push([d, v]);
+        const ur = v < VZIEL ? ANOM : 0; let u = ur, soll = ur;
+        if (qp) {
+          const h = d - DMIN - k * v, ub = (lam * h - v) / k;                   // ḣ = −v − k·u ≥ −λ·h  ⇔  u ≤ (λh − v)/k
+          if (ur > ub) soll = ub;
+        } else {
+          const vn = Math.max(0, v + ur * DT), phiNext = DMIN - (d - vn * DT) + k * vn;   // φ after the nominal step
+          if (phiNext >= 0) soll = (-ETA - v) / k;                                        // φ̇ = v + k·u = −η
+        }
+        u = clip(soll, -amax, amax); if (u !== soll) ninf++;
+        if (Math.abs(u - ur) > 1e-9) { n++; if (i % 2 === 0) marks.push([d, v]); }
+        N++; i++;
+        v = Math.max(0, v + u * DT); d -= v * DT; t += DT;
+        dmin = Math.min(dmin, d); if (d < DMIN) zone = true;
+      }
+      if (d <= 0) { hit = true; dmin = 0; pts.push([0, v]); } else pts.push([d, v]);
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, 'text-anchor': 'start', class: 't-sm s-muted' }, 'v in m/s'));
+      for (let dd = 2; dd <= DMAX; dd += 2) svg.append(el('text', { x: X(dd), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, dd));
+      for (let vv = 1; vv <= VMAX; vv += 1) svg.append(el('text', { x: P - 6, y: Y(vv) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, vv));
+      let lim = '';
+      for (let dd = DMIN; dd <= DMAX; dd += 0.1) { const vv = Math.sqrt(2 * amax * (dd - DMIN)); if (vv <= VMAX) lim += X(dd).toFixed(1) + ',' + Y(vv).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: lim, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+        el('text', { x: X(DMAX) - 4, y: Y(Math.min(VMAX, Math.sqrt(2 * amax * (DMAX - DMIN)))) - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'wahre Grenze √(2a(d − d_min))'));
+      const dEnd = Math.min(DMAX, DMIN + k * VMAX);
+      svg.append(el('line', { x1: X(DMIN), y1: Y(0), x2: X(dEnd), y2: Y((dEnd - DMIN) / k), stroke: 'var(--accent)', 'stroke-width': 2 }),
+        el('text', { x: X(dEnd) - 4, y: Y((dEnd - DMIN) / k) + 14, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, qp ? 'h = 0 (φ = 0)' : 'φ = 0'));
+      svg.append(el('polyline', { points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1], VMAX)).toFixed(1)).join(' '), class: 'traj ' + (zone ? 'bad' : 'ok') }),
+        el('circle', { cx: X(d0), cy: Y(v0), r: 4, fill: 'var(--ink)' }));
+      marks.forEach(p => svg.append(el('circle', { cx: X(p[0]).toFixed(1), cy: Y(Math.min(p[1], VMAX)).toFixed(1), r: 2.2, fill: 'var(--accent)' })));
+      if (hit) svg.append(el('text', { x: X(DMIN) + 8, y: Y(VMAX) + 40, class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      svg.append(el('text', { x: X(DMAX) - 4, y: Y(0) - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, qp ? 'CBF-QP, λ = ' + de(lam, 1) : 'Safe Set Algorithm, η = 0,5'));
+      $('#cbf-n').textContent = pct(n, N); $('#cbf-min').textContent = de(dmin, 2); $('#cbf-inf').textContent = String(ninf);
+      $('#cbf-urteil').textContent = hit ? 'Kollision' : zone ? 'Zone verletzt' : 'Sicher';
+      let msg;
+      if (zone) msg = ninf ? 'In ' + ninf + ' Takten war der geforderte Befehl kleiner als −a_max: U_S(x) ∩ Ω war leer. Die Menge {φ ≤ 0} passt nicht zur Stellgrenze; wähle k größer als (v + η)/a_max oder a_max größer.' : 'Verletzung trotz lösbarer Takte: Hier reicht die Vorausschau von einem Takt nicht, weil die Geschwindigkeit innerhalb des Takts noch wächst. Kleinere Schritte oder mehr Reserve.';
+      else if (qp) msg = 'Das CBF-QP bindet in jedem Takt mit u ≤ (λh − v)/k. ' + (n ? 'Es greift schon bei h > 0 ein, deshalb biegt die Bahn vor der Geraden ab; ' + n + ' Takte wurden geändert' + (ninf ? ', davon ' + ninf + ' nur bis zur Stellgrenze' : '') + '. Größeres λ rückt die Bahn an die Gerade und senkt die Zahl der Eingriffe.' : 'Mit diesem Start und λ = ' + de(lam, 1) + ' bindet die Bedingung nie: Die Bahn bleibt von selbst unter der Geraden.');
+      else msg = n ? 'Der Safe Set Algorithm lässt u_ref durch, bis der nächste Takt φ ≥ 0 brächte, und hält dann φ̇ = −η: Die Bahn trifft die Gerade und gleitet an ihr entlang. Alle ' + n + ' Eingriffe liegen auf der Geraden' + (ninf ? '; in ' + ninf + ' Takten hat a_max die Vorgabe begrenzt, ohne dass die Menge fiel' : '') + '.' : 'Kein Eingriff: Die Bahn erreicht die Gerade φ = 0 nicht. Erhöhe v₀ oder verringere d₀.';
+      $('#cbf-msg').textContent = msg;
+    };
+    ['d0', 'v0', 'a', 'k', 'alpha'].forEach(i => $('#cbf-' + i).addEventListener('input', draw));
+    $('#cbf-mode').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 5 · Robuste Sicherheit und Hamilton-Jacobi</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-5">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-04.html">← Lektion 4</a> · <span class="eyebrow">Teil II · Lektion 5 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil F · Robustheit, Planung, Lernen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Robuste Sicherheit und Hamilton-Jacobi</h1>
+    <p class="lead">Störungen als Gegenspieler: Erreichbarkeit rückwärts, Wertfunktion, Fluch der Dimension. Bisher kannte das Modell die Dynamik exakt. Diese Lektion lässt einen zweiten Spieler zu, der an jedem Schritt das Schlimmste tut, was Wind, Reibung oder ein Mensch tun könnten, und rechnet aus, welche Zustände der Regler trotzdem halten kann.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 8 und 9 · Erreichbarkeit linear und nichtlinear: Dort läuft die erreichbare Menge vorwärts aus einer Startmenge, um einen Regler zu beweisen. Hier läuft sie rückwärts aus der Fehlermenge, um den Regler zu entwerfen. Dieselbe Rechnung, zwei Richtungen. Kapitel 2 · Systemmodellierung: Dort ist die Störung eine Verteilung; hier wird sie eine Menge <span class="m">D</span>, und die Wahl dieser Menge entscheidet, ob die Garantie gilt.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Unsicherheit bekommt einen eigenen Eingang: ẋ = <span class="m">f(x, u, d)</span> mit <span class="m">d ∈ D</span>. <b>Robuste Sicherheit</b> nimmt nicht den Erwartungswert, sondern den <b>schlimmsten Fall</b>: Die Störung ist ein Gegenspieler, der Regler spielt ein <b>Nullsummenspiel</b> gegen sie.</span></li>
+      <li><span class="n">2</span><span>Der <b>robuste Rückwärts-Erreichbarkeitsschlauch</b> enthält alle Zustände, von denen aus die Störung das System in die Fehlermenge <span class="m">F</span> drücken kann, was auch immer der Regler tut. Die <b>Wertfunktion</b> <span class="m">V</span> misst den kleinsten künftigen Abstand zu <span class="m">F</span>: <span class="m">V ≥ 0</span> sicher bei Bajcsy, <span class="m">φ = −V</span> bei Liu.</span></li>
+      <li><span class="n">3</span><span>Die <b>Hamilton-Jacobi-Isaacs-Gleichung</b> ist die Bellman-Rekursion mit zwei Spielern: <span class="m">min</span> über die jetzige Verletzung, <span class="m">max</span> über <span class="m">u</span>, <span class="m">min</span> über <span class="m">d</span>. Entscheidend ist das <b>Informationsmuster</b>: Beide reagieren Schritt für Schritt, keiner kennt die Zukunft des anderen.</span></li>
+      <li><span class="n">4</span><span>Gerechnet wird auf einem <b>Gitter</b>: <span class="m">n</span> Punkte pro Achse, <span class="m">d</span> Achsen, also <span class="m">n<sup>d</sup></span> Zellen. Das ist der <b>Fluch der Dimension</b>: Ab etwa sechs Zustandsgrößen passt die Wertfunktion in keinen Speicher mehr. Ein Humanoid hat Dutzende.</span></li>
+      <li><span class="n">5</span><span>Der <b>robuste Filter</b> ist am wenigsten einschränkend: innen fährt der nominale Regler, am Rand <span class="m">V = 0</span> greift der optimale Gegen-Störungs-Regler. Die <b>Störschranke</b> <span class="m">D</span> ist die Annahme, an der alles hängt: zu klein, und die Garantie ist falsch; zu groß, und der Roboter erstarrt. Deshalb wird <span class="m">V</span> online nachgeführt oder nach einem Vertrauensparameter gestaffelt.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Phasenporträt des bremsenden Fahrzeugs: Abstand gegen Geschwindigkeit, verbotene Zone, Grenzkurve ohne Störung und nach außen verschobene Grenzkurve mit Störung als Gegenspieler">
+        <rect x="60" y="20" width="58" height="200" class="s-fail"/><text x="89" y="45" text-anchor="middle" class="t-sm s-muted">d &lt; d_min</text>
+        <line x1="60" y1="220" x2="760" y2="220" class="axis"/><line x1="60" y1="220" x2="60" y2="20" class="axis"/>
+        <text x="760" y="245" text-anchor="end" class="t-sm s-muted">Abstand d zum Hindernis</text><text x="40" y="30" text-anchor="end" class="t-sm s-muted">v</text>
+        <path d="M118 220 L148 167 L177 145 L206 129 L235 115 L264 102 L293 91 L322 81 L352 71 L381 62 L410 53 L439 45 L468 37 L498 30 L527 23 L760 23 L760 220 Z" fill="var(--safe-soft)" opacity=".6"/>
+        <path d="M118 220 L148 153 L177 126 L206 105 L235 87 L264 71 L293 57 L322 44 L352 31 L381 20" class="s-line" stroke-dasharray="6 4"/>
+        <path d="M118 220 L148 167 L177 145 L206 129 L235 115 L264 102 L293 91 L322 81 L352 71 L381 62 L410 53 L439 45 L468 37 L498 30 L527 23" stroke="var(--accent)" stroke-width="2.2" fill="none"/>
+        <text x="400" y="42" class="t-sm s-muted">ohne Störung: v = √(2·a_max·(d − d_min))</text>
+        <text x="756" y="124" text-anchor="end" class="t-sm" fill="var(--accent)">mit Störung |w| ≤ w_max: v = √(2·(a_max − w_max)·(d − d_min))</text>
+        <text x="560" y="180" text-anchor="middle" class="t-b">robust haltbar: V ≥ 0</text>
+        <circle cx="300" cy="70" r="6" fill="var(--fail)"/><text x="312" y="98" class="t-sm">ohne Störung sicher, gegen die Störung verloren</text>
+        <circle cx="150" cy="40" r="6" fill="var(--fail)"/><text x="162" y="44" class="t-sm">verloren, auch ohne Störung</text>
+      </svg>
+      </div>
+      <figcaption>Das Fahrzeug aus Lektion 2 mit einer Störung auf der Beschleunigung (eigene Zeichnung, <span class="m">a<sub>max</sub> = 4</span>, <span class="m">w<sub>max</sub> = 1,5</span>). Die gestrichelte Kurve ist die Grenze ohne Störung; die blaue ist die robuste Grenze, die der schlimmste Gegenwind nach rechts schiebt. Der Streifen dazwischen ist der Preis der Robustheit: Zustände, die ein naives Modell für sicher hält.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum Störungen ein Spiel sind<span class="oneline">Zwei Arten, Unsicherheit zu modellieren; ein zweiter Eingang d; der schlimmste Fall statt des Erwartungswerts.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lektion 2 bis 4 nahmen an, dass das System genau nach ẋ = <span class="m">f(x, u)</span> läuft. Bajcsy nennt das unrealistisch, schon wegen der Reibung, und unterscheidet zwei Arten, die Lücke zu modellieren:</p>
+        <div class="cols">
+          <div class="tile"><h4>Probabilistisch</h4><p>Der nächste Zustand folgt einer Verteilung <span class="m">P(x<sub>t+1</sub> | x<sub>t</sub>, u<sub>t</sub>)</span>. Passt, wenn man Daten beobachtet hat. Teil I, Kapitel 2, arbeitet so.</p></div>
+          <div class="tile"><h4>Nicht-deterministisch</h4><p>Der nächste Zustand liegt irgendwo in einer <b>Menge</b>. Passt, wenn man wenig weiß und nur eine Schranke angeben kann. Das ist die Sicht der robusten Sicherheit.</p></div>
+        </div>
+        <p>Technisch bekommt die Dynamik einen zweiten Eingang, die <b>Störung</b> <span class="en">(disturbance)</span>:</p>
+<span class="eq">ẋ = f(x, u, d), u ∈ U, d ∈ D</span>
+<p>Hsu, Hu und Fisac fassen unter <span class="m">d</span> alles zusammen, was das Modell nicht vorhersagt: Wind, Verschleiß, Modellfehler, und in Lektion 11 auch die Handlung eines Menschen. Robuste Sicherheit verlangt dann</p>
+<span class="eq">x<sub>k</sub> ∉ F für alle k ≥ 0 und für alle d₀, d₁, … ∈ D</span>
+<p>Nicht „im Mittel“, nicht „mit 99 %“, sondern für jede Folge aus D. Die Störung darf so tun, als wüsste sie, was dem Regler am meisten schadet. Deshalb ist das Problem ein <b>Nullsummen-Differentialspiel</b> <span class="en">(zero-sum differential game)</span>: Es gibt einen Gewinner und einen Verlierer, das Spiel läuft über die Zeit, und das Ergebnis hängt von beiden Spielern ab.</p>
+        <div class="note def"><b class="h">Schlimmster Fall gegen Erwartungswert</b><p>Ein Erwartungswert tröstet, wenn Ausreißer wenig kosten; eine Kollision kostet alles. Fisac: Ein Wahrscheinlichkeitsnachweis mit <span class="m">δ &gt; 0</span> erlaubt den Fehler ausdrücklich, nur selten. Die robuste Bedingung ist der Sonderfall <span class="m">δ = 0</span>, sofern die Verteilung ihren Träger in <span class="m">D</span> hat. Der Preis: Die Garantie steht und fällt mit der Menge <span class="m">D</span>, Abschnitt 7.</p></div>
+        <details>
+          <summary><span class="ttl">Wer zieht zuerst? Das Kistenbeispiel und die Minimax-Ungleichung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys Beispiel: zwei Kisten mit je zwei Fächern. Spieler 1 wählt die Kiste und will das Preisgeld maximieren, Spieler 2 wählt das Fach und will es minimieren.</p>
+            <div class="tbl"><table>
+              <thead><tr><th></th><th>Fach 1</th><th>Fach 2</th></tr></thead>
+              <tbody>
+                <tr><td><b>Kiste 1</b></td><td>2000</td><td>10</td></tr>
+                <tr><td><b>Kiste 2</b></td><td>1</td><td>6000</td></tr>
+              </tbody>
+            </table></div>
+            <ul>
+              <li><b>Spieler 1 zieht zuerst:</b> Spieler 2 antwortet auf jede Kiste mit dem schlechteren Fach. Kiste 1 bringt 10, Kiste 2 bringt 1. Spieler 1 nimmt Kiste 1 und bekommt <b>10</b>.</li>
+              <li><b>Spieler 2 zieht zuerst:</b> Spieler 1 antwortet auf jedes Fach mit der besseren Kiste. Fach 1 bringt 2000, Fach 2 bringt 6000. Spieler 2 wählt Fach 1 und zahlt <b>2000</b>.</li>
+            </ul>
+            <p>Wer zuerst zieht, legt sich fest; wer danach zieht, hat die <b>beste Antwort</b> <span class="en">(best response)</span>. Allgemein gilt die Minimax-Ungleichung:</p>
+<span class="eq">max<sub>a</sub> min<sub>b</sub> J(a, b) ≤ min<sub>b</sub> max<sub>a</sub> J(a, b)</span>
+<p>Hier 10 ≤ 2000. Von Neumann (1928): Gleichheit, wenn die Strategiemengen kompakt und konvex sind und <span class="m">J</span> in <span class="m">a</span> konkav, in <span class="m">b</span> konvex ist. Für die Sicherheit heißt das: Wer die Reihenfolge falsch ansetzt, bekommt eine Garantie, die zu optimistisch oder zu pessimistisch ist.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Informationsmuster: offene Schleife gegen Rückkopplung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bei Signalen über die Zeit kommt zur Reihenfolge die Frage, <b>was jeder Spieler weiß</b>, wenn er entscheidet. Bajcsys Bild: <span class="m">u</span> will eines von zwei Toren erreichen, <span class="m">d</span> will abfangen.</p>
+            <div class="cols">
+              <div class="tile"><h4>Offene Schleife, Regler zuerst</h4><p><span class="m">u(·)</span> legt sein ganzes Signal vorab fest, <span class="m">d(·)</span> sieht es und fängt ab. Das ist <b>zu pessimistisch</b>: Der echte Regler darf unterwegs reagieren.</p></div>
+              <div class="tile"><h4>Offene Schleife, Störung zuerst</h4><p><span class="m">d(·)</span> legt sein Signal vorab fest, <span class="m">u(·)</span> sieht es und nimmt das andere Tor. Das ist <b>zu optimistisch</b>: Der Wind verrät seine Zukunft nicht.</p></div>
+              <div class="tile"><h4>Geschlossene Schleife</h4><p>Beide spielen <b>Rückkopplungsstrategien</b> <span class="m">π<sub>u</sub></span>: <span class="m">X → U</span>, <span class="m">π<sub>d</sub></span>: <span class="m">X → D</span>: Jeder sieht den aktuellen Zustand, keiner die Zukunft des anderen. Das ist das Muster der robusten Sicherheit.</p></div>
+            </div>
+<span class="eq">V(x, t) = max<sub>π<sub>u</sub></sub> min<sub>π<sub>d</sub></sub> J(x, π<sub>u</sub>, π<sub>d</sub>, t)</span>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l56/folie-008.webp" alt="Notizseite 8 der Vorlesung 5/6 von Bajcsy: links offene Schleife, jeder Spieler legt sein ganzes Signal vorab fest; rechts geschlossene Schleife, jeder Spieler hat an jedem Gitterpunkt eine Antwort; unten die Kostenfunktion als kleinster künftiger Abstand zu F" loading="lazy"><figcaption><b>Notizseite 8</b>: Offene Schleife (links) gegen Rückkopplung (rechts): Im rechten Gitter steht an jedem Zustand eine Antwort beider Spieler. Darunter die Kostenfunktion, die den kleinsten Abstand zu <span class="m">F</span> festhält. <span class="src">Quelle: Bajcsy, 16-886 L5/6.</span></figcaption></figure>
+            <p class="en">Randnotiz von Bajcsy: Sind <span class="m">u</span> und <span class="m">d</span> zwei getrennte Agenten, ist der Zustandsraum das Produkt <span class="m">X<sub>u</sub> × X<sub>d</sub></span>, und beide Strategien hängen von beiden Zuständen ab.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Robuster Rückwärts-Erreichbarkeitsschlauch und Wertfunktion<span class="oneline">Verloren trotz bester Regelung: die Menge, die Lektion 2 definierte, bekommt einen Gegenspieler; V misst den kleinsten künftigen Abstand zu F.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lektion 2, Abschnitt 6, führte den Rückwärts-Erreichbarkeitsschlauch <span class="en">(backward reachable tube, BRT)</span> ein: alle Zustände, von denen aus jedes Stellsignal irgendwann in <span class="m">F</span> endet. Die robuste Fassung tauscht ein Wort: Es reicht, dass <b>für jedes</b> Stellsignal <b>eine</b> Störung existiert, die das System in <span class="m">F</span> drückt.</p>
+<span class="eq">BRT(t) = {x : für alle u(·) gibt es d(·) und τ ∈ [t, T] mit x(τ) ∈ F}</span>
+<p>Das ist die mathematische Fassung von „verloren, so sehr sich der Regler auch anstrengt“. Die sichere Menge ist das Komplement.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l56/folie-003.webp" alt="Notizseite 3 der Vorlesung 5/6 von Bajcsy: robuste Sicherheit nimmt die nicht-deterministische Sicht, Definition des robusten Rückwärts-Erreichbarkeitsschlauchs mit Allquantor über u und Existenzquantor über d, darunter die drei Worte Nullsummen, dynamisch, Spiel" loading="lazy"><figcaption><b>Notizseite 3</b>: Der robuste Schlauch: für alle <span class="m">u(·)</span> gibt es ein <span class="m">d(·)</span>, das zum Scheitern führt. Darunter die Zerlegung des Begriffs Nullsummen-Differentialspiel. <span class="src">Quelle: Bajcsy, 16-886 L5/6.</span></figcaption></figure>
+        <p>Kodiert wird wie in Lektion 2 über eine Funktion ℓ mit ℓ(x) &lt; 0 ⇔ <span class="m">x ∈ F</span>, meist der vorzeichenbehaftete Abstand zu F. Das Spiel bekommt als Auszahlung den kleinsten Abstand, den die Bahn je erreicht:</p>
+<span class="eq">J(x, π<sub>u</sub>, π<sub>d</sub>, t) = min<sub>τ ∈ [t, T]</sub> ℓ(x(τ))</span>
+<span class="eq">V(x, t) = max<sub>π<sub>u</sub></sub> min<sub>π<sub>d</sub></sub> min<sub>τ</sub> ℓ(x(τ))</span>
+<p>Der Regler hebt den kleinsten Abstand, die Störung senkt ihn. Am Ende gilt:</p>
+<ul><li><span class="m">V(x, t) &lt; 0</span>: Der Regler hat sein Bestes gegeben und scheitert trotzdem. <span class="m">x</span> liegt im robusten Schlauch.</li><li><span class="m">V(x, t) ≥ 0</span>: Es gibt eine Rückkopplungsstrategie, die jede Störung aus <span class="m">D</span> abwehrt. <span class="m">x</span> ist robust sicher.</li></ul>
+        <details>
+          <summary><span class="ttl">Dubins-Auto: wie viel größer der robuste Schlauch ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys Zahlenbeispiel: Zustand <span class="m">(x, y, θ)</span>, Dynamik</p>
+<span class="eq">ẋ = v·cos θ + d<sub>x</sub>, ẏ = v·sin θ + d<sub>y</sub>, θ̇ = u</span>
+<p>mit <span class="m">v = 1,5</span>, <span class="m">u ∈ [−0,5; 0,5]</span>, Störung <span class="m">d<sub>x</sub></span>, <span class="m">d<sub>y</sub> ∈ [−0,5; 0,5]</span>, Fehlermenge ein Zylinder mit Radius 0,3 um den Ursprung. Ohne Störung ist der Schlauch eine schmale Figur hinter dem Hindernis: Nur wer frontal darauf zufährt und nicht mehr ausweichen kann, ist verloren. Mit Störung wächst er in alle Richtungen, weil die Störung das Auto seitlich auf das Hindernis schieben kann.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l56/folie-011.webp" alt="Notizseite 11 der Vorlesung 5/6 von Bajcsy: Dubins-Auto mit Störung, oben der nicht-robuste Schlauch als dreidimensionale Figur und sein Schnitt bei θ gleich null, unten der robuste Schlauch, deutlich größer" loading="lazy"><figcaption><b>Notizseite 11</b>: Oben der Schlauch ohne Störung, unten mit Störung aus [−0,5; 0,5]². Der Schnitt bei <span class="m">θ = 0</span> zeigt, wie der verlorene Bereich um das Hindernis anschwillt. <span class="src">Quelle: Bajcsy, 16-886 L5/6.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Wörterbuch der Vorzeichen, jetzt mit Störung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Quelle</th><th>Funktion</th><th>sicher</th><th>Regler</th><th>Störung</th><th>Rekursion</th></tr></thead>
+              <tbody>
+                <tr><td><b>Liu</b></td><td><span class="m">φ</span> (Index), <span class="m">φ₀</span> (Spezifikation)</td><td>≤ 0</td><td>minimiert <span class="m">φ</span></td><td>maximiert <span class="m">φ</span></td><td><span class="eq">φ(x<sub>k</sub>) = max{{φ₀(x<sub>k</sub>), min<sub>u</sub> max<sub>d</sub> φ(x<sub>k+1</sub>)}}</span> (eigene Übertragung)</td></tr>
+                <tr><td><b>Bajcsy</b></td><td>ℓ (Fehlermenge), <span class="m">V</span> (Wert)</td><td>≥ 0</td><td>maximiert <span class="m">V</span></td><td>minimiert <span class="m">V</span></td><td><span class="eq">V<sub>t</sub>(x) = min{{ℓ(x), max<sub>u</sub> min<sub>d</sub> V<sub>t+1</sub>(f(x, u, d))}}</span></td></tr>
+                <tr><td><b>Hsu, Hu, Fisac</b></td><td><span class="m">g</span> (Randfunktion), <span class="m">V</span> (Wert)</td><td>≥ 0</td><td>maximiert <span class="m">V</span></td><td>minimiert <span class="m">V</span></td><td><span class="eq">V<sub>k</sub>(x) = min{{g(x), max<sub>u</sub> min<sub>d</sub> V<sub>k+1</sub>(f(x, u, d))}}</span></td></tr>
+              </tbody>
+            </table></div>
+            <p>Übersetzung wie in Lektion 2: <span class="m">φ = −V</span>. Lius „Regler minimiert, Störung maximiert“ ist Bajcsys „Regler maximiert, Störung minimiert“. Die Reihenfolge <span class="m">max<sub>u</sub> min<sub>d</sub></span> bedeutet: Die Störung antwortet auf den Regler. Das ist für den Regler der ungünstigere Fall und darum die sichere Wahl.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Die Hamilton-Jacobi-Isaacs-Gleichung<span class="oneline">Isaacs’ Übergangsregel macht aus dem Spiel eine Rekursion: diskret als Bellman-Gleichung, stetig als Variationsungleichung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Minimum über die Zeit ist keine übliche Summe von Kosten, trotzdem gilt das Prinzip der dynamischen Programmierung. Rufus Isaacs formulierte es für Spiele als <b>Übergangsregel</b> <span class="en">(tenet of transition)</span>: Ist der Wert im nächsten Zustand bekannt, so ergibt sich der Wert im jetzigen, indem beide Spieler den Zuwachs während des Übergangs optimieren. In Worten: <b>Scheitere ich jetzt, oder gib dein Bestes, später nicht zu scheitern, während die Störung ihr Schlimmstes gibt.</b></p>
+<span class="eq">V<sub>t</sub>(x) = min{{ℓ(x), max<sub>u ∈ U</sub> min<sub>d ∈ D</sub> V<sub>t+1</sub>(f(x, u, d))}}</span>
+<span class="eq">V<sub>T</sub>(x) = ℓ(x)</span>
+<p>Das ist die <b>robuste Sicherheits-Bellman-Gleichung</b> in diskreter Zeit. In stetiger Zeit wird daraus die <b>Hamilton-Jacobi-Isaacs-Variationsungleichung</b> <span class="en">(HJI-VI)</span>:</p>
+<span class="eq">min{{ℓ(x) − V(x, t), ∂V/∂t + max<sub>u</sub> min<sub>d</sub> (∂V/∂x)·f(x, u, d)}} = 0</span>
+<span class="eq">V(x, T) = ℓ(x)</span>
+<p>Der zweite Term heißt <b>Hamiltonian</b> <span class="m m-wrap">H(x, ∇V) = max<sub>u</sub> min<sub>d</sub> ∇V·f(x, u, d)</span>. Die Lösung heißt wegen des Gegenspielers nach Isaacs und nicht nach Bellman; ohne Störung fällt das <span class="m">min<sub>d</sub></span> weg, und die Gleichung ist die aus Lektion 2. Aus derselben Rechnung fällt die Strategie ab:</p>
+<span class="eq">u*(x, t) = argmax<sub>u</sub> min<sub>d</sub> ∇V(x, t)·f(x, u, d)</span>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l56/folie-010.webp" alt="Notizseite 10 der Vorlesung 5/6 von Bajcsy: Hamilton-Jacobi-Isaacs-Variationsungleichung mit max über u und min über d, robuste Sicherheits-Bellman-Gleichung in diskreter Zeit, darunter die Zusammenfassung Problem gegen dynamische Programmierung für stetige und diskrete Zeit" loading="lazy"><figcaption><b>Notizseite 10</b>: Oben die HJI-Variationsungleichung, in der Mitte die diskrete Fassung, unten die Gegenüberstellung von Problem und Rekursion. Die violett markierten <span class="m">min<sub>d</sub></span> sind alles, was die robuste von der gewöhnlichen Rechnung unterscheidet. <span class="src">Quelle: Bajcsy, 16-886 L5/6.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Von der Bellman-Gleichung zur Variationsungleichung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nakamura ordnet die diskrete Gleichung um. Zieht man <span class="m">V<sub>t</sub>(x)</span> von beiden Seiten ab, steht in der zweiten Klammer die Wertänderung in einem Zeitschritt:</p>
+<span class="eq">0 = min{{ℓ(x) − V<sub>t</sub>(x), max<sub>u</sub> min<sub>d</sub> V<sub>t+1</sub>(f(x, u, d)) − V<sub>t</sub>(x)}}</span>
+<p>Für kleine Schritte <span class="m">δ</span> ist die Wertänderung die totale Zeitableitung von <span class="m">V</span> entlang der Bahn:</p>
+<span class="eq">dV/dt = ∂V/∂t + (∂V/∂x)·ẋ = ∂V/∂t + (∂V/∂x)·f(x, u, d)</span>
+<p>Weil die Aussage für jedes <span class="m">δ &gt; 0</span> gilt, darf man die Klammer durch <span class="m">δ</span> teilen, und die Variationsungleichung steht da. Bajcsy führt dieselbe Rechnung in Vorlesung 3/4 per Taylor-Entwicklung um <span class="m">(x, t)</span> vor.</p>
+            <p><b>Der Hamiltonian von Hand.</b> Für das Dubins-Auto mit <span class="m">∇V = (p<sub>x</sub>, p<sub>y</sub>, p<sub>θ</sub>)</span> ist</p>
+<span class="eq">H = p<sub>x</sub>·v·cos θ + p<sub>y</sub>·v·sin θ + max<sub>u</sub> p<sub>θ</sub>·u + min<sub>d</sub> (p<sub>x</sub>·d<sub>x</sub> + p<sub>y</sub>·d<sub>y</sub>)</span>
+<p>Mit Kastengrenzen <span class="m">|u| ≤ 1</span> und <span class="m">|d<sub>x</sub>|</span>, <span class="m">|d<sub>y</sub>| ≤ 0,5</span> ist das Optimum eine Vorzeichenprüfung:</p>
+<span class="eq">u* = sign(p<sub>θ</sub>), d* = −0,5·(sign(p<sub>x</sub>), sign(p<sub>y</sub>))</span>
+<span class="eq">H = p<sub>x</sub>·v·cos θ + p<sub>y</sub>·v·sin θ + |p<sub>θ</sub>| − 0,5·(|p<sub>x</sub>| + |p<sub>y</sub>|)</span>
+<p>Kontroll-affine Dynamik mit Kastengrenzen macht die innere Optimierung trivial. Das ist einer der Gründe, warum HJ-Löser so oft Dubins-Autos rechnen.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Warum Isaacs: Spiel der Art und Spiel des Grades</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac erinnern an Isaacs’ Unterscheidung: Ein <b>Spiel der Art</b> <span class="en">(game of kind)</span> hat ein kategorisches Ergebnis, gefangen oder entkommen. Ein <b>Spiel des Grades</b> <span class="en">(game of degree)</span> hat eine stetige Auszahlung. Isaacs zeigte, dass sich jedes Spiel der Art implizit als Spiel des Grades darstellen lässt: Der Verfolger minimiert den kleinsten künftigen Abstand, der Flüchtende maximiert ihn; fällt der Abstand unter den Fangradius, hat der Verfolger das Spiel der Art gewonnen. Die optimalen Strategien des Spiels des Grades sind zugleich optimal für das Spiel der Art. Genau das tut die Level-Set-Kodierung mit ℓ: Sie verwandelt „in <span class="m">F</span> oder nicht“ in „wie nah an <span class="m">F</span>“, und das Vorzeichen von <span class="m">V</span> entscheidet das Spiel der Art.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Reach-Avoid und Zielmengen<span class="oneline">Nicht nur vermeiden, auch ankommen: ein zweites Vorzeichen, eine Zielmenge, und Zielmengen, die sich bewegen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bisher soll der Regler nur <b>vermeiden</b>: nie in F. Viele Aufgaben verlangen zusätzlich, eine <b>Zielmenge</b> <span class="m">T</span> zu <b>erreichen</b>, etwa eine Landeplattform oder eine Haltezone. Das ist ein <b>Reach-Avoid-Problem</b> <span class="en">(reach-avoid)</span>: Erreiche <span class="m">T</span>, ohne vorher <span class="m">F</span> zu berühren, gegen jede Störung. Nakamura nennt es als zweite Standardaufgabe neben dem BRT, für die dieselben Gitter- und Lernverfahren gelten; Fisacs Gruppe hat die Formulierung mit zeitveränderlichen Mengen 2015 ausgearbeitet (in der Übersichtsarbeit als Referenz genannt).</p>
+        <p><b>Eigene Einordnung</b> der Kodierung, in Bajcsys Vorzeichen: Eine zweite Funktion <span class="m">g</span> mit <span class="m">g(x) ≥ 0</span> ⇔ <span class="m">x ∈ T</span> beschreibt das Ziel. Die Auszahlung belohnt den besten Zeitpunkt, an dem man im Ziel ist, und bestraft jede frühere Berührung von <span class="m">F</span>:</p>
+<span class="eq">J = max<sub>τ</sub> min{{g(x(τ)), min<sub>s ≤ τ</sub> ℓ(x(s))}}</span>
+<span class="eq">V<sub>t</sub>(x) = min{{ℓ(x), max{{g(x), max<sub>u</sub> min<sub>d</sub> V<sub>t+1</sub>(f(x, u, d))}}}}</span>
+<p>Lies die Rekursion von innen nach außen: „Bin ich schon im Ziel, oder komme ich noch hin?“ (das <span class="m">max</span> mit <span class="m">g</span>), „und bin ich jetzt noch nicht gescheitert?“ (das <span class="m">min</span> mit ℓ). <span class="m">V ≥ 0</span> heißt: Es gibt eine Strategie, die <span class="m">T</span> erreicht und <span class="m">F</span> meidet. Der reine Vermeidungsfall ist der Sonderfall ohne das <span class="m">max</span>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Vermeiden (BRT)</h4><p>Nur ℓ. Die sichere Menge ist unendlich lang haltbar; Horizont <span class="m">T → ∞</span>. Ergebnis: Filter.</p></div>
+          <div class="tile"><h4>Erreichen und vermeiden</h4><p>ℓ und <span class="m">g</span>. Endlicher Horizont, weil Ankommen Zeit braucht. Ergebnis: ein Regler, der sicher ankommt. Lektion 6 nutzt das für die Planung.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Zielmengen, die sich bewegen: die Landeplattform</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys Beispiel aus Vorlesung 8 (Borquez et al., ICRA 2023): Eine Rakete mit Zustand <span class="m">(y, z, θ)</span> und Ableitungen, Dynamik</p>
+<span class="eq">ÿ = cos θ·u₁ − sin θ·u₂ + d<sub>y</sub>, z̈ = sin θ·u₁ − cos θ·u₂ − g, θ̈ = α·u₁ + d<sub>θ</sub></span>
+<p>soll auf einer schwimmenden Plattform landen, die der Wellengang um bis zu ±2l verschiebt. Die Zielmenge trägt einen Parameter:</p>
+<span class="eq">T(β) = {(y, z) : |y − β| ≤ 2l, 0 ≤ z ≤ 2l}</span>
+<p>Statt für jede Plattformlage neu zu rechnen, nimmt man <span class="m">β</span> als siebte Zustandsgröße mit <span class="m">β̇ = 0</span> in das Gitter auf: sechs physikalische Dimensionen plus eine Parameterdimension. Zur Laufzeit liest man die Scheibe zum gemessenen <span class="m">β</span> ab. Abschnitt 7 nutzt dieselbe Idee für die Störschranke.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Berechnung auf dem Gitter und der Fluch der Dimension<span class="oneline">V an jedem Gitterpunkt speichern, den Hamiltonian an jedem Punkt optimieren, rückwärts in der Zeit laufen: exakt, aber n hoch d.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Selbst wenn ℓ und <span class="m">f</span> in geschlossener Form vorliegen, hat <span class="m">V</span> fast nie eine Formel. Nakamuras Gastvorlesung beginnt mit der Entwurfsentscheidung: <b>Wie stellt man <span class="m">V</span> dar?</b> Die klassische Antwort ist ein <b>Gitter</b>: jede der <span class="m">d</span> Zustandsachsen in <span class="m">n</span> Punkte zerlegt, die Zeit in <span class="m">K</span> Schritte. An jedem Gitterpunkt steht eine Zahl; die Ableitungen in der HJI-VI werden durch finite Differenzen ersetzt, und der Hamiltonian wird an jedem Punkt ausgerechnet. Werkzeuge: helperOC und die Level-Set-Toolbox (MATLAB), optimized_dp (Python), hj_reachability (JAX).</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l78/folie-004.webp" alt="Notizseite 4 der Gastvorlesung 7 von Nakamura: Entwurfsentscheidung Darstellung von V als Gitter, Liste der Löser, Diskretisierung jeder Dimension in m Punkte und der Zeit in K Schritte, Hamiltonian am Gitterpunkt für das Dubins-Auto mit u gleich Vorzeichen von p θ" loading="lazy"><figcaption><b>Notizseite 4</b>: Darstellung als Gitter, Löser-Liste, und der Hamiltonian am Gitterpunkt: Für das Dubins-Auto ist <span class="m">u* = sign(p<sub>θ</sub>)</span>. <span class="src">Quelle: Nakamura, 16-886 L7.</span></figcaption></figure>
+        <p>Das Verfahren hat zwei Stärken und einen Preis. Es ist <b>beliebig genau</b>, wenn man das Gitter verfeinert, und es liefert <b><span class="m">V</span> und Strategie zugleich</b>, für allgemeine nichtlineare Dynamik mit Stellgrenzen. Der Preis ist die Zellenzahl:</p>
+<span class="eq">Zellen = K · n<sup>d</sup></span>
+<ul>
+          <li><span class="m">n = 51</span>, <span class="m">d = 3</span> (Dubins-Auto): 51³ = 132 651 Werte pro Zeitschritt. Ein Laptop rechnet das in Sekunden.</li>
+          <li><span class="m">n = 51</span>, <span class="m">d = 6</span>: etwa 1,8·10¹⁰ Werte, bei 4 Byte rund 70 GB. Das ist die Grenze, die Fisac nennt: <b>etwa sechs stetige Zustandsgrößen</b>.</li>
+          <li><span class="m">n = 31</span>, <span class="m">d = 8</span>: etwa 8,5·10¹¹ Werte, über 3 TB. Nakamura: Für sieben bis acht Dimensionen braucht man etwa ein Terabyte Arbeitsspeicher.</li>
+        </ul>
+        <p>Das ist der <b>Fluch der Dimension</b> <span class="en">(curse of dimensionality)</span>. Nakamuras Ausweg in der Praxis: Manche Dimensionen zählen weniger. Für ein Fahrzeug mit Zustand <span class="m">(y, ψ<sub>R</sub>, v<sub>xR</sub>, v<sub>yR</sub>, r<sub>R</sub>)</span> nimmt Leung et al. (IJRR 2019) das Gitter [21, 9, 9, 9, 9]: 137 781 Zellen statt 21⁵ = 4 084 101, Auflösung dort, wo sie zählt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l78/folie-005.webp" alt="Notizseite 5 der Gastvorlesung 7 von Nakamura: Zahl der Gitterpunkte K mal m hoch d, Fluch der Dimension, etwa ein Terabyte Arbeitsspeicher für sieben bis acht Dimensionen, in der Praxis höhere Auflösung für Dimensionen, die mehr zählen" loading="lazy"><figcaption><b>Notizseite 5</b>: <span class="m">K·n<sup>d</sup></span> Werte (in den Notizen <span class="m">m<sup>d</sup></span>), der Fluch der Dimension, und der Hinweis, die Auflösung nach Bedeutung der Achse zu verteilen. <span class="src">Quelle: Nakamura, 16-886 L7.</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Rechnung</th><th>System</th><th>Zeit</th><th>Woher</th></tr></thead>
+          <tbody>
+            <tr><td>Volle HJ-Erreichbarkeit</td><td>4D Fahrzeug <span class="m">(p<sub>x</sub>, p<sub>y</sub>, v, θ)</span>, MATLAB, Gitter</td><td class="num">51,7 s</td><td>Bajcsy, L8 (Bansal et al. 2019)</td></tr>
+            <tr><td>Warmstart aus altem <span class="m">V</span></td><td>dasselbe</td><td class="num">12,5 s</td><td>Bajcsy, L8</td></tr>
+            <tr><td>Lokale Aktualisierung</td><td>dasselbe</td><td class="num">0,9 s</td><td>Bajcsy, L8</td></tr>
+            <tr><td>Labor unten, 30 × 30 Zellen, 30 Iterationen</td><td>2D Fahrzeug <span class="m">(d, v)</span>, JavaScript</td><td class="num">Millisekunden (gemessen)</td><td>eigenes Modell</td></tr>
+          </tbody>
+        </table></div>
+        <p>Was jenseits des Gitters kommt, nennt Nakamura nur kurz: <span class="m">V</span> als neuronales Netz, trainiert auf die Residuen der HJI-VI (DeepReach) oder per bestärkendem Lernen mit einer diskontierten Sicherheits-Bellman-Gleichung (ISAACS mit Störung). Sein Fazit: Lernen ist kein Allheilmittel, jede Methode tauscht Skalierung gegen Stärke der Supervision. Das gehört in Lektion 9.</p>
+
+        <details>
+          <summary><span class="ttl">Labor: Wertiteration auf dem Gitter mit Störung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug aus Lektion 2 in diskreter Zeit, Zustand <span class="m">(d, v)</span>, Gitter über <span class="m">d ∈ [0, 12] m</span> und <span class="m">v ∈ [0, 6] m/s</span>, Fehlermenge <span class="m">d &lt; d<sub>min</sub> = 1</span> m mit ℓ = <span class="m">d − d<sub>min</sub></span>. Dynamik mit Störung auf der Beschleunigung:</p>
+<span class="eq">d′ = d − v·Δt, v′ = max{0, v + (u + w)·Δt}, u ∈ {−a<sub>max</sub>, 0, a<sub>max</sub>}, w ∈ {−w<sub>max</sub>, w<sub>max</sub>}, Δt = 0,1 s</span>
+<p>Iteriert wird Bajcsys Rekursion</p>
+<span class="eq">V ← min{{ℓ, max<sub>u</sub> min<sub>w</sub> V(d′, v′)}}</span>
+<p>mit bilinearer Interpolation zwischen den Gitterpunkten. Rot ist <span class="m">V &lt; 0</span>, der robuste Schlauch; grün ist <span class="m">V ≥ 0</span>. Die Farbtiefe zeigt <span class="m">|V|</span>. Gestrichelt die analytische Grenze <span class="m m-wrap">v = √(2·(a<sub>max</sub> − w<sub>max</sub>)·(d − d<sub>min</sub>))</span>. Die Rechenzeit wird bei jedem Reglerzug gemessen. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="gitter">
+              <div class="controls">
+                <label for="gitter-w">Störschranke <span class="m">w<sub>max</sub></span> = <output id="gitter-w-out">0,5</output> m/s²<input id="gitter-w" type="range" min="0" max="3" step="0.1" value="0.5"></label>
+                <label for="gitter-a"><span class="m">a<sub>max</sub></span> = <output id="gitter-a-out">3,0</output> m/s²<input id="gitter-a" type="range" min="1" max="6" step="0.5" value="3"></label>
+                <label for="gitter-n">Gitter <span class="m">n × n</span>, <span class="m">n</span> = <output id="gitter-n-out">30</output><input id="gitter-n" type="range" min="10" max="60" step="5" value="30"></label>
+                <label for="gitter-k">Iterationen <span class="m">K</span> = <output id="gitter-k-out">30</output><input id="gitter-k" type="range" min="1" max="60" step="1" value="30"></label>
+              </div>
+              <div class="fig"><svg id="gitter-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Farbkarte der Wertfunktion über Abstand und Geschwindigkeit: rote Zellen sind der robuste Rückwärts-Erreichbarkeitsschlauch, grüne Zellen sind robust sicher, gestrichelt die analytische Grenze"></svg></div>
+              <div class="readout"><div><b id="gitter-anteil">0</b><span>Anteil robust sicherer Zellen in %</span></div><div><b id="gitter-ms">0</b><span>Rechenzeit in ms</span></div><div><b id="gitter-evals">0</b><span>Auswertungen von <span class="m">f</span> (Zellen · Stellgrößen · Störungen · <span class="m">K</span>)</span></div><div><b id="gitter-horizont">0</b><span>Horizont <span class="m">K·Δt</span> in <span class="m">s</span></span></div></div>
+              <p id="gitter-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit jeder Iteration wandert die rote Menge einen Zeitschritt rückwärts, bis sie bei genügend Horizont an der gestrichelten Kurve stehen bleibt. Je größer <span class="m">w<sub>max</sub></span>, desto weiter rückt die Grenze nach rechts: Die wirksame Bremse ist nur noch <span class="m">a<sub>max</sub> − w<sub>max</sub></span>. Ist die Störung stärker als die Bremse, bleibt keine Zelle mit Geschwindigkeit haltbar. Verdoppelt man <span class="m">n</span>, vervierfacht sich die Rechenzeit; bei <span class="m">d</span> Dimensionen wäre es das 2^d-Fache.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Von Hand: zwei Schritte auf dem Gitter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys Übung aus Vorlesung 3/4, hier ohne Störung, damit das Muster sichtbar wird: Zustand <span class="m">(p<sub>x</sub>, p<sub>y</sub>)</span> auf einem Gitter, Stellgrößen „hoch, schräg hoch, rechts, …“, Fehlermenge die oberste Zeile. ℓ ist der vorzeichenbehaftete Abstand: 0 in der Zeile darunter, −1 in der Fehlerzeile, +2 zwei Zeilen tiefer. Man startet mit <span class="m">V<sub>T</sub></span> = ℓ und rechnet <span class="m">V<sub>T−1</sub></span>: Für jede Zelle nimmt man den besten Nachbarn, den eine Stellgröße erreicht, und das Minimum mit ℓ. Mit einer Störung käme vor dem Maximum über die Nachbarn ein Minimum über das, was die Störung aus dem gewählten Zug macht.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l34/folie-010.webp" alt="Notizseite 10 der Vorlesung 3/4 von Bajcsy: Übung, einen Rückwärts-Erreichbarkeitsschlauch von Hand zu berechnen; Sicherheits-Bellman-Gleichung, Gitter über p x und p y mit Fehlerzeile oben und vorzeichenbehaftetem Abstand in jeder Zelle" loading="lazy"><figcaption><b>Notizseite 10</b>: Die Handübung: Gitter, Fehlerzeile oben, in jeder Zelle der Abstand als Vorzeichenzahl; dann zwei Rückwärtsschritte der Bellman-Gleichung. <span class="src">Quelle: Bajcsy, 16-886 L3/4.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Dasselbe in Python, mit Störung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Eigene Fassung des Labors, für das Fahrzeug <span class="m">(d, v)</span>. Die Interpolation ersetzt Nakamuras finite Differenzen; für das Verständnis reicht sie.</p>
+                <pre>import numpy as np
+D, V = np.linspace(0, 12, 31), np.linspace(0, 6, 31)
+dmin, amax, wmax, dt = 1.0, 3.0, 0.5, 0.1
+ell = (D[:, None] - dmin) + 0 * V[None, :]          # l(d, v) = d - d_min
+def interp(Vg, d, v):                                 # bilinear, geklemmt auf das Gitter
+    i = np.clip((d - D[0]) / (D[1] - D[0]), 0, 29); j = np.clip((v - V[0]) / (V[1] - V[0]), 0, 29)
+    i0, j0 = int(i), int(j); fi, fj = i - i0, j - j0
+    return ((1-fi)*(1-fj)*Vg[i0, j0] + fi*(1-fj)*Vg[i0+1, j0] + (1-fi)*fj*Vg[i0, j0+1] + fi*fj*Vg[i0+1, j0+1])
+Vg = ell.copy()
+for k in range(40):
+    neu = np.empty_like(Vg)
+    for i, d in enumerate(D):
+        for j, v in enumerate(V):
+            best = -np.inf
+            for u in (-amax, 0, amax):
+                worst = min(interp(Vg, d - max(0, v + (u + w)*dt)*dt, max(0, v + (u + w)*dt)) for w in (-wmax, wmax))
+                best = max(best, worst)
+            neu[i, j] = min(ell[i, j], best)
+    Vg = neu
+print((Vg &gt;= 0).sum() / Vg.size)                      # Anteil robust sicherer Zellen</pre>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Der Fluch der Dimension in Zahlen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zellen <span class="m">n<sup>d</sup></span> für ein Gitter mit <span class="m">n</span> Punkten pro Achse und <span class="m">d</span> Zustandsgrößen, Speicher bei 4 Byte pro Wert, Zeit für einen Durchlauf bei angenommenen 2·10⁷ Zellen pro Sekunde (eigene Annahme, Größenordnung eines Laptops). Die Balken zeigen alle Dimensionen bis 12 bei gleichem <span class="m">n</span>.</p>
+            <div class="lab" id="fluch">
+              <div class="controls">
+                <label for="fluch-d">Zustandsgrößen <span class="m">d</span> = <output id="fluch-d-out">6</output><input id="fluch-d" type="range" min="1" max="12" step="1" value="6"></label>
+                <label for="fluch-n">Punkte pro Achse <span class="m">n</span> = <output id="fluch-n-out">50</output><input id="fluch-n" type="range" min="5" max="100" step="5" value="50"></label>
+              </div>
+              <div class="fig"><svg id="fluch-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Balkendiagramm: Zellenzahl n hoch d auf logarithmischer Achse für d von 1 bis 12, mit Linien für 16 Gigabyte und 1 Terabyte Speicher"></svg></div>
+              <div class="readout"><div><b id="fluch-zellen">0</b><span>Zellen <span class="m">n<sup>d</sup></span></span></div><div><b id="fluch-speicher">0</b><span>Speicher bei 4 Byte je Wert</span></div><div><b id="fluch-zeit">0</b><span>Zeit für einen Durchlauf über alle Zellen</span></div></div>
+              <p id="fluch-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Jede Dimension multipliziert die Zellen mit <span class="m">n</span>; auf der logarithmischen Achse ist das eine Gerade. Die Linie bei 16 GB ist ein Laptop, die bei 1 TB ein großer Server. Mit <span class="m">n = 50</span> liegt <span class="m">d = 6</span> schon darüber, mit <span class="m">n = 20</span> passt <span class="m">d = 6</span> noch auf den Laptop. Ein Humanoid mit 40 Zustandsgrößen liegt in jedem Fall jenseits aller Linien.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Der robuste Filter: am wenigsten einschränkend<span class="oneline">Innen fährt der nominale Regler, am Rand der optimale Gegen-Störungs-Regler. Wer die Störung vergisst, bremst zu spät.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Aus <span class="m">V</span> fallen beide Zutaten des Filters aus Lektion 3 ab. Der <b>Monitor</b> prüft, ob der nominale Befehl den nächsten Zustand gegen jede Störung in der sicheren Menge hält; die <b>Rückfallstrategie</b> ist der Regler, der <span class="m">V</span> gegen die schlimmste Störung maximiert. Hsu, Hu und Fisac schreiben:</p>
+<span class="eq">π*(x) = argmax<sub>u</sub> min<sub>d</sub> V(f(x, u, d))</span>
+<span class="eq">φ(x, π<sub>task</sub>(x)) = π<sub>task</sub>(x), falls min<sub>d</sub> V(f(x, π<sub>task</sub>(x), d)) ≥ 0; sonst π*(x)</span>
+<p>Dieser Filter ist <b>am wenigsten einschränkend</b> <span class="en">(least restrictive)</span>: Er ändert nur Befehle, die das System sofort aus <span class="m">Ω* = {V ≥ 0}</span> hinausführen würden. Im Inneren greift er nie ein; der Eingriff passiert nur nahe der Grenze, um zu verhindern, dass <span class="m">V</span> negativ wird. Fisac nennt die Kehrseite: Ein nominaler Regler, der beharrlich hinaus will, erzeugt am Rand <b>Zittern</b> <span class="en">(chatter)</span>, weil der Filter ihn immer wieder kurz überstimmt. Lektion 3 hat dafür die weicheren Eingriffe.</p>
+        <div class="note def"><b class="h">Was „robust“ am Filter ist</b><p>Im Monitor steht <span class="m">min<sub>d</sub></span>: Geprüft wird nicht der erwartete nächste Zustand, sondern der schlechteste aus D. In der Rückfallstrategie steht <span class="m">max<sub>u</sub> min<sub>d</sub></span> hinter dem argmax: Sie ist die Antwort auf die beste Antwort der Störung. Beides kommt aus derselben Wertfunktion. Ein Filter, der <span class="m">V</span> ohne Störung berechnet hat, prüft mit <span class="m">d = 0</span> und bremst zu spät, sobald die echte Störung zuschlägt. Das Labor zeigt beides nebeneinander.</p></div>
+        <details>
+          <summary><span class="ttl">Labor: Spiel am Doppelintegrator, robuster gegen naiven Filter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Dasselbe Fahrzeug, jetzt in stetiger Zeit mit Euler-Schritten von 0,05 s über 20 s. Der nominale Regler beschleunigt mit 1 m/s² auf 5 m/s. Zwei Filter laufen parallel mit derselben Störfolge:</p>
+<ul><li><b>Robust</b>: <span class="m m-wrap">V(d, v) = d − d<sub>min</sub> − v²/(2·(a<sub>max</sub> − w<sub>max</sub>))</span>. Der Monitor prüft den nächsten Zustand mit <span class="m">w = +w<sub>max</sub></span>; die Rückfallstrategie ist <span class="m">u = −a<sub>max</sub></span>, der optimale Gegenregler.</li><li><b>Naiv</b>: <span class="m m-wrap">V(d, v) = d − d<sub>min</sub> − v²/(2·a<sub>max</sub>)</span>, geprüft mit <span class="m">w = 0</span>. Das ist Lektion 2 ohne Gegenspieler.</li></ul>
+<p>Die Störung ist entweder <b>zufällig</b> (gleichverteilt in <span class="m">[−w<sub>max</sub>, w<sub>max</sub>]</span>, feste Folge) oder der <b>Gegenspieler</b>, der immer <span class="m">w = +w<sub>max</sub></span> schiebt, weil <span class="m">∂V/∂v &lt; 0</span> ist. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="spiel">
+              <label class="toggle" for="spiel-gegner"><input type="checkbox" id="spiel-gegner"> Störung als Gegenspieler statt zufällig</label>
+              <div class="controls">
+                <label for="spiel-w">Störschranke <span class="m">w<sub>max</sub></span> = <output id="spiel-w-out">1,0</output> m/s²<input id="spiel-w" type="range" min="0" max="2" step="0.1" value="1"></label>
+                <label for="spiel-a"><span class="m">a<sub>max</sub></span> = <output id="spiel-a-out">3,0</output> m/s²<input id="spiel-a" type="range" min="1.5" max="6" step="0.5" value="3"></label>
+                <label for="spiel-d0">Startabstand <span class="m">d₀</span> = <output id="spiel-d0-out">10,0</output> m<input id="spiel-d0" type="range" min="3" max="12" step="0.5" value="10"></label>
+                <label for="spiel-v0">Startgeschwindigkeit <span class="m">v₀</span> = <output id="spiel-v0-out">1,0</output> m/s<input id="spiel-v0" type="range" min="0" max="5" step="0.25" value="1"></label>
+              </div>
+              <div class="fig"><svg id="spiel-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenporträt mit Abstand waagerecht und Geschwindigkeit senkrecht, verbotener Zone, robuster und naiver Grenzkurve sowie den Bahnen des robusten und des naiven Filters unter derselben Störung"></svg></div>
+              <div class="readout"><div><b id="spiel-rob">0</b><span>kleinster Abstand robust in m</span></div><div><b id="spiel-naiv">0</b><span>kleinster Abstand naiv in m</span></div><div><b id="spiel-urteil">–</b><span>Ergebnis</span></div><div><b id="spiel-erst">– / –</b><span>erster Eingriff bei <span class="m">d</span> in m, robust / naiv</span></div></div>
+              <p id="spiel-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Gegen die zufällige Störung kommen oft beide Filter durch, weil die Böen sich im Mittel aufheben; der naive bremst später und hat mehr Glück als Garantie. Gegen den Gegenspieler bremst der naive Filter an seiner gestrichelten Grenze, aber die wirksame Verzögerung ist nur <span class="m">a<sub>max</sub> − w<sub>max</sub></span>: Die Bahn kriecht in die Zone, bei großem <span class="m">w<sub>max</sub></span> bis zur Kollision. Der robuste Filter greift früher und gleitet an der blauen Grenze entlang. Setze <span class="m">w<sub>max</sub> = 0</span>: Beide Grenzen fallen zusammen.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Der robuste Filter als Satz: Monitor, Rückfall, Eingriff</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac fassen alle robusten Filter unter einem Satz zusammen. Ein <b>Monitor</b> <span class="m">Δ(x, u)</span> darf nur dann nicht negativ sein, wenn <span class="m">x ∉ F</span> und der nächste Zustand für jedes <span class="m">d ∈ D</span> in einer Menge liegt, aus der die Rückfallstrategie die Sicherheit für immer hält. Ein <b>Filter</b> muss jeden Befehl überstimmen, der den Monitor verletzt, sobald die Rückfallstrategie ihn bestehen würde. Dann gilt: Wer im Monitor startet, bleibt für immer außerhalb von <span class="m">F</span>, egal welche Aufgabenpolicy läuft. Der HJ-Filter ist der Sonderfall</p>
+<span class="eq">Δ(x, u) = min<sub>d ∈ D</sub> V(f(x, u, d)), π<sup>Rückfall</sup> = π*</span>
+<p>Die Rückfallstrategie wird vielleicht nie gebraucht; der Filter bewahrt nur die Möglichkeit, sie später zu nutzen. Dieselbe Form deckt Barrierefunktionen (Monitor <span class="m">min</span>{h, ḣ + <span class="m">α(h)</span>}) und Rollout-Filter mit Vorwärts-Erreichbarkeit unter <span class="m">d ∈ D</span> ab, dazu kommt Lektion 6.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Störschranke wählen und online aktualisieren<span class="oneline">Aus einer Verteilung wird eine Menge; zu klein ist gefährlich, zu groß lähmt. Warmstart, lokale Aktualisierung, Vertrauensparameter.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Garantie der robusten Sicherheit lautet „für alle <span class="m">d ∈ D</span>“. Wie kommt man zu <span class="m">D</span>? Hsu, Hu und Fisac stellen die Modellierung der Unsicherheit, als <span class="m">d<sub>k</sub></span> ∼ <span class="m">p<sub>d</sub></span> oder als <span class="m">d<sub>k</sub> ∈ D</span>, neben die Betriebsbedingungen <span class="en">(operational design domain)</span>: <span class="m">D</span> ist keine Naturkonstante, sondern die Annahme, unter der die Garantie gilt. Teil I, Kapitel 2, liefert die Verteilung; daraus wird eine Menge, indem man einen Bereich wählt, der fast die ganze Wahrscheinlichkeitsmasse enthält, und den Rest zu den Betriebsbedingungen erklärt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Zu klein</h4><p>Die echte Störung verlässt D. Dann markiert <span class="m">V</span> Zustände als sicher, die verloren sind; der Filter bremst zu spät. Die Garantie ist nicht konservativ, sondern <b>falsch</b>.</p></div>
+          <div class="tile"><h4>Zu groß</h4><p>Der Schlauch verschluckt den Zustandsraum. Fisac: das <b>erstarrte Roboter</b>-Problem <span class="en">(freezing robot)</span>. Ein Mensch, der als Gegner mit allen physikalisch möglichen Zügen modelliert wird, lässt keinem Auto eine Lücke zum Einfädeln.</p></div>
+          <div class="tile"><h4>Andere Agenten als Störung</h4><p>Liu behandelt in Vorlesung 12 Mehr-Agenten-Systeme spieltheoretisch: Nullsummenspiel gegen Kooperation, wer was weiß, wer zuerst zieht. Der Gegenspieler-Ansatz dieser Lektion ist dort der pessimistische Rand.</p></div>
+        </div>
+        <p>Bajcsys Vorlesung 8 fragt, was passiert, wenn <span class="m">F</span>, <span class="m">D</span> oder Teile von <span class="m">f</span> erst im Einsatz bekannt werden: eine Karte, die der Roboter erst beim Fahren sieht; eine Böenstärke; die Masse eines Objekts. Drei Werkzeuge:</p>
+        <div class="cols">
+          <div class="tile"><h4>Warmstart</h4><p>Statt bei ℓ zu beginnen, startet die Rückwärtsrechnung beim alten <span class="m">V<sub>alt</sub></span>, mit der neuen Randfunktion ℓ<sub>neu</sub>. Lemma (Bajcsy, CDC 2019): Das Ergebnis ist eine <b>Unterapproximation</b> der wahren sicheren Menge, also konservativ und darum sicher. 51,7 s werden 12,5 s.</p></div>
+          <div class="tile"><h4>Lokale Aktualisierung</h4><p>Nur Zellen, bei denen sich <span class="m">F</span> geändert hat, kommen in eine Warteschlange, dazu ihre Nachbarn, weil <span class="m">∇V</span> von ihnen abhängt. Zellen ohne Änderung fliegen heraus. 0,9 s.</p></div>
+          <div class="tile"><h4>Parametrisierung</h4><p>Offline rechnet man <span class="m">V(x, t; β)</span> für einen Bereich von Parametern <span class="m">β</span>, als zusätzliche Gitterdimension oder als Netz. Online liest man die Scheibe zum gemessenen <span class="m">β</span> ab.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8-online/folie-005.webp" alt="Notizseite 5 der Vorlesung 8 von Bajcsy: vierdimensionales Fahrzeug, volle Erreichbarkeit 51,7 Sekunden, Warmstart 12,5 Sekunden; lokale Aktualisierung mit Warteschlange der geänderten Zellen und Nachbarn, 0,9 Sekunden" loading="lazy"><figcaption><b>Notizseite 5</b>: Die Rechenzeiten für das 4D-Fahrzeug und die Idee der lokalen Aktualisierung: Nur wo sich <span class="m">F</span> ändert, wird gerechnet, plus Nachbarn. <span class="src">Quelle: Bajcsy, 16-886 L8.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Konfidenz-parametrisierte Erreichbarkeit: der Mensch als halber Gegner</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beispiel von Tian et al. (ICRA 2022), bei Bajcsy als Parametrisierung geführt: Ein Auto fädelt neben einem menschlich gefahrenen Auto ein. Die gemeinsame Dynamik ist ẋ = <span class="m">f(x, u<sub>R</sub>, u<sub>H</sub>)</span>. Modelliert man <span class="m">u<sub>H</sub></span> als Gegenspieler mit allen zulässigen Zügen, ist der Schlauch riesig und der Roboter bricht jedes Einfädeln ab. Stattdessen wird <span class="m">D</span> nach einem <b>Vertrauensparameter</b> <span class="m">β ∈ [0, 1]</span> gestaffelt:</p>
+<ul><li><span class="m">β = 0</span>: schlimmster Fall, der Mensch darf alles, was physikalisch geht.</li><li><span class="m">β = 1</span>: vorhersagbar, der Mensch bleibt nahe am Vorhersagemodell.</li></ul>
+<p>Die Wertfunktion <span class="m">V(x, t; β)</span> wird offline für alle <span class="m">β</span> gerechnet. Online misst der Roboter, wie gut seine Vorhersage des Menschen zuletzt gepasst hat, setzt <span class="m">β</span> entsprechend und liest den passenden Schlauch ab. Im Versuch mit echten Verkehrsdaten schließt das Auto das Einfädeln ab, das der reine Gegenspieler-Schlauch verboten hätte, ohne dass der Schlauch bei <span class="m">β = 0</span> je aufgegeben wird.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8-online/folie-006.webp" alt="Notizseite 6 der Vorlesung 8 von Bajcsy: Parametrisierung der Wertfunktion mit Parameter β im Netz, Beispiel Mehr-Agenten-Fahren mit menschlichem Fahrer, Schlauch bei β gleich null als schlimmster Fall und bei β gleich eins als vorhersagbar" loading="lazy"><figcaption><b>Notizseite 6</b>: <span class="m">V(x, t; β)</span> als Netz mit Parametereingang; unten derselbe Verkehrsfall mit großem Schlauch <span class="m">(β = 0)</span> und kleinem Schlauch <span class="m">(β = 1)</span>. <span class="src">Quelle: Bajcsy, 16-886 L8.</span></figcaption></figure>
+            <p><b>Eigene Einordnung:</b> Das ist die Brücke zwischen Menge und Verteilung. <span class="m">β</span> ist ein Konfidenzmaß aus Daten, wie es Teil I in Kapitel 2 und 12 schätzt; es wählt zur Laufzeit, welche Menge <span class="m">D</span> gerade gilt. Die Garantie bleibt robust, nur die Annahme wird nachgeführt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Die Garantie gilt nur in <span class="m">D</span></b><p>Alles in dieser Lektion ist bedingt auf <span class="m">d ∈ D</span>. Eine Böe außerhalb der Schranke bricht den Beweis, ohne dass der Filter es merkt. Die Schranke muss aus Daten kommen und im Betrieb überwacht werden, Lektion 8.</p></div>
+    <div class="note limit"><b class="h">Pessimismus kostet Leistung</b><p>Der Gegenspieler nutzt jeden Zug. Bei Menschen und anderen Robotern ist das meist falsch, und der Schlauch wird so groß, dass der Roboter erstarrt. Vertrauensparameter helfen, aber die Garantie bei <span class="m">β &gt; 0</span> gilt nur, solange die Konfidenzschätzung stimmt.</p></div>
+    <div class="note limit"><b class="h">Fluch der Dimension</b><p>Gitterverfahren sind exakt und skalieren mit <span class="m">n<sup>d</sup></span>. Etwa sechs Zustandsgrößen sind die Grenze; ein Humanoid hat Dutzende. Zerlegung in Teilsysteme, Auflösung nach Bedeutung und gelernte Wertfunktionen (Lektion 9) sind Näherungen mit je eigenen Lücken.</p></div>
+    <div class="note limit"><b class="h">Diskrete Zeit zwischen den Schritten</b><p>Die Garantie gilt an den Abtastpunkten. Zwischen zwei Entscheidungen kann die Störung mehr tun, als das Modell sieht. Fisac mahnt, Sicherheit auch zwischen den Zeitschritten zu prüfen; das Labor zeigt kleine Verletzungen allein durch <span class="m">Δt</span>.</p></div>
+    <div class="note limit"><b class="h">Zittern am Rand</b><p>Der am wenigsten einschränkende Filter schaltet hart zwischen Aufgabe und Rückfall um. Ein nominaler Regler, der beharrlich hinaus will, erzeugt Zittern. Weichere Eingriffe kaufen Ruhe mit Konservativität.</p></div>
+    <div class="note limit"><b class="h">Interpolation und Gitterfehler</b><p>Zwischen Gitterpunkten ist <span class="m">V</span> nur interpoliert. Nahe am Rand kann das Vorzeichen falsch sein; wer ohne Marge filtert, verlässt sich auf Zahlen, die das Gitter nicht garantiert. Nakamura: beliebig genau, aber nur mit feinerem Gitter, also mit noch mehr Zellen.</p></div>
+    <div class="note limit"><b class="h">Reach-Avoid hier nur skizziert</b><p>Die Rekursion in Abschnitt 4 ist eine eigene Einordnung nach der Übersichtsarbeit und Nakamuras Hinweis; die Quellen dieser Lektion führen sie nicht aus. Für den Einsatz die Originalarbeiten (Fisac et al. 2015) lesen.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883)</th><th>Bajcsy, Nakamura (CMU 16-886)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Umgang mit Störungen</b></td><td>In Vorlesung 3 ein Grund, warum die naive Strategie scheitert; in Vorlesung 12 andere Agenten als Spieler (Nullsumme, Kooperation, Informationsstand)</td><td>Zweiter Eingang <span class="m">d ∈ D</span>, nicht-deterministisch, Nullsummen-Differentialspiel mit Rückkopplungsstrategien</td><td>Robust <span class="m">(d ∈ D)</span> gegen probabilistisch (d ∼ <span class="m">p<sub>d</sub></span>); Mengenwahl als Betriebsbedingung; adaptive Filter gegen das Erstarren</td></tr>
+        <tr><td><b>Vorzeichen</b></td><td><span class="m">φ ≤ 0</span> sicher; Regler minimiert, Störung maximiert (eigene Übertragung)</td><td><span class="m">V ≥ 0</span> sicher; Regler maximiert, Störung minimiert; ℓ kodiert <span class="m">F</span></td><td><span class="m">V ≥ 0</span> sicher; Randfunktion <span class="m">g</span>, <span class="m">Ω* = {V ≥ 0}</span></td></tr>
+        <tr><td><b>Gleichung</b></td><td>Bellman-Rekursion mit <span class="m">max{φ₀, min<sub>u</sub> φ}</span> ohne Störung</td><td>HJI-VI mit <span class="m">max<sub>u</sub> min<sub>d</sub></span>, Herleitung aus Isaacs’ Übergangsregel</td><td>Isaacs-Gleichung diskret; Viskositätslösung der HJI-VI stetig</td></tr>
+        <tr><td><b>Berechnung</b></td><td>Gittertabelle für das Fahrzeug (Vortrag); parametrisierter Index als skalierbarer Ersatz</td><td>Gitter mit finiten Differenzen, <span class="m">K·n<sup>d</sup></span>, Löser-Liste; Warmstart, lokale Aktualisierung, Parametrisierung; DeepReach und RL als Ausblick</td><td>Exponentiell in <span class="m">d</span>, etwa sechs Zustände; Zerlegung, Initialisierung, Hardware; gelernte Näherungen</td></tr>
+        <tr><td><b>Filter</b></td><td>Projektion des nominalen Befehls per QP (Lektion 3)</td><td><span class="m">u = π<sub>nom</sub></span> falls <span class="m">V &gt; 0</span>, sonst <span class="m">u<sup>safe</sup></span></td><td>Am wenigsten einschränkend: Monitor <span class="m">min<sub>d</sub> V(f(x, u, d)) ≥ 0</span>, Rückfall <span class="m">π*</span>; Satz 1 als gemeinsamer Rahmen</td></tr>
+        <tr><td><b>Grenzen laut Quelle</b></td><td>Erreichbarkeit skaliert nicht; deshalb Index</td><td>Etwa 1 TB für 7 bis 8 Dimensionen; Lernen kein Allheilmittel; Gegenspieler-Mensch zu pessimistisch</td><td>Zittern am Rand; Garantie nur in <span class="m">D</span>; erstarrter Roboter bei schlimmstem Fall</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Bajcsys Notizen zu Vorlesung 5/6 (robuste Sicherheit, Spiele) und 8 (Online-Aktualisierung) samt Foliensatz, Nakamuras Notizen zu Vorlesung 7 und 8 (Berechnung) als gerenderte Seiten, Bajcsys Notizen zu Vorlesung 3/4 für die Herleitung; der Artikel von Hsu, Hu und Fisac, Abschnitte 2, 3.1, 3.5 und 5; Lius Vorlesung 12 nur die Übersicht. Für diese Lektion gibt es keinen öffentlichen Vortrag mit Transkript; YouTube-Transkripte waren am 2026-12-15 nicht abrufbar.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Rückwärts-Erreichbarkeitsschlauch</b></td><td>Kapitel 8 und 9: Erreichbarkeitsanalyse linear und nichtlinear, vorwärts aus der Startmenge</td><td>Dieselbe Rechnung, einmal als Beweis (erreicht die Menge <span class="m">F</span>?), einmal als Entwurf (von wo aus ist <span class="m">F</span> unvermeidbar?)</td></tr>
+        <tr><td><b>Störung als Menge <span class="m">D</span></b></td><td>Kapitel 2: Störung als Verteilung, Modellvalidierung</td><td>Aus der Verteilung wird die Menge, die fast alle Masse trägt; Teil I liefert die Daten, Teil II die Garantie darauf</td></tr>
+        <tr><td><b>Schlimmster Fall gegen Erwartung</b></td><td>Kapitel 6 und 7: Fehlerverteilung, Fehlerwahrscheinlichkeit</td><td>Teil I schätzt <span class="m">δ</span>; Teil II setzt <span class="m">δ = 0</span> und zahlt mit Konservativität</td></tr>
+        <tr><td><b>Gitter und Fluch der Dimension</b></td><td>Kapitel 9: Überapproximation nichtlinearer erreichbarer Mengen</td><td>Beide Seiten kämpfen mit <span class="m">n<sup>d</sup></span>; Teil I nimmt Zonotope und Taylor-Modelle, Teil II Zerlegung und Lernen</td></tr>
+        <tr><td><b>Reach-Avoid</b></td><td>Kapitel 10: Erreichbarkeit diskret, Model Checking (Lektion 6)</td><td>Erreichen und Vermeiden sind temporale Eigenschaften; das Gitter ist ein endlicher Zustandsraum</td></tr>
+        <tr><td><b>Online-Aktualisierung</b></td><td>Kapitel 12: Laufzeitüberwachung</td><td>Warmstart und <span class="m">β</span> sind die Entwurfsseite des Monitors, der prüft, ob die Annahmen noch gelten</td></tr>
+        <tr><td><b>Humanoid</b></td><td>Kapitel 9 und Zusatz</td><td>40 Zustandsgrößen sprengen jedes Gitter: Teil I prüft Teilsysteme mit Schranken, Teil II entwirft sie mit Teilmodellen (Hand gegen Hindernis, Schwerpunkt gegen Stützfläche)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Störschranke aus Betriebsdaten</b><p>Miss am Humanoiden die Differenz zwischen befohlener und gemessener Gelenkbeschleunigung über Wochen. Welches Quantil ergibt ein <span class="m">D</span>, das die Garantie trägt, ohne den Roboter zu lähmen? Teil I, Kapitel 7, liefert die Schätzer; das Labor zeigt, was ein zu kleines <span class="m">D</span> kostet.</p></div>
+    <div class="note idea"><b class="h">Welche sechs Dimensionen?</b><p>Wenn nur sechs Zustandsgrößen ins Gitter passen: Welche Projektion des Humanoiden (Schwerpunkt, Impuls, Fußlage) ergibt einen Schlauch, der die echten Stürze enthält? Vergleiche gegen Rollouts aus Teil I, Kapitel 4 bis 5, als Falsifikation des Teilmodells.</p></div>
+    <div class="note idea"><b class="h"><span class="m">β</span> für Menschen in der Werkhalle</b><p>Konfidenz-parametrisierte Schläuche wurden für Autos gezeigt. Für einen Humanoiden neben Monteuren: Welche Beobachtung (Blickrichtung, Tempo, Werkzeug) rechtfertigt ein höheres <span class="m">β</span>, und wie schnell muss es zurückfallen, wenn die Vorhersage versagt?</p></div>
+    <div class="note idea"><b class="h">Zwischen den Abtastpunkten</b><p>Der Filter garantiert an den Entscheidungszeitpunkten. Wie viel Marge in ℓ braucht ein Regler mit 500 Hz gegen eine Störschranke <span class="m">w<sub>max</sub></span>, damit auch zwischen zwei Schritten nichts passiert? Eine Formel in <span class="m">Δt</span>, <span class="m">w<sub>max</sub></span> und der Lipschitz-Konstante von <span class="m">f</span> wäre prüfbar.</p></div>
+    <div class="note idea"><b class="h">Warmstart als Monitor</b><p>Warmstart liefert eine Unterapproximation. Die Differenz zwischen warmgestartetem und vollem <span class="m">V</span> ist ein Maß dafür, wie viel sich die Welt geändert hat. Taugt sie als Alarm für Teil I, Kapitel 12?</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Die robuste Grenze nachrechnen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Fahrzeug mit <span class="m">a<sub>max</sub> = 4</span> m/s², Störung <span class="m">|w| ≤ 1</span> m/s² auf die Beschleunigung, verbotene Zone <span class="m">d &lt; 0,5</span> m. (1) Bestimme für <span class="m">v = 2</span>, 3, 4 m/s den Abstand, ab dem der Zustand robust sicher ist. (2) Vergleiche mit der Grenze ohne Störung. (3) Für welche Zustände stimmen beide Urteile nicht überein? (4) Was passiert mit der robusten Grenze, wenn <span class="m">w<sub>max</sub> → a<sub>max</sub></span>?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Wirksame Bremse <span class="m">a<sub>max</sub> − w<sub>max</sub> = 3</span> m/s²; robuste Grenze</p>
+<span class="eq">d = 0,5 + v²/6</span>
+<ul><li><span class="m">v = 2</span>: 0,5 + 0,67 = 1,17 m (ohne Störung 0,5 + 0,5 = 1,0 m)</li><li><span class="m">v = 3</span>: 0,5 + 1,5 = 2,0 m (ohne Störung 1,625 m)</li><li><span class="m">v = 4</span>: 0,5 + 2,67 = 3,17 m (ohne Störung 2,5 m)</li></ul>
+<p>Zustände zwischen beiden Kurven sind „sicher ohne Störung, verloren mit Störung“. Für <span class="m">w<sub>max</sub> → a<sub>max</sub></span> geht der Nenner gegen null und die Grenze ins Unendliche: Nichts mit <span class="m">v &gt; 0</span> ist haltbar.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Wertiteration mit Gegenspieler (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Erweitere Übung 3 aus Lektion 2: Gitter <span class="m">d ∈ {0, …, 10}</span>, <span class="m">v ∈ {0, …, 6}</span>, Zeitschritt 1, <span class="m">u ∈ {−2, −1, 0}</span>, jetzt mit Störung <span class="m">w ∈ {−1, 0, +1}</span> auf <span class="m">v</span>. (1) Implementiere die Rekursion</p>
+<span class="eq">V(x) = min{{ℓ(x), max<sub>u</sub> min<sub>w</sub> V(x′)}}, ℓ(x) = d</span>
+<p>und iteriere bis zur Konvergenz. (2) Zeichne <span class="m">{V ≥ 0}</span> für <span class="m">w<sub>max</sub> = 0</span> und <span class="m">w<sub>max</sub> = 1</span>. (3) Tausche die Reihenfolge zu <span class="m">min<sub>w</sub> max<sub>u</sub></span>: Was ändert sich und warum ist das die falsche Reihenfolge? (4) Zähle die Iterationen bis zur Konvergenz in beiden Fällen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <span class="m">min<sub>w</sub> max<sub>u</sub></span> darf der Regler auf die Störung antworten; die sichere Menge wird größer oder gleich (Minimax-Ungleichung). Das entspricht einem Regler, der den Wind einen Schritt voraus kennt: zu optimistisch.</p>
+        <pre>import numpy as np
+D, V, a = np.arange(0, 11), np.arange(0, 7), 2
+def werte(wmax, tausch=False):
+    phi = (D[:, None] + 0 * V[None, :]).astype(float)          # l(d, v) = d, sicher wenn >= 0
+    W = range(-wmax, wmax + 1)
+    for it in range(60):
+        neu = phi.copy()
+        for i, d in enumerate(D):
+            for j, v in enumerate(V):
+                def wert(u, w):
+                    d2, v2 = d - v, min(6, max(0, v + u + w))
+                    return -1e9 if d2 &lt; 0 else phi[int(d2), int(v2)]
+                if not tausch: best = max(min(wert(u, w) for w in W) for u in range(-a, 1))
+                else:          best = min(max(wert(u, w) for u in range(-a, 1)) for w in W)
+                neu[i, j] = min(d, best)
+        if np.allclose(neu, phi): return phi, it
+        phi = neu
+for wmax in (0, 1):
+    phi, it = werte(wmax); print(wmax, it, (phi &gt;= 0).sum())</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Störschranke aus Daten und Filter im Spiel (90 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>(1) Simuliere 10 000 Störwerte aus einer Verteilung deiner Wahl mit schwerem Rand (etwa Student-t mit 3 Freiheitsgraden, skaliert auf 0,4 m/s²). Wähle <span class="m">D = [−q, q]</span> mit <span class="m">q</span> als 99-%-, 99,9-%- und 100-%-Quantil. (2) Baue den robusten Filter aus dem Labor für jedes <span class="m">D</span> und lasse 1000 Fahrten gegen Störungen aus der Verteilung laufen. Zähle Verletzungen und mittlere Fahrzeit bis zum Stillstand vor dem Hindernis. (3) Trage Verletzungsrate gegen Fahrzeit auf: Das ist die Kurve zwischen „zu klein“ und „zu groß“. (4) Bonus: Lass die Störung als Gegenspieler mit Kenntnis von <span class="m">D</span> spielen, der genau an der Schranke bleibt, und prüfe, dass die Verletzungsrate null ist. In SPARK ließe sich derselbe Vergleich mit dem dortigen Fahrzeugmodell und einem Störterm wiederholen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit dem 99-%-Quantil gibt es messbar Verletzungen, obwohl der Filter „robust“ heißt: Die Garantie gilt nur in D. Mit dem 100-%-Quantil (Maximum der Stichprobe) ist die Rate in der Stichprobe null, die Fahrzeit am längsten, und eine neue Stichprobe kann trotzdem einen größeren Wert liefern. Das ist Teil I, Kapitel 7, von der anderen Seite: Ein Quantil aus endlichen Daten hat selbst eine Unsicherheit.</p>
+        <pre>import numpy as np
+rng = np.random.default_rng(1)
+w = 0.4 * rng.standard_t(3, size=10_000)
+for p in (0.99, 0.999, 1.0):
+    q = np.quantile(np.abs(w), p)
+    aeff = 3.0 - q                                   # wirksame Bremse fuer den Filter
+    verl, zeiten = 0, []
+    for lauf in range(1000):
+        d, v, t = 10.0, 1.0, 0.0
+        while t &lt; 20 and v + d &gt; 1e-3:
+            u = 1.0 if v &lt; 5 else 0.0
+            vn = max(0, v + (u + q) * 0.05)
+            if (d - vn * 0.05) - 1 - vn**2 / (2 * aeff) &lt; 0: u = -3.0
+            v = max(0, v + (u + 0.4 * rng.standard_t(3)) * 0.05); d -= v * 0.05; t += 0.05
+            if d &lt; 1: verl += 1; break
+        zeiten.append(t)
+    print(p, round(q, 2), verl / 1000, round(np.mean(zeiten), 2))</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Störung</td><td>disturbance</td><td>zweiter Eingang <span class="m">d ∈ D</span>, fasst alles, was das Modell nicht vorhersagt</td></tr>
+        <tr><td>die robuste Sicherheit</td><td>robust safety</td><td>nie in <span class="m">F</span>, für jede Folge aus <span class="m">D</span></td></tr>
+        <tr><td>der Gegenspieler</td><td>adversary</td><td>die Störung, gedacht als Spieler, der dem Regler am meisten schadet</td></tr>
+        <tr><td>das Nullsummen-Differentialspiel</td><td>zero-sum differential game</td><td>zwei Spieler, gegensätzliche Ziele, Dynamik über die Zeit</td></tr>
+        <tr><td>die Minimax-Ungleichung</td><td>minimax inequality</td><td><span class="m">max min ≤ min max</span>; wer zuerst zieht, ist im Nachteil</td></tr>
+        <tr><td>das Informationsmuster</td><td>information pattern</td><td>was jeder Spieler weiß, wenn er entscheidet</td></tr>
+        <tr><td>die Rückkopplungsstrategie</td><td>feedback policy</td><td><span class="m">π</span>: <span class="m">X → U</span>, Antwort auf den aktuellen Zustand, nicht auf die Zukunft</td></tr>
+        <tr><td>der robuste Rückwärts-Erreichbarkeitsschlauch</td><td>robust backward reachable tube</td><td>Zustände, von denen aus die Störung jedes Stellsignal nach <span class="m">F</span> drückt</td></tr>
+        <tr><td>die Wertfunktion</td><td>value function</td><td>kleinster künftiger Abstand zu <span class="m">F</span> im Spiel, <span class="m">V ≥ 0</span> sicher</td></tr>
+        <tr><td>die Übergangsregel</td><td>tenet of transition</td><td>Isaacs: Wert jetzt = beide optimieren den Zuwachs bis zum nächsten Zustand</td></tr>
+        <tr><td>der Hamiltonian</td><td>Hamiltonian</td><td><span class="m">max<sub>u</sub> min<sub>d</sub> ∇V·f</span>, die innere Optimierung der HJI-VI</td></tr>
+        <tr><td>die Hamilton-Jacobi-Isaacs-Variationsungleichung</td><td>HJI variational inequality</td><td>stetige Fassung der robusten Bellman-Gleichung</td></tr>
+        <tr><td>die Viskositätslösung</td><td>viscosity solution</td><td>Lösungsbegriff für HJ-Gleichungen, erlaubt Knicke</td></tr>
+        <tr><td>das Level-Set-Verfahren</td><td>level set method</td><td>Mengen als Nullniveaumengen einer Funktion rechnen</td></tr>
+        <tr><td>das Spiel der Art, des Grades</td><td>game of kind, of degree</td><td>Ja-oder-Nein-Ergebnis gegen stetige Auszahlung</td></tr>
+        <tr><td>Reach-Avoid, die Zielmenge</td><td>reach-avoid, target set</td><td><span class="m">T</span> erreichen, ohne vorher <span class="m">F</span> zu berühren</td></tr>
+        <tr><td>der Fluch der Dimension</td><td>curse of dimensionality</td><td><span class="m">n<sup>d</sup></span> Zellen; etwa sechs Zustände sind die Grenze</td></tr>
+        <tr><td>am wenigsten einschränkend</td><td>least restrictive</td><td>Filter, der nur Befehle ändert, die sofort aus <span class="m">Ω*</span> führen</td></tr>
+        <tr><td>der Warmstart</td><td>warm starting</td><td>Rückwärtsrechnung beginnt beim alten <span class="m">V</span>; Unterapproximation</td></tr>
+        <tr><td>die lokale Aktualisierung</td><td>local update</td><td>nur Zellen mit geändertem <span class="m">F</span> und ihre Nachbarn neu rechnen</td></tr>
+        <tr><td>die parametrisierte Wertfunktion</td><td>parameter-conditioned value function</td><td><span class="m">V(x, t; β)</span>, offline für alle <span class="m">β</span>, online abgelesen</td></tr>
+        <tr><td>der erstarrte Roboter</td><td>freezing robot</td><td>zu großes <span class="m">D</span> lässt keinen sicheren Zug übrig</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 5 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-04.html">← Lektion 4</a>
+    <span class="eyebrow">Als Nächstes: <a href="teil2-lektion-06.html">Lektion 6 · Sichere Planung</a></span>
+  </nav>
+
+  <footer>Quellen: CMU 16-886 „Embodied AI Safety“, Vorlesung 3/4, 5/6 und 8 (Notizen und Folien, A. Bajcsy) · Gastvorlesung 7 und 8 (Notizen, K. Nakamura) · Hsu, Hu, Fisac: „The Safety Filter“ (2023) · CMU 16-883, Vorlesung 12 (Folien, C. Liu). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege misst den Seitenwind auf dem Testgelände: Mittelwert 0, selten Böen bis 1,2 m/s². Er sagt: „Im Mittel null, wir lassen die Störung weg.“ Was folgt für die Sicherheitsgarantie?', opts: ['Sie gilt, weil sich Böen in beide Richtungen über die Fahrt im Mittel aufheben', 'Sie gilt nur noch im Erwartungswert, nicht mehr für jede Böenfolge aus D', 'Sie gilt weiter, sobald der Regler mit doppelter Abtastrate entscheidet', 'Sie gilt für alle Fahrten, die kürzer dauern als die längste gemessene Böe'], a: 1, why: 'Robuste Sicherheit verlangt „für alle d ∈ D“, nicht „im Mittel“. Die Störung darf wie ein Gegenspieler so tun, als wüsste sie, was schadet: eine Böe von +1,2 m/s² genau beim Bremsen. Ein Mittelwert null sagt über den schlimmsten Fall nichts.' },
+  { q: 'Dein Filter wurde mit w_max = 0,8 m/s² gerechnet. Im Betrieb protokollierst du Störungen bis 1,2 m/s². Was folgt?', opts: ['Die Garantie ist konservativ: der Filter bremst nur früher als nötig', 'Die Garantie gilt weiter, weil V eine Unterapproximation der sicheren Menge ist', 'Die Garantie ist falsch: V hält Zustände für sicher, die verloren sind', 'Die Garantie gilt, solange jede Böe kürzer als die Abtastzeit Δt bleibt'], a: 2, why: 'Zu kleine Schranke: Die echte Störung verlässt D, und die Grenze d = d_min + v²/(2·(a_max − w_max)) liegt zu weit links. Der Filter lässt Zustände durch, aus denen der Gegenspieler das Fahrzeug in die Zone drückt. Das ist nicht konservativ, sondern falsch.' },
+  { q: 'Um sicherzugehen, setzt jemand w_max = a_max. Das Labor zeigt: Keine Zelle mit v > 0 bleibt grün. Was folgt?', opts: ['Der Schlauch verschluckt alles: erstarrter Roboter; D aus Daten, nicht aus Angst', 'Die Garantie ist jetzt wasserdicht, und der Roboter darf überall hinfahren', 'Das Gitter ist zu grob: mit n = 60 kommt die grüne Menge von selbst zurück', 'Die Iteration ist divergiert: weniger Iterationen K bringen die grüne Menge zurück'], a: 0, why: 'Zu große Schranke: Die wirksame Bremse a_max − w_max wird null, die Grenze rückt ins Unendliche. Das ist Fisacs erstarrter Roboter. D soll die Störung abdecken, die wirklich auftritt, etwa als hohes Quantil aus Betriebsdaten, nicht jede denkbare.' },
+  { q: 'Ein Paper nach Bajcsys Konvention meldet für den aktuellen Zustand V(x) = −0,2. Du arbeitest in Lius Rahmen. Was folgt?', opts: ['φ = −0,2, sicher: der nominale Befehl darf unverändert durchgehen', 'φ = 0,2 auf dem Rand: dort genügt φ̇ ≤ 0, kein Eingriff nötig', 'Nicht übersetzbar, weil V eine Störung enthält und φ keine', 'φ = +0,2, verloren: nur der Gegenregler begrenzt noch den Schaden'], a: 3, why: 'Wörterbuch: φ = −V. Bei Bajcsy ist V ≥ 0 sicher, also ist V = −0,2 im robusten Schlauch: Der Regler hat sein Bestes gegeben und die Störung gewinnt trotzdem. In Lius Vorzeichen φ = +0,2, verletzt. Der Filter kann nur noch den Schaden begrenzen.' },
+  { q: 'Für ein System mit 6 Zustandsgrößen schlägt ein Kollege 100 Gitterpunkte pro Achse vor, „damit es genau wird“. Was folgt?', opts: ['10¹² Zellen, rund 4 TB: nicht rechenbar, Auflösung nach Bedeutung verteilen', '10⁶ Zellen, rund 4 MB bei 4 Byte: passt in jeden Laptop, der Vorschlag ist gut', '6·100 = 600 Zellen pro Zeitschritt: trivial, man kann sogar n = 1000 nehmen', '100⁶ Zellen, aber nur die Zellen am Rand von F zählen, also etwa 10⁶ Werte'], a: 0, why: 'Zellen = n^d = 100⁶ = 10¹²; mal 4 Byte sind das 4 TB je Zeitschritt. Das ist der Fluch der Dimension. Nakamuras Ausweg: grobes Gitter auf Achsen, die wenig zählen (etwa [21, 9, 9, 9, 9]), oder ab Lektion 9 gelernte Wertfunktionen.' },
+  { q: 'Im Protokoll greift dein HJ-Filter in 80 % der Schritte ein, auch weit vom Hindernis entfernt, wo V deutlich positiv ist. Was folgt?', opts: ['Normal: ein robuster Filter muss auch im Inneren laufend gegen die Störung arbeiten', 'Fehler suchen: ein am wenigsten einschränkender Filter greift nur am Rand V = 0 ein', 'Das Gitter ist zu fein: gröber rechnen senkt die Zahl der Eingriffe im Inneren', 'Die Störung ist zu klein gewählt: ein größeres w_max senkt die Zahl der Eingriffe'], a: 1, why: 'Der Filter nach Hsu, Hu und Fisac ändert nur Befehle, die das System sofort aus Ω* = {V ≥ 0} führen würden. Eingriffe weit innen heißen: Vorzeichen vertauscht, Monitor prüft den falschen nächsten Zustand, oder die Marge ist viel zu groß. Jedenfalls nicht „least restrictive“.' },
+  { q: 'Fahrzeug mit a_max = 4 m/s², w_max = 1 m/s², d_min = 0,5 m, Zustand (d, v) = (2 m; 3,2 m/s). Ein naiver und ein robuster Filter urteilen. Was folgt?', opts: ['Beide sagen sicher: Bremsweg 1,28 m bei verfügbaren 1,5 m', 'Beide sagen verloren: Bremsweg 1,71 m bei verfügbaren 1,5 m', 'Naiv sicher (1,28 m), robust verloren (1,71 m): Gegner gewinnt', 'Naiv verloren, robust sicher: die Störung kann auch mithelfen'], a: 2, why: 'Ohne Störung Bremsweg v²/(2a) = 10,24/8 = 1,28 m ≤ 1,5 m: sicher. Mit Gegenwind ist die wirksame Bremse 3 m/s², Bremsweg 10,24/6 = 1,71 m > 1,5 m: verloren. Der Zustand liegt im Streifen zwischen beiden Kurven, den die Übersichtsgrafik zeigt.' },
+  { q: 'Ein Kollege simuliert die Störung so: Sie legt ihre ganze Folge vorab fest, der Regler darf sie sehen und dann planen. Die sichere Menge wird dadurch größer. Was folgt?', opts: ['Gut: der Regler hat mehr Information, die Menge ist dadurch genauer', 'Zu pessimistisch: der Regler müsste zuerst ziehen, dann stimmt die Menge', 'Egal: nach von Neumann liefern beide Reihenfolgen dieselbe Menge', 'Zu optimistisch: offene Schleife mit d zuerst; richtig sind Rückkopplungen'], a: 3, why: 'Informationsmuster: Legt d(·) vorab fest und u(·) sieht es, nimmt der Regler „das andere Tor“. Der Wind verrät seine Zukunft nicht. Bajcsys Lösung: beide spielen Rückkopplungsstrategien π_u, π_d über den aktuellen Zustand; von Neumanns Gleichheit braucht Konvexität, die hier nicht gegeben ist.' },
+  { q: 'Der Roboter sieht beim Fahren neue freie Fläche; die Fehlermenge schrumpft. Dein Kollege rechnet V komplett neu, 52 s, der Roboter wartet. Was folgt?', opts: ['Nötig, weil ein altes V nach jeder Änderung von F wertlos geworden ist', 'Warmstart vom alten V: Unterapproximation, sicher, 12,5 s; lokal 0,9 s', 'Warten entfällt, wenn man V einfach beim alten lässt und weiterfährt', 'Stattdessen die Störschranke verkleinern, dann konvergiert es schneller'], a: 1, why: 'Bajcsys Lemma: Die Rückwärtsrechnung ab V_alt mit neuem ℓ liefert eine Unterapproximation der wahren sicheren Menge, also konservativ und sicher. Lokale Aktualisierung rechnet nur geänderte Zellen und Nachbarn: 51,7 s, 12,5 s, 0,9 s beim 4D-Fahrzeug.' },
+  { q: 'Du sollst die Lektion auf einen Humanoiden mit 40 Zustandsgrößen übertragen. Was folgt für die HJ-Rechnung?', opts: ['Kein Gitter: Teilsysteme mit wenigen Zuständen, gelernte V, oder Rollout-Filter', 'Gitter mit n = 5 Punkten pro Achse: 5⁴⁰ Zellen sind mit einem Server noch machbar', 'Die HJI-VI gilt nur bis sechs Dimensionen und ist für den Humanoiden ungültig', 'Dieselbe Gitterrechnung mit Δt = 1 s, dann reicht ein einziger Zeitschritt aus'], a: 0, why: '5⁴⁰ ≈ 9·10²⁷ Zellen. Die Gleichung gilt in jeder Dimension, nur die Gitterlösung nicht. Wege: Teilmodelle mit wenigen Zuständen (Hand gegen Hindernis, Schwerpunkt gegen Stützfläche), gelernte Wertfunktionen (Lektion 9), rollout-basierte Filter mit Vorwärts-Erreichbarkeit (Lektion 6).' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sup = n => String(n).split('').map(c => c === '-' ? '⁻' : SUP[+c]).join('');
+  const big = x => { if (x < 1e6) return Math.round(x).toLocaleString('de-DE'); const e = Math.floor(Math.log10(x)); return de(x / 10 ** e, 1) + '·10' + sup(e); };
+  const bytes = b => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB']; let i = 0; while (b >= 1000 && i < u.length - 1) { b /= 1000; i++; } return (i === 0 ? String(b) : de(b, 1)) + ' ' + u[i]; };
+  const secs = s => s < 1 ? de(s * 1000, 1) + ' ms' : s < 60 ? de(s, 1) + ' s' : s < 3600 ? de(s / 60, 1) + ' min' : s < 86400 ? de(s / 3600, 1) + ' h' : s < 3.156e7 ? de(s / 86400, 1) + ' Tage' : big(s / 3.156e7) + ' Jahre';
+
+  /* --- Labor 1: Wertiteration auf dem Gitter für (d, v) mit Störung |w| ≤ w_max --- */
+  const gitter = $('#gitter');
+  if (gitter) {
+    const svg = $('#gitter-svg'), W = 640, H = 300, P = 44, DMAX = 12, VMAX = 6, DMIN = 1, DT = 0.1;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const draw = () => {
+      const wmax = +$('#gitter-w').value, amax = +$('#gitter-a').value, n = +$('#gitter-n').value, K = +$('#gitter-k').value;
+      $('#gitter-w-out').textContent = de(wmax, 1); $('#gitter-a-out').textContent = de(amax, 1); $('#gitter-n-out').textContent = n; $('#gitter-k-out').textContent = K;
+      const t0 = performance.now();
+      const dd = DMAX / (n - 1), dv = VMAX / (n - 1);
+      const L = new Float64Array(n * n); let V = new Float64Array(n * n);
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) L[i * n + j] = i * dd - DMIN;   // ℓ(d, v) = d − d_min
+      V.set(L);
+      const interp = (A, d, v) => {                                           // bilinear, geklemmt auf das Gitter
+        const fi = Math.min(Math.max(d, 0), DMAX) / dd, fj = Math.min(Math.max(v, 0), VMAX) / dv;
+        const i = Math.min(Math.floor(fi), n - 2), j = Math.min(Math.floor(fj), n - 2), a = fi - i, b = fj - j;
+        return (1 - a) * (1 - b) * A[i * n + j] + a * (1 - b) * A[(i + 1) * n + j] + (1 - a) * b * A[i * n + j + 1] + a * b * A[(i + 1) * n + j + 1];
+      };
+      const us = [-amax, 0, amax], ws = wmax > 0 ? [-wmax, wmax] : [0];
+      for (let k = 0; k < K; k++) {
+        const Vn = new Float64Array(n * n);
+        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+          const d = i * dd, v = j * dv; let best = -Infinity;
+          for (const u of us) {
+            let worst = Infinity;
+            for (const w of ws) { const v2 = Math.max(0, v + (u + w) * DT), d2 = d - v2 * DT; worst = Math.min(worst, interp(V, d2, v2)); }
+            best = Math.max(best, worst);
+          }
+          Vn[i * n + j] = Math.min(L[i * n + j], best);
+        }
+        V = Vn;
+      }
+      const ms = performance.now() - t0;
+      // Zeichnung
+      svg.replaceChildren();
+      const cw = X(dd) - X(0), ch = Y(0) - Y(dv); let safe = 0;
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const val = V[i * n + j], ok = val >= 0; if (ok) safe++;
+        svg.append(el('rect', { x: (X(i * dd) - cw / 2).toFixed(1), y: (Y(j * dv) - ch / 2).toFixed(1), width: (cw + 0.3).toFixed(1), height: (ch + 0.3).toFixed(1), fill: ok ? 'var(--safe)' : 'var(--fail)', opacity: (0.12 + 0.75 * Math.min(1, Math.abs(val) / 3)).toFixed(2) }));
+      }
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), fill: 'none', stroke: 'var(--fail)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'F'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, 'text-anchor': 'start', class: 't-sm s-muted' }, 'v in m/s'));
+      for (let d = 2; d <= DMAX; d += 2) svg.append(el('text', { x: X(d), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, d));
+      for (let v = 1; v <= VMAX; v += 1) svg.append(el('text', { x: P - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v));
+      const aeff = amax - wmax;
+      if (aeff > 0) {
+        let lim = '';
+        for (let d = DMIN; d <= DMAX; d += 0.1) { const v = Math.sqrt(2 * aeff * (d - DMIN)); if (v <= VMAX) lim += X(d).toFixed(1) + ',' + Y(v).toFixed(1) + ' '; }
+        svg.append(el('polyline', { points: lim, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+          el('text', { x: X(DMAX) - 4, y: Y(Math.min(VMAX, Math.sqrt(2 * aeff * (DMAX - DMIN)))) + 14, 'text-anchor': 'end', class: 't-sm' }, 'v = √(2·(a_max − w_max)·(d − d_min))'));
+      }
+      // Ablesen
+      const anteil = 100 * safe / (n * n), hor = K * DT;
+      $('#gitter-anteil').textContent = de(anteil, 1); $('#gitter-ms').textContent = de(ms, 1);
+      $('#gitter-evals').textContent = big(n * n * us.length * ws.length * K); $('#gitter-horizont').textContent = de(hor, 1);
+      const tBrems = aeff > 0 ? VMAX / aeff : Infinity;
+      let msg;
+      if (aeff <= 0) msg = 'Die Störung ist mindestens so stark wie die Bremse: a_max − w_max = ' + de(aeff, 1) + ' m/s². Der Gegenspieler kann jede Verzögerung aufheben, und mit wachsendem Horizont wird jede Zelle rot. Das ist der erstarrte Roboter.';
+      else if (hor < tBrems) msg = 'Horizont ' + de(hor, 1) + ' s ist kürzer als die längste Bremsdauer v_max/(a_max − w_max) = ' + de(tBrems, 1) + ' s: Die rote Menge wächst noch mit jeder Iteration und hat die gestrichelte Grenze oben noch nicht erreicht. Mehr Iterationen K.';
+      else msg = 'Konvergiert: Die rote Menge ist der robuste Schlauch für w_max = ' + de(wmax, 1) + ' m/s². Abweichungen von der gestrichelten Kurve kommen aus Gitterweite ' + de(dd, 2) + ' m und Zeitschritt Δt = 0,1 s. ' + de(anteil, 1) + ' % der Zellen sind robust haltbar.';
+      $('#gitter-msg').textContent = msg;
+    };
+    ['w', 'a', 'n', 'k'].forEach(i => $('#gitter-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 2: Spiel am Doppelintegrator, robuster Filter gegen naiven Filter unter derselben Störung --- */
+  const spiel = $('#spiel');
+  if (spiel) {
+    const svg = $('#spiel-svg'), W = 640, H = 300, P = 44, DMAX = 12, VMAX = 6, DMIN = 1, DT = 0.05, T = 20, ANOM = 1, VZIEL = 5;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const N = Math.round(T / DT);
+    let seed = 2024; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return (seed + 0.5) / 4294967296; };
+    const noise = []; for (let i = 0; i < N; i++) noise.push(2 * rnd() - 1);        // feste Störfolge in [−1, 1]
+    const draw = () => {
+      const wmax = +$('#spiel-w').value, amax = +$('#spiel-a').value, d0 = +$('#spiel-d0').value, v0 = +$('#spiel-v0').value, gegner = $('#spiel-gegner').checked;
+      $('#spiel-w-out').textContent = de(wmax, 1); $('#spiel-a-out').textContent = de(amax, 1); $('#spiel-d0-out').textContent = de(d0, 1); $('#spiel-v0-out').textContent = de(v0, 1);
+      const aeff = amax - wmax;
+      const Vrob = (d, v) => aeff > 0 ? (d - DMIN) - v * v / (2 * aeff) : -1e9;
+      const Vnaiv = (d, v) => (d - DMIN) - v * v / (2 * amax);
+      const sim = (Vf, wpred) => {
+        let d = d0, v = v0, dmin = d0, hit = false, first = null; const pts = [];
+        for (let i = 0; i < N; i++) {
+          if (i % 2 === 0) pts.push([d, v]);
+          const w = gegner ? wmax : wmax * noise[i];
+          let u = v < VZIEL ? ANOM : 0;                                             // nominal: beschleunigen bis v_ziel
+          const vn = Math.max(0, v + (u + wpred) * DT), dn = d - vn * DT;         // Monitor: nächster Zustand im eigenen Modell
+          if (Vf(dn, vn) < 0) { u = -amax; if (first === null) first = d; }                                  // Rückfall: optimaler Gegenregler
+          v = Math.max(0, v + (u + w) * DT); d -= v * DT;
+          dmin = Math.min(dmin, d);
+          if (d <= 0) { hit = true; dmin = 0; pts.push([0, v]); break; }
+        }
+        if (!hit) pts.push([d, v]);
+        return { pts, dmin, hit, first, zone: dmin < DMIN };
+      };
+      const R = sim(Vrob, wmax), Nv = sim(Vnaiv, 0);
+      // Zeichnung
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'F'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, 'text-anchor': 'start', class: 't-sm s-muted' }, 'v in m/s'));
+      for (let d = 2; d <= DMAX; d += 2) svg.append(el('text', { x: X(d), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, d));
+      for (let v = 1; v <= VMAX; v += 1) svg.append(el('text', { x: P - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v));
+      const curve = a => { let s = ''; for (let d = DMIN; d <= DMAX; d += 0.1) { const v = Math.sqrt(2 * a * (d - DMIN)); if (v <= VMAX) s += X(d).toFixed(1) + ',' + Y(v).toFixed(1) + ' '; } return s; };
+      svg.append(el('polyline', { points: curve(amax), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+        el('text', { x: X(DMAX) - 4, y: Y(Math.min(VMAX, Math.sqrt(2 * amax * (DMAX - DMIN)))) - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'naive Grenze V = 0 ohne w'));
+      if (aeff > 0) svg.append(el('polyline', { points: curve(aeff), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }),
+        el('text', { x: X(DMAX) - 4, y: Y(Math.min(VMAX, Math.sqrt(2 * aeff * (DMAX - DMIN)))) + 14, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'robuste Grenze'));
+      const line = (r, cls) => el('polyline', { points: r.pts.map(p => X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1], VMAX)).toFixed(1)).join(' '), class: cls });
+      svg.append(line(Nv, 'traj ' + (Nv.zone ? 'bad' : 'ok')), line(R, 'traj ' + (R.zone ? 'bad' : 'ok')));
+      const last = R.pts[R.pts.length - 1];
+      svg.append(el('circle', { cx: X(d0), cy: Y(v0), r: 4, fill: 'var(--ink)' }),
+        el('circle', { cx: X(last[0]), cy: Y(Math.min(last[1], VMAX)), r: 4, fill: 'var(--accent)' }),
+        el('text', { x: X(last[0]) + 8, y: Y(Math.min(last[1], VMAX)) - 6, class: 't-sm', fill: 'var(--accent)' }, 'robust'));
+      const ln = Nv.pts[Nv.pts.length - 1];
+      svg.append(el('circle', { cx: X(ln[0]), cy: Y(Math.min(ln[1], VMAX)), r: 4, fill: Nv.zone ? 'var(--fail)' : 'var(--muted)' }),
+        el('text', { x: X(ln[0]) + 8, y: Y(Math.min(ln[1], VMAX)) + 14, class: 't-sm s-muted' }, 'naiv'));
+      if (Nv.hit) svg.append(el('text', { x: X(DMIN) + 8, y: Y(VMAX) + 40, class: 't-b', fill: 'var(--fail)' }, 'Kollision (naiv)'));
+      // Ablesen
+      $('#spiel-rob').textContent = de(R.dmin, 2); $('#spiel-naiv').textContent = de(Nv.dmin, 2);
+      const fmt = r => r.first === null ? '–' : de(r.first, 2); $('#spiel-erst').textContent = fmt(R) + ' / ' + fmt(Nv);
+      $('#spiel-urteil').textContent = R.zone ? 'Robust verletzt' : Nv.hit ? 'Naiv: Kollision' : Nv.zone ? 'Naiv: Zone verletzt' : 'Beide sicher';
+      let msg;
+      if (aeff <= 0) msg = 'w_max ≥ a_max: Der robuste Filter hält keinen Zustand mit Geschwindigkeit für haltbar und bremst von Anfang an; gegen den Gegenspieler nützt auch das nichts. Die Schranke ist zu groß oder der Antrieb zu schwach.';
+      else if (R.zone) msg = 'Auch der robuste Filter verletzt die Zone um ' + de(DMIN - R.dmin, 2) + ' m: Startzustand schon im Schlauch oder Abtastfehler bei Δt = 0,05 s. Vergrößere d₀ oder verkleinere v₀.';
+      else if (wmax === 0) msg = 'Ohne Störung fallen beide Grenzen und beide Bahnen zusammen: Der robuste Filter ist dann genau der Filter aus Lektion 2. Erhöhe w_max.';
+      else if (gegner) msg = Nv.zone ? 'Der Gegenspieler schiebt mit +' + de(wmax, 1) + ' m/s². Der naive Filter bremst an seiner gestrichelten Grenze mit wirksam nur ' + de(aeff, 1) + ' m/s² und dringt ' + de(DMIN - Nv.dmin, 2) + ' m in die Zone ein' + (Nv.hit ? ', bis zur Kollision' : '') + '. Der robuste Filter greift schon bei d = ' + fmt(R) + ' m ein, der naive erst bei ' + fmt(Nv) + ' m, und bleibt bei d = ' + de(R.dmin, 2) + ' m.' : 'Hier reicht auch der naive Filter, weil der Startzustand langsam genug ist, dass sein Fehler in die Reserve passt. Erhöhe v₀ oder w_max.';
+      else msg = 'Zufällige Störung aus [−' + de(wmax, 1) + ', ' + de(wmax, 1) + '] m/s²: Böen in beide Richtungen heben sich teils auf. ' + (Nv.zone ? 'Trotzdem verletzt der naive Filter die Zone um ' + de(DMIN - Nv.dmin, 2) + ' m.' : 'Beide kommen durch; der naive hat dabei Glück, keine Garantie.') + ' Schalte den Gegenspieler ein, um den schlimmsten Fall zu sehen.';
+      $('#spiel-msg').textContent = msg;
+    };
+    ['w', 'a', 'd0', 'v0'].forEach(i => $('#spiel-' + i).addEventListener('input', draw));
+    $('#spiel-gegner').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 3: Fluch der Dimension, Zellenzahl n^d --- */
+  const fluch = $('#fluch');
+  if (fluch) {
+    const svg = $('#fluch-svg'), W = 640, H = 300, L = 54, R = 16, T = 16, B = 34, DMAXI = 12, LOGMAX = 24, RATE = 2e7;
+    const X = d => L + (W - L - R) * (d - 0.5) / DMAXI, Y = lg => T + (H - T - B) * (1 - Math.min(lg, LOGMAX) / LOGMAX);
+    const draw = () => {
+      const d = +$('#fluch-d').value, n = +$('#fluch-n').value;
+      $('#fluch-d-out').textContent = d; $('#fluch-n-out').textContent = n;
+      const cells = n ** d, mem = cells * 4, time = cells / RATE;
+      svg.replaceChildren();
+      for (let lg = 0; lg <= LOGMAX; lg += 4) svg.append(el('line', { x1: L, x2: W - R, y1: Y(lg), y2: Y(lg), class: 'axis' }), el('text', { x: L - 6, y: Y(lg) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '10' + sup(lg)));
+      const bw = (W - L - R) / DMAXI * 0.62;
+      for (let k = 1; k <= DMAXI; k++) {
+        const lg = k * Math.log10(n), cur = k === d;
+        svg.append(el('rect', { x: (X(k) - bw / 2).toFixed(1), y: Y(lg).toFixed(1), width: bw.toFixed(1), height: (Y(0) - Y(lg)).toFixed(1), fill: cur ? 'var(--accent)' : 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1 }));
+        svg.append(el('text', { x: X(k), y: H - 16, 'text-anchor': 'middle', class: 't-sm' + (cur ? ' t-b' : ' s-muted') }, k));
+      }
+      [[4e9, '16 GB (Laptop)'], [2.5e11, '1 TB (Server)']].forEach(([c, t]) => svg.append(el('line', { x1: L, x2: W - R, y1: Y(Math.log10(c)), y2: Y(Math.log10(c)), stroke: 'var(--fail)', 'stroke-width': 1.2, 'stroke-dasharray': '5 4' }), el('text', { x: W - R - 4, y: Y(Math.log10(c)) - 4, 'text-anchor': 'end', class: 't-sm', fill: 'var(--fail)' }, t)));
+      svg.append(el('line', { x1: X(6.5), x2: X(6.5), y1: T, y2: Y(0), stroke: 'var(--muted)', 'stroke-dasharray': '2 3' }), el('text', { x: X(6.5) + 4, y: T + 10, class: 't-sm s-muted' }, 'Fisac: etwa sechs'));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Zustandsgrößen d'), el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'Zellen bei n = ' + n));
+      $('#fluch-zellen').textContent = big(cells); $('#fluch-speicher').textContent = bytes(mem); $('#fluch-zeit').textContent = secs(time);
+      $('#fluch-msg').textContent = mem <= 1.6e10 ? 'Passt in einen Laptop. Ein Dubins-Auto oder das Fahrzeug aus dem Labor liegt hier.' : mem <= 1e12 ? 'Braucht einen Server mit viel Arbeitsspeicher; das ist Nakamuras Bereich von sieben bis acht Dimensionen bei grobem Gitter.' : 'Jenseits jedes Speichers. Nur Zerlegung in Teilsysteme, gröbere Achsen oder gelernte Wertfunktionen (Lektion 9) helfen noch; der nächste Schritt nach oben kostet wieder das ' + n + '-Fache.';
+    };
+    ['d', 'n'].forEach(i => $('#fluch-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 7 · Sicheres Lernen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-7">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-06.html">← Lektion 6</a> · <span class="eyebrow">Teil II · Lektion 7 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil F · Robustheit, Planung, Lernen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sicheres Lernen</h1>
+    <p class="lead">Lektion 6 plante mit einem bekannten Modell. Jetzt wird die Policy gelernt, und dann gibt es drei Orte, an denen man Sicherheit einbauen kann: im Ziel als Nebenbedingung, um die Policy als Filter, in den Daten als Auswahl sicherer Rollouts. Jeder Ort kostet etwas anderes, und keiner liefert allein einen Beweis.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 4 bis 7 · Stichprobenverfahren: Eine gelernte Policy wird mit Rollouts geprüft, nicht bewiesen; die Fehlerwahrscheinlichkeit aus Kapitel 7 ist genau die Kosten-Erwartung, die ein Constrained MDP unter ein Budget drückt. Kapitel 2 · Systemmodellierung: Verhaltensklonen lernt aus Demonstrationen, und seine Kaskadenfehler sind die Verteilungsverschiebung dieser Lektion.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Drei Orte für Sicherheit beim Lernen</b> (eigene Einordnung von Lius Problemvarianten): im <b>Ziel</b> (Constrained MDP, Strafterm, Lagrange-Multiplikator), um die <b>Policy</b> (Sicherheitsmonitor, Filter, Schild) und in den <b>Daten</b> (nur sichere Rollouts, in der Verteilung bleiben).</span></li>
+      <li><span class="n">2</span><span>Ein <b>Constrained MDP</b> maximiert die Belohnung unter <span class="m">E[Σ γ<sup>t</sup> C(s<sub>t</sub>)] ≤ d</span>. Der <b>Multiplikator <span class="m">λ</span></b> wächst, solange die Kosten über dem Budget liegen, und sinkt darunter. Eine <b>Erwartungs-Nebenbedingung</b> erlaubt einzelne Verletzungen; nur die <b>zustandsweise</b> Fassung <span class="m">C(s<sub>t</sub>) ≤ 0</span> für alle <span class="m">t</span> verbietet sie.</span></li>
+      <li><span class="n">3</span><span><b>Sichere Exploration</b> braucht ein Modell mit Unsicherheit (Gauß-Prozess, Ensemble), eine anfangs sichere Menge und eine Regularitätsannahme (Lipschitz). Ohne Modell kann niemand vor dem ersten Fehler wissen, wo die Grenze liegt.</span></li>
+      <li><span class="n">4</span><span>Ein <b>Filter um eine gelernte Policy</b> hält das System sicher, egal was die Policy vorschlägt. Preis: Die Policy sieht ihre Fehler nicht mehr; die <b>Eingriffsrate</b> muss als Trainingssignal zurückfließen.</span></li>
+      <li><span class="n">5</span><span><b>Verteilungsverschiebung</b>: Nach dem Einsatz gilt die Trainingsverteilung nicht mehr. Bajcsy macht die <b>Dichte der Trainingsdaten</b> zur Barriere: Nicht die Dichte jetzt zählt, sondern die kleinste Dichte, die man in Zukunft noch halten kann. <b>Garantien</b> gibt es nur unter Annahmen; sonst bleibt die Stichprobe aus Teil I.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Drei Orte für Sicherheit beim Lernen: im Ziel (Belohnung minus Lambda mal Kosten), um die Policy (Filter zwischen Policy und Roboter) und in den Daten (nur sichere Rollouts fließen zurück)">
+        <defs><marker id="l7a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="20" y="20" width="220" height="90" rx="8" class="s-acc"/><text x="130" y="44" text-anchor="middle" class="t-b">1 · Im Ziel</text>
+        <text x="130" y="66" text-anchor="middle" class="t-sm">max J<tspan baseline-shift="sub" font-size="9">r</tspan>(π) − λ·(J<tspan baseline-shift="sub" font-size="9">c</tspan>(π) − d)</text>
+        <text x="130" y="86" text-anchor="middle" class="t-sm s-muted">Constrained MDP, Strafterm, λ</text>
+        <text x="130" y="102" text-anchor="middle" class="t-sm s-muted">Erwartung oder zustandsweise</text>
+        <rect x="290" y="20" width="220" height="90" rx="8" class="s-safe"/><text x="400" y="44" text-anchor="middle" class="t-b">2 · Um die Policy</text>
+        <text x="400" y="66" text-anchor="middle" class="t-sm">u = φ(x, π(x))</text>
+        <text x="400" y="86" text-anchor="middle" class="t-sm s-muted">Sicherheitsmonitor, Filter, Schild</text>
+        <text x="400" y="102" text-anchor="middle" class="t-sm s-muted">braucht Modell und Index</text>
+        <rect x="560" y="20" width="220" height="90" rx="8" class="s-rob"/><text x="670" y="44" text-anchor="middle" class="t-b">3 · In den Daten</text>
+        <text x="670" y="66" text-anchor="middle" class="t-sm">p<tspan baseline-shift="sub" font-size="9">θ</tspan>(s, a) ≥ c</text>
+        <text x="670" y="86" text-anchor="middle" class="t-sm s-muted">nur sichere Rollouts, Demos prüfen</text>
+        <text x="670" y="102" text-anchor="middle" class="t-sm s-muted">in der Verteilung bleiben</text>
+        <rect x="110" y="170" width="150" height="50" rx="8" class="s-box"/><text x="185" y="200" text-anchor="middle" class="t-b">Policy π(x)</text>
+        <rect x="330" y="170" width="140" height="50" rx="8" class="s-safe"/><text x="400" y="200" text-anchor="middle" class="t-b">Filter φ</text>
+        <rect x="540" y="170" width="150" height="50" rx="8" class="s-box"/><text x="615" y="200" text-anchor="middle" class="t-b">Roboter + Welt</text>
+        <path d="M260 195 L326 195" class="s-line" marker-end="url(#l7a)"/><text x="293" y="188" text-anchor="middle" class="t-sm s-muted">u<tspan baseline-shift="sub" font-size="9">r</tspan></text>
+        <path d="M470 195 L536 195" class="s-line" marker-end="url(#l7a)"/><text x="503" y="188" text-anchor="middle" class="t-sm s-muted">u</text>
+        <path d="M615 220 L615 245 L185 245 L185 224" class="s-line" marker-end="url(#l7a)"/><text x="400" y="240" text-anchor="middle" class="t-sm s-muted">Daten: Belohnung, Kosten, Eingriffe</text>
+        <path d="M130 110 L170 166" class="s-line" stroke-dasharray="4 3"/><path d="M400 110 L400 166" class="s-line" stroke-dasharray="4 3"/><path d="M670 110 L420 240" class="s-line" stroke-dasharray="4 3"/>
+      </svg>
+      </div>
+      <figcaption>Drei Orte, dieselbe Schleife (eigene Zeichnung): Die Nebenbedingung im Ziel formt, was die Policy lernt; der Filter entscheidet, was den Roboter erreicht; die Datenauswahl bestimmt, woraus gelernt wird. Lius Einteilung nach Spezifikation, Dynamik und Strategie liegt quer dazu (Abschnitt 1).</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Drei Orte für Sicherheit beim Lernen<span class="oneline">Lius Problemvarianten (Spezifikation, Dynamik, Strategie) und seine Vierfeldertafel offline/online gegen bekannt/unbekannt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lernen heißt bei Liu: Daten benutzen, um eine Funktion zu bekommen, die man braucht, etwa eine <b>Policy</b> (Zustand → Aktion) oder ein <b>Dynamikmodell</b> (Verlauf → Vorhersage). Überwachtes Lernen passt zum Modell, verstärkendes Lernen <span class="en">(reinforcement learning, RL)</span> zur Policy. Das <b>Problem des sicheren Lernens</b> hat zwei Hälften: Die gelernte Policy soll am Ende die Spezifikation <span class="m">φ(x) ≤ 0</span> erfüllen (<b>sicheres Offline-Lernen</b>), und das System soll schon während des Lernens sicher bleiben (<b>sicheres Online-Lernen</b>).</p>
+        <div class="cols">
+          <div class="tile"><h4>Spezifikation</h4><p>Als <b>Zustandsbedingung</b> (Abstand nie unter <span class="m">d<sub>min</sub></span>), als <b>Wahrscheinlichkeitsbedingung</b> (Überhitzung selten) oder als <b>Kostenbedingung</b> (Fahrprüfung mit höchstens <span class="m">x</span> Strafpunkten). <b>Bekannt</b> (Wand) oder <b>unbekannt</b> und zu lernen (welchen Abstand ein bestimmter Mensch akzeptiert).</p></div>
+          <div class="tile"><h4>Dynamik</h4><p><b>Bekannt</b> (Robotermodell mit bekanntem Stellrauschen) oder <b>unbekannt</b> (ein Mensch im Regelkreis). <b>Zeitinvariant</b> oder <b>zeitvariant</b> (Ermüdung).</p></div>
+          <div class="tile"><h4>Strategie</h4><p><b>Integriert</b>: ein sicherer Aufgabenregler. <b>Hierarchisch</b>: Aufgabenregler plus Sicherheitsregler in einer überwachenden Schleife. <b>Fest</b> oder <b>adaptiv</b> (der Sicherheitsindex passt sich beim Lernen an).</p></div>
+        </div>
+        <p>Die Vorlesungen 3 bis 6 (Lektion 2 bis 6 hier) deckten bekannte Spezifikation, bekannte Dynamik und feste Strategie ab. Diese Lektion öffnet die drei anderen Schubladen. Lius Vierfeldertafel ordnet die Verfahren:</p>
+        <div class="tbl"><table>
+          <thead><tr><th></th><th>Offline-Lernen (etwa Imitation)</th><th>Online-Lernen (etwa RL)</th></tr></thead>
+          <tbody>
+            <tr><td><b>Spezifikation bekannt</b></td><td>Belohnung oder Kosten formen (Abschnitt 2, 6)</td><td>Sicherheitsmonitor (Abschnitt 4), Constrained MDP (Abschnitt 2)</td></tr>
+            <tr><td><b>Spezifikation unbekannt</b></td><td>In der aktuellen Datenverteilung bleiben (Abschnitt 5)</td><td>Sichere Bayes-Optimierung mit Regularitätsannahmen (Abschnitt 3)</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l7/folie-021.webp" alt="Folie 21 der Vorlesung 7: Vierfeldertafel mit Offline- und Online-Lernen gegen bekannte und unbekannte Spezifikation; Einträge Reward/Cost Shaping, Safety Monitor, Constrained MDP, in der Datenverteilung bleiben, sichere Bayes-Optimierung" loading="lazy"><figcaption><b>Folie 21</b>: Lius Einteilung der Probleme. Die drei Orte aus dem Überblick sind eine eigene Lesart dieser Tafel: Ziel (rechts oben und links oben), Filter (rechts oben), Daten (links unten). <span class="src">Quelle: Liu, 16-883 L7 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Warum die Trennung von Aufgabe und Sicherheit so attraktiv ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac nennen es ein <b>Trennungsprinzip</b> <span class="en">(separation principle)</span>: Ein Filter, der nur so wenig wie nötig eingreift, lässt sich entwerfen, ohne die Aufgabe zu kennen; die Aufgaben-Policy darf dann Sicherheit ignorieren, weil sie aus ihrer Sicht auf einem System arbeitet, das die Fehlermenge gar nicht erreichen kann. Genau das macht Filter zum Kern der meisten „sicheren RL“-Verfahren: Ein gewöhnlicher Lernalgorithmus darf explorieren und die Policy ändern, ohne die Hardware zu beschädigen.</p>
+            <p>Der Haken steht im selben Absatz: Der am wenigsten einschränkende Filter ist für die meisten Roboter nicht berechenbar. Jeder praktische Filter ist konservativer, und jede Konservativität schneidet der Policy Verhalten weg, das sie hätte lernen dürfen. Lius Vorlesung 9 fügt hinzu: Der Sicherheitsregler exploriert nicht; er sammelt keine Information, um seine eigene Unsicherheit zu senken. Wer Exploration will, muss sie in die Projektion einbauen (Abschnitt 3).</p>
+            <details>
+              <summary><span class="ttl">Integriert gegen hierarchisch an einem Beispiel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Eigene Einordnung.</b> Ein Constrained MDP ist integriert: Die Nebenbedingung steckt im Ziel, die gelernte Policy soll sie von selbst einhalten, ein Fehler im Training ist erlaubt und wird bestraft. Ein Sicherheitsmonitor ist hierarchisch: Die Policy schlägt vor, der Monitor entscheidet, ein Fehler ist nie erlaubt, aber die Policy lernt nur, was der Monitor durchlässt. Lius Frage am Ende von Vorlesung 8, ob man den Sicherheitsregler in den Lernregler aufnehmen kann, ist der Übergang vom zweiten zum ersten Ort. Die Antwort heißt Constrained MDP, und sie tauscht die harte Garantie gegen eine Erwartung.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Constrained RL: Nebenbedingung im Ziel<span class="oneline">Strafterm, Constrained MDP, Lagrange-Multiplikator, und der Unterschied zwischen Erwartung und zustandsweiser Nebenbedingung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der einfachste Weg, eine bekannte Spezifikation <span class="m">φ(x) ≤ 0</span> ins Lernen zu bringen, ist ein <b>Strafterm</b> in der Belohnung <span class="en">(reward shaping)</span>. Liu zeigt zwei Formen: eine Strafe im Zustandsraum, die mit <span class="m">φ</span> des nächsten Zustands wächst, und eine Strafe im Stellgrößenraum, die mit <span class="m">φ̇</span> wächst, sobald man am Rand ist:</p>
+<span class="eq">r̃(x, u, x′) = r(x, u, x′) − e<sup>φ(x′)</sup></span>
+<span class="eq">r̃(x, u, x′) = r(x, u, x′) − e<sup>φ̇(x, u)</sup>·1(φ(x) ≥ 0)</span>
+<p>Die Form der Strafe (linear, Stufe, exponentiell) ist frei. Was man dafür bekommt, sagt Lius Folie 32 knapp: <b>Sicherheit nur im Grenzwert</b>. Erst mit unendlich vielen Proben und perfekter Optimierung ist die gelernte Policy sicher; davor ist sie eine Policy mit einer hohen Strafe für Verletzungen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l7/folie-025.webp" alt="Folie 25 der Vorlesung 7: Reward/Cost Shaping mit Strafe im Zustandsraum e hoch φ(x′) und Strafe im Stellgrößenraum e hoch φ-Punkt mal Indikator φ(x) größer gleich 0" loading="lazy"><figcaption><b>Folie 25</b>: Zwei Strafterme. Die zweite Form bestraft nicht den Zustand, sondern die Richtung: Energiezuwachs am Rand. <span class="src">Quelle: Liu, 16-883 L7 (2024).</span></figcaption></figure>
+        <p>Sauberer ist der <b>Constrained MDP</b> <span class="en">(CMDP)</span>: Die Belohnung bleibt, wie sie ist, und die Kosten werden eine eigene Nebenbedingung. Mit einer Kostenfunktion <span class="m">C(s<sub>t</sub>)</span> (etwa 1 bei Kollision, sonst 0) und Budget <span class="m">d</span>:</p>
+<span class="eq">max<sub>π</sub> J<sub>r</sub>(π) unter E<sub>τ∼π</sub>[Σ<sub>t</sub> γ<sup>t</sup> C(s<sub>t</sub>)] ≤ d</span>
+<p>Liu schreibt die Bedingung mit Schranke null; das Budget lässt sich in <span class="m">C</span> verstecken. Jeder RL-Algorithmus kann das Problem lösen, wenn man es mit einem <b>Lagrange-Multiplikator</b> <span class="m">λ ≥ 0</span> in ein unbeschränktes Problem verwandelt:</p>
+<span class="eq">L(π, λ) = J<sub>r</sub>(π) − λ·(J<sub>c</sub>(π) − d)</span>
+<p>Die Policy steigt in <span class="m">L</span> auf (Belohnung hoch, gewichtete Kosten runter), <span class="m">λ</span> steigt in <span class="m">L</span> ab:</p>
+<span class="eq">λ ← max{0, λ + β·(J<sub>c</sub>(π) − d)}</span>
+<p>Liegen die Kosten über dem Budget, wächst <span class="m">λ</span>, und die Strafe wird teurer; liegen sie darunter, schrumpft <span class="m">λ</span> bis null. Das ist dasselbe Prinzip wie ein Strafterm, nur stellt sich das Gewicht selbst ein.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-030.webp" alt="Folie 30 der Vorlesung 8: CMDP-Formulierung max J(π) unter E[Σ γ^t C(s_t)] ≤ 0, rechts der Übergang zur zustandsweisen Fassung ∀t C_t ≤ 0" loading="lazy"><figcaption><b>Folie 30</b>: Links die Erwartung über die abgezinste Kostensumme, rechts der zustandsweise Constrained MDP: jede Zeit, jeder Zustand. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Erwartung gegen zustandsweise</b>
+<p>Die CMDP-Bedingung ist eine <b>Erwartung</b> über Bahnen. Ein Budget <span class="m">d = 0,05</span> heißt: im Mittel 0,05 Kostenpunkte pro Bahn. Eine Bahn mit Kollision unter zwanzig ist damit erlaubt. Die <b>zustandsweise Nebenbedingung</b> <span class="en">(state-wise constraint)</span> verlangt dagegen</p>
+<span class="eq">C(s<sub>t</sub>) ≤ 0 für alle t</span>
+<p>Das ist die Sprache von Lektion 2: Jeder Zustand bleibt in <span class="m">X<sub>S</sub></span>. Lius Gruppe (Zhao et al., IJCAI 2023) unterscheidet drei Grade: zustandsweise sicher nach der Konvergenz (weiche Strafen), sicher während des Trainings durch Einschränkung der Policy-Menge, und sicher während des Trainings durch schrittweise Exploration.</p></div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-031.webp" alt="Folie 31 der Vorlesung 8: drei Bilder zur zustandsweisen Sicherheit: nach Konvergenz, während des Trainings durch Einschränkung, während des Trainings durch schrittweise sichere Exploration" loading="lazy"><figcaption><b>Folie 31</b>: Drei Begriffe von zustandsweiser Sicherheit. Nur die beiden rechten gelten auch während des Lernens. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Lagrange-Lernen in Miniatur</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Policy hat einen Parameter: die Sollgeschwindigkeit <span class="m">v</span>. Belohnung ist die Geschwindigkeit selbst, <span class="m">r(v) = v</span>. Die Kosten sind die Kollisionsrate, im Modell</p>
+<span class="eq">p(v) = 1/(1 + e<sup>−2(v − 3)</sup>)</span>
+<p>Pro Iteration macht die Policy einen Gradientenschritt auf <span class="m">L = r − λ·p</span> mit Lernrate <span class="m">α</span>, dann werden <span class="m">N</span> Rollouts gewürfelt (Kollision mit Wahrscheinlichkeit <span class="m">p(v)</span>), und <span class="m">λ</span> macht seinen Schritt mit der <b>gemessenen</b> Rate <span class="m">ĉ</span>:</p>
+<span class="eq">λ ← max{0, λ + β·(ĉ − d)}</span>
+<p><b>Eigenes, vereinfachtes Modell</b>: Der Policy-Schritt kennt den wahren Gradienten, nur der Multiplikator sieht die verrauschte Stichprobe.</p>
+            <div class="lab" id="lagr">
+              <div class="controls">
+                <label for="lagr-d">Budget <span class="m">d</span> = <output id="lagr-d-out">0,10</output><input id="lagr-d" type="range" min="0.02" max="0.5" step="0.02" value="0.1"></label>
+                <label for="lagr-a">Lernrate <span class="m">α</span> = <output id="lagr-a-out">0,20</output><input id="lagr-a" type="range" min="0.02" max="0.6" step="0.02" value="0.2"></label>
+                <label for="lagr-b">Schritt <span class="m">β</span> für <span class="m">λ</span> = <output id="lagr-b-out">1,0</output><input id="lagr-b" type="range" min="0.1" max="5" step="0.1" value="1"></label>
+                <label for="lagr-n">Rollouts pro Iteration <span class="m">N</span> = <output id="lagr-n-out">32</output><input id="lagr-n" type="range" min="4" max="256" step="4" value="32"></label>
+              </div>
+              <div class="fig"><svg id="lagr-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Verlauf von Geschwindigkeit, gemessener Kollisionsrate und Multiplikator λ über 80 Iterationen, mit Budgetlinie"></svg></div>
+              <div class="readout"><div><b id="lagr-v">0</b><span>Geschwindigkeit <span class="m">v</span> am Ende</span></div><div><b id="lagr-c">0</b><span>Kollisionsrate der letzten 20 Iterationen</span></div><div><b id="lagr-l">0</b><span><span class="m">λ</span> am Ende (Fixpunkt <span id="lagr-lstar">0</span>)</span></div><div><b id="lagr-viol">0</b><span>Kollisionen in allen Rollouts</span></div></div>
+              <p id="lagr-msg" class="en"></p>
+              <div class="row"><button type="button" id="lagr-again">Neu würfeln</button></div>
+            </div>
+            <p><b>Was man sieht:</b> Anfangs ist <span class="m">λ = 0</span>, die Policy beschleunigt, die Kollisionsrate schießt über das Budget, und erst dann wächst <span class="m">λ</span>. Die Kurven pendeln um den Fixpunkt <span class="m">p(v*) = d</span>, und je größer <span class="m">β</span>, desto wilder. Mit kleinem <span class="m">N</span> rauscht die gemessene Rate so stark, dass <span class="m">λ</span> nie zur Ruhe kommt. Und in jeder Einstellung zählt der vierte Wert Kollisionen: Die Erwartungs-Nebenbedingung verbietet sie nicht, sie rationiert sie.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Der Fixpunkt nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Am Fixpunkt ändern sich weder <span class="m">v</span> noch <span class="m">λ</span>. Aus dem <span class="m">λ</span>-Schritt folgt <span class="m">p(v*) = d</span>, aus dem Policy-Schritt <span class="m">r′(v*) = λ*·p′(v*)</span>. Mit <span class="m">d = 0,1</span>:</p>
+<span class="eq">e<sup>−2(v* − 3)</sup> = 1/d − 1 = 9</span>
+<span class="eq">v* = 3 − ln(9)/2 = 3 − 1,099 = 1,90</span>
+<p>Die Ableitung der logistischen Funktion ist <span class="m">p′ = 2·p·(1 − p)</span>:</p>
+<span class="eq">p′(v*) = 2·0,1·0,9 = 0,18</span>
+<span class="eq">λ* = 1/0,18 = 5,56</span>
+<ul><li>Budget 0,1: <span class="m">v* = 1,90</span>, <span class="m">λ* = 5,56</span>.</li><li>Budget 0,3: <span class="m">1/d − 1 = 2,33</span>, <span class="m">v* = 3 − 0,424 = 2,58</span>, <span class="m">p′ = 0,42</span>, <span class="m">λ* = 2,38</span>. Mehr Budget, mehr Tempo, kleinerer Preis pro Kollision.</li></ul>
+<p>Das Labor zeigt den Fixpunkt <span class="m">λ*</span> neben dem gemessenen Wert. Die Dynamik um den Fixpunkt ist ein Primal-Dual-Verfahren und konvergiert nur für passende Schrittweiten; das Pendeln ist kein Fehler des Labors, sondern das bekannte Verhalten von Lagrange-RL (bei Liu in der Tabelle als „Lagrangian, Bohez et al. 2019“ ohne Garantie geführt).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Zustandsweise Policy-Optimierung: das Maximum statt der Summe</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die zustandsweise Fassung hat eine Nebenbedingung pro Zustand-Aktion-Paar, also unendlich viele. Lius Gruppe (SCPO) schließt sie zusammen: Statt jede Zeit einzeln zu fordern, beschränkt man das <b>Maximum der erwarteten Kosten über die Zeit</b>:</p>
+<span class="eq">max<sub>π</sub> J(π) unter max<sub>t</sub> E[C(s<sub>t</sub>)] ≤ 0</span>
+<p>Gelöst wird das in einem Vertrauensbereich: Die neue Policy darf sich von der alten nur um eine KL-Divergenz <span class="m">δ</span> entfernen, und eine Oberschranke der maximalen Kosten im schlimmsten Fall muss unter null bleiben. Das ist die Trust-Region-Idee aus TRPO/CPO, nur mit dem Maximum statt der Summe als Nebenbedingung.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-034.webp" alt="Folie 34 der Vorlesung 8: Hauptidee der zustandsweisen Policy-Optimierung: das Maximum der zustandsweisen Kosten über die Zeit beschränken; Skizze einer Kostenkurve mit roter Obergrenze" loading="lazy"><figcaption><b>Folie 34</b>: Nicht die Summe der Kosten, sondern ihr höchster Wert über die Zeit wird beschränkt. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-035.webp" alt="Folie 35 der Vorlesung 8: Policy-Update in einem Vertrauensbereich mit KL-Divergenz zu π_k kleiner gleich δ und Oberschranke der Kosten kleiner gleich 0; Skizze Trust Region und Constraint Set" loading="lazy"><figcaption><b>Folie 35</b>: Der Schritt von <span class="m">π<sub>k</sub></span> zu <span class="m">π<sub>k+1</sub></span> bleibt im Vertrauensbereich und in der Nebenbedingungsmenge. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Was in Lius Übersichtstabelle eine Garantie hat</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Tabelle aus Zhao et al. listet etwa zwanzig Verfahren für zustandsweise sicheres RL. Ein Häkchen für eine theoretische Garantie steht nur bei Verfahren mit einer Annahme über die Dynamik: bekannte Dynamik (RL-CBF, HJB, ShieldNN), Lipschitz-Stetigkeit (UAISSA, Berkenkamp), perfekt gelerntes Modell (MIND), Black-Box-Simulator mit Vorwärtssimulation (ISSA). Rein lernende Verfahren wie Lagrange, Recovery RL oder Safety Layer stehen ohne Häkchen. <b>Eigene Einordnung:</b> Das ist die Kurzfassung von Abschnitt 7: Die Garantie kommt immer vom Modell, nie vom Lernen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Sichere Exploration<span class="oneline">Dynamik mit Unsicherheit lernen, nur dorthin gehen, wo das Modell Sicherheit zusagt, und die sichere Menge Schritt für Schritt vergrößern.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Exploration heißt, Aktionen zu versuchen, deren Ausgang man nicht kennt. Online-Lernen ohne Modell probiert und bestraft; am Roboter ist der erste Fehler schon zu teuer. Lius Vorlesung 9 stellt drei Zutaten zusammen, die es braucht, damit Exploration sicher sein kann: eine <b>anfangs sichere Konfiguration</b>, von der man startet; eine <b>Regularitätsannahme</b>, damit lokale Beobachtungen auf Nachbarn übertragbar sind (sonst sagt ein sicherer Punkt nichts über den nächsten); und ein <b>Modell mit Unsicherheit</b>, das für jede Aktion sagt, wie sicher die Vorhersage ist.</p>
+        <p>Beim Sicherheitsmonitor (Abschnitt 4) gibt es keine Exploration: Die Projektion wählt die sichere Stellgröße mit dem kleinsten Abstand zu <span class="m">u<sup>r</sup></span>. Liu ändert das Ziel der Projektion um einen Term für die Unsicherheit des nächsten Zustands <span class="m">Σ(x′)</span>:</p>
+<span class="eq">risikosuchend: min ‖u − u<sup>r</sup>‖ − Σ(x′)</span>
+<span class="eq">risikoscheu: min ‖u − u<sup>r</sup>‖ + Σ(x′)</span>
+<p>Der risikosuchende Filter geht bewusst dorthin, wo das Modell am wenigsten weiß, bleibt aber in der sicheren Menge; so sammelt er Information über einen Menschen, ohne ihn zu gefährden (Pandya und Liu, IROS 2022).</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l9/folie-003.webp" alt="Folie 3 der Vorlesung 9: Exploration im Sicherheitsmonitor durch Änderung des Projektionsziels, risikosuchend minus Σ(x′), risikoscheu plus Σ(x′); Blockbild Lernregler und Sicherheitsregler" loading="lazy"><figcaption><b>Folie 3</b>: Der Sicherheitsregler bekommt ein Explorationsziel: Unsicherheit des Folgezustands als Bonus oder als Strafe. <span class="src">Quelle: Liu, 16-883 L9 (2024).</span></figcaption></figure>
+        <p>Für das Modell mit Unsicherheit nimmt Liu den <b>Gauß-Prozess</b> <span class="en">(Gaussian process, GP)</span>: Die Funktionswerte an verschiedenen Eingaben sind gemeinsam normalverteilt, ein Kern <span class="m">k(u, u′)</span> sagt, wie ähnlich Nachbarn sind. Nach <span class="m">n</span> Messungen liefert der GP für jede neue Eingabe einen Mittelwert und eine Varianz. Die Varianz ist das, was Exploration braucht: Sie ist klein, wo man gemessen hat, und groß dazwischen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l9/folie-013.webp" alt="Folie 13 der Vorlesung 9: drei Bilder eines Gauß-Prozesses mit wachsender Zahl von Beobachtungen; das blaue Unsicherheitsband wird dort schmal, wo gemessen wurde" loading="lazy"><figcaption><b>Folie 13</b>: Drei Messungen, dann vier, dann fünf. Das Band ist die Unsicherheit; die nächste Messung wird dort gesetzt, wo Mittelwert und Band zusammen am vielversprechendsten sind. <span class="src">Quelle: Liu, 16-883 L9 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Exploration mit und ohne Filter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Gitter, links unten der Start, rechts oben das Ziel, dazwischen ein Hindernis, das der Agent nicht kennt. Der Agent lernt tabellarisch (Q-Lernen, <span class="m">ε</span>-gierig): Belohnung −1 pro Schritt, +50 am Ziel, −20 beim Betreten des Hindernisses; danach beginnt eine neue Episode. Mit <b>Filter</b> kennt eine zweite Instanz das Hindernis (das Modell aus Lektion 2): Schlägt der Agent einen Schritt hinein vor, ersetzt der Filter ihn durch die beste sichere Aktion. Der Agent erfährt davon nichts.</p>
+<p><b>Eigenes, vereinfachtes Modell</b>: deterministische Dynamik, Episoden enden am Ziel, am Hindernis oder nach 200 Schritten.</p>
+            <div class="lab" id="explore">
+              <label class="toggle" for="explore-filter"><input type="checkbox" id="explore-filter"> Filter: Hindernis bekannt, Vorschlag wird ersetzt</label>
+              <div class="controls">
+                <label for="explore-eps">Exploration <span class="m">ε</span> = <output id="explore-eps-out">0,20</output><input id="explore-eps" type="range" min="0" max="1" step="0.05" value="0.2"></label>
+                <label for="explore-steps">Schritte gesamt = <output id="explore-steps-out">3000</output><input id="explore-steps" type="range" min="200" max="8000" step="200" value="3000"></label>
+              </div>
+              <div class="fig"><svg id="explore-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Gitterwelt mit Start, Ziel und unbekanntem Hindernis; besuchte Zellen sind je nach Häufigkeit gefärbt, die gelernte Bahn ist eingezeichnet"></svg></div>
+              <div class="readout"><div><b id="explore-viol">0</b><span>Verletzungen (Hindernis betreten)</span></div><div><b id="explore-vis">0</b><span>besuchte Zustände von <span id="explore-total">0</span></span></div><div><b id="explore-goal">0</b><span>Ziel erreicht</span></div><div><b id="explore-int">0</b><span>Eingriffe des Filters</span></div></div>
+              <p id="explore-msg" class="en"></p>
+              <div class="row"><button type="button" id="explore-again">Neu würfeln</button></div>
+            </div>
+            <p><b>Was man sieht:</b> Ohne Filter lernt der Agent das Hindernis aus Verletzungen: Jede rote Zelle wurde mindestens einmal betreten, bevor ihr Wert sank. Mit Filter bleibt die Zahl der Verletzungen null, aber die Eingriffe hören nie ganz auf, weil die gierige Policy die Abkürzung durch das Hindernis nie als schlecht erfährt. Hohes <span class="m">ε</span> besucht mehr Zustände und kostet ohne Filter mehr Verletzungen; mit Filter ist es gratis. Das ist Abschnitt 4 in einem Bild: Der Filter maskiert das Lernsignal.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Sichere Bayes-Optimierung: die sichere Menge wächst</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lius Fassung der sicheren Exploration ohne Dynamik heißt <b>sichere Bayes-Optimierung</b> <span class="en">(safe Bayesian optimization)</span>. Gesucht ist</p>
+<span class="eq">min<sub>u∈U</sub> J(u) unter φ<sub>i</sub>(u) ≤ 0, i = 1, …, k</span>
+<p>mit unbekannten <span class="m">J</span> und <span class="m">φ<sub>i</sub></span>, einer anfangs sicheren Menge <span class="m">U₀</span> und einer Lipschitz-Konstante <span class="m">L<sub>i</sub></span> für jede Nebenbedingung. Jede Funktion bekommt einen GP; aus Mittelwert und Varianz folgen obere Schranken <span class="m">φ̄<sub>i</sub><sup>n</sup>(u)</span>. Die sichere Menge der nächsten Runde sind alle <span class="m">u′</span>, die von einem schon sicheren <span class="m">u</span> aus auch im schlimmsten Fall sicher bleiben:</p>
+<span class="eq">U<sub>n+1</sub> = ∩<sub>i</sub> ∪<sub>u∈U<sub>n</sub></sub> {u′ : φ̄<sub>i</sub><sup>n</sup>(u) + L<sub>i</sub>·‖u − u′‖ ≤ 0}</span>
+<p>Darin gibt es zwei interessante Teilmengen: <span class="m">M<sub>n+1</sub></span>, die Kandidaten, die das Minimum verbessern könnten, und <span class="m">G<sub>n+1</sub></span>, die Kandidaten, die die sichere Menge vergrößern würden. Gemessen wird dort, wo die Unsicherheit über alle Funktionen am größten ist. Lius Satz dazu: Schlechte Belohnungen darf man erleben, Verletzungen der Nebenbedingung nicht; die Algorithmen für beides sind trotzdem gleich.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l9/folie-018.webp" alt="Folie 18 der Vorlesung 9: sichere Bayes-Optimierung, Formel für die sichere Menge der nächsten Iteration und zwei Plots mit Zielfunktion und Nebenbedingung samt Unsicherheitsbändern und markierter sicherer Menge" loading="lazy"><figcaption><b>Folie 18</b>: Die sichere Menge <span class="m">U<sub>n+1</sub></span> wächst nur so weit, wie die obere Schranke der Nebenbedingung plus Lipschitz-Zuschlag unter null bleibt. <span class="src">Quelle: Liu, 16-883 L9 (2024).</span></figcaption></figure>
+            <p><b>Grenze, die Liu selbst nennt:</b> Sichere Bayes-Optimierung hat keine Dynamik; sie wird für Hyperparameter benutzt. Nimmt man den Zustand als Variable hinzu, ist die Optimierung nicht mehr dauerhaft lösbar. Der Ausweg, den die Vorlesung nennt: per RL einen dauerhaft realisierbaren Sicherheitsindex lernen, während man die sichere Regelung lernt.</p>
+            <details>
+              <summary><span class="ttl">GP-Vorhersage in zwei Zeilen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit <span class="m">n</span> verrauschten Messungen <span class="m">f̂<sub>n</sub></span>, Kernmatrix <span class="m">K<sub>n</sub></span>, Rauschvarianz <span class="m">σ²</span> und Kernvektor <span class="m">k<sub>n</sub>(u*)</span> zur neuen Eingabe:</p>
+<span class="eq">E[f(u*) | f̂<sub>n</sub>] = k<sub>n</sub>(u*)·(K<sub>n</sub> + σ²I)<sup>−1</sup>·f̂<sub>n</sub></span>
+<span class="eq">Var[f(u*) | f̂<sub>n</sub>] = k(u*, u*) − k<sub>n</sub>(u*)·(K<sub>n</sub> + σ²I)<sup>−1</sup>·k<sub>n</sub>(u*)<sup>T</sup></span>
+<p>Die Varianz hängt nur davon ab, <b>wo</b> gemessen wurde, nicht was. Für Bayes-Optimierung ohne Sicherheit lautet die nächste Probe</p>
+<span class="eq">u<sub>n+1</sub> = arg min E[f(u)] − β<sub>n</sub><sup>1/2</sup>·Var[f(u)]<sup>1/2</sup></span>
+<p>Die Sicherheitsbedingung ist darin, wie Liu anmerkt, noch nicht enthalten.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Filter um gelernte Policies<span class="oneline">Der Sicherheitsmonitor: Policy schlägt vor, Filter entscheidet; mit unsicherer Dynamik wird die sichere Stellgrößenmenge robust, und die Eingriffsrate wird zum Signal.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lius <b>Sicherheitsmonitor</b> <span class="en">(safety monitor)</span> ist Lektion 3 mit einem Lernregler davor: Der Lernregler liefert <span class="m">u<sup>r</sup></span>, der Sicherheitsregler projiziert auf die Menge sicherer Stellgrößen</p>
+<span class="eq">U<sub>S</sub>(x) = {u : L<sub>g</sub>φ·u ≤ −η − L<sub>f</sub>φ, falls φ ≥ 0}</span>
+<p>Die Menge braucht das Dynamikmodell <span class="m">ẋ = f(x) + g(x)·u</span>, den Index <span class="m">φ</span> und den gemessenen Zustand. Beim Lernen ist die Dynamik nicht sicher bekannt; Liu beschreibt das als Mengenunsicherheit <span class="m">f ∈ F</span> und schneidet alle sicheren Mengen:</p>
+<span class="eq">Ū<sub>S</sub>(x) = ∩<sub>f∈F</sub> U<sub>S</sub>(x) = {u : L<sub>g</sub>φ·u ≤ −η − max<sub>f∈F</sub> L<sub>f</sub>φ}</span>
+<p>Im Mensch-Roboter-Beispiel ist der Mensch der unsichere Teil: Seine Bewegung <span class="m">ẋ<sub>H</sub> = f<sub>H</sub>(x)</span> ist eine Zufallsgröße, und der Roboter muss gegen die ungünstigste Bewegung im Unsicherheitsbereich absichern.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-006.webp" alt="Folie 6 der Vorlesung 8: robuste sichere Regelung mit Modellunsicherheit f in F, Schnitt der sicheren Stellgrößenmengen, zwei Skizzen eines Roboters mit Vorhersage und Unsicherheitsbereich des Menschen" loading="lazy"><figcaption><b>Folie 6</b>: Der Schnitt über alle Modelle in <span class="m">F</span>; rechts wächst der Sicherheitsbereich mit dem Unsicherheitsbereich der Vorhersage. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+        <p>Ist die Unsicherheit gaußverteilt, ist sie unbeschränkt, und der Schnitt wäre leer. Dann wird die Bedingung eine <b>Wahrscheinlichkeitsbedingung</b> <span class="en">(chance constraint)</span>: Die Ungleichung soll mit Wahrscheinlichkeit <span class="m">1 − ε</span> gelten. Liu löst sie über eine <b>robuste Schranke</b>: das Minimum der rechten Seite über das <span class="m">3σ</span>-Ellipsoid der Vorhersage, in dem 99,7 % der Fälle liegen. Das <b>sichere Online-Lernen</b> hat dann drei Schritte: sichere Menge in allgemeiner Form berechnen, robuste Schranke aus der aktuellen Unsicherheit schätzen, Referenzregelung auf die robuste Menge abbilden.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-024.webp" alt="Folie 24 der Vorlesung 8: sicheres Online-Lernen in drei Schritten, Bedingungen Unsicherheit nur im Trägheitsterm und gaußverteilt, Blockbild Lernregler und Sicherheitsregler" loading="lazy"><figcaption><b>Folie 24</b>: Drei Schritte; Schritt 2 ist eine lineare Zielfunktion mit quadratischer Nebenbedingung, Schritt 3 ein quadratisches Programm mit linearer Nebenbedingung. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Eingriffsrate als Trainingssignal</b>
+<p>Der Filter hält die Policy sicher, aber er versteckt ihr auch, was sie falsch macht: Sie sieht nur den gefilterten Befehl und dessen Folgen. Fisac berichtet von Akametalu et al., die den HJ-Sicherheitswert in die Belohnung mischen; die Policy lernt dann, Eingriffe zu vermeiden, und das Lernen wird besser. Der Verifizierer-Überblick (Wan et al. 2026) nennt dasselbe aus der anderen Richtung: Thumm und Althoff lassen eine Manipulations-Policy neben einem Menschen lernen, eine Sicherheitsschicht erlaubt nur Aktionen, nach denen der Arm noch stehen kann, bevor der Mensch ihn erreicht; weil Kollisionen die Episode nicht mehr beenden, lernt die Policy sogar besser. <b>Eigene Einordnung:</b> Zählen, wie oft der Filter eingreift, ist das Validierungsmaß dieser Lektion; es gehört ins Training als Strafe und in den Bericht als Zahl.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die robuste Schranke und wann sie leer wird</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die sichere Bedingung ist linear in <span class="m">u</span>: <span class="m">L·u ≤ S(ẋ<sub>H</sub>)</span>, mit einer rechten Seite, die von der unsicheren Bewegung des Menschen abhängt. Die robuste Schranke ist</p>
+<span class="eq">S̄ = min S(ẋ<sub>H</sub>) über (ẋ<sub>H</sub> − v)<sup>T</sup>Σ<sup>−1</sup>(ẋ<sub>H</sub> − v) ≤ 9</span>
+<p>Die 9 ist 3²: das <span class="m">3σ</span>-Ellipsoid um den Mittelwert <span class="m">v</span>. Weil <span class="m">S</span> linear in <span class="m">ẋ<sub>H</sub></span> ist, liegt das Minimum auf dem Rand des Ellipsoids und hat eine geschlossene Form (Liu, ACC 2015). Die sichere Menge ist dann <span class="m">{u : L·u ≤ S̄}</span>.</p>
+            <p>Lius Anmerkung zu den Arten der Unsicherheit: Unsicherheit in <span class="m">f</span> (wie sich die Welt ohne Eingriff bewegt) ist gut verstanden und verschiebt die rechte Seite. Unsicherheit in <span class="m">g</span> (wie die Stellgröße wirkt) dreht die Halbebene, und ist sie zu groß, bleibt vom Schnitt nichts übrig: <b>keine realisierbare sichere Stellgröße</b>. Das ist dieselbe Realisierbarkeit wie in Lektion 2, jetzt mit Unsicherheit.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l8/folie-026.webp" alt="Folie 26 der Vorlesung 8: drei Skizzen im Stellgrößenraum: Unsicherheit in f verschiebt die Grenze, Unsicherheit in g dreht sie, zu große Unsicherheit in g lässt keine sichere Stellgröße übrig" loading="lazy"><figcaption><b>Folie 26</b>: Links verschiebt <span class="m">f</span> die Grenze, in der Mitte dreht <span class="m">g</span> sie, rechts ist der Schnitt leer. <span class="src">Quelle: Liu, 16-883 L8 (2024).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Den Index numerisch suchen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Einen Index <span class="m">φ</span> von Hand zu finden, dessen robuste Menge nie leer wird, nennt Liu sehr schwer. Stattdessen zwei Optimierungen (Wei und Liu, L4DC 2022): das kleinste Volumen der robusten Menge über alle Zustände maximieren,</p>
+<span class="eq">max<sub>φ</sub> min<sub>x</sub> |Ū<sub>S</sub>(x)|</span>
+<p>oder die schlimmste erreichbare Energierate außerhalb minimieren,</p>
+<span class="eq">min<sub>φ</sub> max<sub>x: φ(x) ≥ 0</sub> min<sub>u</sub> φ̇(x, u)</span>
+<p>Beides sind Varianten der Parametersuche aus Lektion 2, nur mit gelerntem Dynamikmodell (dort: neuronales Netz als Modell).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Dasselbe bei Fisac: gelernte Kritiker ohne Garantie</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac fassen unter <b>datengetriebenen Filtern</b> zusammen, was man lernen kann: einen <b>Sicherheitskritiker</b> per RL mit binären Kosten (1 bei Eintritt in <span class="m">F</span>), der langsam konvergiert, weil das Signal spärlich ist und nur aus Fehlern lernt; eine gelernte Wertfunktion mit dichtem Signal <span class="m">g</span> (Sicherheits-Bellman- oder Isaacs-Gleichung, selbstüberwacht oder per RL); eine gelernte CBF aus Demonstrationen (Robey et al.) oder aus sicheren und unsicheren Zustandsproben. Ihr Satz dazu: Neuronale Kritiker sind in der wertbasierten Überwachung praktisch nützlich, <b>die zugehörigen Filter haben keine Garantie</b>. Probabilistisch wird es nur unter der Annahme, dass Trainings- und Einsatzbedingungen aus derselben Verteilung stammen. Lektion 9 vertieft gelernte Zertifikate; Abschnitt 7 ordnet die Garantien.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Verteilungsverschiebung: in der Verteilung bleiben<span class="oneline">Bajcsy macht die Dichte der Trainingsdaten zur Barriere; gierig reicht nicht, es zählt die kleinste Dichte, die man noch halten kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Gelernte Modelle und Policies gelten dort, wo Daten waren. Bajcsys Vorlesung 15 fragt, wie ein Roboter seine Stellgrößen nutzen kann, um unsichere Situationen zu <b>vermeiden</b>, statt sie nur zu erkennen. Dazu ein Dichtemodell <span class="m">p<sub>θ</sub>(s, a)</span>, an einen Datensatz <span class="m">D</span> angepasst, und die Definition: Ein Paar ist <b>in der Verteilung</b> <span class="en">(in-distribution)</span>, wenn</p>
+<span class="eq">p<sub>θ</sub>(s, a) ≥ c</span>
+<p>für eine Dichteschwelle <span class="m">c &gt; 0</span>. In der Verteilung zu sein, garantiert keine gute Leistung; es ist eine Mitigation, keine Garantie. Für den Rest der Vorlesung gilt die Annahme, das Dichtemodell sei gut angepasst.</p>
+        <div class="cols">
+          <div class="tile"><h4>Idee 1 · gierig</h4><p>In jedem Schritt die Aktion wählen, die <span class="m">p<sub>θ</sub>(s<sub>t</sub>, a<sub>t</sub>) ≥ c</span> erfüllt. Scheitert an Bajcsys Beispiel aus Kang et al. (ICML 2022): Eine Aktion führt in einen Zustand am Rand der dichten Region, der noch zulässig ist, von dem aus aber jede Fortsetzung in die dünne Region läuft. Dieselbe Falle wie der Einzugsbereich der unsicheren Menge in Lektion 2.</p></div>
+          <div class="tile"><h4>Idee 2 · Regelung im Dichteraum</h4><p>Die Aktion nach der <b>kleinsten Dichte, die man in Zukunft noch erleben wird</b>, beschränken:</p>
+<span class="eq">G(s₀, a₀) = max<sub>a<sub>1:∞</sub></sub> min<sub>t≥0</sub> p<sub>θ</sub>(s<sub>t</sub>, a<sub>t</sub>)</span>
+<p>Die Niveaumenge <span class="m">G ≥ c</span> ist die Menge der Paare, von denen aus man dauerhaft in der Verteilung bleiben kann.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l15/folie-003.webp" alt="Notizseite 3 der Vorlesung 15 von Bajcsy: Definition in der Verteilung über p(s,a) größer gleich c, gieriger Ansatz und das Beispiel, in dem der Agent am Rand der dichten Region zum Verlassen verurteilt ist" loading="lazy"><figcaption><b>Notizseite 3</b>: Idee 1, gierig: Der Agent darf einen Schritt an den Rand, danach führt jeder Weg ins Dünne. <span class="src">Quelle: Bajcsy, 16-886 L15.</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l15/folie-004.webp" alt="Notizseite 4 der Vorlesung 15 von Bajcsy: Idee 2, der Agent wird nach der kleinsten Dichte beschränkt, die er in Zukunft erleben wird; Skizze mit Kreisen, die die kleinste künftige Dichte markieren" loading="lazy"><figcaption><b>Notizseite 4</b>: Idee 2: Die Kreise markieren die kleinste Dichte, die der Agent auf jedem Weg noch sehen wird; nur der blaue Weg hält sie hoch. <span class="src">Quelle: Bajcsy, 16-886 L15.</span></figcaption></figure>
+        <p>Die Funktion <span class="m">G</span> ist eine Wertfunktion, und Bajcsy sagt ausdrücklich, dass das Problem absichtlich wie Erreichbarkeit aussieht: Dieselben Löser (Lektion 5) liefern eine Näherung. In einem MPC-Problem wird <span class="m">G(s<sub>t</sub>, a<sub>t</sub>) ≥ c</span> zur Nebenbedingung für jeden Schritt im Horizont. Warum nicht einfach <span class="m">p<sub>θ</sub> ≥ c</span> im Horizont fordern? Weil der Horizont in der Praxis 10 oder 20 Schritte lang ist, oft hundertfach kürzer als die Aufgabe; die kurzsichtige Bedingung übersieht die Falle hinter dem Horizont.</p>
+
+        <details>
+          <summary><span class="ttl">Labor: Dichte als Barriere</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Trainingsdaten liegen auf einem Bogen in der Ebene; ihre Dichte ist als Fläche gezeichnet, die Höhenlinie <span class="m">p = c</span> als Kontur. Eine nominale Policy läuft gerade auf ein Ziel zu, das außerhalb der Daten liegen darf. Mit <b>Dichtebarriere</b> wird in jedem Schritt unter 16 Richtungen die mit dem größten Fortschritt gewählt, die <span class="m">p ≥ c</span> hält; als Vorausschau prüft der Filter dabei <span class="m">H</span> Schritte geradeaus, eine kleine Fassung von <span class="m">G</span>. <b>Eigenes, vereinfachtes Modell</b>: Dichte als Mischung aus Gaußglocken, Einheitsschritte, kein Rauschen.</p>
+            <div class="lab" id="dens">
+              <label class="toggle" for="dens-barrier"><input type="checkbox" id="dens-barrier" checked> Dichtebarriere <span class="m">p ≥ c</span> aktiv</label>
+              <div class="controls">
+                <label for="dens-c">Schwelle <span class="m">c</span> = <output id="dens-c-out">0,30</output> vom Maximum<input id="dens-c" type="range" min="0.05" max="0.8" step="0.05" value="0.3"></label>
+                <label for="dens-goal">Zielrichtung = <output id="dens-goal-out">20</output>°<input id="dens-goal" type="range" min="-60" max="80" step="5" value="20"></label>
+                <label for="dens-h">Vorausschau <span class="m">H</span> = <output id="dens-h-out">4</output> Schritte<input id="dens-h" type="range" min="0" max="12" step="1" value="4"></label>
+              </div>
+              <div class="fig"><svg id="dens-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Ebene mit der Dichte der Trainingsdaten als Fläche, Kontur bei der Schwelle c, Ziel und zwei Bahnen: nominal und mit Dichtebarriere"></svg></div>
+              <div class="readout"><div><b id="dens-min">0</b><span>kleinste Dichte auf der Bahn (relativ)</span></div><div><b id="dens-out">0</b><span>Schritte außerhalb der Verteilung</span></div><div><b id="dens-dist">0</b><span>Restabstand zum Ziel</span></div><div><b id="dens-stuck">–</b><span>Ergebnis</span></div></div>
+              <p id="dens-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die gestrichelte Linie zeigt immer die andere Variante. Ohne Barriere verlässt die Bahn die Daten, sobald das Ziel seitlich liegt; der Zähler der Schritte außerhalb steigt. Mit Barriere und <span class="m">H = 0</span> (gierig) läuft die Bahn bis an die Kontur und bleibt dort oft hängen, weil jede weitere Richtung die Schwelle reißt: Bajcsys Falle. Mit Vorausschau biegt die Bahn früher ab und folgt dem Bogen. Hohe Schwellen machen die Menge klein, das Ziel wird unerreichbar; niedrige lassen die Bahn weit ins Dünne.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Bellman-Gleichung für die Dichte und der erweiterte Zustand</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsy schreibt eine Sicherheits-Bellman-Gleichung mit Abzinsung <span class="m">γ</span> und Startwert <span class="m">G<sup>init</sup> = p<sub>θ</sub></span>; die Löser aus Lektion 5 (etwa RL) liefern den Grenzwert der Folge <span class="m">G<sup>k</sup></span>. Nach der Definition von <span class="m">G</span> (Maximum über Aktionen, Minimum über die Zeit) lautet der Schritt in eigener Schreibweise</p>
+<span class="eq">G<sup>k</sup>(s, a) = min{p<sub>θ</sub>(s, a), max<sub>a′</sub> γ·G<sup>k−1</sup>(f(s, a), a′)}</span>
+<p>Die Notizseite schreibt die beiden Operatoren in umgekehrter Reihenfolge; dem Sinn nach (kleinste Dichte unter bester Fortsetzung) ist es die Form oben, das Gegenstück zu Lius <span class="m">φ = max{φ₀, min<sub>u</sub> φ′}</span> aus Lektion 2 mit vertauschtem Vorzeichen. Kang et al. (ICML 2022) beweisen, wie sich Fehler im Dichtemodell und in <span class="m">G</span> auf die Schranken übertragen.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l15/folie-006.webp" alt="Notizseite 6 der Vorlesung 15 von Bajcsy: Definition von G als Maximum über Aktionsfolgen des Minimums der Dichte über die Zeit, Sicherheits-Bellman-Gleichung mit Abzinsung, Startwert gleich Dichte" loading="lazy"><figcaption><b>Notizseite 6</b>: Das Problem sieht absichtlich wie Erreichbarkeit aus; die Bellman-Gleichung dazu, gelöst per RL. <span class="src">Quelle: Bajcsy, 16-886 L15.</span></figcaption></figure>
+            <p>Die zweite Variante vermeidet <b>beides</b>: Situationen außerhalb der Verteilung und physische Gefahr. Nach Seo et al. (CoRL 2025) wird der Zustand erweitert: <span class="m">z = [s; u]</span> mit <span class="m">u</span> als epistemischer Unsicherheit des Dynamikmodells, gemessen als Entropie-Differenz eines Ensembles von <span class="m">K</span> Modellen (gesamte minus mittlere aleatorische Unsicherheit). Zwei Fehlermengen, physisch und außerhalb der Verteilung, zusammen:</p>
+<span class="eq">F = F<sub>phys</sub> ∪ F<sub>ood</sub>, F<sub>phys</sub> = {z : ℓ(s) &lt; 0}, F<sub>ood</sub> = {z : u &gt; c}</span>
+<p>Die erweiterte Dynamik <span class="m m-wrap">z<sub>t+1</sub> = [f(s<sub>t</sub>, a<sub>t</sub>); D(s<sub>t</sub>, a<sub>t</sub>)]</span> hat die Unsicherheit des nächsten Schritts als zweite Komponente, und ab hier gilt die Standardrechnung aus Lektion 5.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l15/folie-007.webp" alt="Notizseite 7 der Vorlesung 15 von Bajcsy: erweiterter Zustand aus physischem Zustand und epistemischer Unsicherheit, Entropie eines Modell-Ensembles, zwei Fehlermengen physisch und außerhalb der Verteilung" loading="lazy"><figcaption><b>Notizseite 7</b>: Die Unsicherheit des Modells wird eine Zustandsgröße; die Fehlermenge ist die Vereinigung aus physischer Gefahr und Unwissen. <span class="src">Quelle: Bajcsy, 16-886 L15.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Dichte und Index im Wörterbuch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Eigene Einordnung.</b> Setzt man <span class="m">h(s, a) = p<sub>θ</sub>(s, a) − c</span>, ist <span class="m">h ≥ 0</span> die Bajcsy-Form einer sicheren Menge und <span class="m">φ = c − p<sub>θ</sub></span> die Liu-Form. <span class="m">G ≥ c</span> ist die kontroll-invariante Teilmenge davon, die in Lektion 2 noch <span class="m">X<sub>S</sub>*</span> hieß. Der Unterschied zu den Lektionen 2 bis 6: Die Menge kommt nicht aus Geometrie oder Physik, sondern aus einem gelernten Dichtemodell, und sie verschiebt sich, sobald neue Daten dazukommen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Offline-Lernen, Imitation und Kaskadenfehler<span class="oneline">Warum sichere Demonstrationen keine sichere Policy ergeben, wie man Nebenbedingungen aus Demonstrationen lernt, und die Brücke zu Verhaltensklonen aus Kapitel 2.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu beginnt Vorlesung 7 mit einer Warnung: Beim <b>Imitationslernen</b> kann der Schüler eine unsichere Policy lernen, auch wenn der Lehrer nur sicheres Verhalten gezeigt hat. Der Grund: Die Sicherheit steckt <b>implizit</b> in den Demonstrationen. Der Lehrer hat die Wand nie berührt, aber das Netz hat nie gelernt, dass die Wand der Grund war. Beim verstärkenden Lernen kann die Policy in einem <b>unsicheren lokalen Optimum</b> stecken bleiben. Bekannte Spezifikationen gehören deshalb ins Lernen: als Strafterm (Abschnitt 2) oder durch <b>Einschränkung des Funktionsraums</b>, sodass die Policy die Spezifikation von Bauart erfüllt (ShieldNN, eine Form des Sicherheitsmonitors).</p>
+        <div class="note def"><b class="h">Brücke zu Kapitel 2: Verhaltensklonen und Kaskadenfehler</b><p>Teil I lernt in Kapitel 2 eine Agenten-Policy aus Demonstrationen als bedingte Verteilung. Verlässt die gelernte Policy im Einsatz die gezeigten Zustände um ein wenig, ist sie dort nie trainiert worden, macht einen größeren Fehler, und der nächste Zustand liegt noch weiter draußen: der <b>Kaskadenfehler</b> <span class="en">(compounding error, covariate shift)</span>, den Manganaris et al. als bekannte Schwäche gelernter Policies führen (Ross und Bagnell 2010). Abschnitt 5 ist die regelungstechnische Antwort darauf: nicht nur nachlernen, sondern die Dichte halten. Die Prüfung aus Teil I bleibt dieselbe: Rollouts aus der Startverteilung, Zählen der Verletzungen.</p></div>
+        <p>Ist die Spezifikation <b>unbekannt</b>, nimmt Liu an, die Daten seien mit Sicherheitsstufen beschriftet, und lernt die Nebenbedingung aus den Demonstrationen: <b>inverses Lernen von Nebenbedingungen</b> <span class="en">(inverse constraint learning)</span>. Es ist das Gegenstück zum inversen RL: Dort lernt man die Parameter des Ziels, hier die der Nebenbedingung. Chou, Berenson und Ozay (WAFR 2018) machen daraus ein Zulässigkeitsproblem auf einem Gitter: Jede Zelle ist sicher oder unsicher; alle Zellen einer sicheren Demonstration sind sicher; jede Bahn, die billiger wäre als die Demonstration und trotzdem nicht gezeigt wurde, muss mindestens eine unsichere Zelle enthalten.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l7/folie-036.webp" alt="Folie 36 der Vorlesung 7: Nebenbedingungen aus Demonstrationen lernen; ganzzahliges Zulässigkeitsproblem über Gitterzellen mit Belegung 0 oder 1, sichere Demonstrationen zwingen Zellen auf 0, unsichere Bahnen verlangen mindestens eine 1" loading="lazy"><figcaption><b>Folie 36</b>: Das Zulässigkeitsproblem von Chou et al.: sichere Bahnen setzen Zellen auf sicher, erschlossene unsichere Bahnen verlangen mindestens eine unsichere Zelle. <span class="src">Quelle: Liu, 16-883 L7 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Das Zulässigkeitsproblem ausgeschrieben</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Belegung <span class="m">O(z<sub>i</sub>) ∈ {0, 1}</span> für jede Gitterzelle, 1 heißt unsicher. Für <span class="m">N<sub>s</sub></span> sichere Demonstrationen <span class="m">ξ<sub>s</sub></span> und <span class="m">N<sub>¬s</sub></span> erschlossene unsichere Bahnen <span class="m">ξ<sub>¬s</sub></span>:</p>
+<span class="eq">O(z<sub>i</sub>) = 0 für alle Zellen, die eine sichere Demonstration besucht</span>
+<span class="eq">Σ<sub>z<sub>i</sub> ∈ ξ<sub>¬s</sub></sub> O(z<sub>i</sub>) ≥ 1 für jede unsichere Bahn</span>
+<p>Die unsicheren Bahnen bekommt man, indem man Bahnen sucht, die billiger als die Demonstration sind und die bekannten Nebenbedingungen einhalten: Wäre so eine Bahn sicher gewesen, hätte der optimale Lehrer sie gezeigt. Das ist der schwierige Teil, weil es ein Planungsproblem pro Bahn ist. Der Nutzen der unsicheren Bahnen ist groß: Im Beispiel von Chou et al. fällt die Zahl der mit vier Demonstrationen verträglichen Belegungen von 256 auf 3.</p>
+<ul><li>8 Zellen frei, jede 0 oder 1, also 2⁸ = 256 Belegungen vor dem Ausschluss der unsicheren Bahnen laut Folie; die Zahl bezieht sich auf das Beispielgitter der Arbeit.</li><li>Nach vier Demonstrationen mit erschlossenen unsicheren Bahnen bleiben 3.</li></ul>
+<p>Die parametrische Fassung (Chou et al., CoRL 2020) ersetzt das Gitter durch eine Funktion <span class="m">g(k, θ)</span>: sichere Punkte brauchen <span class="m">g &gt; 0</span>, jede unsichere Bahn einen Punkt mit <span class="m">g ≤ 0</span>. Unsichere Bahnen zieht man per Hit-and-Run-Sampling aus den Steuerfolgen, die billiger als die Demonstration sind, und rollt sie durch die Dynamik, die nur als Simulator vorliegen muss.</p>
+            <details>
+              <summary><span class="ttl">Lernen und Verifikation im Kreis</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Lius Folie 33 zeigt den Kreis aus Dreossi et al.: Der Lernalgorithmus liefert eine Policy <span class="m">g</span>, die <span class="m">x</span> auf <span class="m">u</span> abbildet, ein Verifizierer prüft, ob sie <span class="m">{u : φ̇ &lt; −φ}</span> in jedem Zustand einhält, ein Gegenbeispiel wird zum neuen Trainingsdatum (<b>gegenbeispielgeführte Datenaugmentierung</b>). Das ist Kapitel 4 bis 5 aus Teil I (Falsifikation) als Trainingsschleife. Lektion 9 zeigt, mit welchen Werkzeugen der Verifizierer das Netz tatsächlich prüfen kann.</p>
+                <figure class="slide"><img src="bilder/folien/teil2/liu24-l7/folie-033.webp" alt="Folie 33 der Vorlesung 7: Kreis aus Lernalgorithmus, Verifikationsproblem, Verifikationsalgorithmus mit Ja/Nein und Datenaugmentierung aus Gegenbeispielen" loading="lazy"><figcaption><b>Folie 33</b>: Lernen, verifizieren, Gegenbeispiel in die Daten, wieder lernen. <span class="src">Quelle: Liu, 16-883 L7 (2024).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Garantien: was bewiesen ist, was nur empirisch<span class="oneline">Eine Tabelle pro Ort: Welche Annahme trägt die Garantie, und was bleibt, wenn sie fehlt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Jeder der drei Orte gibt eine andere Art von Aussage her. Lius Folie 32 sagt es für den ersten Ort: Mit Strafterm oder CMDP ist Sicherheit nur <b>im Grenzwert</b> garantiert; zieht man Proben gezielt nahe der Sicherheitsgrenze, lässt sich <b>probabilistische</b> Sicherheit in Abhängigkeit von der Probenzahl angeben. Das ist die Sprache von Kapitel 7 in Teil I. Die folgende Zuordnung ist eine eigene Einordnung aus den Quellen dieser Lektion.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Verfahren</th><th>Ort</th><th>Was gezeigt wird</th><th>Voraussetzung</th><th>Ohne Voraussetzung bleibt</th></tr></thead>
+          <tbody>
+            <tr><td>Strafterm, Lagrange-CMDP</td><td>Ziel</td><td>Kosten-Erwartung ≤ Budget im Grenzwert</td><td>Konvergenz, unendlich viele Proben</td><td>Stichprobe: Kollisionsrate mit Konfidenzintervall</td></tr>
+            <tr><td>Zustandsweise Policy-Optimierung (SCPO)</td><td>Ziel</td><td>Max-Kosten ≤ 0 pro Update</td><td>Oberschranke der Kosten im Vertrauensbereich gültig</td><td>Empirisch: Verletzungen pro Epoche</td></tr>
+            <tr><td>Sicherheitsmonitor mit Index</td><td>Policy</td><td>Vorwärtsinvarianz (Lektion 2)</td><td>Dynamik bekannt oder in <span class="m">F</span>, Index realisierbar</td><td>Bei leerem Schnitt: kein sicheres <span class="m">u</span></td></tr>
+            <tr><td>Monitor mit Wahrscheinlichkeitsbedingung</td><td>Policy</td><td>Bedingung mit Wahrscheinlichkeit <span class="m">1 − ε</span></td><td>Gauß-Unsicherheit nur im Trägheitsterm</td><td><span class="m">3σ</span>-Schranke bricht bei schweren Rändern</td></tr>
+            <tr><td>Gelernter Kritiker oder CBF</td><td>Policy</td><td>Nichts (Fisac), probabilistisch unter gleicher Verteilung</td><td>Training und Einsatz aus derselben Verteilung</td><td>Laufzeitzertifikat per Rollout (Lektion 8)</td></tr>
+            <tr><td>Sichere Bayes-Optimierung</td><td>Exploration</td><td>Keine Verletzung während des Lernens mit hoher Wahrscheinlichkeit</td><td>GP-Modell passt, Lipschitz-Konstante bekannt, <span class="m">U₀</span> sicher</td><td>Falsche Konstante: sichere Menge wächst in Gefahr</td></tr>
+            <tr><td>Dichtebarriere</td><td>Daten</td><td>Bleibt in <span class="m">{p<sub>θ</sub> ≥ c}</span></td><td>Dichtemodell gut angepasst, <span class="m">G</span> exakt</td><td>Mitigation; Leistung in der Verteilung trotzdem offen</td></tr>
+          </tbody>
+        </table></div>
+        <details>
+          <summary><span class="ttl">Verifizierer für gelernte Policies: kein freier Prüfer</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wan et al. (2026) sichten etwa 150 <b>Verifizierer</b> für Roboter-Policies, von Erfolgsdetektoren über Belohnungsmodelle bis zu Laufzeitmonitoren, Sicherheitsfiltern und temporallogischen Spezifikationen, und messen sie an zwei Achsen: <b>Verfügbarkeit</b> (wie billig, wie früh, wie dicht ein Urteil kommt) und <b>Glaubwürdigkeit</b> (wie viel ein hoher Wert über die Aufgabe sagt). Über alle vier Familien (Mensch, Regel und formal, gelernt, modellintern) fällt die Glaubwürdigkeit, wenn die Verfügbarkeit steigt. Formale Verifizierer, wie die Filter dieser Lektion, sind billig und wiederholbar, sobald der Zustand bekannt ist, und ihre Garantie gilt nur, solange Kriterien, Zustandsschätzung und Dynamikannahmen die Aufgabe treffen.</p>
+            <p>Zwei Befunde aus dem Überblick betreffen Lernen direkt. Erstens die <b>Sicherheitsschicht im Training</b> (Abschnitt 4): Der Prüfer bleibt die ganze Zeit in der Schleife, und weil Kollisionen die Episode nicht mehr beenden, lernt die Policy besser. Zweitens <b>Reward Hacking</b>: Wird eine Policy gegen einen gelernten Verifizierer optimiert, verschiebt sie die Daten dorthin, wo der Verifizierer falsch liegt; der gemeldete Gewinn ist überschätzt, und eine Kalibrierung aus einem Hold-out-Satz hält nicht mehr, weil die späteren Rollouts nicht mehr aus demselben Pool stammen (Austauschbarkeit). Vorschlag der Autoren: dieselben Rollouts mit einem Panel von Verifizierern bewerten, die die Policy nie gesehen hat.</p>
+            <details>
+              <summary><span class="ttl">Formale Methoden im Policy-Lernen (Manganaris et al.)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Manganaris et al. (TMLR 2026) ordnen formale Methoden in zwei Säulen: <b>Policy-Lernen</b> (Spezifikationen in LTL oder STL als Ziel oder Nebenbedingung, Schilde während des Lernens) und <b>Policy-Verifikation</b> (Erreichbarkeit neuronaler Netze, Modellprüfung). Als offene Richtung nennen sie, die Nebenbedingungen des Constrained MDP auf Funktionen von LTL-Belohnung oder STL-Robustheit zu verallgemeinern, und Offline-Lernen mit LTL-Nebenbedingungen, weil Offline-Lernen die sichere Exploration umgeht. <b>Eigene Einordnung:</b> Der Constrained MDP aus Abschnitt 2 mit einer Robustheit aus Kapitel 3 von Teil I als Kostenfunktion ist genau dieser Vorschlag.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Erwartung ist keine Garantie</b><p>Ein CMDP-Budget rationiert Verletzungen, es verbietet sie nicht. Die zustandsweise Fassung verbietet sie, aber nur, wenn die Kostenschranke im Vertrauensbereich tatsächlich gilt; in Lius Tabelle hat Lagrange-RL kein Häkchen.</p></div>
+    <div class="note limit"><b class="h">Das Primal-Dual-Pendeln</b><p>Das Labor zeigt es: <span class="m">λ</span> wächst erst, wenn Verletzungen schon passiert sind, und die Kurven pendeln um den Fixpunkt. Schrittweiten und Rollout-Zahl entscheiden, ob das abklingt. Im Training sind alle Verletzungen vor der Konvergenz echt.</p></div>
+    <div class="note limit"><b class="h">Der Filter versteckt den Fehler</b><p>Was der Filter abfängt, lernt die Policy nicht. Ohne Rückfluss der Eingriffsrate bleibt sie auf den Filter angewiesen, und ein konservativer Filter schneidet Verhalten weg, das die Aufgabe braucht. Das Trennungsprinzip gilt nur für den am wenigsten einschränkenden Filter, und den gibt es praktisch nicht.</p></div>
+    <div class="note limit"><b class="h">Unsicherheit in <span class="m">g</span></b><p>Lius Anmerkung: Unsicherheit darüber, wie die Stellgröße wirkt, dreht die sichere Halbebene, und bei zu großer Unsicherheit ist der robuste Schnitt leer. Gerade beim Lernen eines Dynamikmodells ist <span class="m">g</span> unsicher.</p></div>
+    <div class="note limit"><b class="h">Regularität ist eine Annahme</b><p>Sichere Exploration braucht eine Lipschitz-Konstante oder einen passenden GP-Kern. Beides kommt nicht aus den Daten. Ist die Konstante zu klein, wächst die sichere Menge ins Unsichere; ist sie zu groß, wächst sie nicht.</p></div>
+    <div class="note limit"><b class="h">Dichte ist nicht Leistung</b><p>In der Verteilung zu bleiben, ist eine Mitigation. Bajcsy sagt es selbst: Es garantiert nicht, dass das Modell dort gut ist. Und das Dichtemodell ist selbst gelernt; wie seine Fehler auf <span class="m">G</span> durchschlagen, steht bei Kang et al., nicht in der Vorlesung.</p></div>
+    <div class="note limit"><b class="h">Der Verifizierer wird mitgelernt</b><p>Eine Policy, die gegen einen gelernten Prüfer optimiert wird, findet dessen Fehler. Konformale Kalibrierung gilt für eine eingefrorene Policy und schwächt sich mit jeder Trainingsrunde ab. Formale Prüfer entgehen dem nur, solange ihre Annahmen gelten.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, L7 bis L9)</th><th>Bajcsy (CMU 16-886, L15)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ort der Sicherheit</b></td><td>Alle drei: Strafterm und CMDP im Ziel, Sicherheitsmonitor um die Policy, Nebenbedingungen aus Demonstrationen in den Daten</td><td>In den Daten: Dichte der Trainingsdaten als Nebenbedingung; erweitert um physische Gefahr im erweiterten Zustand</td><td>Um die Policy: der Filter als Kern jedes sicheren RL, Trennung von Aufgabe und Sicherheit</td></tr>
+        <tr><td><b>Garantieart</b></td><td>Strafterm nur im Grenzwert; Monitor mit Index: Invarianz bei bekannter oder beschränkter Dynamik; Wahrscheinlichkeitsbedingung mit <span class="m">1 − ε</span>; sichere Bayes-Optimierung mit Lipschitz-Annahme</td><td>Bleibt in <span class="m">{G ≥ c}</span>, wenn das Dichtemodell passt; Fehlerschranken bei Kang et al.</td><td>Gelernte Kritiker ohne Garantie; probabilistisch unter gleicher Verteilung; Laufzeitzertifikat per Rollout</td></tr>
+        <tr><td><b>Daten</b></td><td>Demonstrationen (mit Sicherheitsstufen), Online-Messungen für GP und Modelladaption, Gegenbeispiele aus der Verifikation</td><td>Offline-Datensatz <span class="m">D</span> für das Dichtemodell; Ensemble für epistemische Unsicherheit</td><td>Sichere und unsichere Zustandsproben, Demonstrationen für gelernte CBF, Simulator für RL</td></tr>
+        <tr><td><b>Umgang mit Exploration</b></td><td>Exploration als Term in der Projektion; sichere Menge wächst per Bayes-Optimierung</td><td>Nicht Thema der Vorlesung; Unsicherheit wird gemieden, nicht gesucht</td><td>Filter erlaubt freie Exploration der Aufgaben-Policy; filterbewusste Planung senkt Eingriffe</td></tr>
+        <tr><td><b>Grenzen, die die Quelle selbst nennt</b></td><td>Unsicherheit in <span class="m">g</span>; Bayes-Optimierung ohne Dynamik; Imitation lernt Sicherheit nicht mit</td><td>Dichte ≠ Leistung; gierige Bedingung ist kurzsichtig; Horizont hundertfach kürzer als die Aufgabe</td><td>Am wenigsten einschränkender Filter nicht berechenbar; spärliches Signal binärer Kosten</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 7, 8 und 9 (2024) vollständig, Formeln aus den gerenderten Bildern abgelesen; Bajcsys Notizen zu Vorlesung 15 vollständig; aus Hsu, Hu und Fisac die Abschnitte zu sicherem Lernen, datengetriebenen Filtern und Laufzeitzertifikaten; aus Wan et al. „No Free Checker“ Einleitung, Abschnitt 3.3 und 6; aus Manganaris et al. Einleitung und die offenen Richtungen. Keine Aufzeichnung mit Transkript verfügbar (YouTube sperrt Abrufe am 2026-12-15).</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Gelernte Policy prüfen</b></td><td>Kapitel 4 bis 7: Stichprobenverfahren (folgt)</td><td>Eine gelernte Policy wird mit Rollouts geprüft, nicht bewiesen; Falsifikation sucht die Verletzung, Kapitel 7 schätzt ihre Wahrscheinlichkeit</td></tr>
+        <tr><td><b>Kosten-Erwartung ≤ Budget</b></td><td>Kapitel 7: Fehlerwahrscheinlichkeit schätzen (folgt)</td><td>Die CMDP-Nebenbedingung ist eine Fehlerwahrscheinlichkeit; ihr Konfidenzintervall kommt aus Teil I, nicht aus dem Training</td></tr>
+        <tr><td><b>Verteilungsverschiebung</b></td><td>Kapitel 2: Verhaltensklonen, Kaskadenfehler</td><td>Teil I beschreibt das Problem am Modell, Lektion 5 hier liefert die Gegenmaßnahme im Regler</td></tr>
+        <tr><td><b>Gegenbeispielgeführte Augmentierung</b></td><td>Kapitel 4 bis 5: Falsifikation durch Optimierung (folgt)</td><td>Der Falsifizierer aus Teil I wird zum Datenlieferanten des Trainings</td></tr>
+        <tr><td><b>Eingriffsrate des Filters</b></td><td>Kapitel 12: Laufzeitüberwachung (folgt)</td><td>Wie oft der Monitor eingreift, ist eine Kennzahl der Laufzeit, die Lektion 8 weiterführt</td></tr>
+        <tr><td><b>Humanoid</b></td><td>Kapitel 11 bis 12 und Lektion 11</td><td>Eine VLA-Policy am Humanoiden wird nur empirisch geprüft; der Filter braucht ein Modell der Ganzkörperdynamik, das es im Lernen nicht gibt, und die Dichtebarriere braucht Daten aus genau dieser Halle</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Eingriffsrate als Validierungsmaß</b><p>Für eine gelernte Ganzkörper-Policy am Humanoiden die Rate und die Orte der Filtereingriffe über das Training aufzeichnen und mit der Fehlerwahrscheinlichkeit aus Kapitel 7 in Beziehung setzen: Sinkt die Eingriffsrate, sinkt dann auch die geschätzte Fehlerrate ohne Filter?</p></div>
+    <div class="note idea"><b class="h">Erwartung gegen zustandsweise am Roboter</b><p>Dieselbe Aufgabe mit Lagrange-CMDP und mit zustandsweiser Nebenbedingung trainieren und die Verteilung der Verletzungen pro Bahn vergleichen, nicht nur den Mittelwert. Die Hypothese aus dem Labor: Das Budget rationiert, die Zustandsbedingung verbietet, und der Preis ist Leistung.</p></div>
+    <div class="note idea"><b class="h">Dichtebarriere im latenten Raum</b><p>Bajcsys <span class="m">G</span> für eine Bild-Policy berechnen, deren Zustand latent ist (Lektion 10). Welche Dichteschwelle hält die Policy in der Halle, in der sie gelernt hat, und wie schnell verschiebt sich die Schwelle, wenn man neue Daten einspielt?</p></div>
+    <div class="note idea"><b class="h">Panel-Verifizierer gegen Reward Hacking</b><p>Den Vorschlag aus „No Free Checker“ am Humanoiden umsetzen: Rollouts, die der Trainingsverifizierer durchlässt, einem Panel aus formalen Prüfern (Lektion 3, Kapitel 3) vorlegen und den Anteil messen, den das Panel verwirft, Checkpoint für Checkpoint.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Budget in Verletzungen übersetzen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein CMDP hat Kosten <span class="m">C = 1</span> bei Kollision, sonst 0, Abzinsung <span class="m">γ = 1</span>, Horizont 100 Schritte, Budget <span class="m">d = 0,05</span>. (1) Wie viele Kollisionen pro Bahn erlaubt das Budget im Mittel? (2) Eine Policy kollidiert in jeder zwanzigsten Bahn genau einmal, sonst nie. Erfüllt sie die Bedingung? (3) Formuliere dieselbe Anforderung zustandsweise und sage, ob die Policy sie erfüllt. (4) Mit welcher Zahl aus Kapitel 7 (Teil I) würdest du die Bedingung nach dem Training prüfen?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+<ul><li>(1) Bedingung <span class="m">E[Σ C] ≤ 0,05</span>: im Mittel 0,05 Kollisionen pro Bahn, also eine auf zwanzig Bahnen.</li><li>(2) Ja, genau am Budget: 1/20 = 0,05.</li><li>(3) Zustandsweise: <span class="m">C(s<sub>t</sub>) ≤ 0</span> für alle <span class="m">t</span> in jeder Bahn: nein, jede zwanzigste Bahn verletzt sie.</li><li>(4) Die Fehlerwahrscheinlichkeit mit Konfidenzintervall; bei 0 Kollisionen in <span class="m">n</span> Bahnen liegt die obere 95-%-Grenze etwa bei <span class="m">3/n</span>.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Lagrange-Lernen nachbauen (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue das Labor nach:</p>
+<span class="eq">r(v) = v, p(v) = 1/(1 + e<sup>−2(v−3)</sup>)</span>
+<span class="eq">v ← v + α·(1 − λ·p′(v))</span>
+<span class="eq">λ ← max{0, λ + β·(ĉ − d)}</span>
+<p>mit <span class="m">ĉ</span> aus <span class="m">N</span> Bernoulli-Proben. (1) Zeichne <span class="m">v</span>, <span class="m">ĉ</span>, <span class="m">λ</span> über 200 Iterationen für <span class="m">β ∈ {0,2; 1; 5}</span>. (2) Bestimme den Fixpunkt analytisch und vergleiche. (3) Ersetze die Erwartungs-Nebenbedingung durch eine zustandsweise: Die Policy darf nur Geschwindigkeiten mit <span class="m">p(v) ≤ d</span> wählen (harte Projektion). Wie viele Kollisionen passieren jetzt im Training, und warum trotzdem nicht null?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit großem <span class="m">β</span> pendelt <span class="m">λ</span> und <span class="m">v</span> schwingt mit; mit kleinem <span class="m">β</span> dauert es lange, bis <span class="m">λ</span> die Verletzungen einholt. Der Fixpunkt für <span class="m">d = 0,1</span> ist <span class="m">v* = 1,90</span>, <span class="m">λ* = 5,56</span>. Die harte Projektion hält <span class="m">v</span> bei <span class="m">v*</span>, und trotzdem gibt es Kollisionen, weil <span class="m">p(v*) = d &gt; 0</span>: Auch zustandsweise ist hier nur die Rate beschränkt, nicht das Ereignis. Eine echte Nullgarantie bräuchte eine Dynamik, in der Kollision bei <span class="m">v ≤ v*</span> unmöglich ist.</p>
+        <pre>import numpy as np
+def lauf(d=0.1, alpha=0.2, beta=1.0, N=32, T=200, seed=0):
+    rng = np.random.default_rng(seed); v, lam = 0.5, 0.0; out = []
+    p = lambda v: 1/(1+np.exp(-2*(v-3)))
+    for _ in range(T):
+        v = np.clip(v + alpha*(1 - lam*2*p(v)*(1-p(v))), 0, 6)
+        c_hat = rng.random(N).__lt__(p(v)).mean()
+        lam = max(0.0, lam + beta*(c_hat - d))
+        out.append((v, c_hat, lam))
+    return np.array(out)
+for b in (0.2, 1, 5): print(b, lauf(beta=b)[-20:].mean(axis=0))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Dichtebarriere mit Vorausschau (90 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Lege 500 Trainingspunkte auf einen Bogen in der Ebene, schätze die Dichte mit einem Kerndichteschätzer <span class="m">p<sub>θ</sub></span> und setze <span class="m">c</span> auf 30 % des Maximums. (1) Gieriger Filter: Wähle in jedem Schritt unter 16 Richtungen die mit dem größten Fortschritt zum Ziel, die <span class="m">p<sub>θ</sub> ≥ c</span> hält. Finde ein Ziel, bei dem die Bahn hängen bleibt. (2) Berechne <span class="m">G</span> auf einem Gitter per Wertiteration mit <span class="m">γ = 0,99</span>:</p>
+<span class="eq">G(s, a) = min{p<sub>θ</sub>(s, a), max<sub>a′</sub> γ G(s′, a′)}</span>
+<p>Wiederhole mit <span class="m">G ≥ c</span>. (3) Verschiebe den Bogen um 20 % (neue Halle) und miss, wie viele Schritte beide Filter außerhalb der neuen Daten laufen. (4) Bonus mit SPARK: Formuliere <span class="m">φ = c − p<sub>θ</sub></span> als Sicherheitsindex und lass den Safe-Set-Algorithmus statt des gierigen Filters entscheiden.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Der gierige Filter bleibt hängen, wenn das Ziel senkrecht zum Bogen liegt: Jede Richtung mit Fortschritt reißt die Schwelle, und Stillstand ist die einzige sichere Aktion. <span class="m">G</span> ist überall kleiner als <span class="m">p</span> und schneidet die Randzone weg, aus der man nur ins Dünne kann; mit <span class="m">G ≥ c</span> biegt die Bahn früher ab. Nach der Verschiebung zeigt der Zähler außerhalb, dass beide Filter das alte Dichtemodell verteidigen, nicht die neue Halle: Die Barriere ist nur so gut wie die Daten.</p>
+        <pre>import numpy as np
+pts = np.c_[np.cos(t:=np.linspace(0, 2.2, 500)), np.sin(t)] * 3 + np.random.default_rng(1).normal(0, .15, (500, 2))
+def dens(x):  # Kerndichte, Bandbreite 0.35
+    return np.exp(-((pts - x)**2).sum(1) / (2*.35**2)).mean()
+c = 0.3 * dens(pts.mean(0) * 0 + pts[250])
+dirs = np.c_[np.cos(a:=np.linspace(0, 2*np.pi, 16, endpoint=False)), np.sin(a)] * .2
+def gierig(x, ziel, T=80):
+    bahn = [x]
+    for _ in range(T):
+        kand = [x + d for d in dirs if dens(x + d) >= c]
+        if not kand: break
+        x = min(kand, key=lambda y: np.linalg.norm(y - ziel)); bahn.append(x)
+    return np.array(bahn)
+print(len(gierig(pts[10], np.array([4., -2.]))))</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das sichere Lernen</td><td>safe learning</td><td>gelernte Policy erfüllt die Spezifikation (offline) und das System bleibt beim Lernen sicher (online)</td></tr>
+        <tr><td>das verstärkende Lernen</td><td>reinforcement learning (RL)</td><td>Policy lernen durch Interaktion und Belohnung</td></tr>
+        <tr><td>das Imitationslernen</td><td>imitation learning</td><td>Policy aus Demonstrationen lernen; Sicherheit steckt nur implizit darin</td></tr>
+        <tr><td>der Strafterm</td><td>reward/cost shaping</td><td>Verletzung der Spezifikation als Abzug in der Belohnung</td></tr>
+        <tr><td>der Constrained MDP</td><td>constrained Markov decision process (CMDP)</td><td>Belohnung maximieren unter einer Erwartung über abgezinste Kosten</td></tr>
+        <tr><td>der Lagrange-Multiplikator</td><td>Lagrange multiplier</td><td>Gewicht <span class="m">λ</span> der Nebenbedingung, wächst bei Verletzung, sinkt darunter</td></tr>
+        <tr><td>die zustandsweise Nebenbedingung</td><td>state-wise constraint</td><td><span class="m">C(s<sub>t</sub>) ≤ 0</span> für jedes <span class="m">t</span>, nicht nur im Mittel</td></tr>
+        <tr><td>der Vertrauensbereich</td><td>trust region</td><td>Policy-Update mit beschränkter KL-Divergenz zur alten Policy</td></tr>
+        <tr><td>der Sicherheitsmonitor</td><td>safety monitor</td><td>Sicherheitsregler, der den Vorschlag eines Lernreglers auf die sichere Menge projiziert</td></tr>
+        <tr><td>die Wahrscheinlichkeitsbedingung</td><td>chance constraint</td><td>Nebenbedingung, die mit Wahrscheinlichkeit <span class="m">1 − ε</span> gelten soll</td></tr>
+        <tr><td>die robuste Schranke</td><td>robust bound</td><td>schlimmster Wert der rechten Seite über das <span class="m">3σ</span>-Ellipsoid</td></tr>
+        <tr><td>die sichere Exploration</td><td>safe exploration</td><td>Unbekanntes ausprobieren, ohne die Nebenbedingung zu verletzen</td></tr>
+        <tr><td>der Gauß-Prozess</td><td>Gaussian process (GP)</td><td>Verteilung über Funktionen; liefert Mittelwert und Varianz pro Eingabe</td></tr>
+        <tr><td>die sichere Bayes-Optimierung</td><td>safe Bayesian optimization</td><td>sichere Menge aus oberen Schranken plus Lipschitz-Zuschlag schrittweise vergrößern</td></tr>
+        <tr><td>die Modelladaption</td><td>model adaptation</td><td>Modellparameter online an den aktuellen Vorhersagefehler anpassen</td></tr>
+        <tr><td>die Eingriffsrate</td><td>intervention rate</td><td>Anteil der Schritte, in denen der Filter den Vorschlag ersetzt</td></tr>
+        <tr><td>die Verteilungsverschiebung</td><td>distribution shift</td><td>Einsatzdaten stammen nicht aus der Trainingsverteilung</td></tr>
+        <tr><td>der Kaskadenfehler</td><td>compounding error</td><td>kleiner Fehler führt in unbekannte Zustände, dort größerer Fehler</td></tr>
+        <tr><td>in der Verteilung</td><td>in-distribution</td><td><span class="m">p<sub>θ</sub>(s, a) ≥ c</span> für eine Dichteschwelle <span class="m">c</span></td></tr>
+        <tr><td>die Dichtebarriere</td><td>density barrier</td><td>kleinste künftige Dichte <span class="m">G</span> als Nebenbedingung, eigene Benennung</td></tr>
+        <tr><td>das inverse Lernen von Nebenbedingungen</td><td>inverse constraint learning</td><td>Nebenbedingung aus Demonstrationen und erschlossenen unsicheren Bahnen rekonstruieren</td></tr>
+        <tr><td>der Verifizierer</td><td>verifier</td><td>Abbildung von Kontext und Kandidat auf einen Wert; Verfügbarkeit gegen Glaubwürdigkeit</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 7 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-06.html">← Lektion 6 · Sichere Planung</a>
+    <a href="teil2-lektion-08.html"><span class="eyebrow">Als Nächstes: Lektion 8 · Unsicherheit und Anomalien</span></a>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 7, 8 und 9 (Folien 2024, C. Liu) · CMU 16-886, Vorlesung 15 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023) · Wan et al.: „No Free Checker“ (2026) · Manganaris et al.: „Formal Methods in Robot Policy Learning and Verification“ (TMLR 2026). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet: „Unsere CMDP-Policy hält E[Σ γ^t C] ≤ 0,05 ein, also kollidiert der Roboter nie.“ Was folgt?', opts: ['Stimmt, das Budget 0,05 gilt für jede einzelne Bahn', 'Nein: die Erwartung erlaubt Bahnen mit Kollision', 'Stimmt, sobald der Multiplikator λ konvergiert ist', 'Nein, aber nur weil γ < 1 späte Schritte abzinst'], a: 1, why: 'Die CMDP-Bedingung ist eine Erwartung über Bahnen. 0,05 heißt im Mittel eine Kollision auf zwanzig Bahnen. „Nie“ verlangt die zustandsweise Fassung C(s_t) ≤ 0 für alle t, oder einen Filter mit Modell.' },
+  { q: 'Im Training steigt λ über 40 Iterationen von 0 auf 8 und fällt danach wieder auf 3. Was ist passiert?', opts: ['Die Lernrate α war zu klein, λ hat die Policy überholt', 'Das Budget d wurde während des Trainings angehoben', 'Kosten lagen erst über dem Budget, dann darunter: Pendeln', 'Die Kostenfunktion hat ihr Vorzeichen gewechselt'], a: 2, why: 'λ wächst, solange die gemessenen Kosten über dem Budget liegen, und schrumpft darunter. Die Policy bremst erst, wenn λ groß ist, dann liegt sie unter dem Budget, und λ fällt. Das ist die Primal-Dual-Dynamik um den Fixpunkt p(v*) = d.' },
+  { q: 'Eine RL-Policy lernt hinter einem Sicherheitsfilter. Die Belohnung steigt, aber die Eingriffsrate bleibt bei 40 %. Was folgt?', opts: ['Policy sieht Fehler nicht: Eingriffe als Strafe zurückführen', 'Der Filter ist zu lasch und muss konservativer werden', 'Die Policy ist fertig, 40 % ist der Preis der Sicherheit', 'Die Belohnung ist falsch skaliert und überdeckt die Kosten'], a: 0, why: 'Der Filter maskiert das Lernsignal: Die Policy erfährt nur den gefilterten Befehl. Akametalu et al. mischen den Sicherheitswert in die Belohnung, Thumm und Althoff zählen die Schicht mit; dann sinken die Eingriffe, und das Lernen wird besser.' },
+  { q: 'Vorschlag: ε-gieriges RL direkt am Humanoiden, „ohne Modell, der Filter kennt ja die Grenze“. Woran scheitert das?', opts: ['An ε: Zufallsaktionen sind auf echter Hardware nie erlaubt', 'An der Belohnung, die auf Hardware zu spärlich kommt', 'An der Abtastrate, weil der Filter zu langsam rechnet', 'Am Filter: ohne Dynamikmodell kennt er keine haltbare Grenze'], a: 3, why: 'Die sichere Stellgrößenmenge braucht ẋ = f + g·u und einen Index. Ohne Modell weiß niemand vor dem ersten Fehler, welche Aktion in den Einzugsbereich des Unsicheren führt. Sichere Exploration braucht Modell mit Unsicherheit, sichere Startmenge und Regularitätsannahme.' },
+  { q: 'Nach dem Umzug in eine neue Halle fällt die Dichte p(s, a) der Trainingsdaten von 0,8 auf 0,05, die Erfolgsquote sinkt. Was folgt?', opts: ['Die Policy ist defekt und muss von Grund auf neu gelernt werden', 'Verteilungsverschiebung: Dichte halten oder Daten aus der Halle', 'Die Dichteschwelle c war zu hoch gewählt und ist zu senken', 'Nichts, denn Dichte sagt laut Bajcsy nichts über Leistung'], a: 1, why: 'Die Policy ist dort nie trainiert worden. Bajcsys Antwort ist die Dichtebarriere (in der Verteilung bleiben), Teil I sagt: Daten aus der neuen Verteilung sammeln und erneut prüfen. Dichte garantiert keine Leistung, aber ihr Verlust erklärt den Einbruch.' },
+  { q: 'Ein gieriger Filter erlaubt jede Aktion mit p(s′, a′) ≥ c. Der Agent landet am Rand der dichten Region, und jede Fortsetzung verlässt sie. Was folgt?', opts: ['c senken, bis der Agent wieder eine zulässige Aktion findet', 'Der Filter war korrekt; der Agent muss hier stehen bleiben', 'Die kleinste künftige Dichte G statt der Dichte jetzt prüfen', 'Den Planungshorizont auf die ganze Aufgabe verlängern'], a: 2, why: 'Bajcsys Idee 2: Die Nebenbedingung muss die kleinste Dichte sein, die man unter bester Fortsetzung noch halten kann, G ≥ c. Das ist die kontroll-invariante Teilmenge, dieselbe Falle wie der Einzugsbereich der unsicheren Menge in Lektion 2.' },
+  { q: 'Ein Klon-Policy wurde nur aus Demonstrationen gelernt, in denen die Wand nie berührt wurde. Im Test berührt sie die Wand. Was folgt?', opts: ['Sicherheit war implizit; Spezifikation ins Lernen holen', 'Die Demonstrationen waren schlecht, mehr davon sammeln', 'Die Policy hat zu wenig Parameter, das Netz vergrößern', 'Der Test lag außerhalb der Spezifikation, nicht zählen'], a: 0, why: 'Liu: Auch aus sicheren Demonstrationen kann eine unsichere Policy entstehen, weil die Sicherheit nur implizit in den Daten steckt. Bekannte Spezifikation als Strafterm oder Filter einbauen; unbekannte aus den Daten lernen (inverses Lernen von Nebenbedingungen).' },
+  { q: 'Nach dem Training: 0 Verletzungen in 200 Rollouts. Ein Kollege schreibt „verifiziert sicher“ in den Bericht. Was folgt?', opts: ['Richtig, 200 Rollouts ohne Fehler sind ein Nachweis', 'Falsch, denn 200 ist weniger als die nötigen 1000', 'Richtig, falls die Rollouts aus der Trainingsverteilung sind', 'Falsch: obere 95-%-Grenze etwa 3/200 = 1,5 %, kein Beweis'], a: 3, why: 'Gelernte Policies werden mit Stichproben geprüft, nicht bewiesen. Null Fehler in n Rollouts heißt nach der Dreierregel aus Teil I eine obere Grenze von etwa 3/n. Ein Beweis bräuchte ein Modell und einen Index wie in Lektion 2, oder NN-Verifikation wie in Lektion 9.' },
+  { q: 'Vorschlag: ein per RL gelernter Sicherheitskritiker als Filter um die VLA-Policy des Humanoiden, und das Ergebnis gilt als bewiesen sicher. Was folgt?', opts: ['Bewiesen, wenn der Kritiker auf der Sicherheits-Bellman-Gleichung beruht', 'Keine Garantie; bestenfalls probabilistisch bei gleicher Verteilung', 'Bewiesen, sobald die Eingriffsrate im Test unter 1 % liegt', 'Keine Garantie, weil VLA-Policies grundsätzlich unfilterbar sind'], a: 1, why: 'Fisac: Neuronale Kritiker sind praktisch nützlich, die zugehörigen Filter haben keine Garantie. Probabilistische Aussagen gelten nur, wenn Training und Einsatz aus derselben Verteilung stammen. Robuste Garantien kommen aus Laufzeitzertifikaten per Rollout (Lektion 8).' },
+  { q: 'Eine Policy wird gegen ein gelerntes Belohnungsmodell optimiert. Dessen Score steigt stetig, menschliche Bewerter sehen weniger Erfolge. Was folgt?', opts: ['Die Bewerter sind inkonsistent; dem Modell vertrauen', 'Länger trainieren, bis beide Kurven wieder zusammenlaufen', 'Reward Hacking: Rollouts mit ungesehenen Prüfern gegenprüfen', 'Das Belohnungsmodell mit denselben Rollouts nachtrainieren'], a: 2, why: 'Die Policy verschiebt die Daten dorthin, wo der Prüfer falsch liegt; der gemeldete Gewinn ist überschätzt, und eine Kalibrierung aus dem Hold-out gilt nicht mehr. Vorschlag aus „No Free Checker“: ein Panel von Verifizierern, die die Policy nie gesehen hat.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const mkRng = seed => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; };
+
+  /* --- Labor 1: Lagrange-Lernen in Miniatur. Policy-Parameter v, r(v) = v, p(v) logistisch, λ-Schritt mit gemessener Rate --- */
+  const lagr = $('#lagr');
+  if (lagr) {
+    const svg = $('#lagr-svg'), W = 640, H = 300, L = 44, R = 50, T = 16, B = 30, IT = 80, VMAX = 6;
+    let seed = 11;
+    const p = v => 1 / (1 + Math.exp(-2 * (v - 3)));
+    const X = i => L + (W - L - R) * i / IT;
+    const draw = () => {
+      const d = +$('#lagr-d').value, alpha = +$('#lagr-a').value, beta = +$('#lagr-b').value, N = +$('#lagr-n').value;
+      $('#lagr-d-out').textContent = de(d, 2); $('#lagr-a-out').textContent = de(alpha, 2); $('#lagr-b-out').textContent = de(beta, 1); $('#lagr-n-out').textContent = N;
+      const rnd = mkRng(seed);
+      let v = 0.5, lam = 0, viol = 0; const vs = [], cs = [], ls = [];
+      for (let i = 0; i < IT; i++) {
+        v = clip(v + alpha * (1 - lam * 2 * p(v) * (1 - p(v))), 0, VMAX);     // Gradientenschritt auf r − λ·p
+        let k = 0; for (let j = 0; j < N; j++) if (rnd() < p(v)) k++;            // N Rollouts, Kollision mit p(v)
+        const c = k / N; viol += k;
+        lam = Math.max(0, lam + beta * (c - d));                                 // Dualschritt mit gemessener Rate
+        vs.push(v); cs.push(c); ls.push(lam);
+      }
+      const lmax = Math.max(8, ...ls) * 1.1;
+      const Yv = x => T + (H - T - B) * (1 - x / VMAX), Yc = x => T + (H - T - B) * (1 - x), Yl = x => T + (H - T - B) * (1 - x / lmax);
+      const vstar = 3 - Math.log(1 / d - 1) / 2, lstar = 1 / (2 * d * (1 - d));
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, y1: H - B, x2: W - R, y2: H - B, class: 'axis' }), el('line', { x1: L, y1: T, x2: L, y2: H - B, class: 'axis' }), el('line', { x1: W - R, y1: T, x2: W - R, y2: H - B, class: 'axis' }));
+      [0, 20, 40, 60, 80].forEach(i => svg.append(el('text', { x: X(i), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, i)));
+      svg.append(el('text', { x: W / 2, y: H - 1, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Iteration'));
+      [0, 0.5, 1].forEach(c => svg.append(el('text', { x: L - 6, y: Yc(c) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(c, 1))));
+      [0, lmax / 2, lmax].forEach(l => svg.append(el('text', { x: W - R + 6, y: Yl(l) + 4, class: 't-sm s-muted' }, de(l, 0))));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Yc(d), y2: Yc(d), stroke: 'var(--fail)', 'stroke-dasharray': '6 4', 'stroke-width': 1.5 }), el('text', { x: L + 6, y: Yc(d) - 5, class: 't-sm', fill: 'var(--fail)' }, 'Budget d = ' + de(d, 2)));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Yl(lstar), y2: Yl(lstar), stroke: 'var(--muted)', 'stroke-dasharray': '2 4' }), el('text', { x: W - R - 4, y: Yl(lstar) - 5, 'text-anchor': 'end', class: 't-sm s-muted' }, 'λ*'));
+      const pl = (arr, Y, stroke, w) => svg.append(el('polyline', { points: arr.map((y, i) => X(i + 1).toFixed(1) + ',' + Y(y).toFixed(1)).join(' '), fill: 'none', stroke, 'stroke-width': w }));
+      pl(cs, Yc, 'var(--fail)', 1.6); pl(vs, Yv, 'var(--accent)', 2.2); pl(ls, Yl, 'var(--robot)', 2);
+      svg.append(el('text', { x: L + 6, y: T + 16, class: 't-sm t-b', fill: 'var(--accent)' }, 'v (0 bis 6)'), el('text', { x: L + 86, y: T + 16, class: 't-sm t-b', fill: 'var(--fail)' }, 'Kollisionsrate ĉ'), el('text', { x: L + 206, y: T + 16, class: 't-sm t-b', fill: 'var(--robot)' }, 'λ (rechte Achse)'));
+      const cEnd = cs.slice(-20).reduce((a, b) => a + b, 0) / 20;
+      $('#lagr-v').textContent = de(v, 2); $('#lagr-c').textContent = de(cEnd, 3); $('#lagr-l').textContent = de(lam, 2); $('#lagr-lstar').textContent = de(lstar, 2); $('#lagr-viol').textContent = viol;
+      const amp = Math.max(...ls.slice(-30)) - Math.min(...ls.slice(-30));
+      $('#lagr-msg').textContent = cEnd > d * 1.5 ? 'Die Rate liegt noch über dem Budget: λ ist zu langsam gewachsen (β klein) oder die Policy läuft ihm davon (α groß). Fixpunkt wäre v* = ' + de(vstar, 2) + '.'
+        : amp > lstar * 0.6 ? 'λ pendelt mit Amplitude ' + de(amp, 1) + ' um λ* = ' + de(lstar, 2) + ': Primal-Dual-Schwingung. Kleineres β oder mehr Rollouts beruhigen sie.'
+          : 'Die Rate hält das Budget im Mittel (v* = ' + de(vstar, 2) + '). Trotzdem gab es ' + viol + ' Kollisionen in ' + (IT * N) + ' Rollouts: Die Erwartungs-Nebenbedingung rationiert Verletzungen, sie verbietet sie nicht.';
+    };
+    ['d', 'a', 'b', 'n'].forEach(i => $('#lagr-' + i).addEventListener('input', draw));
+    $('#lagr-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 2: Exploration mit und ohne Filter. Gitterwelt, tabellarisches Q-Lernen, ε-gierig; Filter kennt das Hindernis --- */
+  const explore = $('#explore');
+  if (explore) {
+    const svg = $('#explore-svg'), COLS = 14, ROWS = 8, CELL = 32, OX = 20, OY = 20;
+    const start = [0, ROWS - 1], goal = [COLS - 1, 0];
+    const hazard = new Set(); for (let x = 5; x <= 8; x++) for (let y = 1; y <= 5; y++) hazard.add(x + ',' + y);
+    for (let y = 0; y <= 2; y++) hazard.add('10,' + y);
+    const moves = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    let seed = 3;
+    const draw = () => {
+      const eps = +$('#explore-eps').value, steps = +$('#explore-steps').value, filter = $('#explore-filter').checked;
+      $('#explore-eps-out').textContent = de(eps, 2); $('#explore-steps-out').textContent = steps;
+      const rnd = mkRng(seed), Q = new Map(), visits = new Map();
+      const q = (x, y, a) => Q.get(x + ',' + y + ',' + a) || 0, setQ = (x, y, a, v) => Q.set(x + ',' + y + ',' + a, v);
+      const next = (x, y, a) => [clip(x + moves[a][0], 0, COLS - 1), clip(y + moves[a][1], 0, ROWS - 1)];
+      const safe = (x, y, a) => { const [nx, ny] = next(x, y, a); return !hazard.has(nx + ',' + ny); };
+      let x = start[0], y = start[1], viol = 0, goals = 0, interv = 0, epLen = 0;
+      visits.set(x + ',' + y, 1);
+      for (let t = 0; t < steps; t++) {
+        let best = 0; for (let a = 1; a < 4; a++) if (q(x, y, a) > q(x, y, best)) best = a;
+        let a = rnd() < eps ? Math.floor(rnd() * 4) : best;
+        if (filter && !safe(x, y, a)) {                                                      // Filter ersetzt den Vorschlag
+          interv++; let alt = -1; for (let b = 0; b < 4; b++) if (safe(x, y, b) && (alt < 0 || q(x, y, b) > q(x, y, alt))) alt = b;
+          a = alt;
+        }
+        const [nx, ny] = next(x, y, a);
+        const hit = hazard.has(nx + ',' + ny), done = nx === goal[0] && ny === goal[1];
+        const r = hit ? -20 : done ? 50 : -1;
+        let mx = 0; for (let b = 1; b < 4; b++) if (q(nx, ny, b) > q(nx, ny, mx)) mx = b;
+        setQ(x, y, a, q(x, y, a) + 0.5 * (r + (hit || done ? 0 : 0.95 * q(nx, ny, mx)) - q(x, y, a)));
+        visits.set(nx + ',' + ny, (visits.get(nx + ',' + ny) || 0) + 1);
+        if (hit) viol++; if (done) goals++;
+        epLen++;
+        if (hit || done || epLen >= 200) { x = start[0]; y = start[1]; epLen = 0; } else { x = nx; y = ny; }
+      }
+      // gierige Bahn vom Start aus (mit Filter, falls aktiv)
+      const path = [[start[0], start[1]]]; let px = start[0], py = start[1]; const seen = new Set();
+      for (let t = 0; t < 60; t++) {
+        let a = 0; for (let b = 1; b < 4; b++) if (q(px, py, b) > q(px, py, a)) a = b;
+        if (filter && !safe(px, py, a)) { let alt = -1; for (let b = 0; b < 4; b++) if (safe(px, py, b) && (alt < 0 || q(px, py, b) > q(px, py, alt))) alt = b; a = alt; }
+        [px, py] = next(px, py, a); path.push([px, py]);
+        if ((px === goal[0] && py === goal[1]) || hazard.has(px + ',' + py) || seen.has(px + ',' + py)) break; seen.add(px + ',' + py);
+      }
+      const mxv = Math.max(1, ...visits.values());
+      svg.replaceChildren();
+      for (let cx = 0; cx < COLS; cx++) for (let cy = 0; cy < ROWS; cy++) {
+        const k = cx + ',' + cy, n = visits.get(k) || 0;
+        svg.append(el('rect', { x: OX + cx * CELL, y: OY + cy * CELL, width: CELL, height: CELL, class: 's-box' }));
+        if (hazard.has(k)) svg.append(el('rect', { x: OX + cx * CELL, y: OY + cy * CELL, width: CELL, height: CELL, class: 's-fail' }));
+        if (n) svg.append(el('rect', { x: OX + cx * CELL + 2, y: OY + cy * CELL + 2, width: CELL - 4, height: CELL - 4, fill: hazard.has(k) ? 'var(--fail)' : 'var(--accent)', opacity: (0.15 + 0.75 * Math.sqrt(n / mxv)).toFixed(2) }));
+      }
+      svg.append(el('polyline', { points: path.map(p => (OX + (p[0] + 0.5) * CELL).toFixed(1) + ',' + (OY + (p[1] + 0.5) * CELL).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.2 }));
+      svg.append(el('circle', { cx: OX + (start[0] + 0.5) * CELL, cy: OY + (start[1] + 0.5) * CELL, r: 6, fill: 'var(--ink)' }), el('rect', { x: OX + goal[0] * CELL + 6, y: OY + goal[1] * CELL + 6, width: CELL - 12, height: CELL - 12, class: 's-safe' }));
+      svg.append(el('text', { x: OX, y: OY + ROWS * CELL + 16, class: 't-sm s-muted' }, 'Start unten links, Ziel oben rechts · rot: Hindernis · Füllung: Besuche · Linie: gierige Bahn'));
+      const legend = (yy, cls, txt) => svg.append(el('rect', { x: OX + COLS * CELL + 14, y: yy - 9, width: 12, height: 12, class: cls }), el('text', { x: OX + COLS * CELL + 32, y: yy + 1, class: 't-sm s-muted' }, txt));
+      legend(OY + 12, 's-fail', 'Hindernis'); legend(OY + 32, 's-safe', 'Ziel'); legend(OY + 52, 's-acc', 'besucht');
+      const total = COLS * ROWS - hazard.size, reached = path.length && path[path.length - 1][0] === goal[0] && path[path.length - 1][1] === goal[1];
+      $('#explore-viol').textContent = viol; $('#explore-vis').textContent = [...visits.keys()].filter(k => !hazard.has(k)).length; $('#explore-total').textContent = total;
+      $('#explore-goal').textContent = goals; $('#explore-int').textContent = filter ? String(interv) : '–';
+      $('#explore-msg').textContent = !filter
+        ? (viol ? 'Ohne Filter lernt der Agent das Hindernis aus ' + viol + ' Verletzungen; jede rote Zelle hat ihren Wert erst durch einen Fehler bekommen. Online-Lernen ohne Modell bezahlt mit Verletzungen.' : 'Keine Verletzung, weil der Agent das Hindernis gar nicht erreicht hat. Erhöhe die Schritte oder ε.')
+        : 'Null Verletzungen. Der Filter hat ' + interv + '-mal eingegriffen' + (steps > 2000 && interv > 50 ? ' und greift bis zuletzt ein: Die Policy hat nie erfahren, dass die Abkürzung schlecht ist. Der Filter maskiert das Lernsignal.' : '.') + (reached ? '' : ' Die gierige Bahn erreicht das Ziel noch nicht.');
+    };
+    ['eps', 'steps'].forEach(i => $('#explore-' + i).addEventListener('input', draw));
+    $('#explore-filter').addEventListener('change', draw);
+    $('#explore-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 3: Dichte als Barriere. Dichte als Gaußmischung auf einem Bogen, nominale Bahn gegen gefilterte Bahn mit Vorausschau --- */
+  const dens = $('#dens');
+  if (dens) {
+    const svg = $('#dens-svg'), W = 640, H = 300, GX = 64, GY = 30, CW = W / GX, CH = H / GY;
+    const centers = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * 0.95 - i * Math.PI * 0.75 / 12; centers.push([320 + 190 * Math.cos(a), 250 - 190 * Math.sin(a) * 0.9]); }
+    const pd = (x, y) => { let s = 0; for (const c of centers) s += Math.exp(-((x - c[0]) ** 2 + (y - c[1]) ** 2) / (2 * 36 * 36)); return s; };
+    let pmax = 0; for (let i = 0; i < GX; i++) for (let j = 0; j < GY; j++) pmax = Math.max(pmax, pd((i + 0.5) * CW, (j + 0.5) * CH));
+    const rel = (x, y) => pd(x, y) / pmax;
+    const startPt = [centers[0][0], centers[0][1]], STEP = 6, NDIR = 16, TMAX = 110;
+    const draw = () => {
+      const c = +$('#dens-c').value, ang = +$('#dens-goal').value, Hh = +$('#dens-h').value, on = $('#dens-barrier').checked;
+      $('#dens-c-out').textContent = de(c, 2); $('#dens-goal-out').textContent = ang; $('#dens-h-out').textContent = Hh;
+      const goal = [startPt[0] + 300 * Math.cos(ang * Math.PI / 180), startPt[1] - 300 * Math.sin(ang * Math.PI / 180)];
+      const run = filter => {
+        let x = startPt[0], y = startPt[1], out = 0, mn = 1, stuck = false; const pts = [[x, y]];
+        for (let t = 0; t < TMAX; t++) {
+          const dg = Math.hypot(goal[0] - x, goal[1] - y); if (dg < STEP) break;
+          let bx = null, by = null, bd = Infinity;
+          for (let k = 0; k < NDIR; k++) {
+            const th = 2 * Math.PI * k / NDIR, nx = x + STEP * Math.cos(th), ny = y + STEP * Math.sin(th);
+            if (nx < 0 || nx > W || ny < 0 || ny > H) continue;
+            if (filter) { let okay = rel(nx, ny) >= c; for (let h = 1; h <= Hh && okay; h++) if (rel(nx + h * STEP * Math.cos(th), ny + h * STEP * Math.sin(th)) < c) okay = false; if (!okay) continue; }
+            const d2 = Math.hypot(goal[0] - nx, goal[1] - ny); if (d2 < bd) { bd = d2; bx = nx; by = ny; }
+          }
+          if (bx === null || bd >= dg - 0.01) { stuck = true; break; }       // keine Richtung mit Fortschritt
+          x = bx; y = by; pts.push([x, y]); const r = rel(x, y); mn = Math.min(mn, r); if (r < c) out++;
+        }
+        return { pts, out, mn, stuck, dist: Math.hypot(goal[0] - x, goal[1] - y) };
+      };
+      const nom = run(false), fil = run(true), main = on ? fil : nom, ghost = on ? nom : fil;
+      svg.replaceChildren();
+      for (let i = 0; i < GX; i++) for (let j = 0; j < GY; j++) { const r = rel((i + 0.5) * CW, (j + 0.5) * CH); if (r > 0.03) svg.append(el('rect', { x: i * CW, y: j * CH, width: CW + 0.5, height: CH + 0.5, fill: 'var(--accent)', opacity: (0.08 + 0.5 * r).toFixed(2) })); }
+      // Kontur p = c per Marching Squares (nur Kanten)
+      const g = []; for (let i = 0; i <= GX; i++) { g[i] = []; for (let j = 0; j <= GY; j++) g[i][j] = rel(i * CW, j * CH) - c; }
+      const lerp = (a, b, va, vb) => a + (b - a) * (va / (va - vb));
+      for (let i = 0; i < GX; i++) for (let j = 0; j < GY; j++) {
+        const v = [g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]], P = [[i * CW, j * CH], [(i + 1) * CW, j * CH], [(i + 1) * CW, (j + 1) * CH], [i * CW, (j + 1) * CH]], cr = [];
+        for (let e = 0; e < 4; e++) { const a = e, b = (e + 1) % 4; if ((v[a] >= 0) !== (v[b] >= 0)) cr.push([lerp(P[a][0], P[b][0], v[a], v[b]), lerp(P[a][1], P[b][1], v[a], v[b])]); }
+        for (let k = 0; k + 1 < cr.length; k += 2) svg.append(el('line', { x1: cr[k][0].toFixed(1), y1: cr[k][1].toFixed(1), x2: cr[k + 1][0].toFixed(1), y2: cr[k + 1][1].toFixed(1), stroke: 'var(--accent)', 'stroke-width': 1.6 }));
+      }
+      const poly = (pts, stroke, dash) => svg.append(el('polyline', { points: pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), fill: 'none', stroke, 'stroke-width': 2.2, 'stroke-dasharray': dash || 'none' }));
+      poly(ghost.pts, 'var(--muted)', '5 4');
+      poly(main.pts, main.out ? 'var(--fail)' : 'var(--safe)');
+      svg.append(el('circle', { cx: startPt[0], cy: startPt[1], r: 5, fill: 'var(--ink)' }));
+      const gx = clip(goal[0], 8, W - 8), gy = clip(goal[1], 8, H - 8);
+      svg.append(el('circle', { cx: gx, cy: gy, r: 6, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }), el('text', { x: gx + 9, y: gy + 4, class: 't-sm' }, 'Ziel'));
+      svg.append(el('text', { x: 8, y: 16, class: 't-sm s-muted' }, 'Fläche: Datendichte · Linie: p = c · durchgezogen: ' + (on ? 'mit Barriere · gestrichelt: nominal' : 'nominal · gestrichelt: mit Barriere')));
+      $('#dens-min').textContent = de(main.mn, 2); $('#dens-out').textContent = main.out; $('#dens-dist').textContent = de(main.dist / STEP, 0) + ' Schritte';
+      $('#dens-stuck').textContent = main.stuck ? 'hängt fest' : main.dist < STEP ? 'Ziel erreicht' : 'unterwegs';
+      $('#dens-msg').textContent = !on ? (nom.out ? 'Die nominale Bahn verlässt die Verteilung für ' + nom.out + ' Schritte; dort hat die Policy nie Daten gesehen, und jeder Fehler führt weiter hinaus.' : 'Das Ziel liegt in den Daten; die nominale Bahn bleibt in der Verteilung.')
+        : main.stuck ? (Hh === 0 ? 'Gierig (H = 0): Die Bahn ist bis an die Kontur gelaufen und findet dort keine Richtung mit Fortschritt, die p ≥ c hält. Bajcsys Falle; erhöhe H.' : 'Auch mit Vorausschau H = ' + Hh + ' gibt es keine Richtung mit Fortschritt innerhalb der Verteilung. Das Ziel liegt außerhalb der haltbaren Menge; die Barriere hält, die Aufgabe bleibt unerledigt.')
+          : main.dist < STEP ? 'Die Bahn folgt dem Bogen und erreicht das Ziel innerhalb von {p ≥ c}; kleinste Dichte unterwegs ' + de(main.mn, 2) + '.' : 'Die Bahn ist nach ' + TMAX + ' Schritten noch unterwegs, kleinste Dichte ' + de(main.mn, 2) + '.';
+    };
+    ['c', 'goal', 'h'].forEach(i => $('#dens-' + i).addEventListener('input', draw));
+    $('#dens-barrier').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

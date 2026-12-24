@@ -18,6 +18,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "syflo-upload")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from folien_auswahl import DECKS  # noqa: E402
+from mathe import unmark_math, mark_math_fix  # noqa: E402  (inline maths: plain text while anchoring, spans at the end)
 
 SVG_INLINE_MAX = 200 * 1024   # größere SVGs (Punktwolken) kommen als WebP aus bilder/buch/<name>.webp
 
@@ -171,12 +172,33 @@ def embed_images(html):
     return html, n
 
 
+def unlink_pages(s):
+    """Links auf Nachbarseiten im Fließtext (Kapitel, Lektionen, Zusatz, Startseite) werden Text: Syflo kennt keine Nachbardateien."""
+    return re.sub(r'<a href="(?:kapitel-\d\d|teil2-lektion-\d\d|zusatz|index)\.html(?:#[^"]*)?">(.*?)</a>', r"\1", s, flags=re.S)
+
+
 # ---------------------------------------------------------------- Kapitel
+CHAPTERS = {1: "Einführung in die Validierung", 2: "Systemmodellierung", 3: "Eigenschaften spezifizieren",
+            4: "Falsifikation durch Optimierung", 5: "Falsifikation durch Planung", 6: "Fehlerverteilung",
+            7: "Fehlerwahrscheinlichkeit schätzen", 8: "Erreichbarkeit, linear", 9: "Erreichbarkeit, nichtlinear",
+            10: "Erreichbarkeit, diskret", 11: "Erklärbarkeit", 12: "Laufzeitüberwachung"}
+
+
 def build(kapitel):
-    src = os.path.join(ROOT, f"kapitel-{kapitel}.html")
+    """kapitel = "01" … "12" oder "zusatz" (zusatz.html, Abschluss von Teil I, ohne Video und Folien)."""
+    zusatz = kapitel == "zusatz"
+    name = "zusatz" if zusatz else f"kapitel-{kapitel}"
+    src = os.path.join(ROOT, f"{name}.html")
     s = open(src, encoding="utf-8").read()
-    other = {"01": ("", "Weiter mit Kapitel 2 · Systemmodellierung."),
-             "02": ("Zurück: Kapitel 1 · Einführung in die Validierung. ", "Weiter mit Kapitel 3 · Eigenschaften spezifizieren.")}[kapitel]
+    s = unmark_math(s)
+    if zusatz:
+        other = ("Zurück: Kapitel 12 · Laufzeitüberwachung. ", "Weiter mit Teil II · Lektion 1 · Sicherheit als Nebenbedingung.")
+        eyebrow = "Zusatz zu Teil I · Syflo-Fassung, eine Datei pro Kapitel"
+    else:
+        k = int(kapitel)
+        other = ("" if k == 1 else f"Zurück: Kapitel {k - 1} · {CHAPTERS[k - 1]}. ",
+                 f"Weiter mit Kapitel {k + 1} · {CHAPTERS[k + 1]}." if k < 12 else "Weiter mit dem Zusatz · Was dem Buch für Robotik fehlt.")
+        eyebrow = f"Kapitel {k} von 12 · Syflo-Fassung, eine Datei pro Kapitel"
 
     # Kopf: Google Fonts raus, CSS inline
     s = rep(s, '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">\n', "")
@@ -185,27 +207,30 @@ def build(kapitel):
 
     # Navigation: Text statt Links
     s = re.sub(r'  <nav class="topnav" aria-label="Kursnavigation">.*?</nav>\n',
-               f'  <p class="eyebrow">Kapitel {int(kapitel)} von 12 · Syflo-Fassung, eine Datei pro Kapitel</p>\n', s, count=1, flags=re.S)
+               f'  <p class="eyebrow">{eyebrow}</p>\n', s, count=1, flags=re.S)
     s = re.sub(r'  <nav class="topnav" aria-label="Weiter">.*?</nav>\n',
                f'  <p class="en">{other[0]}{other[1]}</p>\n', s, count=1, flags=re.S)
     assert '<nav class="topnav"' not in s
-    s = rep(s, '<a href="#folien">Folien</a>', "")
-    s = rep(s, " Alle Links stehen auf der Startseite.</footer>", "</footer>")
+    s = s.replace('<a href="#folien">Folien</a>', "", 1)
+    s = s.replace(" Alle Links stehen auf der Startseite.</footer>", "</footer>", 1)
 
     # Video: kein Player, Zeitmarken bleiben Links
     s = re.sub(r'    <div id="player" data-video="[^"]+"></div>\n', "", s, count=1)
-    s = rep(s, " Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.", "")
-    s = rep(s, "Ein Klick springt im Player an die Stelle.", "Ein Klick öffnet YouTube an der Stelle.") if kapitel == "01" else s
+    s = s.replace(" Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.", "", 1)
+    s = s.replace("Ein Klick springt im Player an die Stelle.", "Ein Klick öffnet YouTube an der Stelle.")
     assert 'id="player"' not in s
 
     # Foliensatz-Abschnitt (iframe) raus, dafür Folien im Text
     s = re.sub(r'\n  <section id="folien" class="stack">.*?</section>\n', "\n", s, count=1, flags=re.S)
     assert "data-deck" not in s and "folien/lectures" not in s
 
-    # Kapitelspezifische Folien-Einbettung
-    s = place_slides(kapitel, s)
+    # Kapitel 1 und 2: Folien aus der Auswahl an feste Stellen setzen. Ab Kapitel 3 stehen die Folien schon
+    # als <figure class="slide"> mit relativem Bildpfad in der Seite (wie in Teil II) und werden unten eingebettet.
+    if kapitel in ("01", "02"):
+        s = place_slides(kapitel, s)
 
     # Überschriften, Bilder, Quiz
+    s = unlink_pages(s)
     s = headings_in_summaries(s)
     s, n_img = embed_images(s)
     quiz_html, n_quiz = quiz_static(s)
@@ -220,10 +245,11 @@ def build(kapitel):
     assert not bad, f"relative Pfade übrig: {bad[:5]}"
 
     os.makedirs(OUT, exist_ok=True)
-    out = os.path.join(OUT, f"kapitel-{kapitel}.html")
+    s = mark_math_fix(s)
+    out = os.path.join(OUT, f"{name}.html")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(s)
-    print(f"kapitel-{kapitel}.html: {os.path.getsize(out) / 1024 / 1024:.2f} MB, {n_img} Bilder, {n_quiz} Quizfragen, "
+    print(f"{name}.html: {os.path.getsize(out) / 1024 / 1024:.2f} MB, {n_img} Bilder, {n_quiz} Quizfragen, "
           f"{s.count('<figure class=\"slide\">')} Folien, {s.count('<figure class=\"book\">')} Buchfiguren")
 
 
@@ -259,10 +285,13 @@ def place_slides(k, s):
     return s
 
 
-LESSONS = {
-    "01": ("", "Weiter mit Lektion 2 · Sichere Menge, Sicherheitsindex, Phasenporträt."),
-    "02": ("Zurück: Lektion 1 · Sicherheit als Nebenbedingung. ", "Als Nächstes: Lektion 3 · Sicherheitsfilter (folgt)."),
-}
+LESSON_TITLES = {1: "Sicherheit als Nebenbedingung", 2: "Sichere Menge, Sicherheitsindex, Phasenporträt", 3: "Sicherheitsfilter",
+                 4: "Synthese sicherer Regler", 5: "Robuste Sicherheit und Hamilton-Jacobi", 6: "Sichere Planung", 7: "Sicheres Lernen",
+                 8: "Unsicherheit und Anomalien", 9: "Verifikation neuronaler Netze und gelernte Zertifikate",
+                 10: "Sicherheit im latenten Raum", 11: "Humanoide"}
+LESSONS = {f"{n:02d}": ("" if n == 1 else f"Zurück: Lektion {n - 1} · {LESSON_TITLES[n - 1]}. ",
+                        f"Weiter mit Lektion {n + 1} · {LESSON_TITLES[n + 1]}." if n < 11 else "Ende von Teil II.")
+           for n in LESSON_TITLES}
 
 
 def build_lesson(n):
@@ -270,6 +299,7 @@ def build_lesson(n):
     relativem Pfad in der Quelle (bilder/folien/teil2/…, gerendert von tools/render_folien_teil2.py) und werden zu data:-URIs."""
     src = os.path.join(ROOT, f"teil2-lektion-{n}.html")
     s = open(src, encoding="utf-8").read()
+    s = unmark_math(s)
     other = LESSONS[n]
 
     s = rep(s, '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">\n', "")
@@ -281,7 +311,7 @@ def build_lesson(n):
                f'  <p class="eyebrow">Teil II · Lektion {int(n)} von 11 · Syflo-Fassung, eine Datei pro Lektion</p>\n', s, count=1, flags=re.S)
     s = re.sub(r'  <nav class="topnav" aria-label="Weiter">.*?</nav>\n', f'  <p class="en">{other[0]}{other[1]}</p>\n', s, count=1, flags=re.S)
     assert '<nav class="topnav"' not in s
-    s = rep(s, " Alle Links stehen auf der Startseite.</footer>", "</footer>")
+    s = s.replace(" Alle Links stehen auf der Startseite.</footer>", "</footer>", 1)
 
     # Video: kein Player, Zeitmarken bleiben Links
     s = re.sub(r'    <div id="player" data-video="[^"]+"></div>\n', "", s, count=1)
@@ -290,6 +320,7 @@ def build_lesson(n):
     assert 'id="player"' not in s
 
     # Überschriften, Bilder, Quiz
+    s = unlink_pages(s)
     s = headings_in_summaries(s)
     s, n_img = embed_images(s)
     quiz_html, n_quiz = quiz_static(s)
@@ -303,6 +334,7 @@ def build_lesson(n):
     assert not bad, f"relative Pfade übrig: {bad[:5]}"
 
     os.makedirs(OUT, exist_ok=True)
+    s = mark_math_fix(s)
     out = os.path.join(OUT, f"teil2-lektion-{n}.html")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(s)
@@ -313,19 +345,21 @@ def build_lesson(n):
 def build_overview():
     """index.html -> syflo-upload/00-uebersicht.html: Landkarte, Lernregeln, Lernpfad als Text, Leistungsnachweis, Quellen."""
     s = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
+    s = unmark_math(s)
     s = rep(s, '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">\n', "")
     s = rep(s, '<link rel="stylesheet" href="course.css">', "<style>\n" + build_css() + "</style>")
     s = rep(s, '<script src="course.js"></script>', "<script>\n" + build_js() + "</script>")
     # Kapitelkarten: Text statt Links (Syflo kennt keine Nachbardateien); Status bleibt sichtbar
-    s, n = re.subn(r'<a class="ch" href="(?:kapitel-\d\d|teil2-lektion-\d\d)\.html">(.*?)</a>', r'<div class="ch">\1</div>', s)
-    assert n == 4, n
+    s, n = re.subn(r'<a class="ch" href="(?:kapitel-\d\d|teil2-lektion-\d\d|zusatz)\.html">(.*?)</a>', r'<div class="ch">\1</div>', s)
+    assert n == 24, n
     s = re.sub(r' data-done-for="[^"]+"', "", s)
     s = rep(s, '<p class="lead">Ein Lernkurs in zwei Teilen', '<p class="lead">Überblick zum Lernkurs, in Syflo als eigene Quelle; jedes Kapitel und jede Lektion ist dort eine eigene Datei. Ein Lernkurs in zwei Teilen')
     s = headings_in_summaries(s)
-    assert "<iframe" not in s and 'href="kapitel' not in s and 'href="teil2' not in s
+    assert "<iframe" not in s and 'href="kapitel' not in s and 'href="teil2' not in s and 'href="zusatz' not in s
     bad = [u for u in re.findall(r'(?:src|href)="([^"#][^"]*)"', s) if not u.startswith(("http://", "https://", "data:", "#"))]
     assert not bad, f"relative Pfade übrig: {bad[:5]}"
     os.makedirs(OUT, exist_ok=True)
+    s = mark_math_fix(s)
     out = os.path.join(OUT, "00-uebersicht.html")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(s)
@@ -333,10 +367,15 @@ def build_overview():
 
 
 if __name__ == "__main__":
-    targets = sys.argv[1:] or ["kapitel-01", "kapitel-02", "teil2-lektion-01", "teil2-lektion-02", "uebersicht"]
+    import glob as _glob
+    targets = sys.argv[1:] or sorted(os.path.basename(f)[:-5] for f in _glob.glob(os.path.join(ROOT, "kapitel-*.html"))) \
+        + (["zusatz"] if os.path.exists(os.path.join(ROOT, "zusatz.html")) else []) \
+        + sorted(os.path.basename(f)[:-5] for f in _glob.glob(os.path.join(ROOT, "teil2-lektion-*.html"))) + ["uebersicht"]
     for t in targets:
         if re.fullmatch(r"(kapitel-)?\d\d", t):
             build(t[-2:])
+        elif t == "zusatz":
+            build("zusatz")
         elif re.fullmatch(r"teil2-lektion-\d\d", t):
             build_lesson(t[-2:])
         elif t == "uebersicht":

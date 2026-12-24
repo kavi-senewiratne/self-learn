@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 6 · Fehlerverteilung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="6">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-05.html">← Kapitel 5</a> · <span class="eyebrow">Kapitel 6 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Stichprobenbasierte Verfahren</span>
+    <h1>Fehlerverteilung</h1>
+    <p class="lead">Falsifikation liefert einen Fehler. Dieses Kapitel will alle: die Verteilung über die Fehlertrajektorien. Weil man sie nicht direkt berechnen kann, zieht man Stichproben daraus, mit Verwerfungsstichproben, mit Markov-Ketten und mit einer Glättung, die seltene Fehler erreichbar macht.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Die <b>Fehlerverteilung</b> ist die Trajektorienverteilung, eingeschränkt auf Fehler: <span class="m">p(τ | τ ∉ ψ)</span>. Ihr Zähler ist leicht (Indikator mal Dichte), ihr Nenner ist die Fehlerwahrscheinlichkeit und kaum berechenbar.</span></li>
+      <li><span class="n">2</span><span>Man braucht den Nenner nicht: Stichproben lassen sich schon aus der <b>unnormierten Dichte</b> <span class="m">p̄(τ)</span> ziehen.</span></li>
+      <li><span class="n">3</span><span><b>Verwerfungsstichproben</b> werfen Pfeile auf eine Hülle <span class="m">c·q(τ)</span> über <span class="m">p̄</span> und behalten die Treffer. Einfach und exakt, aber bei seltenen Fehlern fast jeder Pfeil verloren.</span></li>
+      <li><span class="n">4</span><span><b>Markov-Ketten (MCMC)</b> wandern von Fehler zu Fehler. Ein Kern schlägt vor, das Verhältnis <span class="m">p̄(τ′)/p̄(τ)</span> entscheidet. Dazu gehören Einbrennphase, Ausdünnen und das Problem getrennter Fehlermoden.</span></li>
+      <li><span class="n">5</span><span><b>Glättung</b> gibt Beinahe-Fehlern eine kleine Dichte, damit die Kette den Weg in die Fehlerregion findet. Nachträglich wirft man die Nicht-Fehler weg. Gradientenkerne und probabilistische Programmierung skalieren das.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Von der nominalen Verteilung über die unnormierte Fehlerdichte zu Stichproben, über zwei Wege">
+        <defs><marker id="k6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="70" width="140" height="70" rx="8" class="s-box"/><text x="80" y="100" text-anchor="middle" class="t-b">nominal p(τ)</text><text x="80" y="121" text-anchor="middle" class="t-sm">Rollouts, Kapitel 2</text>
+        <rect x="200" y="70" width="150" height="70" rx="8" class="s-acc"/><text x="275" y="94" text-anchor="middle" class="t-sm s-muted">MAL INDIKATOR</text><text x="275" y="115" text-anchor="middle" class="t-b">p̄(τ) = 1{τ ∉ ψ} p(τ)</text><text x="275" y="132" text-anchor="middle" class="t-sm">unnormiert, berechenbar</text>
+        <path d="M150 105 L198 105" class="s-line" marker-end="url(#k6a)"/>
+        <rect x="420" y="18" width="190" height="62" rx="8" class="s-acc"/><text x="515" y="44" text-anchor="middle" class="t-b">Verwerfung</text><text x="515" y="64" text-anchor="middle" class="t-sm">Hülle c·q, Treffer behalten</text>
+        <rect x="420" y="100" width="190" height="62" rx="8" class="s-acc"/><text x="515" y="126" text-anchor="middle" class="t-b">Markov-Kette</text><text x="515" y="146" text-anchor="middle" class="t-sm">Kern g, Verhältnis p̄(τ′)/p̄(τ)</text>
+        <rect x="420" y="178" width="190" height="42" rx="8" class="s-box"/><text x="515" y="204" text-anchor="middle" class="t-sm">Glättung Δ, ε: Weg in die Fehlerregion</text>
+        <path d="M350 95 C390 95 390 49 418 49" class="s-line" marker-end="url(#k6a)"/><path d="M350 115 C390 115 390 131 418 131" class="s-line" marker-end="url(#k6a)"/>
+        <path d="M515 178 L515 164" class="s-line" marker-end="url(#k6a)"/>
+        <rect x="660" y="70" width="130" height="70" rx="8" class="s-fail"/><text x="725" y="100" text-anchor="middle" class="t-b">Stichproben</text><text x="725" y="121" text-anchor="middle" class="t-sm">aus p(τ | τ ∉ ψ)</text>
+        <path d="M610 49 C640 49 640 95 658 95" class="s-line" marker-end="url(#k6a)"/><path d="M610 131 C640 131 640 115 658 115" class="s-line" marker-end="url(#k6a)"/>
+        <text x="275" y="175" text-anchor="middle" class="t-sm s-muted">Der Nenner ∫ p̄ dτ ist die Fehlerwahrscheinlichkeit</text><text x="275" y="192" text-anchor="middle" class="t-sm s-muted">und bleibt Kapitel 7 überlassen.</text>
+      </svg>
+      </div>
+      <figcaption>Beide Wege brauchen nur die unnormierte Dichte. Die Verwerfung ist exakt, aber verschwenderisch; die Kette ist sparsam, aber korreliert und kann in einer Fehlermode hängen bleiben.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Das Kapitel entspricht <a href="https://www.youtube.com/watch?v=7bZcHXJIaUo&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 7 auf YouTube</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="7bZcHXJIaUo"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 7 im Überblick<span class="oneline">„Failure Distribution“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=60s" data-v="7bZcHXJIaUo" data-t="60"><span class="t">1:00</span></a><span><b>Von einem Fehler zu allen.</b> Falsifikation (Kapitel 4 und 5) lieferte einzelne Fehler. Jetzt soll die ganze Verteilung über Fehler her. Die Frage, ob eine Verteilung weitere Fragen beantworten kann, bejaht die Dozentin: Mit Stichproben daraus lassen sich Statistiken über Fehler bilden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=107s" data-v="7bZcHXJIaUo" data-t="107"><span class="t">1:47</span></a><span><b>Die bedingte Verteilung.</b> Gesucht ist <span class="m">p(τ | τ ∉ ψ)</span>. Nach der Bayes-Regel steht im Zähler die Indikatorfunktion mal nominale Dichte, im Nenner das Integral darüber.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=226s" data-v="7bZcHXJIaUo" data-t="226"><span class="t">3:46</span></a><span><b>Eindimensionales Beispiel.</b> Trajektorien sind Zahlen aus <span class="m">N(0, 1)</span>, Fehler ist <span class="m">τ &lt; −1</span>. Der Zähler schneidet die Glocke links ab, der Nenner ist die Fläche des abgeschnittenen Stücks.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=421s" data-v="7bZcHXJIaUo" data-t="421"><span class="t">7:01</span></a><span><b>Nenner schwer, Zähler leicht.</b> Für echte Systeme ist das Integral unlösbar. Der Zähler ist punktweise auswertbar; er heißt unnormierte Dichte <span class="m">p̄</span>, mit Querstrich.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=559s" data-v="7bZcHXJIaUo" data-t="559"><span class="t">9:19</span></a><span><b>Implizit durch Stichproben.</b> Statt einer Formel beschreibt man die Fehlerverteilung durch Stichproben, in der Gitterwelt durch eine Menge gezeichneter Fehlerpfade.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=689s" data-v="7bZcHXJIaUo" data-t="689"><span class="t">11:29</span></a><span><b>Der Nenner ist die Fehlerwahrscheinlichkeit.</b> Das Integral über Indikator mal Dichte ist genau <span class="m">P(τ ∉ ψ)</span>. Wie man es schätzt, ist das Thema der nächsten Woche.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=781s" data-v="7bZcHXJIaUo" data-t="781"><span class="t">13:01</span></a><span><b>Dartscheibe.</b> Verwerfungsstichproben als Pfeilwerfen: gleichmäßig über ein Brett werfen und nur die Pfeile zählen, die unter der Kurve landen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=961s" data-v="7bZcHXJIaUo" data-t="961"><span class="t">16:01</span></a><span><b>Das Brett als Rechteck.</b> Waagerecht <span class="m">τ</span> von −3 bis 3, senkrecht <span class="m">h</span> von 0 bis 0,6. Ein Wurf in zwei Schritten: <span class="m">τ</span> aus der Vorschlagsverteilung <span class="m">q</span>, Höhe gleichverteilt bis <span class="m">c·q(τ)</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=1392s" data-v="7bZcHXJIaUo" data-t="1392"><span class="t">23:12</span></a><span><b>Besseres Brett.</b> Ein Rechteck verschwendet Pfeile. Eine Hülle, die <span class="m">p̄</span> enger umschließt, spart. Bedingung: <span class="m">c·q</span> muss überall über <span class="m">p̄</span> liegen. Auf die Frage, warum man nicht gleich aus <span class="m">p̄</span> zieht: Genau das kann man nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=1981s" data-v="7bZcHXJIaUo" data-t="1981"><span class="t">33:01</span></a><span><b>Der Algorithmus.</b> Ziehe <span class="m">τ</span> aus <span class="m">q</span>, ziehe <span class="m">r</span> gleichverteilt, akzeptiere, wenn <span class="m">r &lt; p̄(τ) / (c·q(τ))</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=2384s" data-v="7bZcHXJIaUo" data-t="2384"><span class="t">39:44</span></a><span><b>Nominale Verteilung als Vorschlag.</b> Mit <span class="m">q = p</span> und <span class="m">c = 1</span> wird die Regel trivial: Rollouts ziehen und die Fehler behalten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=2785s" data-v="7bZcHXJIaUo" data-t="2785"><span class="t">46:25</span></a><span><b>Notebook-Demo.</b> Schwelle nach links, Vorschlag verschieben, <span class="m">c</span> senken: Zu kleines <span class="m">c</span> schneidet die Spitze ab und unterschätzt die Dichte nahe der Schwelle.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=3012s" data-v="7bZcHXJIaUo" data-t="3012"><span class="t">50:12</span></a><span><b>Die Grenzen der Verwerfung.</b> Für seltene Fehler braucht man riesige <span class="m">c</span>, beim Pendel über 10<sup>14</sup>. Die Akzeptanzrate fällt ins Bodenlose.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=3227s" data-v="7bZcHXJIaUo" data-t="3227"><span class="t">53:47</span></a><span><b>Markov-Ketten.</b> Statt unabhängiger Würfe eine Kette: Jeder nächste Punkt hängt vom aktuellen ab. Ein Kern schlägt vor, eine Akzeptanzwahrscheinlichkeit entscheidet.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=3453s" data-v="7bZcHXJIaUo" data-t="3453"><span class="t">57:33</span></a><span><b>Zwei Fälle.</b> Ist der Vorschlag wahrscheinlicher als der aktuelle Punkt, immer hin. Ist er unwahrscheinlicher, nur mit dem Verhältnis der Dichten. So bleibt die Kette meist im Dichten, besucht aber auch die Ränder.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=7bZcHXJIaUo&t=4032s" data-v="7bZcHXJIaUo" data-t="4032"><span class="t">67:12</span></a><span><b>Einbrennen, Ausdünnen, zwei Moden, Glättung.</b> Start außerhalb der Fehlerregion, erste 20 Stichproben weg. Jede h-te behalten gegen Korrelation. Bei zwei Fehlermoden bleibt die Kette in einer hängen. Die Glättung mit Abstand <span class="m">Δ</span> und Breite <span class="m">ε</span> öffnet den Weg; Nicht-Fehler fliegen nachträglich raus. Die Vorlesung endet hier, die Glättung wird in der nächsten wiederholt.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 6, Seiten 139 bis 158. Gradientenkerne (MALA, HMC, NUTS) und die probabilistische Programmierung aus Abschnitt 6.5 kommen in der Vorlesung nur als Ausblick vor.</p>
+  </section>
+
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/09-failure-distribution/index.html"><a href="folien/lectures/09-failure-distribution/index.html">Lecture 08 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 08 „Failure Distribution“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/09-failure-distribution/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Die Verteilung über Fehler<span class="oneline">Nicht ein Fehler, sondern alle, gewichtet nach ihrer Wahrscheinlichkeit.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Falsifikation aus Teil A hört auf, sobald sie einen Fehler gefunden hat. Für ein Urteil über das System reicht das selten: Man will wissen, <b>wie Fehler typischerweise aussehen</b>, welche Störungen sie auslösen und welche Fehlerart überwiegt. Die Antwort darauf ist eine Verteilung, die <span class="en">(failure distribution)</span> Fehlerverteilung: die nominale Trajektorienverteilung <span class="m">p(τ)</span>, eingeschränkt auf Trajektorien, die die Spezifikation <span class="m">ψ</span> verletzen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Zähler</h4><p>Indikator mal Dichte: 1{τ ∉ ψ}·p(τ). Für jede konkrete Trajektorie berechenbar, weil man den Rollout prüfen und seine Dichte aus den Störungen ablesen kann.</p></div>
+          <div class="tile"><h4>Nenner</h4><p>Das Integral des Zählers über alle Trajektorien. Das ist die Fehlerwahrscheinlichkeit, und die ist genau das, was man nicht kennt. Kapitel 7 schätzt sie.</p></div>
+          <div class="tile"><h4>Ausweg</h4><p>Stichproben ziehen, nicht Formeln ausrechnen. Beide Verfahren dieses Kapitels kommen mit dem Zähler aus, der unnormierten Dichte <span class="m">p̄(τ)</span>.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-6-1.svg" alt="Schwarze Glockenkurve p(τ) und eine rote, links von −1 abgeschnittene und hochskalierte Kurve der Fehlerverteilung" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 6.1</b> aus dem Buch: die nominale Dichte (schwarz) und die Fehlerverteilung (rot) für den Fehler <span class="m">τ &lt; −1</span>. Die rote Kurve ist das abgeschnittene Stück der schwarzen, hochskaliert, damit die Fläche wieder 1 ist. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-6-2.svg" alt="Gitterwelt mit grünem Ziel und rotem Hindernis, viele Pfade enden am Hindernis" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 6.2</b> aus dem Buch: die Fehlerverteilung der Gitterwelt, dargestellt durch Stichproben. Jeder Pfad endet am Hindernis; häufige Fehlerwege sind dichter gezeichnet. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-016.webp" alt="Folie 16: Gleichung der Fehlerverteilung mit markiertem Zähler, der als unnormierte Dichte p̄ definiert wird" loading="lazy"><figcaption><b>Folie 16</b>: die unnormierte Dichte. Der Zähler der bedingten Verteilung bekommt einen eigenen Namen und einen Querstrich; der Nenner fällt für die Stichprobenverfahren weg. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Zahlenbeispiel: eine Trajektorie ist eine Zahl</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Spielzeugmodell des Kapitels: <span class="m">τ</span> ist eine Zahl aus <span class="m">N(0, 1)</span>, ein Fehler liegt vor, wenn <span class="m">τ &lt; −1</span>. Dann gilt für die unnormierte Dichte (Übung 6.1 im Buch, nachgerechnet):</p>
+            <ul>
+              <li><span class="m m-wrap">p̄(−1,5) = N(−1,5 | 0, 1) ≈ 0,13</span>, weil −1,5 ein Fehler ist und der Indikator 1 liefert.</li>
+              <li><span class="m">p̄(0) = 0</span>, weil 0 kein Fehler ist, obwohl die nominale Dichte dort am größten ist.</li>
+              <li>Der Nenner ist <span class="m">Φ(−1) ≈ 0,1587</span>: die Fläche der Glocke links von −1. Die normierte Fehlerdichte bei −1,5 ist also 0,13 / 0,1587 ≈ 0,82.</li>
+            </ul>
+            <p>Für ein echtes System ersetzt man die Zahl durch eine Trajektorie: <span class="m">p(τ)</span> ist das Produkt der Störungsdichten entlang des Rollouts (Kapitel 4), der Indikator ist die Auswertung der Spezifikation (Kapitel 3).</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Die Mathematik dahinter</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Fehlerverteilung ist eine bedingte Verteilung. Bedingung ist das Ereignis „Trajektorie verletzt <span class="m">ψ</span>“:</p>
+            <span class="eq">p(τ | τ ∉ ψ) = 1{τ ∉ ψ} p(τ) / ∫ 1{τ ∉ ψ} p(τ) dτ</span>
+            <p>Das Integral im Nenner ist die Fehlerwahrscheinlichkeit <span class="m">p<sub>fail</sub></span>. Die unnormierte Dichte lässt es weg:</p>
+            <span class="eq">p̄(τ | τ ∉ ψ) = 1{τ ∉ ψ} p(τ)</span>
+            <p>Sie integriert nicht zu 1, sondern zu <span class="m">p<sub>fail</sub></span>. Für das Ziehen von Stichproben ist das unerheblich: Beide Verfahren des Kapitels benutzen nur Verhältnisse oder Schranken von <span class="m">p̄</span>, und ein konstanter Faktor kürzt sich heraus. Im Buch steht <span class="m">p̄(τ)</span> ohne die Bedingung, sobald klar ist, dass die Fehlerverteilung gemeint ist.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Verwerfungsstichproben<span class="oneline">Pfeile auf eine Hülle werfen und nur die Treffer unter p̄ behalten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die <span class="en">(rejection sampling)</span> Verwerfungsmethode braucht eine Verteilung <span class="m">q(τ)</span>, aus der man ziehen kann, und eine Konstante <span class="m">c</span>, sodass <span class="m">c·q(τ) ≥ p̄(τ)</span> überall gilt. Das Bild der Vorlesung: Das Brett ist die Fläche unter <span class="m">c·q</span>, man wirft Pfeile gleichmäßig auf das Brett und behält die, die unter <span class="m">p̄</span> landen. Die Treffer sind exakt nach der Fehlerverteilung verteilt.</p>
+        <ol>
+          <li>Ziehe <span class="m">τ</span> aus <span class="m">q</span>.</li>
+          <li>Ziehe <span class="m">r</span> gleichverteilt aus [0, 1].</li>
+          <li>Behalte <span class="m">τ</span>, wenn <span class="m">r &lt; p̄(τ) / (c·q(τ))</span>, sonst verwirf es.</li>
+        </ol>
+        <figure class="book"><img src="bilder/buch/fig-6-3.svg" alt="Eine Kurve mit darüberliegendem Rechteck; blaue Punkte unter der Kurve sind Treffer, graue darüber sind verworfen" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 6.3</b> aus dem Buch: die Dartscheibe. Gleichmäßig auf das Rechteck geworfene Punkte; die unter der Kurve (blau) sind Stichproben aus der Verteilung, die darüber (grau) werden verworfen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-6-4.svg" alt="Oben Glockenkurve mit rot gefülltem Stück links von −1 und Punkten, unten ein Histogramm der angenommenen Punkte" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 6.4</b> aus dem Buch: die nominale Verteilung als Vorschlag mit <span class="m">c = 1</span>. Oben die Würfe, rot die Treffer in der Fehlerregion; unten ihr Histogramm, das die Fehlerverteilung nachzeichnet. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-052.webp" alt="Folie 52: Algorithmus der Verwerfungsstichproben als Julia-Code mit der Akzeptanzregel r kleiner p̄ durch c q" loading="lazy"><figcaption><b>Folie 52</b>: der Algorithmus als Code. Die Schleife zieht aus <span class="m">q</span>, würfelt <span class="m">r</span> und sammelt nur die Trajektorien, die die Akzeptanzregel bestehen. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Labor: Pfeile werfen mit Schwelle, Vorschlag und Hülle<span class="oneline">Wie Akzeptanzrate und Treue vom Vorschlag q und von c abhängen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="reject">
+              <div class="controls">
+                <label for="reject-g"><span>Fehlerschwelle <span class="m">γ</span> = <output id="reject-g-out">-1</output></span><input id="reject-g" type="range" min="-3" max="0" step="0.1" value="-1"></label>
+                <label for="reject-mu"><span>Mittelwert des Vorschlags <span class="m">μ<sub>q</sub></span> = <output id="reject-mu-out">0</output></span><input id="reject-mu" type="range" min="-3" max="1" step="0.1" value="0"></label>
+                <label for="reject-c"><span>Hülle <span class="m">c</span> = <output id="reject-c-out">1</output></span><input id="reject-c" type="range" min="0.2" max="2" step="0.05" value="1"></label>
+                <label for="reject-m"><span>Würfe m = <output id="reject-m-out">500</output></span><input id="reject-m" type="range" min="100" max="3000" step="100" value="500"></label>
+              </div>
+              <div class="row"><button type="button" id="reject-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="reject-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Dichten und die Würfe, rechts das Histogramm der angenommenen Stichproben"></svg></div>
+              <div class="readout"><div><b id="reject-rate">0</b><span>Akzeptanzrate (angenommen / Würfe)</span></div><div><b id="reject-k">0</b><span>angenommene Stichproben</span></div><div><b id="reject-cmin">1</b><span>kleinstes zulässiges <span class="m">c</span> für diesen Vorschlag</span></div><div><b id="reject-cover">ja</b><span>Hülle deckt <span class="m">p̄</span> ab</span></div></div>
+              <p id="reject-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Hülle <span class="m">c·q</span> (gestrichelt) muss über der roten Fehlerdichte liegen, sonst sind die Treffer verzerrt: Nahe der Schwelle fehlen dann Stichproben, und das Histogramm unterschätzt dort die Wahrheit. Schiebt man den Vorschlag nach links in die Fehlerregion, reicht ein kleineres <span class="m">c</span>, und mehr Würfe treffen. Bei <span class="m">μ<sub>q</sub> &gt; 0</span> gibt es kein endliches <span class="m">c</span>, weil der Vorschlag am linken Rand schneller abfällt als die Zielverteilung. Die erwartete Akzeptanzrate einer gültigen Hülle ist <span class="m">Φ(γ)/c</span>; bei <span class="m">γ = −3</span> sind das selbst mit bestem Vorschlag nur wenige Prozent.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Warum c alles entscheidet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Wahl</th><th>Was passiert</th><th>Akzeptanzrate</th></tr></thead>
+              <tbody>
+                <tr><td><b><span class="m">q = p</span>, <span class="m">c = 1</span></b></td><td>Jeder Rollout ist ein Wurf; akzeptiert wird genau dann, wenn er ein Fehler ist. Das ist „Rollouts ziehen, Fehler behalten“.</td><td>= Fehlerwahrscheinlichkeit, beim Beispiel <span class="m">Φ(−1) ≈ 16</span> %</td></tr>
+                <tr><td><b><span class="m">q = N(−1, 1)</span>, <span class="m">c = 1</span></b></td><td>Der Vorschlag sitzt an der Schwelle; die Hülle ist gültig, aber lockerer als nötig.</td><td>≈ 16 %</td></tr>
+                <tr><td><b><span class="m">q = N(−1, 1)</span>, <span class="m">c = 0,6065</span></b></td><td>Die engste gültige Hülle. Sie berührt <span class="m">p̄</span> genau an der Schwelle.</td><td>≈ 26 %</td></tr>
+                <tr><td><b><span class="m">c</span> zu klein</b></td><td>Die Hülle schneidet <span class="m">p̄</span>. Es wird trotzdem akzeptiert, aber nahe der Schwelle zu selten: Die Stichproben sind nicht mehr aus der Fehlerverteilung.</td><td>höher, aber falsch</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Zahlen im Beispiel (eigene Nachrechnung): Für <span class="m">q = N(μ, 1)</span> mit <span class="m">μ ≤ 0</span> ist das engste <span class="m">c</span> der größte Wert von <span class="m">p̄/q</span>, und der liegt an der Schwelle <span class="m">γ = −1</span>. Dort ist <span class="m m-wrap">p(−1)/q(−1) = exp(−0,5)/exp(0) = 0,6065</span>. Die Akzeptanzrate einer gültigen Hülle ist immer <span class="m">p<sub>fail</sub>/c</span>: Fläche unter <span class="m">p̄</span> geteilt durch Fläche unter <span class="m">c·q</span>. Das ist der Grund, warum die Verwerfung bei seltenen Fehlern scheitert: Die Rate kann nie über <span class="m">p<sub>fail</sub></span> hinaus steigen, außer man findet ein <span class="m">q</span>, das die Fehlerregion fast allein ausfüllt.</p>
+            <figure class="book"><img src="bilder/buch/fig-6-5.svg" alt="Sechs Histogramme in zwei Zeilen für c = 1 und c = 0,6065 mit 50, 200 und 1000 Würfen; die Treffer nähern sich der roten Fehlerdichte" loading="lazy" style="max-width:595px"><figcaption><b>Abbildung 6.5</b> aus dem Buch: der verschobene Vorschlag <span class="m">N(−1, 1)</span> mit <span class="m">c = 1</span> (oben) und <span class="m">c = 0,6065</span> (unten) bei 50, 200 und 1000 Würfen. Die engere Hülle liefert aus denselben Würfen mehr Treffer, und beide Histogramme konvergieren gegen die Fehlerdichte. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: warum das Pendel die Verwerfung sprengt</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Beispiel 6.1 im Buch: Das umgekehrte Pendel läuft 41 Schritte, die Störungen jedes Schritts sind zweidimensional gaußverteilt. Nominal haben sie die Kovarianz <span class="m">0,01·I</span>. Als Vorschlag nimmt man dieselbe Form, aber breiter, mit <span class="m">0,0225·I</span>, damit auch große Störungen oft gezogen werden. Für eine gültige Hülle braucht man</p>
+            <span class="eq">c ≥ max<sub>τ</sub> p̄(τ) / q(τ)</span>
+            <p>Das Verhältnis zweier zentrierter Gaußdichten ist bei Null am größten. Pro Störungsvektor ist es das Verhältnis der Normierungskonstanten:</p>
+            <span class="eq">N(0 | 0, 0,01 I) / N(0 | 0, 0,0225 I) = 0,0225 / 0,01 = 2,25</span>
+            <p>Über 40 unabhängige Störungsvektoren multipliziert sich das:</p>
+            <span class="eq">c = 2,25<sup>40</sup> ≈ 1,22 · 10<sup>14</sup></span>
+            <p>Die Akzeptanzrate ist höchstens <span class="m">p<sub>fail</sub>/c</span>. Selbst wenn jede zehnte Trajektorie ein Fehler wäre, bliebe eine Rate um 10⁻¹⁵. Die Hülle muss die winzige Chance abdecken, dass alle 40 Störungen zugleich nahe null liegen, und zahlt dafür überall sonst. Das ist der Fluch der Dimensionen in Reinform und der Grund für den nächsten Abschnitt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Markov-Ketten: von Fehler zu Fehler wandern<span class="oneline">Ein Kern schlägt vor, das Dichteverhältnis entscheidet. Sparsam, aber korreliert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Statt jeden Wurf neu zu beginnen, baut <span class="en">(Markov chain Monte Carlo, MCMC)</span> die Kettenmethode eine Folge von Trajektorien, in der jede aus der vorigen entsteht. Ein <b>Kern</b> <span class="m">g(τ′ | τ)</span> schlägt eine Nachbarin vor, etwa die aktuelle Störfolge plus etwas Gaußrauschen. Dann entscheidet die Metropolis-Hastings-Regel: Ist die Nachbarin wahrscheinlicher, wird sie angenommen; ist sie unwahrscheinlicher, nur mit der Wahrscheinlichkeit des Dichteverhältnisses. So verbringt die Kette ihre Zeit dort, wo <span class="m">p̄</span> groß ist, und verlässt Fehler nie, weil ein Nicht-Fehler die Dichte 0 und damit das Verhältnis 0 hat.</p>
+        <div class="cols">
+          <div class="tile"><h4>Einbrennen</h4><p>Die ersten Glieder hängen am Start. Man wirft sie weg <span class="en">(burn-in)</span>. Startet man außerhalb der Fehlerregion, läuft die Kette erst einmal hinein, und das sieht man im Pfad.</p></div>
+          <div class="tile"><h4>Ausdünnen</h4><p>Nachbarn in der Kette sind fast gleich. Wer unabhängige Stichproben braucht, behält nur jedes h-te Glied <span class="en">(thinning)</span>.</p></div>
+          <div class="tile"><h4>Schrittweite</h4><p>Zu kleine Schritte: fast alles wird angenommen, aber die Kette kriecht. Zu große: fast alles wird abgelehnt, die Kette steht. Dazwischen liegt das Nützliche.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-6-6.svg" alt="Links ein Kettenpfad τ über der Iteration mit grau markierter Einbrennphase, rechts das Histogramm der Stichproben mit der Fehlerdichte" loading="lazy" style="max-width:518px"><figcaption><b>Abbildung 6.6</b> aus dem Buch: eine Metropolis-Hastings-Kette für das eindimensionale Beispiel. Links der Pfad mit der Einbrennphase, rechts das Histogramm der behaltenen Glieder gegen die Fehlerdichte. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-071.webp" alt="Folie 71: Intuition der Akzeptanzregel mit zwei Fällen, Vorschlag wahrscheinlicher oder unwahrscheinlicher als der aktuelle Punkt" loading="lazy"><figcaption><b>Folie 71</b>: die zwei Fälle der Regel. Nach oben geht es immer, nach unten nur mit dem Verhältnis der Dichten. So wandert die Kette bevorzugt ins Dichte, ohne die Ränder ganz zu meiden. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-076.webp" alt="Folie 76: drei Probleme der Kettenmethode, Einbrennen, Ausdünnen und Glättung, je mit einem Satz" loading="lazy"><figcaption><b>Folie 76</b>: die drei praktischen Stellschrauben einer Kette in einem Bild: Einbrennphase verwerfen, ausdünnen, und bei getrennten Fehlerregionen glätten. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Labor: eine Kette laufen lassen<span class="oneline">Schrittweite, Start, Einbrennphase und zweite Fehlermode am Pfad beobachten.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="mh">
+              <label class="toggle" for="mh-two"><input type="checkbox" id="mh-two">Zwei Fehlermoden: Fehler bei <span class="m">|τ| ≥ 2</span> statt <span class="m">τ &lt; −1</span></label>
+              <div class="controls">
+                <label for="mh-sigma"><span>Schrittweite des Kerns <span class="m">σ</span> = <output id="mh-sigma-out">1</output></span><input id="mh-sigma" type="range" min="0.1" max="3" step="0.1" value="1"></label>
+                <label for="mh-start"><span>Startpunkt <span class="m">τ<sub>0</sub></span> = <output id="mh-start-out">1</output></span><input id="mh-start" type="range" min="-3" max="3" step="0.1" value="1"></label>
+                <label for="mh-burn"><span>Einbrennphase = <output id="mh-burn-out">0</output></span><input id="mh-burn" type="range" min="0" max="300" step="10" value="0"></label>
+                <label for="mh-eps"><span>Glättung <span class="m">ε</span> = <output id="mh-eps-out">0</output></span><input id="mh-eps" type="range" min="0" max="1" step="0.05" value="0"></label>
+              </div>
+              <div class="row"><button type="button" id="mh-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="mh-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links der Pfad der Kette über 1000 Schritte, rechts das Histogramm der behaltenen Fehler"></svg></div>
+              <div class="readout"><div><b id="mh-acc">0</b><span>Akzeptanzrate der Kette</span></div><div><b id="mh-first">–</b><span>erster Schritt in der Fehlerregion</span></div><div><b id="mh-ac">0</b><span>Autokorrelation benachbarter Glieder</span></div><div><b id="mh-right">–</b><span>Anteil der Fehler in der rechten Mode</span></div></div>
+              <p id="mh-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">σ = 0,1</span> wird fast jeder Schritt angenommen, aber der Pfad kriecht und die Autokorrelation liegt nahe 1; mit <span class="m">σ = 3</span> steht die Kette lange still, weil die meisten Vorschläge in der Dichte 0 landen. Startet die Kette bei <span class="m">τ<sub>0</sub> = 1</span>, braucht sie einige Schritte bis zum ersten Fehler, und ohne Einbrennphase verfälschen diese Glieder das Histogramm. Bei zwei Moden bleibt die Kette ohne Glättung in der Mode hängen, in der sie zuerst landet; mit <span class="m">ε &gt; 0</span> darf sie durch die Mitte, und die nachträglich verworfenen Nicht-Fehler erscheinen als hohle Punkte.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Der Kern für das Pendel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beispiel 6.2 im Buch: Eine Pendeltrajektorie ist durch ihre Störfolge festgelegt. Der Kern nimmt die aktuellen Störungen als Mittelwert und streut jede mit <span class="m">0,01·I</span>. Die vorgeschlagene Trajektorie ist also ein Rollout mit leicht veränderten Störungen. Weil die Streuung symmetrisch ist, ist der Kern symmetrisch, und die Akzeptanzregel braucht nur das Verhältnis <span class="m">p̄(τ′)/p̄(τ)</span>: Ist der neue Rollout kein Fehler, ist das Verhältnis 0; ist er einer, zählt nur, ob seine Störfolge nominal wahrscheinlicher ist als die alte.</p>
+            <div class="note def"><b class="h">Warum das kein Rechenwunder ist</b><p>Jede Auswertung von <span class="m">p̄(τ′)</span> ist ein Simulatorlauf plus eine Spezifikationsprüfung. Eine Kette mit 50 000 Gliedern sind 50 000 Rollouts. Der Vorteil gegenüber der Verwerfung liegt nicht in weniger Rollouts pro Schritt, sondern darin, dass die Kette nach dem Einbrennen fast nur noch Fehler produziert, statt mit Rate 10⁻¹⁵ zu treffen.</p></div>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Die Mathematik dahinter: Metropolis-Hastings</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Akzeptanzwahrscheinlichkeit für einen Vorschlag <span class="m">τ′</span> aus dem Kern <span class="m">g</span> am aktuellen Glied <span class="m">τ</span> ist</p>
+            <span class="eq">α(τ′ | τ) = min(1, p̄(τ′) g(τ | τ′) / (p̄(τ) g(τ′ | τ)))</span>
+            <p>Der Faktor mit <span class="m">g</span> gleicht aus, wenn der Kern eine Richtung bevorzugt. Für einen symmetrischen Kern, etwa <span class="m">g(τ′ | τ) = N(τ′ | τ, σ²)</span>, gilt <span class="m">g(τ | τ′) = g(τ′ | τ)</span> (Übung 6.3 im Buch), und es bleibt</p>
+            <span class="eq">α(τ′ | τ) = min(1, p̄(τ′) / p̄(τ))</span>
+            <p>Der Normierungsfaktor der Fehlerverteilung kürzt sich im Verhältnis heraus, deshalb genügt die unnormierte Dichte. Zahlenbeispiel aus Übung 6.4 im Buch, nachgerechnet: Zielverteilung Beta(5, 5), also <span class="m">p̄(τ)</span> ∝ <span class="m">τ⁴(1 − τ)⁴</span> in der Fehlerregion und 0 außerhalb. Die Spezifikation ist <span class="m">ψ = (τ ≤ 0,25)</span>, ein Fehler ist also <span class="m">τ &gt; 0,25</span>. Die Kette steht bei <span class="m">τ = 0,4</span>, einem Fehler mit 0,4⁴·0,6⁴ ≈ 0,003318:</p>
+            <ul>
+              <li>Vorschlag 0,5 (Fehler): 0,5⁸ / 0,003318 = 0,003906 / 0,003318 ≈ 1,18, also Annahme mit Wahrscheinlichkeit 1.</li>
+              <li>Vorschlag 0,3 (Fehler): 0,3⁴·0,7⁴ / 0,003318 = 0,001945 / 0,003318 ≈ 0,59.</li>
+              <li>Vorschlag 0,2 (kein Fehler): Der Indikator macht <span class="m">p̄(0,2) = 0</span>, die Annahmewahrscheinlichkeit ist 0. Die Kette verlässt die Fehlerregion nie.</li>
+            </ul>
+            <pre>def metropolis_hastings(logp_bar, tau0, sigma, k, burn, skip, rng):
+    """1-D Metropolis-Hastings with a symmetric Gaussian kernel."""
+    tau, lp = tau0, logp_bar(tau0)
+    out = []
+    for i in range(k):
+        prop = tau + sigma * rng.standard_normal()
+        lp_prop = logp_bar(prop)              # -inf outside the failure region
+        if lp_prop - lp &gt;= 0 or rng.random() &lt; math.exp(lp_prop - lp):
+            tau, lp = prop, lp_prop
+        if i &gt;= burn and (i - burn) % skip == 0:
+            out.append(tau)
+    return out</pre>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Glättung: Beinahe-Fehler bekommen etwas Dichte<span class="oneline">Damit die Kette den Weg in die Fehlerregion und zwischen Fehlermoden findet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Zwei Dinge gehen bei der harten Indikatorfunktion schief. Erstens: Startet die Kette außerhalb der Fehlerregion, ist <span class="m">p̄(τ<sub>0</sub>) = 0</span>, und die Regel kann Vorschläge nicht vergleichen; die Kette läuft blind, bis ein Vorschlag zufällig die Fehlerregion trifft. In Beispiel 6.3 im Buch gelingt das nur 2,3 % der Vorschläge, im Mittel also erst nach 44 Schritten. Zweitens: Liegen zwei Fehlerregionen getrennt, muss ein Vorschlag in einem Schritt über die Lücke springen, und das ist bei kleiner Schrittweite praktisch unmöglich. Die <span class="en">(smoothing)</span> Glättung ersetzt den Indikator durch eine Funktion, die mit dem Abstand zum Fehler sanft abfällt: Je näher eine Trajektorie am Fehler, desto mehr Dichte bekommt sie.</p>
+        <div class="cols">
+          <div class="tile"><h4>Abstand</h4><p><span class="m">Δ(τ) = max(0, ρ(τ))</span>: die Robustheit aus Kapitel 3, abgeschnitten bei 0. Fehler haben Abstand 0, Beinahe-Fehler einen kleinen positiven.</p></div>
+          <div class="tile"><h4>Breite</h4><p><span class="m">ε</span> steuert, wie weit die Dichte in den sicheren Bereich hineinreicht. <span class="m">ε → 0</span> ist die Fehlerverteilung, <span class="m">ε → ∞</span> die nominale.</p></div>
+          <div class="tile"><h4>Aufräumen</h4><p>Die geglättete Kette enthält Nicht-Fehler. Man wirft sie nachträglich weg, und die übrigen sind exakte Stichproben aus der Fehlerverteilung.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/bsp-6-3.svg" alt="Zwei Tafeln: links der Kern als gestrichelte blaue Glocke um τ = 1 neben der Fehlerdichte links von −1, rechts die zweigipflige Fehlerdichte |τ| größer 2 mit einem Kern bei −2,2" loading="lazy" style="max-width:410px"><figcaption><b>Beispiel 6.3</b> aus dem Buch: zwei Ketten, die kaum vorankommen. Links startet die Kette bei <span class="m">τ = 1</span>, nur 2,3 % der Vorschläge aus dem Kern treffen die Fehlerregion <span class="m">τ &lt; −1</span>. Rechts sitzt die Kette in der linken Mode bei −2,2; ein Sprung in die rechte Mode hat Wahrscheinlichkeit 1,3·10⁻⁵. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-6-7.svg" alt="Vier Kurven über τ: geglättete Fehlerdichten mit ε = 0,8, 0,5 und 0,2 sowie die ungeglättete, die am Rand abrupt abbricht" loading="lazy" style="max-width:230px"><figcaption><b>Abbildung 6.7</b> aus dem Buch: dieselbe Fehlerdichte mit drei Glättungsbreiten und ohne Glättung. Je kleiner <span class="m">ε</span>, desto schärfer die Kante, desto schwerer der Weg hinein. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-080.webp" alt="Folie 80: Definition der Glättung mit Abstand Δ, Gaußgewicht N(Δ | 0, ε²) und den Grenzfällen ε gegen 0 und unendlich" loading="lazy"><figcaption><b>Folie 80</b>: die geglättete unnormierte Dichte. Der Indikator wird durch eine Gaußglocke über dem Abstand zum Fehler ersetzt; die beiden Grenzfälle von <span class="m">ε</span> stehen daneben. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Glättung am Pendel und an zwei Moden</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure class="book"><img src="bilder/buch/fig-6-8.svg" alt="Raster aus vier Zeilen und drei Spalten: ohne Glättung, ε = 0,3 und ε = 0,5; Kettenpfade und Histogramme für eine und zwei Fehlermoden" loading="lazy" style="max-width:547px"><figcaption><b>Abbildung 6.8</b> aus dem Buch: Ketten ohne Glättung (links), mit <span class="m">ε = 0,3</span> und <span class="m">ε = 0,5</span> (rechts) für den Start außerhalb der Fehlerregion und für zwei Moden. Ohne Glättung bleibt der Pfad stecken, mit Glättung findet er beide Moden, und das Histogramm nach dem Aussortieren trifft die Fehlerdichte. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Beispiel 6.4 im Buch wendet das auf das umgekehrte Pendel an. Es gibt zwei Fehlermoden: Das Pendel kippt nach links oder nach rechts. Mit <span class="m">ε = 0,15</span> und einem Gaußkern über die Störfolge findet die Kette beide Richtungen. Ohne Glättung bleibt sie in der Richtung, in die der erste Fehler fiel.</p>
+            <figure class="book"><img src="bilder/buch/bsp-6-4.svg" alt="Zwei Tafeln mit Winkelverläufen des Pendels über der Zeit: links die Kettenausgabe, rechts die behaltenen Fehler, die nach oben und nach unten kippen" loading="lazy" style="max-width:430px"><figcaption><b>Beispiel 6.4</b> aus dem Buch: Pendelwinkel über der Zeit. Links alle Glieder der geglätteten Kette, rechts nur die Fehler. Beide Kippmoden sind vertreten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-6-4-rand.svg" alt="Winkelverläufe des Pendels, die alle in dieselbe Richtung kippen" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 6.4, Randbild</b> aus dem Buch: dieselbe Kette ohne Glättung. Alle Fehler kippen in eine Richtung, die zweite Mode fehlt ganz. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Die Mathematik dahinter: Glättung ist ein Verwerfungsschritt</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die geglättete unnormierte Dichte gewichtet die nominale Dichte mit einer Gaußglocke über dem Abstand:</p>
+            <span class="eq">p̄<sub>ε</sub>(τ) = N(Δ(τ) | 0, ε²) · p(τ)</span>
+            <p>Für Fehler ist <span class="m">Δ = 0</span>, das Gewicht ist der Maximalwert <span class="m">N(0 | 0, ε²) = 1/(ε√(2π))</span>. Für Nicht-Fehler ist es kleiner. Die Stichproben der geglätteten Kette folgen <span class="m">p̄<sub>ε</sub></span>. Wirft man nachträglich alle Nicht-Fehler weg, ist das Verwerfungsstichprobe mit <span class="m">p̄<sub>ε</sub></span> als Vorschlag (Übung 6.5 im Buch). Die engste gültige Hülle ist dann</p>
+            <span class="eq">c = 1 / N(0 | 0, ε²) = ε√(2π)</span>
+            <p>denn <span class="m">p̄(τ)/p̄<sub>ε</sub>(τ)</span> ist für Fehler genau <span class="m">1/N(0 | 0, ε²)</span> und für Nicht-Fehler 0. Die Akzeptanzregel <span class="m">r &lt; p̄/(c·p̄<sub>ε</sub>)</span> wird damit zu „behalte genau die Fehler“. Das ist der Grund, warum die Stichproben nach dem Aussortieren exakt sind, egal wie groß <span class="m">ε</span> war; <span class="m">ε</span> bestimmt nur, wie viele der Kettenglieder man am Ende wegwirft.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Bessere Kerne und probabilistische Programmierung<span class="oneline">Gradienten nutzen, Ketten parallel laufen lassen, den Sampler nicht selbst schreiben.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der Gaußkern ist blind: Er schlägt in jede Richtung gleich oft vor. In hohen Dimensionen landen fast alle Vorschläge in dünner Dichte. Kennt man den Gradienten von <span class="m">log p̄</span>, kann der Kern bergauf vorschlagen. Das verlangt eine differenzierbare Simulation und Spezifikation, also genau die Werkzeuge aus Kapitel 4. Mit Glättung ist <span class="m">p̄<sub>ε</sub></span> überall positiv, und der Gradient zeigt vom sicheren Bereich aus in Richtung Fehler.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Kern</th><th>Idee</th><th>Preis</th></tr></thead>
+          <tbody>
+            <tr><td><b>Gauß</b></td><td>aktuelle Störfolge plus Rauschen</td><td>nur Simulatorläufe; in hohen Dimensionen fast alle Vorschläge abgelehnt</td></tr>
+            <tr><td><b>MALA</b> <span class="en">(Metropolis-adjusted Langevin)</span></td><td>ein Gradientenschritt bergauf, dann Rauschen</td><td>Gradient je Schritt; Kern ist nicht mehr symmetrisch, der Korrekturfaktor mit <span class="m">g</span> bleibt</td></tr>
+            <tr><td><b>HMC</b> <span class="en">(Hamiltonian Monte Carlo)</span></td><td>die Trajektorie bekommt einen Impuls und rollt mehrere Schritte durch die Dichte</td><td>viele Gradienten je Vorschlag; Schrittzahl und Schrittweite zu wählen</td></tr>
+            <tr><td><b>NUTS</b> <span class="en">(No-U-Turn Sampler)</span></td><td>HMC, das die Schrittzahl selbst wählt, bevor der Pfad umkehrt</td><td>wenige Stellschrauben, aber derselbe Gradientenaufwand</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/fig-6-9.svg" alt="Zwei Tafeln mit Höhenlinien einer zweidimensionalen Dichte; links Vorschläge des Gaußkerns als Kreis um den Punkt, rechts die verschobene Wolke des MALA-Kerns" loading="lazy" style="max-width:497px"><figcaption><b>Abbildung 6.9</b> aus dem Buch: Vorschlagsverteilungen zweier Kerne am selben Punkt. Der Gaußkern (links) streut rund um den Punkt, der MALA-Kern (rechts) ist in Richtung des Gradienten verschoben und trifft die Dichte öfter. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-085.webp" alt="Folie 85: Hinweise zum Skalieren, Gradientenkerne, mehrere Ketten und probabilistische Programmierung als Stichpunkte" loading="lazy"><figcaption><b>Folie 85</b>: der Ausblick der Vorlesung: bessere Kerne, mehrere Ketten und fertige Sampler aus der probabilistischen Programmierung. <span class="src">Quelle: Lecture 08 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Probabilistische Programmierung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Statt den Sampler selbst zu schreiben, beschreibt man den Rollout als Programm mit Zufallsvariablen und fügt einen Log-Dichte-Term für die Glättung hinzu. Eine Bibliothek wie Turing.jl übernimmt den Rest: automatische Ableitung, NUTS, mehrere Ketten, Diagnostik. Beispiel 6.5 im Buch lässt so zwei Ketten über das Pendel laufen; beide finden Fehler, aber nicht zwingend dieselbe Mode. Mehrere Ketten mit verschiedenen Starts sind der einfachste Schutz gegen übersehene Fehlermoden.</p>
+            <figure class="book"><img src="bilder/buch/bsp-6-5.svg" alt="Zwei Tafeln Chain 1 und Chain 2 mit Winkelverläufen des Pendels, die in verschiedene Richtungen kippen" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 6.5</b> aus dem Buch: zwei NUTS-Ketten aus einem probabilistischen Programm. Jede Kette liefert Fehlertrajektorien; erst beide zusammen decken beide Kippmoden ab. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Die Mathematik dahinter: MALA und ein Programmskelett</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Der MALA-Kern ist eine Gaußverteilung, deren Mittelwert einen Gradientenschritt vom aktuellen Punkt entfernt liegt:</p>
+            <span class="eq">g(τ′ | τ) = N(τ′ | τ + α ∇ log p̄(τ), 2α I)</span>
+            <p><span class="m">α</span> ist die Schrittweite. Weil der Mittelwert vom Startpunkt abhängt, ist <span class="m">g(τ | τ′) ≠ g(τ′ | τ)</span>, und die vollständige Metropolis-Hastings-Regel mit beiden Kernwerten ist nötig. Ohne Glättung ist <span class="m">log p̄</span> außerhalb der Fehlerregion gleich minus unendlich, der Gradient dort undefiniert, und innerhalb kann kein Gradient über eine Lücke mit Dichte 0 führen (Übungen 6.6 und 6.7 im Buch): Gradientenkerne lösen das Modenproblem nicht, nur die Glättung.</p>
+            <pre>@model function rollout(sys, d, ε)
+    xs = Vector(undef, d)              # one disturbance per step
+    for t in 1:d
+        xs[t] ~ Normal(0, σ)           # nominal disturbance model
+    end
+    τ = simulate(sys, xs)              # deterministic given xs
+    Turing.@addlogprob! logpdf(Normal(0, ε), Δ(τ))   # smoothing weight
+end
+chains = sample(rollout(sys, 41, 0.15), NUTS(), MCMCThreads(), 10_000, 2)</pre>
+            <p>Das Skelett folgt Algorithmus 6.3 im Buch, in eigenen Worten: Jede Störung ist eine Zufallsvariable, die Trajektorie ist eine deterministische Funktion davon, und die Glättung ist eine zusätzliche Log-Dichte über dem Abstand. Nach dem Lauf filtert man die Glieder mit <span class="m">Δ = 0</span> heraus.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Was man mit Fehler-Stichproben anfängt<span class="oneline">Moden zählen, typische Störungen lesen, Kapitel 7 und 11 vorbereiten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eigene Einordnung: Das Buch führt die Fehlerverteilung als Ziel ein, sagt aber wenig darüber, was man mit den Stichproben tut. Aus Vorlesung, Buch und den Nachbarkapiteln ergibt sich diese Liste.</p>
+        <div class="cols">
+          <div class="tile"><h4>Fehlermoden finden</h4><p>Die Stichproben gruppieren: Kippt das Pendel links oder rechts? Jede Gruppe ist eine Fehlermode mit eigener Ursache. Einzelne Falsifikation zeigt nur eine davon.</p></div>
+          <div class="tile"><h4>Typische Störung lesen</h4><p>Die Mittelung über die Stichproben zeigt, welche Störung in welchem Schritt den Fehler trägt. Das ist der Einstieg in die Fehlerbehebung.</p></div>
+          <div class="tile"><h4>Nächstes Kapitel</h4><p>Die Fehlerwahrscheinlichkeit ist der Nenner, den dieses Kapitel umgangen hat. Kapitel 7 schätzt ihn, unter anderem mit Vorschlagsverteilungen, die der Fehlerverteilung ähneln.</p></div>
+        </div>
+        <div class="note def"><b class="h">Worauf die Stichproben nicht antworten</b><p>Wie wahrscheinlich ein Fehler überhaupt ist. Eine Kette liefert tausend Fehler, auch wenn das System nur alle Millionen Jahre versagt. Die Verteilung sagt, <i>wie</i>, nicht <i>wie oft</i>. Wer beides verwechselt, überschätzt die Gefahr aus einer Kette oder unterschätzt sie aus einer kurzen Verwerfung.</p></div>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Eine Dichte für Trajektorien ist Voraussetzung</b><p>Beide Verfahren brauchen <span class="m">p(τ)</span> punktweise. Das setzt voraus, dass alle Zufälligkeit in Störungen mit bekannter Dichte steckt (Kapitel 4). Für generative Sensormodelle ohne Dichte, etwa Kamerabilder, gibt es keinen Zähler, und das Kapitel schweigt dazu.</p></div>
+    <div class="note limit"><b class="h">Jede Kettenauswertung ist ein Simulatorlauf</b><p>50 000 Glieder sind 50 000 Rollouts, bei Gradientenkernen plus Rückwärtsrechnung. Für einen Humanoiden mit Kontaktsimulation ist das kein Nachmittag, sondern ein Rechenzentrumstag, und das pro Spezifikation und pro Softwarestand.</p></div>
+    <div class="note limit"><b class="h">Niemand weiß, ob alle Moden gefunden sind</b><p>Eine Kette kann in einer Fehlermode hängen, und das Buch bietet dagegen Glättung und mehrere Ketten an. Beides ist Heuristik. Ein Beleg, dass keine weitere Mode existiert, folgt daraus nicht, und Konvergenzdiagnosen für Ketten sagen nur, dass die Ketten untereinander einig sind.</p></div>
+    <div class="note limit"><b class="h">Die Glättungsbreite ist eine Stellschraube ohne Regel</b><p><span class="m">ε</span> entscheidet, ob die Kette die Lücke zwischen Moden überwindet und wie viele Glieder nachträglich wegfallen. Das Buch zeigt Beispiele mit 0,15, 0,3 und 0,5, gibt aber kein Verfahren, <span class="m">ε</span> aus dem System zu bestimmen. Dazu kommt, dass die Robustheit <span class="m">ρ</span> aus Kapitel 3 in sinnvollen Einheiten vorliegen muss.</p></div>
+    <div class="note limit"><b class="h">Korrelierte Stichproben sind keine unabhängigen</b><p>Ausdünnen reduziert die Korrelation, beseitigt sie nicht. Wer die Stichproben später für Schätzungen mit Fehlerbalken nutzt, muss die effektive Stichprobengröße kennen; das Kapitel nennt sie nicht.</p></div>
+    <div class="note limit"><b class="h">Verwerfung mit nominalem Vorschlag ist nur umbenannte Falsifikation</b><p>Mit <span class="m">q = p</span> und <span class="m">c = 1</span> zieht man Rollouts und behält Fehler. Die Verteilung ist exakt, aber bei seltenen Fehlern bekommt man dieselben wenigen Treffer wie beim direkten Suchen in Kapitel 4. Der Mehrwert des Kapitels liegt ganz in den Vorschlagsverteilungen und Ketten.</p></div>
+    <div class="note limit"><b class="h">Die Verteilung hängt am Störmodell</b><p>Wie häufig eine Fehlermode in den Stichproben vorkommt, folgt aus der nominalen Dichte. Ist das Störmodell aus Kapitel 2 falsch, sind die Gewichte zwischen den Moden falsch, auch wenn jede einzelne Trajektorie physikalisch plausibel ist.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy; den Rahmen gibt die Übersichtsarbeit <a href="https://arxiv.org/abs/2309.05837">„The Safety Filter“</a> von Hsu, Hu und Fisac.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 6</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Was ist ein Fehler?</b></td><td>Eine Trajektorie, die die Spezifikation verletzt; alle Fehler bilden eine Verteilung</td><td>Ein Zustand außerhalb der sicheren Menge; Fehler sollen durch den Regler ausgeschlossen sein</td><td>Verlassen des sicheren Bereichs; der Filter soll das verhindern, Restrisiko wird mit einer Schranke <span class="m">δ</span> zugelassen</td></tr>
+        <tr><td><b>Wie oft?</b></td><td>Wird hier bewusst umgangen, Kapitel 7 schätzt es</td><td>Mit robusten Störschranken: nie. Ohne Schranke keine Aussage</td><td>Hsu-Hu-Fisac nennen probabilistische Sicherheit mit kleinem <span class="m">δ</span>; seltene Extremfälle „fallen durch die Ritzen“</td></tr>
+        <tr><td><b>Welche Fehler sind typisch?</b></td><td>Genau die Frage dieses Kapitels: Moden, typische Störfolgen</td><td>Nicht gestellt; der Entwurf zielt auf Unmöglichkeit, nicht auf Form</td><td>Indirekt: wie oft der Filter eingreift und wo das Fallback-Verhalten nötig wird</td></tr>
+        <tr><td><b>Was passiert mit gefundenen Fehlern?</b></td><td>Statistik und Verständnis; Grundlage für Kapitel 7 und 11</td><td>Die sichere Menge wird angepasst oder der Regler korrigiert</td><td>Der Monitor oder das Fallback werden nachgebessert; Lernen aus Eingriffen</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Verteilung gegen Garantie</b><p>AA228V fragt, wie Fehler aussehen, wenn sie passieren. Liu baut Regler, bei denen sie unter einer Störschranke nicht passieren können. Beide Sichten ergänzen sich: Die Fehlerverteilung des ungefilterten Systems zeigt, wogegen der Filter schützen muss, und die Fehlerverteilung des gefilterten Systems zeigt, was die Schranke nicht abdeckt.</p></div>
+        <div class="note robot"><b class="h">Eingriffe statt Fehler zählen</b><p>Eigene Einordnung: Mit einem Sicherheitsfilter ist „Fehler“ selten das richtige Ereignis. Man setzt die Spezifikation auf „der Filter greift nie ein“ und zieht Stichproben aus der Verteilung der Eingriffe. Hsu, Hu und Fisac warnen, dass ein schlecht gebauter Filter das Fallback-Verhalten oft braucht und ein zu kleiner sicherer Bereich häufige Eingriffe auslöst. Die Verteilung über Eingriffsszenarien ist genau das Werkzeug, um diese Häufigkeit zu verstehen.</p></div>
+        <div class="note robot"><b class="h">Die Fehlerdichte braucht ein Störmodell</b><p>Robuste Regelung rechnet mit Mengen, nicht mit Dichten. Für die Verfahren dieses Kapitels muss man die Störschranke in eine Verteilung zurückübersetzen, etwa als abgeschnittene Gaußverteilung. Welche Verteilung man wählt, verschiebt die Gewichte zwischen den Fehlermoden.</p></div>
+        <div class="note robot"><b class="h">Mehrere Sturzmoden sind der Normalfall</b><p>Ein Humanoid fällt vorwärts, rückwärts, seitlich, oder er kippt beim Heben. Jede Mode ist eine Insel im Störraum. Ohne Glättung und mehrere Ketten findet eine Kette eine Insel und bleibt dort. Bajcsys Kurs behandelt das Lernen aus menschlichen Eingriffen; die Übersicht „No Free Checker“ beschreibt Eingriffs-Prüfer, die früh genug um Hilfe bitten müssen, aber selten genug, um Menschen nicht zu überlasten. Eine Verteilung über Eingriffe würde beides messbar machen.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b><span class="m">p(τ)</span></b></td><td>Produkt der Störungsdichten: Bodenreibung, Lastgewicht, Sensorrauschen, Verzögerungen</td><td>Kontakt und Schaltlogik machen den Rollout unstetig; die Dichte bleibt wohldefiniert, aber die Landschaft ist zerklüftet</td></tr>
+            <tr><td><b>Indikator 1{τ ∉ ψ}</b></td><td>Sturz, Kollision, Drehmomentgrenze, Eingriff des Filters</td><td>Mehrere Spezifikationen ergeben mehrere Fehlerverteilungen; man muss entscheiden, ob man sie trennt oder mischt</td></tr>
+            <tr><td><b>Verwerfung</b></td><td>Nur als „Rollouts ziehen, Stürze behalten“ brauchbar</td><td>Bei Sturzraten unter 10⁻⁴ pro Lauf sind es zehntausend Simulationen pro Stichprobe</td></tr>
+            <tr><td><b>Kern <span class="m">g</span></b></td><td>Störfolge leicht variieren, Rollout neu rechnen</td><td>Eine Störfolge über 2000 Regelschritte ist hochdimensional; Gaußkerne treffen selten, Gradienten brauchen einen differenzierbaren Simulator</td></tr>
+            <tr><td><b>Glättung <span class="m">Δ</span></b></td><td>Robustheit als Abstand: Schwerpunkt zur Stützfläche, Winkel zur Kippgrenze</td><td>Mehrere Fehlerarten brauchen ein gemeinsames Maß; <span class="m">ε</span> muss zu dessen Einheit passen</td></tr>
+            <tr><td><b>Mehrere Ketten</b></td><td>Starts aus Falsifikationsergebnissen (Kapitel 4 und 5), eine Kette pro gefundenem Fehler</td><td>Zwei Ketten in derselben Mode sehen aus wie zwei Moden, wenn man die Trajektorien nicht sauber gruppiert</td></tr>
+            <tr><td><b>Probabilistische Programmierung</b></td><td>Rollout als Modell mit Störungen als Zufallsvariablen</td><td>Simulatoren wie MuJoCo oder Isaac sind nicht differenzierbar im Sinn der Bibliothek; NUTS fällt weg, Gaußkerne bleiben</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-04.html">Lektion 4 „Synthese sicherer Regler“</a> baut den Regler, dessen Eingriffe man hier zählen würde. Drei Fragen verbinden beide Seiten: Wie oft greift der Regler ein, wie selten versagt er trotzdem, und welche Fehler sind dann typisch? Die ersten beiden sind Fragen nach Wahrscheinlichkeiten (Kapitel 7), die dritte ist die Fehlerverteilung dieses Kapitels. Eigene, vorläufige Zuordnung.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Verteilung der Eingriffe statt der Fehler</b><p>Ein Sicherheitsfilter macht Fehler selten, Eingriffe aber häufig. Die Verfahren des Kapitels, auf „Filter greift ein“ als Spezifikation angewandt, liefern eine Verteilung über Eingriffsszenarien. Daraus lassen sich Eingriffsrate, typische Auslöser und Fehlalarme ableiten, also genau die Kennzahlen, die Hsu, Hu und Fisac als offene Richtung nennen.</p></div>
+    <div class="note idea"><b class="h">Moden automatisch zählen</b><p>Die Stichproben einer Kette sind Trajektorien. Eine Clusterung im Raum der Störfolgen oder der Zustände würde Fehlermoden benennen und zählen. Offen ist ein Kriterium, wann zwei Cluster wirklich zwei Ursachen sind und wann nur zwei Ketten.</p></div>
+    <div class="note idea"><b class="h">Glättung aus der Physik</b><p>Für einen Humanoiden gibt es physikalische Abstände zum Sturz: Lage des Schwerpunkts, Stabilitätsrand, Zeit bis zum Kippen. Welches dieser Maße als <span class="m">Δ</span> die Kette am schnellsten zwischen Moden führt und wie man <span class="m">ε</span> daraus ableitet, ist eine messbare Frage.</p></div>
+    <div class="note idea"><b class="h">Ketten im nicht differenzierbaren Simulator</b><p>Gradientenkerne setzen Ableitungen voraus, die Kontaktsimulatoren nicht liefern. Ersatz-Gradienten aus einem gelernten Modell der Robustheit könnten einen MALA-ähnlichen Kern antreiben, mit dem echten Simulator nur in der Akzeptanzregel. Ob das die Akzeptanzrate hebt, ohne die Verteilung zu verzerren, wäre zu zeigen.</p></div>
+    <div class="note idea"><b class="h">Fehlerverteilung als Prüfung des Weltmodells</b><p>Vergleicht man die Fehlerverteilung aus dem Simulator mit den wenigen echten Stürzen einer Flotte, prüft man das Modell dort, wo es zählt: in den Rändern. Das verbindet die Modellvalidierung aus Kapitel 2 mit diesem Kapitel.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Hülle und unnormierte Dichte (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>(a) Das eindimensionale Beispiel: <span class="m">τ ~ N(0, 1)</span>, Fehler bei <span class="m">τ &lt; −1</span>. Gib <span class="m">p̄(−1,5)</span> und <span class="m">p̄(0)</span> an. (b) Ein System mit einem Zustand aus Beta(5, 5), also <span class="m">p̄(τ) = τ⁴(1 − τ)⁴</span> auf [0, 1]. Du willst mit einem gleichverteilten Vorschlag <span class="m">q(τ) = 1</span> Verwerfungsstichproben ziehen. Wie groß muss <span class="m">c</span> mindestens sein? Die Aufgaben entsprechen Übung 6.1 und 6.2 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m m-wrap">p̄(−1,5) = N(−1,5 | 0, 1) ≈ 0,13</span>; <span class="m">p̄(0) = 0</span>, weil 0 kein Fehler ist. (b) <span class="m">c</span> muss das Maximum von <span class="m">p̄/q = p̄</span> abdecken. Das liegt aus Symmetrie bei <span class="m">τ = 0,5</span>: 0,5⁸ = 0,0039. Also <span class="m">c ≥ 0,0039</span>. Mit genau diesem <span class="m">c</span> ist die Akzeptanzrate Fläche unter <span class="m">p̄</span> geteilt durch <span class="m">c</span>, hier <span class="m m-wrap">B(5, 5)/0,0039 = 0,001587/0,0039 ≈ 41</span> %.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Zwei Moden mit und ohne Glättung (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Schreibe Metropolis-Hastings in einer Dimension für <span class="m">p(τ) = N(0, 1)</span> und die Fehlerregion <span class="m">|τ| ≥ 2</span>. (1) Starte bei −2,1 mit Gaußkern <span class="m">σ = 0,5</span>, 20 000 Schritte: Wie viele Glieder liegen rechts? (2) Wiederhole mit Schrittweiten 0,1, 1 und 3 und miss Akzeptanzrate und Autokorrelation bei Verzögerung 1. (3) Füge die Glättung <span class="m">Δ(τ) = max(0, 2 − |τ|)</span> mit <span class="m">ε = 0,3</span> und 0,5 hinzu, wirf nachträglich alle Nicht-Fehler weg und vergleiche das Histogramm mit der wahren Fehlerdichte <span class="m">N(τ | 0, 1)/(2Φ(−2))</span>. Das entspricht Abbildung 6.8 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(1) Null oder fast null Glieder rechts: Ein Sprung von −2,1 auf ≥ 2 mit <span class="m">σ = 0,5</span> hat Wahrscheinlichkeit <span class="m">1 − Φ(8,2)</span>, praktisch 0. (2) Bei 0,1 liegt die Akzeptanz über 95 % und die Autokorrelation nahe 1; bei 3 fällt die Akzeptanz auf wenige Prozent, weil die meisten Vorschläge in <span class="m">|τ| &lt; 2</span> landen. (3) Mit <span class="m">ε = 0,5</span> wechselt die Kette regelmäßig die Seite; nach dem Aussortieren bleiben etwa 20 bis 30 % der Glieder, und ihr Histogramm trifft beide Flanken. Die Anteile links und rechts sollten je nahe 50 % liegen.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Fehlerverteilung für einen Humanoiden entwerfen (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid trägt Kisten über eine Rampe. Störungen: Bodenreibung, Kistengewicht, Verzögerung der Gelenkregler, Sensorrauschen. Entwirf eine Kette: Welche Störfolge ist <span class="m">τ</span>, wie sieht der Kern aus, welches Abstandsmaß <span class="m">Δ</span> nimmst du für Sturz und für Kollision mit dem Geländer, und wie wählst du Starts für mehrere Ketten? Begründe, warum du die Verwerfung mit nominalem Vorschlag nicht nimmst, obwohl sie exakt wäre.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: <span class="m">τ</span> ist die Störfolge aller vier Größen über den Lauf; der Kern addiert kleines Gaußrauschen je Größe mit einer Streuung, die an der nominalen Streuung skaliert ist, damit die Akzeptanzrate zwischen 20 und 50 % liegt. <span class="m">Δ</span> für Sturz: Abstand des Schwerpunkts zur Stützfläche, für Kollision: kleinster Abstand zum Geländer, beide in Metern, mit gemeinsamem <span class="m">ε</span> in derselben Einheit. Starts: jede Falsifikation aus Kapitel 4 und 5 liefert einen Startpunkt, dazu ein Start aus dem nominalen Rollout mit Glättung. Verwerfung scheidet aus, weil bei Sturzraten unter 10⁻⁴ jede Stichprobe zehntausend Simulationen kostet.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Fehlerverteilung</td><td>failure distribution</td><td><span class="m">p(τ | τ ∉ ψ)</span>, die nominale Verteilung eingeschränkt auf Fehler</td></tr>
+        <tr><td>die unnormierte Dichte</td><td>unnormalized density</td><td><span class="m">p̄(τ)</span>, Zähler ohne den Nenner; integriert zur Fehlerwahrscheinlichkeit</td></tr>
+        <tr><td>die Indikatorfunktion</td><td>indicator function</td><td>1{τ ∉ ψ}, 1 bei Fehler, sonst 0</td></tr>
+        <tr><td>die Verwerfungsstichprobe</td><td>rejection sampling</td><td>aus <span class="m">q</span> ziehen, mit Wahrscheinlichkeit <span class="m">p̄/(c·q)</span> behalten</td></tr>
+        <tr><td>die Vorschlagsverteilung</td><td>proposal distribution</td><td><span class="m">q(τ)</span>, eine Verteilung, aus der man ziehen kann</td></tr>
+        <tr><td>die Hülle</td><td>envelope</td><td><span class="m">c·q(τ)</span>, muss überall über <span class="m">p̄</span> liegen</td></tr>
+        <tr><td>die Akzeptanzrate</td><td>acceptance rate</td><td>Anteil der angenommenen Vorschläge; bei gültiger Hülle <span class="m">p<sub>fail</sub>/c</span></td></tr>
+        <tr><td>die Markov-Kette</td><td>Markov chain</td><td>Folge, in der jedes Glied nur vom vorigen abhängt</td></tr>
+        <tr><td>der Kern</td><td>kernel</td><td><span class="m">g(τ′ | τ)</span>, Vorschlagsverteilung um das aktuelle Glied</td></tr>
+        <tr><td>die Metropolis-Hastings-Regel</td><td>Metropolis-Hastings acceptance</td><td>annehmen mit <span class="m">min(1, p̄(τ′)/p̄(τ))</span> bei symmetrischem Kern</td></tr>
+        <tr><td>die Einbrennphase</td><td>burn-in</td><td>erste Glieder, die noch am Startpunkt hängen und verworfen werden</td></tr>
+        <tr><td>das Ausdünnen</td><td>thinning</td><td>nur jedes h-te Glied behalten, gegen Korrelation</td></tr>
+        <tr><td>die Fehlermode</td><td>failure mode</td><td>eine zusammenhängende Gruppe ähnlicher Fehler, etwa „kippt nach links“</td></tr>
+        <tr><td>die Glättung</td><td>smoothing</td><td>Indikator durch <span class="m">N(Δ(τ) | 0, ε²)</span> ersetzen</td></tr>
+        <tr><td>der Gradientenkern</td><td>gradient-based kernel</td><td>MALA, HMC, NUTS: Vorschläge entlang <span class="m">∇ log p̄</span></td></tr>
+        <tr><td>die probabilistische Programmierung</td><td>probabilistic programming</td><td>Rollout als Programm mit Zufallsvariablen, Sampler aus der Bibliothek</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 6 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-05.html">← Kapitel 5</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 7 · Fehlerwahrscheinlichkeit schätzen</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 6 · Vorlesung 7 „Failure Distribution“ (Transkript gelesen) · Folien Lecture 08 · Kursseiten CMU 16-883 und 16-886 · Hsu, Hu, Fisac „The Safety Filter“ 2023 · „No Free Checker“ 2026 · Manganaris et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Die Falsifikation aus Kapitel 5 hat einen Sturz des Humanoiden gefunden: Rutschen auf nassem Boden. Ein Kollege will daraus die Sturzursache ableiten. Was folgt?', opts: ['Ein Fehler ist eine Stichprobe; erst die Verteilung zeigt, ob Rutschen typisch ist', 'Falsifikation findet immer den wahrscheinlichsten Fehler, die Ursache ist damit belegt', 'Die Ursache ist egal, solange die Fehlerwahrscheinlichkeit klein genug ausfällt', 'Man wiederholt die Falsifikation so oft, bis sie denselben Fehler zweimal findet'], a: 0, why: 'Denkmuster: Fehlerverteilung statt einzelner Fehler. Ein Optimierer liefert einen Fehler ohne Gewicht; wie häufig und typisch er ist, sagt nur die Verteilung.' },
+  { q: 'Eine Kollegin gibt auf: „Die Fehlerverteilung lässt sich nicht aufschreiben, der Nenner ist ein unlösbares Integral.“ Was folgt?', opts: ['Sie hat recht, ohne Nenner gibt es keine Stichproben aus der Verteilung', 'Der Nenner ist egal: Verwerfung und Ketten brauchen nur den Zähler p̄', 'Man ersetzt den Nenner durch 1 und akzeptiert einen kleinen Fehler', 'Man schätzt den Nenner zuerst per Monte Carlo und setzt ihn dann ein'], a: 1, why: 'Denkmuster: unnormierte Dichte reicht. Verhältnisse und Hüllen von p̄ kürzen den konstanten Nenner heraus. Den Nenner zu schätzen ist Kapitel 7, nicht Voraussetzung.' },
+  { q: 'Die Sturzrate des Humanoiden liegt bei etwa 10⁻⁴ pro Lauf. Jemand schlägt vor, Rollouts zu ziehen und die Stürze zu behalten, um 1000 Sturzstichproben zu bekommen. Was folgt?', opts: ['Das ist falsch, weil die behaltenen Stürze nicht der Fehlerverteilung folgen', 'Das ist richtig und billig, weil keine Vorschlagsverteilung nötig ist', 'Das ist exakt, kostet aber rund zehn Millionen Simulationen', 'Das ist unmöglich, weil man dafür die Fehlerwahrscheinlichkeit braucht'], a: 2, why: 'Denkmuster: Verwerfung mit nominalem Vorschlag ist exakt, aber die Akzeptanzrate ist die Fehlerwahrscheinlichkeit. 1000 / 10⁻⁴ = 10⁷ Rollouts.' },
+  { q: 'Im Labor setzt du c unter das kleinste zulässige c. Die Akzeptanzrate steigt. Ein Kollege freut sich über die Beschleunigung. Was folgt?', opts: ['Die Stichproben bleiben exakt, nur der Nenner ändert sich', 'Die Beschleunigung ist echt, solange q breiter ist als p', 'Die Stichproben werden unabhängiger, weil weniger verworfen wird', 'Die Stichproben sind verzerrt: nahe der Schwelle fehlen Fehler'], a: 3, why: 'Denkmuster: die Hülle muss p̄ überall abdecken. Wo c·q unter p̄ liegt, wird zu selten akzeptiert, und genau dort unterschätzt das Histogramm die Dichte.' },
+  { q: 'Für das Pendel rechnet das Buch c = 2,25⁴⁰ ≈ 10¹⁴ aus. Eine Kollegin sagt, das sei doch gültig, man müsse nur lange genug würfeln. Was folgt?', opts: ['Gültig, aber nutzlos: die Akzeptanzrate liegt bei etwa 10⁻¹⁵', 'Ungültig, weil c nie größer als 1 sein darf', 'Gültig und brauchbar, weil c nur die Laufzeit linear verlängert', 'Ungültig, weil der breitere Vorschlag die Fehler nicht abdeckt'], a: 0, why: 'Denkmuster: Akzeptanzrate = p_fail / c. Ein riesiges c macht die Hülle korrekt und die Methode zugleich unbrauchbar. Das ist der Grund für Markov-Ketten.' },
+  { q: 'Deine Kette steht bei τ = 0,4 in einer Fehlerregion τ > 0,25 mit Beta(5, 5)-Dichte. Vorgeschlagen werden 0,5, 0,3 und 0,2. Was folgt für die Annahme?', opts: ['Alle drei mit Wahrscheinlichkeit 1, weil die Kette immer wandert', '0,5 sicher, 0,3 mit etwa 0,59, 0,2 nie, weil es kein Fehler ist', '0,5 nie, weil die Dichte dort größer ist; 0,3 und 0,2 sicher', 'Alle drei mit ihrer Dichte, die Fehlerregion spielt keine Rolle'], a: 1, why: 'Denkmuster: Verhältnis p̄(τ′)/p̄(τ), und p̄ ist 0 außerhalb der Fehlerregion. 0,5 hat höhere Dichte (Verhältnis 1,18), 0,3 niedrigere (0,59), 0,2 ist kein Fehler.' },
+  { q: 'Ein Kollege meldet stolz: „Meine Kette hat 97 % Akzeptanzrate.“ Die Schrittweite ist σ = 0,1. Was folgt?', opts: ['Die Kette ist gut eingestellt, hohe Akzeptanz heißt schnelle Konvergenz', 'Die Kette ist fertig, man kann das Einbrennen jetzt weglassen', 'Die Kette kriecht: fast gleiche Nachbarn, hohe Autokorrelation', 'Die Kette hat die Fehlerregion verlassen und akzeptiert alles'], a: 2, why: 'Denkmuster: Schrittweite gegen Akzeptanz. Winzige Schritte werden fast immer angenommen, erkunden aber nichts. Nützlich ist ein Mittelmaß.' },
+  { q: 'Die ersten 300 Glieder einer Kette sind alle identisch, danach ändert sich der Wert. Der Start lag außerhalb der Fehlerregion. Was folgt?', opts: ['Noch kein Vorschlag traf die Fehlerregion; das ist Einbrennphase', 'Der Kern war defekt, die Kette muss mit neuem Zufall neu gestartet werden', 'Das sind 300 gültige, nur stark korrelierte Stichproben derselben Trajektorie', 'Die Fehlerregion ist leer, das System ist damit sicher'], a: 0, why: 'Denkmuster: Einbrennphase erkennen. Bei p̄(τ₀) = 0 wird nichts angenommen, bis ein Vorschlag die Fehlerregion trifft. Diese Glieder gehören nicht ins Histogramm.' },
+  { q: 'Du steigst auf einen MALA-Kern mit Gradienten um, weil deine Kette nur Stürze nach links findet, nie nach rechts. Was folgt?', opts: ['Der Gradient führt die Kette über die Lücke, das Problem ist damit gelöst', 'Der Gradient halbiert die Autokorrelation und findet beide Moden', 'Der Gradient hilft hier nicht: Glättung oder mehrere Ketten sind nötig', 'Der Gradient verschlechtert die Kette, weil der Kern nicht mehr symmetrisch ist'], a: 2, why: 'Denkmuster: Moden sind durch Dichte 0 getrennt. Kein Gradient zeigt über eine Lücke mit log p̄ = −∞. Nur Glättung gibt der Lücke Dichte; mehrere Ketten umgehen sie.' },
+  { q: 'Mit Glättung ε = 0,5 liefert deine Kette 10 000 Glieder, davon 7000 Nicht-Fehler. Eine Kollegin will alle 10 000 als Fehlerstichproben verwenden. Was folgt?', opts: ['Richtig, die Glättung macht alle Glieder zu gültigen Fehlerstichproben', 'Nur die 3000 Fehler zählen; das Aussortieren ist ein Verwerfungsschritt', 'Man gewichtet jedes Glied mit ε, dann zählen alle 10 000', 'Man senkt ε auf 0 und lässt die Kette neu anlaufen'], a: 1, why: 'Denkmuster: geglättete Kette ist Vorschlag, nicht Ziel. Nicht-Fehler haben in p̄ die Dichte 0 und fliegen raus; die übrigen sind exakt verteilt. ε steuert nur die Ausbeute.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const pct = x => de(100 * x, 1) + ' %';
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const erf = x => { const t = 1 / (1 + 0.3275911 * Math.abs(x)); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; };
+  const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
+  const npdf = (x, m, sd) => Math.exp(-0.5 * ((x - m) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const clear = svg => { while (svg.firstChild) svg.removeChild(svg.firstChild); };
+  // shared layout: left panel (curves / path), right panel (histogram)
+  const W = 640, H = 300, L1 = 36, R1 = 318, L2 = 356, R2 = 630, T = 16, B = 270;
+  const histogram = (svg, vals, lo, hi, nb, truth, label) => {
+    const X = v => L2 + (R2 - L2) * (v - lo) / (hi - lo);
+    const counts = new Array(nb).fill(0), bw = (hi - lo) / nb;
+    vals.forEach(v => { const i = Math.floor((v - lo) / bw); if (i >= 0 && i < nb) counts[i]++; });
+    const n = vals.length || 1;
+    const dens = counts.map(c => c / (n * bw));
+    let ymax = 0; for (let i = 0; i <= 60; i++) ymax = Math.max(ymax, truth(lo + (hi - lo) * i / 60)); ymax = Math.max(ymax, ...dens, 0.1) * 1.1;
+    const Y = d => B - (B - T) * d / ymax;
+    svg.appendChild(el('line', { x1: L2, y1: B, x2: R2, y2: B, class: 'axis' }));
+    dens.forEach((d, i) => { if (d > 0) svg.appendChild(el('rect', { x: X(lo + i * bw), y: Y(d), width: (R2 - L2) / nb - 1, height: B - Y(d), class: 's-fail' })); });
+    let dd = ''; for (let i = 0; i <= 120; i++) { const v = lo + (hi - lo) * i / 120, t = truth(v); dd += (i ? 'L' : 'M') + X(v).toFixed(1) + ' ' + Y(t).toFixed(1); }
+    svg.appendChild(el('path', { d: dd, class: 's-line' }));
+    svg.appendChild(el('text', { x: (L2 + R2) / 2, y: H - 4, 'text-anchor': 'middle', class: 't-sm s-muted' }, label));
+    svg.appendChild(el('text', { x: L2, y: T - 4, class: 't-sm s-muted' }, 'Histogramm, Linie: wahre Fehlerdichte'));
+    [lo, (lo + hi) / 2, hi].forEach(v => svg.appendChild(el('text', { x: X(v), y: B + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(v, 0))));
+  };
+
+  /* --- Labor 1: Verwerfungsstichproben, p = N(0,1), Fehler τ < γ, Vorschlag q = N(μ,1), Hülle c·q --- */
+  const reject = $('#reject');
+  if (reject) {
+    const svg = $('#reject-svg'); let seed = 7;
+    const LO = -4, HI = 3, X = v => L1 + (R1 - L1) * (v - LO) / (HI - LO);
+    const draw = () => {
+      const g = +$('#reject-g').value, mu = +$('#reject-mu').value, c = +$('#reject-c').value, m = +$('#reject-m').value;
+      $('#reject-g-out').textContent = de(g, 1); $('#reject-mu-out').textContent = de(mu, 1); $('#reject-c-out').textContent = de(c, 2); $('#reject-m-out').textContent = String(m);
+      const pbar = t => t < g ? npdf(t, 0, 1) : 0, q = t => npdf(t, mu, 1);
+      const cmin = mu > 0 ? Infinity : Math.exp((mu * mu - 2 * mu * g) / 2);   // max of p̄/q, attained at the threshold for μ ≤ 0
+      const covered = isFinite(cmin) && c >= cmin - 1e-9;
+      const r = mkRng(seed); const acc = [], pts = [];
+      for (let i = 0; i < m; i++) {
+        const t = mu + r.g(), u = r(), h = u * c * q(t), ok = u < pbar(t) / (c * q(t));
+        if (ok) acc.push(t); if (i < 400) pts.push([t, h, ok]);
+      }
+      clear(svg);
+      let ymax = 0; for (let i = 0; i <= 60; i++) { const t = LO + (HI - LO) * i / 60; ymax = Math.max(ymax, c * q(t), npdf(t, 0, 1)); } ymax *= 1.12;
+      const Y = d => B - (B - T) * d / ymax;
+      // failure region shading + densities
+      svg.appendChild(el('rect', { x: X(LO), y: T, width: X(g) - X(LO), height: B - T, class: 's-fail', opacity: 0.35 }));
+      let dp = '', dq = '', df = 'M' + X(LO) + ' ' + B;
+      for (let i = 0; i <= 140; i++) { const t = LO + (HI - LO) * i / 140; dp += (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(npdf(t, 0, 1)).toFixed(1); dq += (i ? 'L' : 'M') + X(t).toFixed(1) + ' ' + Y(c * q(t)).toFixed(1); if (t <= g) df += 'L' + X(t).toFixed(1) + ' ' + Y(npdf(t, 0, 1)).toFixed(1); }
+      df += 'L' + X(Math.min(g, HI)) + ' ' + B + 'Z';
+      svg.appendChild(el('path', { d: df, class: 's-fail' }));
+      svg.appendChild(el('path', { d: dp, class: 's-line' }));
+      svg.appendChild(el('path', { d: dq, class: 's-line', style: 'stroke:var(--accent);stroke-dasharray:5 4' }));
+      pts.forEach(([t, h, ok]) => { if (t < LO || t > HI) return; svg.appendChild(el('circle', { cx: X(t).toFixed(1), cy: Y(h).toFixed(1), r: ok ? 2.4 : 1.6, class: ok ? 's-fail' : 's-muted', style: ok ? 'fill:var(--fail)' : 'opacity:.45' })); });
+      svg.appendChild(el('line', { x1: L1, y1: B, x2: R1, y2: B, class: 'axis' }));
+      svg.appendChild(el('line', { x1: X(g), y1: T, x2: X(g), y2: B, class: 'axis', style: 'stroke-dasharray:2 3' }));
+      [-4, -2, 0, 2].forEach(v => svg.appendChild(el('text', { x: X(v), y: B + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(v, 0))));
+      svg.appendChild(el('text', { x: L1, y: T - 4, class: 't-sm s-muted' }, 'Grau p(τ), rot p̄(τ), gestrichelt c·q(τ); Punkte = Würfe'));
+      svg.appendChild(el('text', { x: (L1 + R1) / 2, y: H - 4, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'τ, Fehler links von γ = ' + de(g, 1)));
+      const pf = Phi(g);
+      histogram(svg, acc, LO, HI, 28, t => t < g ? npdf(t, 0, 1) / pf : 0, 'τ der ' + acc.length + ' angenommenen Würfe');
+      const rate = acc.length / m;
+      $('#reject-rate').textContent = pct(rate); $('#reject-k').textContent = String(acc.length);
+      $('#reject-cmin').textContent = isFinite(cmin) ? de(cmin, 3) : 'keins (∞)'; $('#reject-cover').textContent = covered ? 'ja' : 'nein';
+      let msg;
+      if (!isFinite(cmin)) msg = 'Mit μ_q = ' + de(mu, 1) + ' > 0 fällt der Vorschlag am linken Rand schneller ab als p̄: Kein endliches c deckt die Hülle. Die Treffer sind verzerrt, egal wie groß c ist.';
+      else if (!covered) msg = 'c = ' + de(c, 2) + ' liegt unter dem kleinsten zulässigen c = ' + de(cmin, 3) + '. Die Hülle schneidet p̄ nahe der Schwelle; dort wird zu selten akzeptiert, und das Histogramm bleibt unter der Linie.';
+      else if (mu === 0 && c === 1) msg = 'Nominaler Vorschlag mit c = 1: Jeder Wurf ist ein Rollout, akzeptiert wird genau dann, wenn er ein Fehler ist. Erwartete Rate Φ(γ) = ' + pct(pf) + ', gemessen ' + pct(rate) + '.';
+      else msg = 'Gültige Hülle. Erwartete Akzeptanzrate Φ(γ)/c = ' + pct(pf / c) + ', gemessen ' + pct(rate) + '. Je enger c an ' + de(cmin, 3) + ' liegt, desto weniger Würfe gehen verloren.';
+      $('#reject-msg').textContent = msg;
+    };
+    ['g', 'mu', 'c', 'm'].forEach(i => $('#reject-' + i).addEventListener('input', draw));
+    $('#reject-again').addEventListener('click', () => { seed += 1; draw(); });
+    draw();
+  }
+
+  /* --- Labor 2: Metropolis-Hastings in 1-D, p = N(0,1), Fehler τ < −1 oder |τ| ≥ 2, Gaußkern mit Schrittweite σ --- */
+  const mh = $('#mh');
+  if (mh) {
+    const svg = $('#mh-svg'); let seed = 3; const K = 1000;
+    const LO = -4, HI = 4;
+    const draw = () => {
+      const two = $('#mh-two').checked, sg = +$('#mh-sigma').value, t0 = +$('#mh-start').value, burn = +$('#mh-burn').value, eps = +$('#mh-eps').value;
+      $('#mh-sigma-out').textContent = de(sg, 1); $('#mh-start-out').textContent = de(t0, 1); $('#mh-burn-out').textContent = String(burn); $('#mh-eps-out').textContent = de(eps, 2);
+      const isFail = t => two ? Math.abs(t) >= 2 : t < -1;
+      const dist = t => two ? Math.max(0, 2 - Math.abs(t)) : Math.max(0, t + 1);   // distance to the failure region
+      const weight = t => isFail(t) ? 1 : (eps > 0 ? Math.exp(-(dist(t) ** 2) / (2 * eps * eps)) : 0);
+      const pbar = t => weight(t) * npdf(t, 0, 1);
+      const r = mkRng(seed); const chain = [t0]; let acc = 0, first = -1;
+      let cur = t0, pc = pbar(cur);
+      if (isFail(cur)) first = 0;
+      for (let i = 1; i < K; i++) {
+        const prop = cur + sg * r.g(), pp = pbar(prop);
+        const ok = pc > 0 ? r() < pp / pc : pp > 0;
+        if (ok) { cur = prop; pc = pp; acc++; }
+        chain.push(cur);
+        if (first < 0 && isFail(cur)) first = i;
+      }
+      const kept = chain.slice(burn), fails = kept.filter(isFail), nonfail = kept.length - fails.length;
+      clear(svg);
+      const X = i => L1 + (R1 - L1) * i / (K - 1), Y = t => B - (B - T) * (clip(t, LO, HI) - LO) / (HI - LO);
+      // failure regions
+      if (two) { svg.appendChild(el('rect', { x: L1, y: T, width: R1 - L1, height: Y(2) - T, class: 's-fail', opacity: 0.35 })); svg.appendChild(el('rect', { x: L1, y: Y(-2), width: R1 - L1, height: B - Y(-2), class: 's-fail', opacity: 0.35 })); }
+      else svg.appendChild(el('rect', { x: L1, y: Y(-1), width: R1 - L1, height: B - Y(-1), class: 's-fail', opacity: 0.35 }));
+      if (burn > 0) svg.appendChild(el('rect', { x: L1, y: T, width: X(burn) - L1, height: B - T, class: 's-muted', opacity: 0.18 }));
+      let d = ''; chain.forEach((t, i) => { d += (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(t).toFixed(1); });
+      svg.appendChild(el('path', { d, class: 's-line', style: 'stroke:var(--accent);stroke-width:1' }));
+      // after-burn-in non-failures: hollow dots (they are discarded afterwards)
+      if (eps > 0) kept.forEach((t, j) => { if (!isFail(t) && j % 5 === 0) svg.appendChild(el('circle', { cx: X(burn + j).toFixed(1), cy: Y(t).toFixed(1), r: 2, fill: 'none', class: 's-line', style: 'stroke:var(--muted)' })); });
+      svg.appendChild(el('line', { x1: L1, y1: B, x2: R1, y2: B, class: 'axis' })); svg.appendChild(el('line', { x1: L1, y1: T, x2: L1, y2: B, class: 'axis' }));
+      [-4, -2, 0, 2, 4].forEach(v => svg.appendChild(el('text', { x: L1 - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 0))));
+      [0, 500, 1000].forEach(i => svg.appendChild(el('text', { x: X(Math.min(i, K - 1)), y: B + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(i))));
+      svg.appendChild(el('text', { x: L1, y: T - 4, class: 't-sm s-muted' }, 'Pfad der Kette τ über ' + K + ' Schritte' + (burn ? ', grau: Einbrennphase' : '')));
+      svg.appendChild(el('text', { x: (L1 + R1) / 2, y: H - 4, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Schritt'));
+      const pf = two ? 2 * Phi(-2) : Phi(-1);
+      histogram(svg, fails, LO, HI, 32, t => isFail(t) ? npdf(t, 0, 1) / pf : 0, fails.length + ' Fehler nach der Einbrennphase');
+      // readouts
+      let ac = 1; if (kept.length > 2) { const mean = kept.reduce((a, b) => a + b, 0) / kept.length; let num = 0, den = 0; for (let j = 0; j < kept.length; j++) { den += (kept[j] - mean) ** 2; if (j) num += (kept[j] - mean) * (kept[j - 1] - mean); } ac = den > 0 ? num / den : 1; }
+      const rate = acc / (K - 1);
+      $('#mh-acc').textContent = pct(rate);
+      $('#mh-first').textContent = first < 0 ? 'nie' : String(first);
+      $('#mh-ac').textContent = de(ac, 2);
+      $('#mh-right').textContent = two ? (fails.length ? pct(fails.filter(t => t >= 2).length / fails.length) : '–') : '–';
+      let msg;
+      if (first < 0) msg = 'Die Kette hat in ' + K + ' Schritten keinen Fehler erreicht. Ohne Glättung ist p̄ am Start 0, und jeder Vorschlag muss die Fehlerregion in einem Sprung treffen. Startpunkt näher an den Fehler setzen oder ε erhöhen.';
+      else if (two && eps === 0 && fails.length) { const rr = fails.filter(t => t >= 2).length / fails.length; msg = (rr === 0 || rr === 1) ? 'Alle Fehler liegen in einer Mode. Der Sprung von einer Flanke zur anderen braucht einen Vorschlag über mehr als 4 Einheiten; mit σ = ' + de(sg, 1) + ' ist das praktisch ausgeschlossen (bei σ = 1 etwa 1,3·10⁻⁵ pro Schritt).' : 'Beide Moden sind besetzt, was bei großer Schrittweite gelegentlich gelingt. Der Anteil ' + pct(rr) + ' rechts ist aber Zufall der Kette, nicht die wahren 50 %.'; }
+      else if (eps > 0) msg = 'Geglättete Kette: ' + nonfail + ' der ' + kept.length + ' Glieder nach der Einbrennphase sind keine Fehler (hohle Punkte) und werden weggeworfen. Die ' + fails.length + ' übrigen sind exakte Stichproben der Fehlerverteilung, auch wenn ε die Lücke überbrückt hat.';
+      else if (rate < 0.15) msg = 'Akzeptanzrate ' + pct(rate) + ': Die Schrittweite σ = ' + de(sg, 1) + ' ist groß, die meisten Vorschläge landen außerhalb der Fehlerregion oder in dünner Dichte. Der Pfad zeigt lange waagerechte Stücke.';
+      else if (rate > 0.85) msg = 'Akzeptanzrate ' + pct(rate) + ' bei Autokorrelation ' + de(ac, 2) + ': Die Kette kriecht. Fast alles wird angenommen, aber benachbarte Glieder sind fast gleich, und ' + K + ' Schritte erkunden nur ein Stück der Fehlerregion.';
+      else msg = 'Erster Fehler im Schritt ' + first + '. ' + (burn > first ? 'Die Einbrennphase deckt ihn ab, das Histogramm enthält nur Glieder aus der Fehlerregion.' : 'Glieder vor dem ersten Fehler hängen am Start; eine Einbrennphase über ' + first + ' würde sie aus dem Histogramm nehmen.') + ' Autokorrelation ' + de(ac, 2) + ': Ausdünnen macht daraus annähernd unabhängige Stichproben.';
+      $('#mh-msg').textContent = msg;
+    };
+    ['sigma', 'start', 'burn', 'eps'].forEach(i => $('#mh-' + i).addEventListener('input', draw));
+    $('#mh-two').addEventListener('change', draw);
+    $('#mh-again').addEventListener('click', () => { seed += 1; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

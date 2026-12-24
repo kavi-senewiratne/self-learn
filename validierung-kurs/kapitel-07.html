@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 7 · Fehlerwahrscheinlichkeit schätzen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="7">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-06.html">← Kapitel 6</a> · <span class="eyebrow">Kapitel 7 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Stichprobenbasierte Verfahren</span>
+    <h1>Fehlerwahrscheinlichkeit schätzen</h1>
+    <p class="lead">Kapitel 4 bis 6 haben Fehler gesucht und die Verteilung über Fehler beschrieben. Jetzt kommt die Zahl, die eine Zulassung braucht: Wie wahrscheinlich ist ein Fehler überhaupt? Für seltene Fehler reicht einfaches Zählen nicht. Dieses Kapitel zeigt, wie Importance Sampling und seine adaptiven Verwandten die Zahl mit weit weniger Simulationen liefern, und wo sie schiefgehen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Die Fehlerwahrscheinlichkeit <span class="m">p<sub>fail</sub></span> ist ein Erwartungswert: der Anteil der Trajektorien aus <span class="m">p(τ)</span>, die die Spezifikation verletzen. <b>Direkt schätzen</b> heißt simulieren und zählen. Das ist unverzerrt, aber bei seltenen Fehlern braucht es Milliarden Läufe.</span></li>
+      <li><span class="n">2</span><span>Null beobachtete Fehler heißen nicht null Risiko. Die <b>bayesianische Schätzung</b> mit einer Beta-Verteilung liefert eine Aussage wie „mit 95 % Sicherheit unter 3 %“, und die <b>Dreierregel</b> fasst sie zusammen: nach m fehlerfreien Läufen liegt <span class="m">p<sub>fail</sub></span> etwa unter <span class="m">3/m</span>.</span></li>
+      <li><span class="n">3</span><span><b>Importance Sampling</b> <span class="en">(importance sampling)</span> zieht Trajektorien aus einer Vorschlagsverteilung <span class="m">q(τ)</span>, die Fehler häufiger erzeugt, und korrigiert jede mit dem Gewicht <span class="m">p(τ)/q(τ)</span>. Die beste Vorschlagsverteilung ist die Fehlerverteilung selbst, und genau die kennt man nicht.</span></li>
+      <li><span class="n">4</span><span><b>Adaptive Verfahren</b> nähern sich ihr schrittweise: die Kreuzentropie-Methode mit einer Verteilung, Population Monte Carlo mit vielen, sequentielles Monte Carlo ohne parametrische Form, Multilevel Splitting mit einer Kette bedingter Wahrscheinlichkeiten.</span></li>
+      <li><span class="n">5</span><span>Jede Variante kann <b>still falsch</b> werden: Deckt <span class="m">q</span> einen Teil der Fehler nicht ab, ist die Schätzung zu niedrig, ohne dass eine Fehlermeldung kommt. Die effektive Stichprobengröße <span class="en">(effective sample size, ESS)</span> ist der Rauchmelder dafür.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Vom Zählen zur Fehlerverteilung: Direktschätzung, Importance Sampling, adaptive und nichtparametrische Verfahren">
+        <defs><marker id="k7a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="150" height="90" rx="8" class="s-box"/><text x="85" y="66" text-anchor="middle" class="t-sm s-muted">ABSCHNITT 7.1</text><text x="85" y="88" text-anchor="middle" class="t-b">Direkt schätzen</text><text x="85" y="108" text-anchor="middle" class="t-sm">ziehen aus p(τ), zählen</text>
+        <rect x="200" y="40" width="170" height="90" rx="8" class="s-acc"/><text x="285" y="66" text-anchor="middle" class="t-sm s-muted">ABSCHNITT 7.2 UND 7.3</text><text x="285" y="88" text-anchor="middle" class="t-b">Importance Sampling</text><text x="285" y="108" text-anchor="middle" class="t-sm">ziehen aus q(τ), gewichten</text>
+        <rect x="410" y="40" width="170" height="90" rx="8" class="s-acc"/><text x="495" y="66" text-anchor="middle" class="t-sm s-muted">ABSCHNITT 7.4</text><text x="495" y="88" text-anchor="middle" class="t-b">q(τ) adaptieren</text><text x="495" y="108" text-anchor="middle" class="t-sm">Kreuzentropie, PMC</text>
+        <rect x="620" y="40" width="170" height="90" rx="8" class="s-safe"/><text x="705" y="66" text-anchor="middle" class="t-sm s-muted">ABSCHNITT 7.5 BIS 7.7</text><text x="705" y="88" text-anchor="middle" class="t-b">ohne Verteilungsform</text><text x="705" y="108" text-anchor="middle" class="t-sm">SMC, Brücken, Splitting</text>
+        <path d="M160 85 L198 85" class="s-line" marker-end="url(#k7a)"/><path d="M370 85 L408 85" class="s-line" marker-end="url(#k7a)"/><path d="M580 85 L618 85" class="s-line" marker-end="url(#k7a)"/>
+        <rect x="200" y="160" width="590" height="50" rx="8" class="s-fail"/><text x="495" y="181" text-anchor="middle" class="t-b">Ziel aller Vorschlagsverteilungen: die Fehlerverteilung p(τ | τ ∉ ψ)</text><text x="495" y="200" text-anchor="middle" class="t-sm">unbekannt, weil ihre Normierung genau p_fail ist</text>
+        <path d="M285 130 L285 158" class="s-line" marker-end="url(#k7a)"/><path d="M495 130 L495 158" class="s-line" marker-end="url(#k7a)"/><path d="M705 130 L705 158" class="s-line" marker-end="url(#k7a)"/>
+        <text x="85" y="160" text-anchor="middle" class="t-sm s-muted">Grundlinie: Varianz</text><text x="85" y="177" text-anchor="middle" class="t-sm s-muted">p(1 − p)/m, bei seltenen</text><text x="85" y="194" text-anchor="middle" class="t-sm s-muted">Fehlern unbezahlbar</text>
+      </svg>
+      </div>
+      <figcaption>Alle Verfahren rechts von der Direktschätzung versuchen, aus einer Verteilung nahe der Fehlerverteilung zu ziehen. Je näher sie kommen, desto kleiner die Varianz der Schätzung, bis hin zu null bei der Fehlerverteilung selbst.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel verteilt sich auf zwei Vorlesungen. <a href="https://www.youtube.com/watch?v=mzl8uer5qUc&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 8 auf YouTube</b></a> ab Minute 19:44 (davor endet Kapitel 6 mit der Glättung) und <a href="https://www.youtube.com/watch?v=qspZyUkolbA&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 9 auf YouTube</b></a> (ganz). Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="mzl8uer5qUc"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 8 im Überblick (ab Minute 19)<span class="oneline">„Importance Sampling“, 13 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=1184s" data-v="mzl8uer5qUc" data-t="1184"><span class="t">19:44</span></a><span><b>Wo wir stehen.</b> Erst Fehler finden (Falsifikation, Projekt 1), dann aus der Verteilung über Fehler ziehen, jetzt ein Schritt weiter: die Fehlerwahrscheinlichkeit beziffern. Die Normierungskonstante der Fehlerverteilung ist genau diese Zahl.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=1250s" data-v="mzl8uer5qUc" data-t="1250"><span class="t">20:50</span></a><span><b>Definition.</b> <span class="m">p<sub>fail</sub></span> ist der Erwartungswert der Indikatorfunktion „Trajektorie verletzt <span class="m">ψ</span>“ unter der nominalen Trajektorienverteilung. Plan der beiden Vorlesungen: Direktschätzung, dann Importance Sampling als Verbesserung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=1409s" data-v="mzl8uer5qUc" data-t="1409"><span class="t">23:29</span></a><span><b>Direktschätzung in zwei Schritten.</b> Rollouts aus dem nominalen System ziehen, dann jeden mit 0 oder 1 bewerten. Das ergibt einen Datensatz einer Bernoulli-Verteilung, deren Parameter per Maximum Likelihood oder bayesianisch gelernt wird, wie in Kapitel 2.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=1601s" data-v="mzl8uer5qUc" data-t="1601"><span class="t">26:41</span></a><span><b>Drei Gütekriterien.</b> Unverzerrt: Erwartungswert gleich Wahrheit. Konsistent: Grenzwert bei unendlich vielen Stichproben gleich Wahrheit. Varianz: wie stark die Schätzung streut. Die Beispiele im Buch zeigen, dass die drei unabhängig voneinander gelten können.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=1865s" data-v="mzl8uer5qUc" data-t="1865"><span class="t">31:05</span></a><span><b>Varianz der Direktschätzung.</b> Bernoulli-Varianz geteilt durch m. Damit lässt sich ausrechnen, wie viele Stichproben für einen Variationskoeffizienten von 0,1 nötig sind: bei <span class="m">p<sub>fail</sub> = 10⁻⁷</span> etwa eine Milliarde.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=2066s" data-v="mzl8uer5qUc" data-t="2066"><span class="t">34:26</span></a><span><b>Kollisionsvermeidung und null Fehler.</b> Bei 8 Fehlern in 50 Rollouts schätzt Maximum Likelihood 0,16. Wird das Wahrnehmungsrauschen klein, sieht man keinen Fehler mehr, und der Schätzer meldet null. Das ist nicht die Antwort, die man will.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=2131s" data-v="mzl8uer5qUc" data-t="2131"><span class="t">35:31</span></a><span><b>Zurück zu den Frisbees.</b> Dieselbe Beta-Posterior wie in Kapitel 2: gleichverteilter Prior, Likelihood aus Fehlern und Nicht-Fehlern, Posterior Beta<span class="m">(1 + n, 1 + m − n)</span>. Mit null Fehlern bleibt eine Verteilung, die bei null am höchsten ist, aber nicht null sagt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=2293s" data-v="mzl8uer5qUc" data-t="2293"><span class="t">38:13</span></a><span><b>Aussagen aus der Posterior.</b> „Wie sicher bin ich, dass <span class="m">p<sub>fail</sub></span> unter 1 % liegt?“ ist eine Fläche unter der Posterior. Bei 100 fehlerfreien Rollouts sind es nur 64 %; für 95 % Sicherheit muss man die Schwelle auf etwa 3 % anheben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=2460s" data-v="mzl8uer5qUc" data-t="2460"><span class="t">41:00</span></a><span><b>Idee des Importance Sampling.</b> Direktschätzung zieht aus <span class="m">p</span> und zählt. Importance Sampling zieht aus einer Vorschlagsverteilung <span class="m">q</span>, die Fehler öfter erzeugt, und muss dann korrigieren, weil die Fehlerrate unter <span class="m">q</span> nicht die gesuchte ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=2870s" data-v="mzl8uer5qUc" data-t="2870"><span class="t">47:50</span></a><span><b>Herleitung der Gewichte.</b> Erwartungswert unter <span class="m">p</span> umschreiben als Erwartungswert unter <span class="m">q</span>, indem man mit <span class="m">q/q</span> erweitert. Der Quotient <span class="m">p/q</span> heißt Importance-Gewicht; der Schätzer bleibt unverzerrt. Diskussion aus dem Hörsaal: Was ist „nominal“ im Straßenverkehr von New York um 2 Uhr nachts?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=3335s" data-v="mzl8uer5qUc" data-t="3335"><span class="t">55:35</span></a><span><b>Demo: Vorschlag verschieben.</b> Der Mittelwert der Gaußverteilung wandert nach links zur Fehlerschwelle, und die Fehlerkurve der Schätzung sinkt sichtbar unter die der Direktschätzung. Die Streuung der Schätzungen wird kleiner.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=3663s" data-v="mzl8uer5qUc" data-t="3663"><span class="t">61:03</span></a><span><b>Zu weit ist auch falsch.</b> Ein Vorschlag, der nur noch Fehler weit links zieht, hat kleine Gewichte und große Varianz. Die effektive Stichprobengröße zeigt beides. Danach die Varianzformel des Schätzers und die Frage, welches <span class="m">q</span> sie minimiert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=mzl8uer5qUc&t=3998s" data-v="mzl8uer5qUc" data-t="3998"><span class="t">66:38</span></a><span><b>Die optimale Vorschlagsverteilung.</b> Es ist die Fehlerverteilung, und die kennt man nicht. Ein Vorschlag muss sich ziehen und normiert auswerten lassen. Erster Ausweg: Fehlerstichproben per MCMC aus Kapitel 6 ziehen und eine Gaußverteilung daran anpassen; der Träger von <span class="m">q</span> muss den der Fehler abdecken.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 9 im Überblick<span class="oneline">„Adaptive Importance Sampling“, 14 Zeitmarken. Kreuzentropie, MIS, PMC, SMC und die Normierungskonstanten.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=37s" data-v="qspZyUkolbA" data-t="37"><span class="t">0:37</span></a><span><b>Wiederholung.</b> Direktschätzung zieht aus der nominalen Verteilung; Importance Sampling zieht aus einem Vorschlag, der mehr Fehler erzeugt, und gewichtet mit <span class="m">p/q</span>. Alles Weitere dreht sich um die Wahl von <span class="m">q</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=166s" data-v="qspZyUkolbA" data-t="166"><span class="t">2:46</span></a><span><b>Das Standardbeispiel.</b> Eine Gaußverteilung, Fehler bei <span class="m">τ &lt; −2</span>. Aufgetragen wird der Schätzfehler über der Stichprobenzahl, mit Streuband; tiefer und schmaler ist besser.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=262s" data-v="qspZyUkolbA" data-t="262"><span class="t">4:22</span></a><span><b>Varianz null.</b> Setzt man die Fehlerverteilung als Vorschlag ein, wird die Varianz des Schätzers null. Ihre Normierungskonstante ist aber gerade <span class="m">p<sub>fail</sub></span>. Alle Verfahren des Tages suchen einen Vorschlag möglichst nah daran, dessen Dichte man kennt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=459s" data-v="qspZyUkolbA" data-t="459"><span class="t">7:39</span></a><span><b>Vorschlag von Hand oder aus Fehlerstichproben.</b> Von Hand entwerfen, wie in Projekt 1, oder Fehler per MCMC ziehen und eine Verteilung daran anpassen. Das kommt der optimalen Vorschlagsverteilung nahe, kostet aber zuerst die Fehlersuche.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=723s" data-v="qspZyUkolbA" data-t="723"><span class="t">12:03</span></a><span><b>Kreuzentropie-Methode, Schritt 1.</b> Statt teurer Fehlerstichproben: aus einer leichten Verteilung ziehen, Nicht-Fehler bekommen Gewicht null, an die gewichteten Fehler eine neue Verteilung anpassen. Unter dem nominalen Vorschlag sind alle Gewichte gleich.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=1217s" data-v="qspZyUkolbA" data-t="1217"><span class="t">20:17</span></a><span><b>Warum „adaptiv“.</b> Kleine Sprünge statt eines großen: Vorschlag ziehen, Robustheit auswerten, Schwelle <span class="m">γ</span> als Quantil setzen, Elite gewichten, anpassen, wiederholen. Sobald <span class="m">γ</span> unter null fällt, sind genug echte Fehler da.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=1744s" data-v="qspZyUkolbA" data-t="1744"><span class="t">29:04</span></a><span><b>Kreuzentropie in 2D.</b> Nominale Gaußverteilung im Ursprung, Fehler in einer Ecke; die Vorschlagsverteilung wandert über die Iterationen in die Ecke.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=1840s" data-v="qspZyUkolbA" data-t="1840"><span class="t">30:40</span></a><span><b>Mehrere Vorschläge (MIS).</b> Für Unentschlossene: mehrere Vorschlagsverteilungen, je ein Teil der Stichproben aus jeder. Standard-MIS gewichtet jede Stichprobe mit der Dichte ihres eigenen Vorschlags.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=1971s" data-v="qspZyUkolbA" data-t="1971"><span class="t">32:51</span></a><span><b>Die zweite Gewichtung.</b> Deterministische Mischung: im Nenner steht die Mischverteilung aller Vorschläge. Beide Gewichtungen sind gültig; die Dozentin brauchte selbst einen Moment, bis es sich im Kopf setzte.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=2364s" data-v="qspZyUkolbA" data-t="2364"><span class="t">39:24</span></a><span><b>Population Monte Carlo.</b> Dieselbe Adaptionsidee für MIS: eine Population von Vorschlägen über dem ganzen Raum verteilen, ziehen, gewichten, neu ziehen (Resampling), Vorschläge um die überlebenden Stichproben legen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=2767s" data-v="qspZyUkolbA" data-t="2767"><span class="t">46:07</span></a><span><b>Sequentielles Monte Carlo.</b> PMC hält noch explizite Verteilungen um jede Stichprobe. SMC verzichtet darauf: Zwischenverteilungen zwischen nominal und Fehler durch Glättung oder Schwellen, die Stichproben wandern per MCMC von einer zur nächsten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=3455s" data-v="qspZyUkolbA" data-t="3455"><span class="t">57:35</span></a><span><b>Die Schätzung aus den Pfaden.</b> Jeder Pfad einer Stichprobe durch die Zwischenverteilungen bekommt ein Produkt aus Gewichten; der Mittelwert über die Pfade schätzt <span class="m">p<sub>fail</sub></span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=3617s" data-v="qspZyUkolbA" data-t="3617"><span class="t">60:17</span></a><span><b>Das Pendel in 50 Dimensionen.</b> Jede Stichprobe ist eine ganze Störfolge; mit einer Folge von <span class="m">ε</span> wandern die Trajektorien langsam in den Fehlerbereich.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=qspZyUkolbA&t=3650s" data-v="qspZyUkolbA" data-t="3650"><span class="t">60:50</span></a><span><b>Der große Rahmen.</b> Importance Sampling ist ein Spezialfall des Verhältnisses zweier Normierungskonstanten. Fortgeschrittener Stoff; die persönliche Pointe zu Abbildung 7.12 folgt ab 62:31.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 7, Seiten 159 bis 202. Die Vorlesung streift Umbrella- und Bridge-Sampling (Abschnitt 7.6) nur und lässt Multilevel Splitting (Abschnitt 7.7) aus.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/10-failure-probability/index.html"><a href="folien/lectures/10-failure-probability/index.html">Lecture 09/10 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 09/10 „Failure Probability“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/10-failure-probability/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Direkt schätzen: simulieren und zählen<span class="oneline">Der naheliegende Schätzer, seine Varianz, und warum null Fehler nicht null Risiko heißt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Fehlerwahrscheinlichkeit ist der Anteil aller Trajektorien, die die Spezifikation <span class="m">ψ</span> verletzen, gewichtet mit ihrer Wahrscheinlichkeit unter dem nominalen System:</p>
+        <span class="eq">p<sub>fail</sub> = E<sub>τ∼p</sub>[ 1{τ ∉ ψ} ]</span>
+        <p>Die direkte Schätzung <span class="en">(direct estimation)</span> macht genau das, was die Formel sagt: m Rollouts ziehen, zählen, wie viele davon Fehler sind, und teilen.</p>
+        <span class="eq">p̂<sub>fail</sub> = n / m</span>
+        <p>Das ist der Maximum-Likelihood-Schätzer einer Bernoulli-Verteilung aus Kapitel 2. Er ist <b>unverzerrt</b> <span class="en">(unbiased)</span> und <b>konsistent</b> <span class="en">(consistent)</span>. Sein Problem ist die Varianz:</p>
+        <span class="eq">Var[p̂<sub>fail</sub>] = p<sub>fail</sub>(1 − p<sub>fail</sub>) / m</span>
+        <p>Die Varianz sinkt mit m, aber für seltene Fehler ist sie im Verhältnis zur gesuchten Zahl riesig. Ein Zahlenbeispiel aus Vorlesung 8, Variationskoeffizient (Standardabweichung durch Mittelwert) soll 0,1 sein:</p>
+        <ul>
+          <li><span class="m">p<sub>fail</sub> = 0,1</span>: etwa 900 Rollouts</li>
+          <li><span class="m">p<sub>fail</sub> = 10⁻³</span>: etwa 100 000 Rollouts</li>
+          <li><span class="m">p<sub>fail</sub> = 10⁻⁷</span>: etwa 10⁹ Rollouts, eine Milliarde</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/bsp-7-1.svg" alt="Drei kleine Diagramme der Schätzung über m: eine Kurve, die von oben an die Wahrheit heranläuft; ein konstantes Band um die Wahrheit; ein Band, das mit m schmaler wird" loading="lazy" style="max-width:584px"><figcaption><b>Beispiel 7.1</b> aus dem Buch: drei Schätzer über der Stichprobenzahl m. Links verzerrt, aber konsistent (läuft erst für großes m an die Wahrheit heran). Mitte unverzerrt, aber nicht konsistent (das Streuband bleibt gleich breit). Rechts unverzerrt und konsistent, die Varianz sinkt mit m. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/bsp-7-2.svg" alt="Schätzung der Fehlerwahrscheinlichkeit der Gitterwelt über m bis 5000, mit einem Streuband aus zehn Durchläufen, das mit m schmaler wird" loading="lazy" style="max-width:453px"><figcaption><b>Beispiel 7.2</b> aus dem Buch: zehn Durchläufe der direkten Schätzung in der Gitterwelt. Der Mittelwert über die Durchläufe (Linie) pendelt sich ein, das Streuband (Standardabweichung) wird mit m schmaler, wie Gleichung 7.3 verspricht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Null Fehler gesehen: die bayesianische Schätzung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nach 100 fehlerfreien Rollouts meldet Maximum Likelihood <span class="m">p̂<sub>fail</sub> = 0</span>. Niemand glaubt das. Die bayesianische Schätzung aus Kapitel 2 behält stattdessen eine Verteilung über <span class="m">p<sub>fail</sub></span>. Mit einem gleichverteilten Prior Beta(1, 1) und <span class="m">n</span> Fehlern in m Rollouts gilt:</p>
+            <span class="eq">p(p<sub>fail</sub> | Daten) = Beta(1 + n, 1 + m − n)</span>
+            <p>Daraus lassen sich Punktschätzungen und Sicherheitsaussagen ablesen:</p>
+            <ul>
+              <li>Erwartungswert von Beta<span class="m">(α, β)</span>: <span class="m">α / (α + β)</span>; mit null Fehlern in 100 Rollouts also 1/102 ≈ 0,0098</li>
+              <li>Modus: <span class="m">(α − 1) / (α + β − 2)</span>, hier 0, dasselbe wie Maximum Likelihood</li>
+              <li>„Wie sicher bin ich, dass <span class="m">p<sub>fail</sub> &lt; 0,01</span>?“ ist die Fläche der Posterior links von 0,01, also die Verteilungsfunktion an der Stelle 0,01</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-7-1.svg" alt="Fünf Beta-Dichten über p_fail: flacher Prior, 1 Rollout ohne Fehler, 5 Rollouts mit 1 Fehler, 10 Rollouts mit 1 Fehler, 100 Rollouts mit 15 Fehlern, die letzte ein schmaler Gipfel bei 0,15" loading="lazy" style="max-width:550px"><figcaption><b>Abbildung 7.1</b> aus dem Buch: die Posterior über <span class="m">p<sub>fail</sub></span> mit wachsenden Daten. Vom flachen Prior über eine fallende Gerade (1 Rollout, 0 Fehler) bis zum schmalen Gipfel bei 0,15 nach 100 Rollouts mit 15 Fehlern. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Beispiel 7.3 nachgerechnet</b><p>100 Rollouts, kein Fehler, Posterior Beta(1, 101). Die Verteilungsfunktion von Beta<span class="m">(1, β)</span> an der Stelle <span class="m">x</span>:</p><span class="eq">F(x) = 1 − (1 − x)<sup>β</sup></span>
+            <ul>
+              <li>Sicherheit, dass <span class="m">p<sub>fail</sub> &lt; 0,01</span>: 1 − 0,99¹⁰¹ = 0,638, also nur 64 %</li>
+              <li>Schwelle für 95 % Sicherheit: <span class="m">(1 − δ)¹⁰¹ = 0,05</span> ergibt <span class="m">δ = 0,0292</span>, also „unter 3 %“</li>
+              <li>Für 78 % Sicherheit bei der Schwelle 0,01 braucht es 150 fehlerfreie Rollouts: 1 − 0,99¹⁵⁰ = 0,779</li>
+            </ul></div>
+            <figure class="book"><img src="bilder/buch/bsp-7-3.svg" alt="Zweimal dieselbe fallende Beta-Dichte; links ist die Fläche bis 0,01 eingefärbt und mit 0,64 beschriftet, rechts die Fläche bis etwa 0,03 mit 0,95" loading="lazy" style="max-width:563px"><figcaption><b>Beispiel 7.3</b> aus dem Buch: die Posterior Beta(1, 101) nach 100 fehlerfreien Rollouts. Links die Fläche unter 0,01 (64 %), rechts die Schwelle, unter der 95 % der Masse liegen (etwa 0,029). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Dieselbe Rechnung mit 10 000 fehlerfreien Flugbegegnungen (Übung 7.4 im Buch): Das 99 %-Quantil von Beta(1, 10 001) liegt bei 0,00046. Zehntausend saubere Läufe reichen also für „unter 5 · 10⁻⁴ mit 99 % Sicherheit“, nicht für 10⁻⁷.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Varianz, Variationskoeffizient und die Dreierregel</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Varianz einer Bernoulli-Variablen mit Parameter <span class="m">p</span> ist <span class="m">p(1 − p)</span>. Der Mittelwert von m unabhängigen Kopien hat die Varianz durch m. Der Variationskoeffizient <span class="en">(coefficient of variation)</span> des Schätzers, Übung 7.2 im Buch, ist deshalb:</p>
+            <span class="eq">CV = √(p(1 − p)/m) / p = √((1 − p) / (p·m))</span>
+            <p>Für festes m wächst er, je seltener der Fehler; für festes <span class="m">p</span> fällt er nur mit <span class="m">1/√m</span>. Wer <span class="m">p</span> um den Faktor 10 verkleinert, braucht zehnmal so viele Rollouts für dieselbe relative Genauigkeit.</p>
+            <figure class="book"><img src="bilder/buch/ue-7-2.svg" alt="Zwei fallende Kurven des Variationskoeffizienten: links über p_fail bei m = 100, rechts über m bei p_fail = 0,01" loading="lazy" style="max-width:532px"><figcaption><b>Lösungsbild zu Übung 7.2</b> aus dem Buch: der Variationskoeffizient der direkten Schätzung. Links für <span class="m">m = 100</span> über <span class="m">p<sub>fail</sub></span>: bei seltenen Fehlern explodiert er. Rechts für <span class="m">p<sub>fail</sub> = 0,01</span> über m: er fällt nur langsam. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Dreierregel.</b> Ohne Prior geht es auch frequentistisch (Übung 7.3 im Buch). Beobachtet man in m Rollouts keinen Fehler, obwohl <span class="m">p<sub>fail</sub> = δ</span> wahr wäre, hat das die Wahrscheinlichkeit <span class="m">(1 − δ)</span>ᵐ. Die Clopper-Pearson-Schranke setzt sie auf 5 %:</p>
+            <span class="eq">(1 − δ)<sup>m</sup> = 0,05  ⇒  δ = 1 − 0,05<sup>1/m</sup> ≈ −ln(0,05)/m ≈ 3/m</span>
+            <ul>
+              <li><span class="m">m = 100</span>: <span class="m">δ = 0,0295</span>, dasselbe wie die Bayes-Rechnung oben (bei gleichverteiltem Prior fallen beide zusammen)</li>
+              <li><span class="m">m = 300</span>: <span class="m">δ ≈ 0,01</span>. 300 saubere Läufe für „unter 1 % mit 95 % Sicherheit“</li>
+              <li>Hoeffding-Ungleichung als dritte Variante, bei <span class="m">m = 100</span> schon 0,122, also viermal lockerer:<span class="eq">δ = √(ln(1/0,05) / (2m))</span></li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/ue-7-3.svg" alt="Drei fallende Schranken für p_fail über m bis 100: Hoeffding oben, Bayes und Clopper-Pearson darunter fast gleich" loading="lazy" style="max-width:384px"><figcaption><b>Lösungsbild zu Übung 7.3</b> aus dem Buch: die 95 %-Schranke für <span class="m">p<sub>fail</sub></span> nach m fehlerfreien Rollouts. Bayes (gleichverteilter Prior) und Clopper-Pearson liegen fast aufeinander, Hoeffding ist deutlich konservativer. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Unverzerrtheit der direkten Schätzung (Übung 7.1) ist eine Zeile: Der Erwartungswert von <span class="m">n/m</span> ist der Mittelwert von m Erwartungswerten der Indikatorfunktion, und jeder davon ist <span class="m">p<sub>fail</sub></span>.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Importance Sampling: woanders ziehen, richtig gewichten<span class="oneline">Aus einer Verteilung ziehen, die Fehler häufiger erzeugt, und die Verzerrung mit Gewichten zurücknehmen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Idee: Nicht aus <span class="m">p(τ)</span> ziehen, sondern aus einer Vorschlagsverteilung <span class="en">(proposal distribution)</span> <span class="m">q(τ)</span>, unter der Fehler häufig sind. Dann wäre der Anteil der Fehler zu hoch. Die Korrektur ist ein Gewicht pro Stichprobe:</p>
+        <span class="eq">p<sub>fail</sub> = E<sub>τ∼p</sub>[1{τ ∉ ψ}] = E<sub>τ∼q</sub>[ 1{τ ∉ ψ} · p(τ)/q(τ) ]</span>
+        <span class="eq">p̂<sub>fail</sub> = (1/m) Σ<sub>i</sub> w<sub>i</sub> · 1{τ<sub>i</sub> ∉ ψ},   w<sub>i</sub> = p(τ<sub>i</sub>) / q(τ<sub>i</sub>)</span>
+        <p>Eine Trajektorie, die unter <span class="m">q</span> häufig, unter <span class="m">p</span> aber selten ist, zählt wenig. Umgekehrt zählt sie viel. Der Schätzer ist weiterhin unverzerrt (Übung 7.5). Man braucht dafür zwei Dinge: Stichproben aus <span class="m">q</span> und die <b>normierten</b> Dichten <span class="m">p</span> und <span class="m">q</span>. Deshalb taugt die Fehlerverteilung aus Kapitel 6 nicht direkt als <span class="m">q</span>: Ihre Normierung ist <span class="m">p<sub>fail</sub></span> selbst.</p>
+        <figure class="book"><img src="bilder/buch/fig-7-2.svg" alt="Schwarze Gaußglocke p(τ) um 0 und eine rote, viel schmalere und höhere Fehlerverteilung links von −2" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 7.2</b> aus dem Buch: das Standardbeispiel des Kapitels. Nominale Verteilung <span class="m">N(0, 1)</span> (schwarz), Fehler bei <span class="m">τ &lt; −2</span>. Die Fehlerverteilung (rot) ist die abgeschnittene und neu normierte Flanke. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-031.webp" alt="Folie 31: links Direktschätzung mit Stichproben aus p und Zählen, rechts Importance Sampling mit Stichproben aus q und gewichteter Summe" loading="lazy"><figcaption><b>Folie 31</b>: beide Schätzer nebeneinander. Links ziehen aus <span class="m">p</span> und den Anteil der Fehler nehmen, rechts ziehen aus <span class="m">q</span> und jede Fehlertrajektorie mit <span class="m">p/q</span> gewichten. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Direktschätzung gegen Importance Sampling<span class="oneline">Verschiebe die Vorschlagsverteilung und sieh, wann die Schätzung besser wird und wann sie kippt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="is">
+              <div class="controls">
+                <label for="is-p">wahre Fehlerwahrscheinlichkeit = <output id="is-p-out">10⁻³</output><input id="is-p" type="range" min="1" max="5" step="0.5" value="3"></label>
+                <label for="is-m">Stichproben m = <output id="is-m-out">500</output><input id="is-m" type="range" min="100" max="3000" step="100" value="500"></label>
+                <label for="is-mu">Mittelwert von <span class="m">q</span> = <output id="is-mu-out">−1</output><input id="is-mu" type="range" min="-6" max="0" step="0.1" value="-1"></label>
+                <label for="is-sd">Breite von <span class="m">q</span> = <output id="is-sd-out">1</output><input id="is-sd" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+                <button type="button" id="is-again">Neu würfeln</button>
+              </div>
+              <div class="fig"><svg id="is-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Nominale Verteilung, Vorschlagsverteilung, Fehlerbereich und die gezogenen Stichproben mit ihren Gewichten"></svg></div>
+              <div class="readout">
+                <div><b id="is-direct">0</b><span>direkt: <span class="m">n/m</span></span></div>
+                <div><b id="is-est">0</b><span>Importance Sampling</span></div>
+                <div><b id="is-se">0</b><span>Standardfehler IS</span></div>
+                <div><b id="is-ess">0</b><span>effektive Stichprobengröße</span></div>
+                <div><b id="is-wmax">0</b><span>Anteil des größten Gewichts</span></div>
+                <div><b id="is-true">0</b><span>wahr</span></div>
+              </div>
+              <p id="is-msg" class="en"></p>
+            </div>
+            <p>Das Modell ist das Standardbeispiel: <span class="m">p = N(0, 1)</span>, Fehler, sobald <span class="m">τ</span> unter eine Schwelle fällt, die aus der gewählten Fehlerwahrscheinlichkeit folgt. <span class="m">q</span> ist eine Gaußverteilung, die du verschiebst und verbreiterst. Drei Dinge lohnen sich: (1) Bei 10⁻⁵ und 500 Stichproben sieht die Direktschätzung nie einen Fehler. (2) Schiebe <span class="m">q</span> auf die Schwelle: Der Standardfehler fällt, die effektive Stichprobengröße steigt. (3) Schiebe <span class="m">q</span> weit links an die Wand und mache sie schmal: Fast jede Stichprobe ist ein Fehler, aber ein einzelnes Gewicht dominiert, und die Schätzung springt beim Neuwürfeln.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die beste Vorschlagsverteilung und wie man ihr nahekommt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Welches <span class="m">q</span> minimiert die Varianz? Die Antwort steht im Buch als Gleichung 7.16: die Fehlerverteilung selbst.</p>
+            <span class="eq">q*(τ) = 1{τ ∉ ψ} · p(τ) / p<sub>fail</sub> = p(τ | τ ∉ ψ)</span>
+            <p>Unter ihr ist jede Stichprobe ein Fehler und jedes Gewicht genau <span class="m">p<sub>fail</sub></span>. Die Varianz ist null, eine einzige Stichprobe würde reichen. Nur: Um <span class="m">q*</span> auszuwerten, bräuchte man <span class="m">p<sub>fail</sub></span>, die gesuchte Zahl. Alle Verfahren ab hier bauen Vorschläge, die <span class="m">q*</span> nahekommen und deren Dichte man kennt. Drei Wege aus Abschnitt 7.3:</p>
+            <div class="cols">
+              <div class="tile"><h4>Von Hand</h4><p>Aus Fachwissen: Wo liegen die Fehler? Rauschen vergrößern, Mittelwert zur Grenze schieben. So lief Projekt 1.</p></div>
+              <div class="tile"><h4>An Fehlerstichproben anpassen</h4><p>Mit MCMC aus Kapitel 6 Fehler ziehen, dann eine Gaußverteilung per Maximum Likelihood daran anpassen. Nahe am Optimum, aber die Fehlersuche kostet zuerst.</p></div>
+              <div class="tile"><h4>Adaptiv</h4><p>Mit einem einfachen Vorschlag starten und ihn über Iterationen zur Fehlerverteilung wandern lassen. Abschnitt 7.4, Thema 4.</p></div>
+            </div>
+            <p>Zwei Bedingungen gelten für jedes <span class="m">q</span>: Man muss daraus ziehen und seine normierte Dichte auswerten können, und sein <b>Träger</b> <span class="en">(support)</span> muss jeden Fehler abdecken. Wo <span class="m">q(τ) = 0</span>, aber <span class="m">p(τ) &gt; 0</span> und <span class="m">τ</span> ein Fehler ist, fehlt diese Masse in der Schätzung, dauerhaft und ohne Warnung.</p>
+            <figure class="book"><img src="bilder/buch/bsp-7-4.svg" alt="Drei Gaußkurven: q₁ schmal und hoch bei −3 (orange), q₂ breiter bei −2 (blau), p bei 0 (schwarz)" loading="lazy" style="max-width:598px"><figcaption><b>Beispiel 7.4</b> aus dem Buch: zwei Vorschläge für das Standardbeispiel. <span class="m">q<sub>1</sub></span> (orange) sitzt tief im Fehlerbereich und ist schmal, <span class="m">q<sub>2</sub></span> (blau) sitzt auf der Schwelle −2 und ist breiter. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-7-3.svg" alt="Schätzfehler über der Stichprobenzahl bis 1000 für drei Verfahren: Direktschätzung grau, q₁ orange bleibt hoch, q₂ blau fällt am tiefsten" loading="lazy" style="max-width:656px"><figcaption><b>Abbildung 7.3</b> aus dem Buch: der Schätzfehler der beiden Vorschläge aus Beispiel 7.4 gegen die Direktschätzung. Der schmale Vorschlag <span class="m">q<sub>1</sub></span> ist <i>schlechter</i> als gar kein Importance Sampling: Er zieht fast nur Fehler, aber mit winzigen und stark schwankenden Gewichten. <span class="m">q<sub>2</sub></span> auf der Schwelle gewinnt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Varianz des Schätzers, effektive Stichprobengröße, Code</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Varianz des Importance-Sampling-Schätzers (Gleichung 7.14) ergibt sich, wenn man den gewichteten Indikator als Zufallsvariable unter <span class="m">q</span> betrachtet:</p>
+            <span class="eq">Var[p̂<sub>fail</sub>] = (1/m) · ( E<sub>τ∼q</sub>[ 1{τ ∉ ψ} · p(τ)² / q(τ)² ] − p<sub>fail</sub>² )</span>
+            <p>Setzt man <span class="m">q = q*</span> ein, wird der erste Term zu <span class="m">p<sub>fail</sub>²</span> und die Klammer null. Je stärker <span class="m">p/q</span> im Fehlerbereich schwankt, desto größer die Varianz. Ein <span class="m">q</span>, das viel schmaler ist als die Fehlerverteilung, erzeugt irgendwo Gewichte, die <span class="m">1/q</span> explodieren lassen.</p>
+            <p><b>Effektive Stichprobengröße</b> (Übung 7.7). Ein Maß dafür, wie viele „gleichwertige“ Stichproben hinter den gewichteten stecken:</p>
+            <span class="eq">ESS = (Σ<sub>i</sub> w<sub>i</sub>)² / Σ<sub>i</sub> w<sub>i</sub>²</span>
+            <ul>
+              <li><span class="m">q = p</span>: alle Gewichte 1, ESS = <span class="m">m² / m = m</span></li>
+              <li><span class="m">q = q*</span>, alle Gewichte gleich <span class="m">p<sub>fail</sub></span>: ESS = <span class="m">(m·p<sub>fail</sub>)² / (m·p<sub>fail</sub>²) = m</span></li>
+              <li>ein Gewicht dominiert alle anderen: ESS ≈ 1, die Schätzung hängt an einer einzigen Trajektorie</li>
+            </ul>
+            <p>Praxisregel aus Buch und Vorlesung: Fällt die ESS der Fehlerstichproben auf einen kleinen Bruchteil von m, ist der Vorschlag zu schmal oder sitzt falsch, egal wie klein der angezeigte Standardfehler aussieht. Das Labor oben zeigt beides nebeneinander.</p>
+            <p><b>Code</b> (Algorithmus 7.2 im Buch, in eigenen Worten): Vorschlag <span class="m">q</span> entgegennehmen, m Trajektorien daraus ziehen, für jede die normierten Dichten <span class="m">p(τ)</span> und <span class="m">q(τ)</span> und den Fehlerindikator auswerten, Produkt aufsummieren, durch m teilen. Die Dichte einer Trajektorie ist in Kapitel 4 definiert: das Produkt der Dichten aller Störungen entlang des Rollouts, deshalb lässt sich <span class="m">p(τ)/q(τ)</span> faktorweise bilden.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Mehrere Vorschläge auf einmal<span class="oneline">Multiple Importance Sampling: zwei Gewichtungen, die beide stimmen, und warum die Mischung meist gewinnt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Wer sich zwischen Vorschlägen nicht entscheiden kann, nimmt mehrere: <span class="m">q<sub>1</sub></span>, …, <span class="m">q<sub>k</sub></span>, aus jedem <span class="m">m<sub>j</sub></span> Stichproben. Das heißt Multiple Importance Sampling <span class="en">(multiple importance sampling, MIS)</span>. Es hilft vor allem, wenn Fehler an mehreren Stellen auftreten, etwa in zwei Ecken des Zustandsraums, denn eine einzelne Gaußverteilung kann nur eine Ecke abdecken.</p>
+        <p>Für die Gewichte gibt es zwei gültige Rezepte:</p>
+        <div class="cols">
+          <div class="tile"><h4>Standard (s-MIS)</h4><p>Jede Stichprobe wird mit der Dichte des Vorschlags gewichtet, aus dem sie stammt.</p><span class="eq">w<sub>ij</sub> = p(τ<sub>ij</sub>) / q<sub>j</sub>(τ<sub>ij</sub>)</span></div>
+          <div class="tile"><h4>Deterministische Mischung (DM-MIS)</h4><p>Jede Stichprobe wird mit der Mischverteilung aller Vorschläge gewichtet, anteilig nach Stichprobenzahl.</p><span class="eq">w<sub>ij</sub> = p(τ<sub>ij</sub>) / Σ<sub>l</sub> (m<sub>l</sub>/m) · q<sub>l</sub>(τ<sub>ij</sub>)</span></div>
+        </div>
+        <p>Beide sind unverzerrt. DM-MIS hat in der Regel die kleinere Varianz, weil ein Ausreißer, der zufällig aus dem „falschen“ Vorschlag kam, durch den Nenner der Mischung abgefedert wird. Dafür muss man pro Stichprobe alle <span class="m">k</span> Dichten auswerten.</p>
+        <div class="note def"><b class="h">Übung 7.8 nachgerechnet</b><p><span class="m">p = N(0, 1)</span>, 50 Stichproben aus <span class="m">q<sub>1</sub> = N(1, 1)</span>, 50 aus <span class="m">q<sub>2</sub> = N(−1, 1)</span>. Die erste Stichprobe aus <span class="m">q<sub>1</sub></span> ist <span class="m">τ = 0,75</span>.</p>
+        <ul>
+          <li>s-MIS: <span class="m m-wrap">φ(0,75) / φ(−0,25) = 0,3011 / 0,3867 = 0,779</span></li>
+          <li>DM-MIS: Nenner <span class="m m-wrap">0,5·φ(−0,25) + 0,5·φ(1,75) = 0,1934 + 0,0431 = 0,2365</span>, Gewicht 0,3011 / 0,2365 = 1,273</li>
+        </ul>
+        <p>Dieselbe Stichprobe, zwei verschiedene Gewichte, beide Schätzer unverzerrt. Was sich unterscheidet, ist nur die Varianz über viele Stichproben.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-069.webp" alt="Folie 69: Formel der DM-MIS-Gewichte mit der Mischverteilung im Nenner, daneben die Mischung aus zwei Gaußkurven" loading="lazy"><figcaption><b>Folie 69</b>: die Gewichtung mit der deterministischen Mischung. Im Nenner steht nicht der eigene Vorschlag, sondern die nach Stichprobenanteilen gewichtete Summe aller Vorschläge. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Beispiel 7.5: zwei Fehlerecken</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure class="book"><img src="bilder/buch/bsp-7-5a.svg" alt="Drei Diagramme: zwei Vorschläge q₁ und q₂ neben der Fehlerverteilung; s-MIS; DM-MIS mit der lila Mischverteilung" loading="lazy" style="max-width:424px"><figcaption><b>Beispiel 7.5 (oben)</b> aus dem Buch: im eindimensionalen Fall zwei Vorschläge (blau) neben der Fehlerverteilung (rot). Bei DM-MIS tritt die Mischung (lila) an die Stelle der Einzelvorschläge. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-7-5b.svg" alt="Vier Quadrate: nominale Gaußverteilung im Ursprung, Fehlerverteilung in den beiden oberen Ecken, ein einzelner IS-Vorschlag oben mittig, zwei MIS-Vorschläge in den Ecken" loading="lazy" style="max-width:406px"><figcaption><b>Beispiel 7.5 (Mitte)</b> aus dem Buch: Fehler in zwei oberen Ecken. Ein einzelner Gaußvorschlag (dritter Kasten) muss sich breit über beide Ecken legen und verschwendet Stichproben dazwischen. Zwei Vorschläge (rechts) sitzen je in einer Ecke. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-7-5c.svg" alt="Schätzfehler über der Stichprobenzahl: IS grau am höchsten, s-MIS blau darunter, DM-MIS lila am tiefsten" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 7.5 (unten)</b> aus dem Buch: der Schätzfehler. Beide MIS-Varianten schlagen den Einzelvorschlag, DM-MIS liegt am tiefsten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Adaptiv: die Vorschlagsverteilung wandern lassen<span class="oneline">Kreuzentropie-Methode mit einer Verteilung, Population Monte Carlo mit vielen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Adaptives Importance Sampling startet mit einem einfachen Vorschlag, oft <span class="m">p</span> selbst, und verbessert ihn in Runden. Die <b>Kreuzentropie-Methode</b> <span class="en">(cross entropy method)</span> macht das mit einer parametrischen Familie, etwa Gaußverteilungen mit <span class="m">θ = (μ, Σ)</span>. Eine Runde:</p>
+        <ul>
+          <li>m Stichproben aus <span class="m">q<sub>θ</sub></span> ziehen und ihre Robustheit <span class="m">ρ(τ)</span> aus Kapitel 3 auswerten (negativ heißt Fehler)</li>
+          <li>Schwelle <span class="m">γ</span> so setzen, dass ein fester Anteil der Stichproben, die <b>Elite</b> <span class="en">(elite samples)</span>, darunter liegt; <span class="m">γ</span> wird bei 0 abgeschnitten, damit nur echte Fehler zählen, sobald es genug davon gibt</li>
+          <li>jede Elite-Stichprobe mit <span class="m">p(τ)/q<sub>θ</sub>(τ)</span> gewichten, alle anderen bekommen Gewicht 0</li>
+          <li>neues <span class="m">θ</span> per gewichteter Maximum-Likelihood-Schätzung an die Elite anpassen (für Gaußverteilungen: gewichteter Mittelwert und gewichtete Kovarianz)</li>
+        </ul>
+        <p>Der Name kommt daher, dass der Anpassungsschritt die Kreuzentropie zwischen der gewichteten Elite und <span class="m">q<sub>θ</sub></span> minimiert, also <span class="m">q<sub>θ</sub></span> Schritt für Schritt in Richtung <span class="m">q*</span> schiebt. Am Ende schätzt man <span class="m">p<sub>fail</sub></span> mit dem letzten Vorschlag per gewöhnlichem Importance Sampling.</p>
+        <figure class="book"><img src="bilder/buch/fig-7-4.svg" alt="Quadrat mit grauer Punktwolke im Ursprung, zwei roten Fehlerquadraten oben links und oben rechts und einem hellblauen Streifen darüber, in dem die blauen Elite-Punkte liegen" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 7.4</b> aus dem Buch: Schwellenwahl in einer Runde. Die Fehlerbereiche (rot) sind noch unerreicht, deshalb legt <span class="m">γ</span> ein Band (hellblau) so, dass die obersten Stichproben (blau) zur Elite werden. Diese Elite zieht den nächsten Vorschlag nach oben. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-7-5.svg" alt="Mehrere blaue Gaußkurven, von hell bis dunkel, die sich von der nominalen Verteilung um 0 nach links zur schmalen roten Fehlerverteilung bei −2,5 schieben" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 7.5</b> aus dem Buch: die Kreuzentropie-Methode im Standardbeispiel. Jede Runde eine dunklere Kurve; der Vorschlag wandert von <span class="m">N(0, 1)</span> zur Fehlerverteilung (rot) und wird dabei schmaler. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-047.webp" alt="Folie 47: Stichproben einer Runde, schwarze Punkte ohne Gewicht, gelbe Elite-Punkte mit Gewichten, dazu die angepasste lila Verteilung" loading="lazy"><figcaption><b>Folie 47</b>: der Gewichtungsschritt einer Runde. Stichproben außerhalb der Elite bekommen Gewicht null (schwarz), die Elite (gelb) ihre Importance-Gewichte, und die neue Verteilung (lila) wird nur an die Elite angepasst. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Kreuzentropie-Methode Runde für Runde<span class="oneline">Wähle Elite-Anteil und Rundenzahl und sieh dem Vorschlag beim Wandern zu.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="ce">
+              <label class="toggle" for="ce-clip"><input type="checkbox" id="ce-clip" checked>Schwelle <span class="m">γ</span> bei 0 abschneiden</label>
+              <div class="controls">
+                <label for="ce-p">wahre Fehlerwahrscheinlichkeit = <output id="ce-p-out">10⁻³</output><input id="ce-p" type="range" min="1" max="5" step="0.5" value="3"></label>
+                <label for="ce-elite">Elite-Anteil = <output id="ce-elite-out">0,1</output><input id="ce-elite" type="range" min="0.05" max="0.5" step="0.05" value="0.1"></label>
+                <label for="ce-k">Runden = <output id="ce-k-out">6</output><input id="ce-k" type="range" min="0" max="10" step="1" value="6"></label>
+                <button type="button" id="ce-again">Neu würfeln</button>
+              </div>
+              <div class="fig"><svg id="ce-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Vorschlagsverteilungen der Runden, Elite-Stichproben der letzten Runde und die Fehlerverteilung"></svg></div>
+              <div class="readout">
+                <div><b id="ce-gamma">0</b><span>Schwelle <span class="m">γ</span> der letzten Runde</span></div>
+                <div><b id="ce-mu">0</b><span>Mittelwert von <span class="m">q</span></span></div>
+                <div><b id="ce-sd">0</b><span>Breite von <span class="m">q</span></span></div>
+                <div><b id="ce-est">0</b><span>Schätzung mit letztem <span class="m">q</span></span></div>
+                <div><b id="ce-true">0</b><span>wahr</span></div>
+              </div>
+              <p id="ce-msg" class="en"></p>
+            </div>
+            <p>200 Stichproben pro Runde, Robustheit <span class="m">ρ(τ) = τ</span> − Schwelle. Mit Abschneiden bleibt <span class="m">γ</span> bei 0 stehen, sobald genug Fehler in der Elite sind, und der Vorschlag passt sich nur noch an Fehler an. Ohne Abschneiden rutscht <span class="m">γ</span> weiter ins Negative: Die Elite sind dann die <i>extremsten</i> Fehler, und der Vorschlag wird schmaler als die Fehlerverteilung. Das ist Übung 7.9 im Buch, und im Labor sieht man es an der Breite von <span class="m">q</span> und an der Schätzung, die dann unter die Wahrheit fällt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Eine Verteilung reicht nicht: Mischungen und Population Monte Carlo</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hat das System zwei Fehlermoden, kann eine Gaußverteilung nur eine davon treffen. Die Kreuzentropie-Methode wandert dann in die Mode, die zuerst Elite liefert, und vergisst die andere. Die Schätzung fehlt die verlorene Masse, siehe Thema 2: ein Trägerproblem, das keine Varianz anzeigt.</p>
+            <figure class="book"><img src="bilder/buch/fig-7-7.svg" alt="Zwei Reihen mit je vier Quadraten für Runde 1, 2, 5 und 20; oben wandert eine Punktwolke in die obere linke Fehlerecke, unten verschmiert sie sich als breiter Streifen zwischen beiden Ecken" loading="lazy" style="max-width:632px"><figcaption><b>Abbildung 7.7</b> aus dem Buch: Kreuzentropie mit einer Gaußverteilung. Oben eine Fehlermode: Die Elite (blau) zieht den Vorschlag in die Ecke. Unten zwei Fehlermoden: Der Vorschlag wird zu einem breiten Streifen, der beide Ecken nur am Rand streift. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-7-6.svg" alt="Zwei rote Fehlergipfel bei −2 und +2 und darüber eine blaue Gauß-Mischung mit ebenfalls zwei Gipfeln" loading="lazy" style="max-width:221px"><figcaption><b>Abbildung 7.6</b> aus dem Buch: Ausweg eins, eine Gauß-Mischung als Vorschlag. Zwei Komponenten (blau) legen sich über zwei Fehlermoden (rot). Die Anpassung läuft dann per EM-Algorithmus statt in geschlossener Form. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Ausweg zwei ist <b>Population Monte Carlo</b> <span class="en">(population Monte Carlo, PMC)</span>, das adaptive Gegenstück zu MIS: Statt eines Vorschlags hält man eine ganze Population, zum Beispiel eine schmale Gaußverteilung um jede von m Stichproben. Eine Runde:</p>
+            <ul>
+              <li>aus jedem Vorschlag der Population eine Stichprobe ziehen</li>
+              <li>jede mit DM-MIS gewichten, Nicht-Fehler bekommen Gewicht 0 (bei nur wenigen Fehlern wie bei der Kreuzentropie-Methode mit einer Schwelle arbeiten)</li>
+              <li><b>Resampling</b>: m neue Mittelpunkte proportional zu den Gewichten ziehen; schwere Stichproben werden mehrfach kopiert, leichte verschwinden</li>
+              <li>die neuen Vorschläge um die gezogenen Mittelpunkte legen</li>
+            </ul>
+            <p>Weil die Population sich verteilen darf, findet sie mehrere Moden, solange die Anfangspopulation den ganzen Raum überdeckt. Sind in Runde 1 alle Gewichte null (Übung 7.10), war die Anfangspopulation zu eng oder die Schwelle fehlt.</p>
+            <figure class="book"><img src="bilder/buch/fig-7-8.svg" alt="Vier Quadrate: Anfangsvorschläge als blaue Kreise über dem ganzen Raum, Stichproben als Punkte, Gewichtung mit wenigen dunklen Punkten nahe der roten Ecken, Resampling mit zwei dicken Punkten in den Ecken" loading="lazy" style="max-width:632px"><figcaption><b>Abbildung 7.8</b> aus dem Buch: eine Runde Population Monte Carlo. Anfangsvorschläge über den ganzen Raum, dann ziehen, gewichten (nur Stichproben nahe der Fehlerecken bleiben schwer) und neu ziehen: Die Population sammelt sich in beiden Ecken. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Sequentielles Monte Carlo: ohne Verteilungsform zur Fehlerverteilung<span class="oneline">Zwischenverteilungen, MCMC-Übergänge, Pfadgewichte und das Pendel in 50 Dimensionen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kreuzentropie und PMC brauchen eine Familie von Verteilungen, deren Dichte man kennt. Für Trajektorien mit Dutzenden Störgrößen ist das unhandlich. <b>Sequentielles Monte Carlo</b> <span class="en">(sequential Monte Carlo, SMC)</span> kommt ohne aus: Es führt eine Menge von Stichproben in kleinen Schritten von <span class="m">p(τ)</span> zur Fehlerverteilung, über eine Folge von <b>Zwischenverteilungen</b> <span class="en">(intermediate distributions)</span>, die man nur unnormiert kennen muss.</p>
+        <div class="cols">
+          <div class="tile"><h4>Glättung</h4><p>Die harte Indikatorfunktion wird wie in Kapitel 6 durch eine weiche ersetzt, mit abnehmendem <span class="m">ε</span>. Große <span class="m">ε</span>: fast <span class="m">p</span>. Kleine <span class="m">ε</span>: fast Fehlerverteilung.</p></div>
+          <div class="tile"><h4>Schwellen</h4><p>Die Zwischenverteilung ist <span class="m">p</span> eingeschränkt auf <span class="m">ρ(τ) &lt; γ<sub>k</sub></span>, mit fallenden Schwellen <span class="m">γ<sub>k</sub></span> bis 0. Dasselbe Prinzip wie die Elite der Kreuzentropie-Methode.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-7-9.svg" alt="Zwei Diagramme: links Glättung, viele Kurven zwischen blauer Nominalverteilung und roter Fehlerverteilung; rechts Schwellen, senkrecht abgeschnittene Kurven mit wandernder Kante" loading="lazy" style="max-width:610px"><figcaption><b>Abbildung 7.9</b> aus dem Buch: zwei Arten von Zwischenverteilungen zwischen <span class="m">p</span> (blau) und der Fehlerverteilung (rot). Links die Glättung mit fallendem <span class="m">ε</span>, rechts die Schwellen, die wie eine Kante nach links wandern. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <p>Der Übergang von einer Zwischenverteilung zur nächsten läuft mit MCMC aus Kapitel 6: Jede Stichprobe macht ein paar Metropolis-Hastings-Schritte mit der nächsten unnormierten Dichte als Ziel. Davor wird gewichtet und per Resampling ausgedünnt, damit Stichproben, die unter der neuen Verteilung unwahrscheinlich sind, nicht mitgeschleppt werden. So entsteht pro Stichprobe ein Pfad durch alle Zwischenverteilungen.</p>
+        <figure class="book"><img src="bilder/buch/fig-7-10.svg" alt="Zwei Quadrate: links der MCMC-Pfad einer einzelnen Stichprobe von den blauen Höhenlinien im Ursprung zur roten Fehlerecke, rechts viele Stichproben in Farbverlauf von blau nach rot, die sich zur Ecke ziehen" loading="lazy" style="max-width:576px"><figcaption><b>Abbildung 7.10</b> aus dem Buch: die Adaptionsschritte. Links der Pfad einer einzelnen Stichprobe über die geglätteten Zwischenverteilungen (Farbe = Schritt), rechts alle Stichproben zusammen: Die Wolke wandert aus der nominalen Verteilung (blau) in die Fehlerecke (rot). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-104.webp" alt="Folie 104: Zwischenverteilungen mit Beschriftung der Gewichte pro Schritt, Produkt der Gewichte entlang eines Pfades" loading="lazy"><figcaption><b>Folie 104</b>: woher die Schätzung kommt. Jeder Schritt von einer Zwischenverteilung zur nächsten trägt ein Gewicht aus dem Verhältnis der beiden unnormierten Dichten; entlang eines Pfades werden sie multipliziert. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Beispiel 7.6: ziehen, gewichten, neu ziehen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure class="book"><img src="bilder/buch/bsp-7-6a.svg" alt="Drei Quadrate: hellblaue Stichproben in den Höhenlinien, dann nach Gewicht gefärbte Stichproben mit dunklen Punkten Richtung Fehlerecke, dann die neu gezogene Menge, die sich in Richtung der Ecke verdichtet" loading="lazy" style="max-width:600px"><figcaption><b>Beispiel 7.6 (oben)</b> aus dem Buch: ein SMC-Schritt. Stichproben aus der aktuellen Zwischenverteilung, Gewichtung mit der nächsten (dunkel = schwer), Resampling: Die schweren Stichproben werden vervielfacht, die leichten verschwinden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-7-6b.svg" alt="Zwei Quadrate mit Stichproben nach dem MCMC-Übergang: ohne Resampling bleiben Ausreißer weit von der Ecke, mit Resampling sitzt die Wolke kompakt auf dem Weg zur Ecke" loading="lazy" style="max-width:406px"><figcaption><b>Beispiel 7.6 (unten)</b> aus dem Buch: derselbe MCMC-Übergang ohne und mit Resampling. Ohne Resampling bleiben Stichproben mit winzigem Gewicht erhalten und streuen die Wolke, mit Resampling ist sie dort konzentriert, wo die nächste Zwischenverteilung Masse hat. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Beispiel 7.7: das Pendel in 50 Dimensionen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beim invertierten Pendel ist jede Stichprobe eine ganze Störfolge über den Rollout, also ein Punkt in rund 50 Dimensionen. Keine Gaußfamilie dieser Größe lässt sich sinnvoll von Hand wählen. SMC braucht nur die unnormierte Dichte der geglätteten Fehlerverteilung und MCMC-Schritte im Störraum.</p>
+            <figure class="book"><img src="bilder/buch/bsp-7-7.svg" alt="Vier Diagramme des Pendelwinkels über der Zeit für ε = 0,5, 0,2, 0,1 und 0,01: zuerst flache Bündel um 0, dann aufgefächerte Verläufe, zuletzt Verläufe, die bis an die Grenze ±1 ausschlagen" loading="lazy" style="max-width:640px"><figcaption><b>Beispiel 7.7</b> aus dem Buch: Pendeltrajektorien aus vier Zwischenverteilungen. Mit fallendem <span class="m">ε</span> fächern die Winkelverläufe auf und erreichen zuletzt die Fehlergrenze. 1000 Stichproben pro Runde ergeben <span class="m">p̂<sub>fail</sub> ≈ 10⁻⁴</span>; eine Million direkte Rollouts liefern etwa 5 · 10⁻⁴. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Die beiden Zahlen liegen um den Faktor 5 auseinander. Das Buch kommentiert das nicht weiter; meine Lesart: Die Direktschätzung ist hier die verlässlichere Referenz (bei 5 · 10⁻⁴ und einer Million Läufen etwa 500 beobachtete Fehler), die SMC-Schätzung mit wenigen Runden und MCMC-Schritten hat also eine deutliche Verzerrung nach unten. Das passt zu einem Träger- oder Mischungsproblem: Stichproben, die die Fehlerverteilung noch nicht erreicht haben, drücken die Pfadgewichte.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Pfadgewichte und der SMC-Schätzer</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Seien <span class="m">ḡ<sub>0</sub> = p</span>, <span class="m">ḡ<sub>1</sub></span>, …, <span class="m">ḡ<sub>K</sub></span> die unnormierten Zwischendichten, <span class="m">ḡ<sub>K</sub>(τ) = 1{τ ∉ ψ}·p(τ)</span> die unnormierte Fehlerdichte. Für eine Stichprobe <span class="m">τ<sub>k−1</sub></span> aus der Verteilung <span class="m">k − 1</span> ist das Schrittgewicht das Verhältnis der beiden unnormierten Dichten:</p>
+            <span class="eq">w<sub>k</sub>(τ) = ḡ<sub>k</sub>(τ) / ḡ<sub>k−1</sub>(τ)</span>
+            <p>Der Mittelwert dieses Gewichts über Stichproben aus <span class="m">k − 1</span> schätzt das Verhältnis der Normierungskonstanten <span class="m">Z<sub>k</sub>/Z<sub>k−1</sub></span>. Weil <span class="m">Z<sub>0</sub> = 1</span> und <span class="m">Z<sub>K</sub> = p<sub>fail</sub></span>, fällt die Kette zusammen:</p>
+            <span class="eq">p<sub>fail</sub> = Z<sub>K</sub>/Z<sub>0</sub> = Π<sub>k=1…K</sub> Z<sub>k</sub>/Z<sub>k−1</sub></span>
+            <span class="eq">p̂<sub>fail</sub> = Π<sub>k</sub> ( (1/m) Σ<sub>i</sub> w<sub>k</sub>(τ<sub>k−1</sub><sup>(i)</sup>) )</span>
+            <p>Mit Resampling nach jedem Schritt sind die Stichproben der nächsten Runde (näherungsweise) aus der Zwischenverteilung <span class="m">k</span> gezogen, und die MCMC-Schritte lockern die Kopien wieder. Ohne Resampling müsste man die Pfadgewichte aufmultiplizieren (Gleichung 7.22 im Buch), wobei wenige Pfade bald alles Gewicht tragen, dasselbe Degenerationsproblem wie bei einem zu schmalen Vorschlag.</p>
+            <p>Entscheidend für die Varianz ist, dass benachbarte Zwischenverteilungen sich stark überlappen, also viele kleine Schritte statt weniger großer. Das ist der Preis: mehr Runden, mehr MCMC-Schritte, mehr Simulationen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Der große Rahmen: Verhältnis zweier Normierungskonstanten<span class="oneline">Umbrella, Bridge, Self-IS. Was Importance Sampling allgemein ist, und warum die Fehlerverteilung als Brückenpfeiler nicht hilft.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><span class="m">p<sub>fail</sub></span> ist die Normierungskonstante der unnormierten Fehlerdichte <span class="m">ḡ<sub>1</sub>(τ) = 1{τ ∉ ψ}·p(τ)</span>, geteilt durch die Normierungskonstante von <span class="m">p</span>, die 1 ist. Allgemein geht es um das Verhältnis <span class="m">Z<sub>1</sub>/Z<sub>2</sub></span> zweier Verteilungen, die man nur unnormiert kennt. Dafür gibt es drei klassische Schätzer, und Importance Sampling ist der einfachste davon:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Verfahren</th><th>Idee</th><th>Spezialfall im Kapitel</th></tr></thead>
+          <tbody>
+            <tr><td><b>Umbrella Sampling</b></td><td>Aus einer dritten Verteilung <span class="m">q</span> ziehen, die beide überdeckt (der „Schirm“), und <span class="m">ḡ<sub>1</sub>/q</span> gegen <span class="m">ḡ<sub>2</sub>/q</span> mitteln</td><td>Mit <span class="m">ḡ<sub>2</sub> = p</span> ergibt das gewöhnliches Importance Sampling (Übung 7.13); mit <span class="m">q = p</span> die Direktschätzung (Übung 7.12)</td></tr>
+            <tr><td><b>Bridge Sampling</b></td><td>Aus beiden Verteilungen ziehen und eine Brückendichte <span class="m">ḡ<sub>b</sub></span> dazwischen setzen, gegen die beide verglichen werden</td><td>Mit der Fehlerverteilung als zweiter Verteilung bringt es nichts (Beispiel 7.9), als Kette über Zwischenverteilungen schon</td></tr>
+            <tr><td><b>Self-normalized IS</b></td><td>Aus einer Verteilung ziehen, deren Normierung man nicht kennt, und die Gewichte durch ihre Summe teilen</td><td>Erlaubt, aus der unnormierten Fehlerverteilung zu ziehen; wird numerisch heikel, wenn <span class="m">p<sub>fail</sub></span> klein ist (Beispiel 7.8)</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/fig-7-11.svg" alt="Zwei Diagramme: links die optimale Umbrella-Dichte als breite lila Kurve unter einem roten und einem blauen Gipfel, rechts die optimale Bridge-Dichte als schmale lila Spitze zwischen den beiden Gipfeln" loading="lazy" style="max-width:517px"><figcaption><b>Abbildung 7.11</b> aus dem Buch: zwei Verteilungen (rot, blau) und die jeweils optimale Hilfsdichte (lila). Der optimale Schirm überdeckt beide, die optimale Brücke sitzt schmal dort, wo beide sich überlappen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-7-12.svg" alt="Hellblaue Nominalverteilung, rote Fehlerflanke links und eine lila Kurve, die an der Fehlerschwelle eine Spitze hat und nach rechts abfällt" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 7.12</b> aus dem Buch: die optimale Vorschlagsverteilung für Self-normalized IS (lila) beim Standardbeispiel. Sie hat eine Spitze an der Fehlerschwelle und ist weder <span class="m">p</span> noch die Fehlerverteilung. Die Dozentin erzählt am Ende von Vorlesung 9, warum ihr diese Figur persönlich am Herzen liegt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Warum die Fehlerverteilung als Brückenpfeiler nicht hilft</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Beispiel 7.8.</b> Self-normalized IS zieht aus der unnormierten Fehlerverteilung (per MCMC, Kapitel 6). Der Schätzer braucht Gewichte <span class="m">p(τ)/ḡ<sub>1</sub>(τ)</span>, und <span class="m">ḡ<sub>1</sub></span> ist außerhalb der Fehler null. Das Buch zeigt die Verteilung der Schätzungen für drei wahre Werte:</p>
+            <ul>
+              <li><span class="m">p<sub>fail</sub> = 10⁻²</span>: brauchbar, wenn auch zweigipflig</li>
+              <li><span class="m">p<sub>fail</sub> = 10⁻⁷</span>: die meisten Durchläufe liefern einen Ausreißer weit daneben</li>
+              <li><span class="m">p<sub>fail</sub> = 10⁻¹²</span>: die Schätzung ist praktisch unbrauchbar</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/bsp-7-8.svg" alt="Drei Histogramme der Schätzungen für wahre Werte 10⁻², 10⁻⁷ und 10⁻¹²; je kleiner der wahre Wert, desto mehr Masse sitzt in einer schmalen Spitze weit links neben dem breiten Rest" loading="lazy" style="max-width:597px"><figcaption><b>Beispiel 7.8</b> aus dem Buch: Self-normalized IS mit der Fehlerverteilung als Vorschlag. Je seltener der Fehler, desto stärker zerfällt die Verteilung der Schätzungen in eine falsche Spitze und einen breiten Rest. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Beispiel 7.9.</b> Bridge Sampling mit <span class="m">ḡ<sub>1</sub></span> = Fehlerdichte und <span class="m">ḡ<sub>2</sub> = p</span>: Die optimale Brückendichte ist proportional zu</p><span class="eq">ḡ<sub>1</sub>·ḡ<sub>2</sub> / (m<sub>1</sub>ḡ<sub>1</sub>/Z<sub>1</sub> + m<sub>2</sub>ḡ<sub>2</sub>/Z<sub>2</sub>)</span><p>Setzt man ein, bleibt im Nenner der Term mit <span class="m">p<sub>fail</sub></span> stehen, und die Stichproben aus <span class="m">p</span> landen beim Schätzer wieder beim Zählen von Fehlern. Die Brücke kann hier also nicht besser sein als die Direktschätzung. Das Kapitel zieht daraus die Lehre: Brücken lohnen sich zwischen Verteilungen, die sich <i>überlappen</i>, also zwischen Zwischenverteilungen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Bridge Sampling als Kette: Beispiel Kontinuumswelt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Statt einer Brücke von <span class="m">p</span> zur Fehlerverteilung baut man viele kurze Brücken zwischen geglätteten Zwischenverteilungen und multipliziert die Verhältnisse. Das ist dieselbe Teleskopkette wie bei SMC, nur mit einem Brückenschätzer pro Glied.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-07/folie-143.webp" alt="Folie 143: Kette von Verteilungen von p(τ) über mehrere Zwischenverteilungen bis zur Fehlerverteilung, zwischen je zwei eine Brücke" loading="lazy"><figcaption><b>Folie 143</b>: die Brückenkette. Zwischen benachbarten Zwischenverteilungen, die sich stark überlappen, funktioniert jede Brücke gut; die Verhältnisse werden am Ende multipliziert. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-07/folie-149.webp" alt="Folie 149: Teleskopprodukt der Normierungsverhältnisse Z₁/Z₀ mal Z₂/Z₁ und so weiter, das sich zu p_fail kürzt" loading="lazy"><figcaption><b>Folie 149</b>: das Teleskopprodukt. Alle inneren Normierungskonstanten kürzen sich, übrig bleibt die Normierung der Fehlerdichte, also <span class="m">p<sub>fail</sub></span>. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-7-13.svg" alt="Sechs Quadrate mit Trajektorienbündeln in der Kontinuumswelt: p(τ), dann ε = 0,5, 0,2, 0,1, 0,01 und zuletzt die Fehlerverteilung; die Bündel biegen zunehmend zum roten Hindernis ab" loading="lazy" style="max-width:540px"><figcaption><b>Abbildung 7.13</b> aus dem Buch: Stichproben der geglätteten Zwischenverteilungen beim Bridge Sampling in der Kontinuumswelt. Die Trajektorien biegen mit fallendem <span class="m">ε</span> immer stärker zum Hindernis (rot) ab. Ergebnis 4,93 · 10⁻⁴; die Direktschätzung aus einer Million Rollouts liefert 2,47 · 10⁻⁴. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Auch hier liegt die adaptive Schätzung um den Faktor 2 neben der Direktschätzung, diesmal darüber. Meine Einordnung: Die Buchbeispiele zeigen ehrlich, dass diese Verfahren bei wenigen Runden Schätzungen in der richtigen Größenordnung liefern, nicht mehr. Wer eine Zahl für eine Zulassung braucht, muss die Streuung über mehrere Durchläufe messen, wie Beispiel 7.5 es für MIS tut.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Multilevel Splitting: seltene Ereignisse als Produkt häufiger<span class="oneline">Bedingte Wahrscheinlichkeiten entlang adaptiver Schwellen, ohne Importance-Gewichte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Fehler mit <span class="m">p<sub>fail</sub> = 10⁻⁶</span> ist schwer zu treffen. Aber „Robustheit unter <span class="m">γ<sub>1</sub></span>“ ist leicht, und „unter <span class="m">γ<sub>2</sub></span>, gegeben unter <span class="m">γ<sub>1</sub></span>“ auch. <b>Multilevel Splitting</b> <span class="en">(multilevel splitting)</span> zerlegt das seltene Ereignis in eine Kette bedingter, häufiger Ereignisse:</p>
+        <span class="eq">p<sub>fail</sub> = P(ρ &lt; γ<sub>1</sub>) · P(ρ &lt; γ<sub>2</sub> | ρ &lt; γ<sub>1</sub>) · … · P(ρ &lt; 0 | ρ &lt; γ<sub>K−1</sub>)</span>
+        <p>Jeder Faktor wird direkt geschätzt, als Anteil: Von den Stichproben der aktuellen Stufe, wie viele liegen schon unter der nächsten Schwelle? Diese „Überlebenden“ werden per Resampling vervielfältigt und mit MCMC-Schritten unterhalb der Schwelle verteilt, dann kommt die nächste Stufe. Die Schwellen werden <b>adaptiv</b> gesetzt: <span class="m">γ<sub>k</sub></span> ist das Quantil, unter dem ein fester Anteil (zum Beispiel 10 %) der aktuellen Stichproben liegt, abgeschnitten bei 0.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-161.webp" alt="Folie 161: Schätzung der Fehlerwahrscheinlichkeit des Pendels per Multilevel Splitting mit den Schwellen jeder Stufe und dem Ergebnis 0,00046" loading="lazy"><figcaption><b>Folie 161</b>: die Rechnung am Pendel, ein Faktor pro Stufe, das Produkt ergibt die Schätzung von etwa 4,6 · 10⁻⁴. <span class="src">Quelle: Lecture 09/10 (S. Katz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-7-14.svg" alt="Vier Diagramme des Pendelwinkels über der Zeit für die Stufen 1, 4, 8 und 12, mit hellblauen Bändern für die aktuelle Schwelle und roten Bändern für die Fehlergrenze; die Verläufe schlagen von Stufe zu Stufe weiter aus" loading="lazy" style="max-width:685px"><figcaption><b>Abbildung 7.14</b> aus dem Buch: Multilevel Splitting am Pendel. Das hellblaue Band ist die aktuelle Schwelle, rot die Fehlergrenze. Mit jeder Stufe schlagen die überlebenden Trajektorien weiter aus, bis sie in Stufe 12 die Grenze erreichen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Splitting gegen SMC, und wann Splitting gewinnt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th></th><th>Sequentielles Monte Carlo</th><th>Multilevel Splitting</th></tr></thead>
+              <tbody>
+                <tr><td><b>Zwischenverteilungen</b></td><td>vorab gewählt (Folge von <span class="m">ε</span> oder <span class="m">γ</span>)</td><td>adaptiv aus den Stichproben (Quantil pro Stufe)</td></tr>
+                <tr><td><b>Gewichte</b></td><td>Verhältnis unnormierter Dichten pro Schritt</td><td>keine; pro Stufe ein Anteil, also wieder Direktschätzung</td></tr>
+                <tr><td><b>Was man braucht</b></td><td>unnormierte Dichten und MCMC</td><td>nur Robustheit und MCMC unter einer Schwelle</td></tr>
+                <tr><td><b>Risiko</b></td><td>Degeneration der Pfadgewichte bei zu großen Schritten</td><td>Fehler, die nicht entlang der Robustheit „bergab“ liegen, werden übersehen; eine Stufe mit null Überlebenden ergibt null</td></tr>
+                <tr><td><b>Bei <span class="m">p<sub>fail</sub> = 10⁻⁶</span></b></td><td>Varianz hängt an der Überlappung der Zwischenverteilungen</td><td>etwa sechs Stufen zu je 10 %, jede mit leicht schätzbarem Anteil</td></tr>
+              </tbody>
+            </table></div>
+            <p>Übung 7.15 nennt den Vorteil: Die Stufen passen sich den Daten an, man muss die Folge der Zwischenverteilungen nicht raten. Das Buch betont zwei Dinge: Die letzte Stufe muss die Schwelle 0 erreichen, sonst ist der letzte Faktor null und die Schätzung auch, also genug Stufen zulassen; und das Verfahren ist nichtparametrisch, es nimmt keine Form für die bedingten Verteilungen an. Ein Zahlengefühl, eigene Rechnung: zehn Stufen mit je 50 % Überlebenden ergeben 0,5¹⁰ ≈ 10⁻³; jede Stufe braucht nur ein paar hundert Stichproben, um 50 % genau zu schätzen, während die Direktschätzung für 10⁻³ hunderttausend Rollouts braucht.</p>
+            <div class="note def"><b class="h">Welches Verfahren wann? (eigene Einordnung)</b>
+            <ul>
+              <li><b>Direkt + Bayes/Dreierregel:</b> wenn Fehler nicht selten sind (über 10⁻³) oder man nur eine obere Schranke braucht</li>
+              <li><b>IS mit Hand- oder angepasstem Vorschlag:</b> wenige Störgrößen, bekannte Fehlerregion</li>
+              <li><b>Kreuzentropie:</b> eine Fehlermode, parametrische Familie plausibel</li>
+              <li><b>PMC / Mischungen:</b> mehrere Fehlermoden</li>
+              <li><b>SMC, Brückenkette, Splitting:</b> hochdimensionale Störfolgen, keine brauchbare Verteilungsfamilie; Splitting, wenn nur die Robustheit zugänglich ist</li>
+            </ul></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Die Zahl gilt nur für das Modell</b><p>Jede Schätzung in diesem Kapitel ist ein Erwartungswert unter <span class="m">p(τ)</span>, also unter dem Systemmodell aus Kapitel 2. Stimmt die Störverteilung nicht mit dem Einsatz überein, ist auch <span class="m">p<sub>fail</sub></span> falsch, egal wie klein der Standardfehler ist. Die Diskussion in Vorlesung 8 über den „nominalen“ Straßenverkehr in New York um 2 Uhr nachts trifft den Punkt.</p></div>
+    <div class="note limit"><b class="h">Verzerrung ohne Warnsignal</b><p>Deckt der Vorschlag einen Teil der Fehler nicht ab, fehlt diese Masse dauerhaft. Weder Standardfehler noch ESS zeigen das an; sie messen nur die Streuung dessen, was gezogen wurde. Die Buchbeispiele 7.7 und Abbildung 7.13 liegen beide um den Faktor 2 bis 5 neben der Direktschätzung.</p></div>
+    <div class="note limit"><b class="h">Dichten müssen auswertbar sein</b><p>Importance Sampling braucht normierte Dichten von <span class="m">p</span> und <span class="m">q</span> entlang der ganzen Trajektorie. Für generative Modelle ohne Dichte (Kamerabilder, gelernte Weltmodelle) ist das nicht gegeben. Multilevel Splitting braucht nur die Robustheit, ist aber an eine Robustheitsfunktion gebunden, die „bergab“ zum Fehler führt.</p></div>
+    <div class="note limit"><b class="h">Hochdimensionale Störfolgen</b><p>Mit 50 und mehr Störgrößen pro Rollout wird jede parametrische Familie dünn, und MCMC-Schritte im Störraum mischen langsam. SMC und Splitting skalieren besser, aber die Pendel- und Kontinuumsbeispiele im Buch zeigen auch dort Abweichungen um Faktor 2 bis 5.</p></div>
+    <div class="note limit"><b class="h">Keine Garantie, nur Wahrscheinlichkeit</b><p>„Unter 3 % mit 95 % Sicherheit“ ist eine statistische Aussage über ein Modell. Hsu, Hu und Fisac unterscheiden sie ausdrücklich von robusten Garantien aus Schranken: Ein statistisch sicheres System kann in einem seltenen, aber systematischen Fall dennoch versagen.</p></div>
+    <div class="note limit"><b class="h">Sequentielle Abhängigkeit</b><p>Alle Schätzer nehmen unabhängige Rollouts an. Im Einsatz hängen aufeinanderfolgende Situationen voneinander ab (Abnutzung, Lernen, Driften der Umgebung). Was <span class="m">p<sub>fail</sub></span> „pro Stunde“ dann bedeutet, klärt das Kapitel nicht.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, dazu die Übersichtsarbeit <a href="https://arxiv.org/abs/2309.05837">„The Safety Filter“</a> von Hsu, Hu und Fisac.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p>Gelernte Regler werden mit Stichproben geprüft, nicht bewiesen. Wie man sie trotzdem sicher macht, steht in <a href="teil2-lektion-04.html">Lektion 4 „Synthese sicherer Regler“</a> (der Regler wird so gebaut, dass eine Schranke gilt) und in <a href="teil2-lektion-07.html">Lektion 7 „Sicheres Lernen“</a> (Lernen innerhalb eines Filters, Fehlerwahrscheinlichkeit als Nebenbedingung).</p></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 7</th><th>Liu, 16-883</th><th>Bajcsy, 16-886</th><th>Hsu, Hu, Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Was ist die Sicherheitsaussage?</b></td><td>Eine Zahl: <span class="m">p<sub>fail</sub></span> unter dem Modell, mit Streuband oder Posterior</td><td>Eine Menge: Zustände, die der Regler nie verlässt; Unsicherheit als Chance-Constraint, wenn sie unbeschränkt ist</td><td>Erreichbarkeitsmengen (BRT): welche Zustände in den Fehler führen, berechnet statt simuliert</td><td>Robuste Garantien aus Schranken gegen probabilistische Zusicherungen aus statistischen Annahmen</td></tr>
+        <tr><td><b>Woher kommt sie?</b></td><td>Simulation und Statistik: direkt, IS, adaptiv</td><td>Beweis über Barrierefunktionen oder Lyapunov; Daten engen den Raum zulässiger Spezifikationen ein</td><td>Dynamische Programmierung; eine BRT in 6,5 Stunden statt 67,5 Tage Vorwärtssimulation (Vorlesung 14)</td><td>Hamilton-Jacobi, CBF, MPC-Shielding; statistisches Shielding mit Union-Bound über gezogene Störfolgen</td></tr>
+        <tr><td><b>Wo kommt Stichproben-Statistik vor?</b></td><td>Überall; es ist der Kern des Kapitels</td><td>Bei gelernten Reglern und Demonstrationen (unsichere Demos schrumpfen den Raum der Spezifikationen von 256 auf 3)</td><td>Beim Prüfen gelernter Policies und bei Konfidenz über Modellfehler</td><td>Als Zulassungsweg für gelernte Komponenten; „statistisch sicher“ kann systematisch versagen</td></tr>
+        <tr><td><b>Seltene Ereignisse</b></td><td>Eigene Verfahren: IS, SMC, Splitting</td><td>Durch Schranken abgedeckt, nicht geschätzt</td><td>Durch die Menge abgedeckt; Dimensionsfluch statt Seltenheitsfluch</td><td>Benennt den „long tail“ als Grenze statistischer Zusicherungen</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Menge statt Zahl</b><p>Liu und Bajcsy fragen nicht „wie wahrscheinlich ist der Fehler?“, sondern „aus welchen Zuständen ist er überhaupt erreichbar?“. Für beschränkte Störungen ist die Antwort eine Menge, und ein Filter hält den Roboter heraus. Das Kapitel 7 ist die Antwort für den Fall, dass die Störung keine Schranke hat oder der Regler gelernt ist.</p></div>
+        <div class="note robot"><b class="h">Chance-Constraints als Brücke</b><p>Lius Vorlesung 8 behandelt Gaußsche Unsicherheit, die keine Schranke hat, über Chance-Constraints: „Verletzung mit höchstens Wahrscheinlichkeit <span class="m">δ</span> pro Schritt“. Das ist dieselbe Größe wie <span class="m">p<sub>fail</sub></span>, nur pro Schritt statt pro Rollout, und dort beim Entwerfen, hier beim Prüfen.</p></div>
+        <div class="note robot"><b class="h">Statistisches Shielding</b><p>Hsu, Hu und Fisac beschreiben Model-Predictive Shielding mit Stichproben: Störfolgen ziehen, Rollouts prüfen, mit einer Union-Bound auf eine Fehlerwahrscheinlichkeit schließen. Das ist die Dreierregel dieses Kapitels, eingebaut in einen Filter zur Laufzeit. Manganaris et al. zählen stichprobenbasierte Prüfer (Lew und Pavone) zu den skalierbarsten Verfahren, um den Preis gelockerter Garantien.</p></div>
+        <div class="note robot"><b class="h">Was AA228V der Robotik voraus hat</b><p>Die Werkzeuge gegen Seltenheit. Die Roboterkurse simulieren vorwärts oder rechnen Mengen; wenn ein gelernter Laufregler einmal in zehn Millionen Stößen stürzt, hilft nur, die Stichproben dorthin zu lenken. Die Übersicht „No Free Checker“ fordert für Benchmark-Ergebnisse genau das Streuband, das Beispiel 7.5 für jeden Schätzer zeigt.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Nominale Verteilung <span class="m">p(τ)</span></b></td><td>Verteilung der Stöße, Bodenreibung, Lasten und Sensorfehler im Einsatz</td><td>Muss aus Einsatzdaten gelernt und validiert werden (Kapitel 2); jedes Gewicht enthält sie</td></tr>
+            <tr><td><b>Direkt + Dreierregel</b></td><td>Abnahmetest: m Läufe ohne Sturz ergibt „unter <span class="m">3/m</span>“</td><td>Für 10⁻⁶ pro Stunde bräuchte man drei Millionen fehlerfreie Stunden</td></tr>
+            <tr><td><b>Vorschlag <span class="m">q</span></b></td><td>Stöße stärker und näher an der Standphase ziehen, Reibung niedriger</td><td>Dichte der Störung entlang des ganzen Rollouts auswertbar halten; Kontakt macht die Dynamik unstetig</td></tr>
+            <tr><td><b>ESS</b></td><td>Pflichtkennzahl in jedem Prüfbericht neben <span class="m">p̂<sub>fail</sub></span></td><td>Wird selten berichtet; „No Free Checker“ nennt Streubänder als meist fehlendes Maß</td></tr>
+            <tr><td><b>Mehrere Fehlermoden</b></td><td>Stolpern, seitliches Wegrutschen, Kollision mit Mensch: PMC oder SMC</td><td>Eine Gaußverteilung über Störfolgen trifft nur eine Mode</td></tr>
+            <tr><td><b>Splitting mit Robustheit</b></td><td>Robustheit = Abstand des Schwerpunkts zur Stützfläche; Stufen bis zum Sturz</td><td>Nur Fehler, die „bergab“ entlang dieser Robustheit liegen, werden gefunden</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Fehlerwahrscheinlichkeit als Zertifikat mit Modellunsicherheit</b><p>Die Posterior über Modellparameter aus Kapitel 2 und die Schätzung aus Kapitel 7 lassen sich verschachteln: Für jedes gezogene Modell eine Fehlerwahrscheinlichkeit, daraus eine Verteilung über <span class="m">p<sub>fail</sub></span>. Offen ist, wie man die Rechnung bezahlbar macht, etwa indem derselbe Vorschlag <span class="m">q</span> über alle Modelle geteilt und nur umgewichtet wird.</p></div>
+    <div class="note idea"><b class="h">Importance Sampling für gelernte Weltmodelle</b><p>Diffusions- und latente Weltmodelle liefern Stichproben, aber keine Dichte. Welche Verfahren dieses Kapitels überleben das? Splitting braucht nur Robustheit; SMC braucht unnormierte Dichten. Ein Weltmodell mit Dichteschätzung im latenten Raum wäre ein direkter Beitrag.</p></div>
+    <div class="note idea"><b class="h">Vorschläge aus der Fehlersuche wiederverwenden</b><p>Kapitel 4 und 5 finden Fehler per Optimierung oder Planung. Diese Fehler sind die besten Startpunkte für Vorschläge und Splitting-Stufen. Ein Werkzeug, das Falsifikation, Fehlerverteilung und Wahrscheinlichkeitsschätzung als eine Pipeline mit geteiltem Simulationsbudget baut, fehlt.</p></div>
+    <div class="note idea"><b class="h">Von <span class="m">p<sub>fail</sub></span> zum Chance-Constraint</b><p>Lius Chance-Constraints arbeiten pro Schritt, dieses Kapitel pro Rollout. Eine Umrechnung mit Garantie, etwa über Splitting-Stufen entlang der Barrierefunktion des Filters, würde Prüfung (Teil I) und Entwurf (Teil II) am selben Objekt verbinden.</p></div>
+    <div class="note idea"><b class="h">Streuband als Pflichtangabe</b><p>„No Free Checker“ und die Buchbeispiele zeigen dieselbe Lücke: Schätzungen werden ohne Streuung berichtet. Eine Benchmark-Konvention „Schätzer, ESS, Streuband über zehn Durchläufe, Direktschätzung als Referenz“ für Laufregler wäre eine kleine, zitierfähige Arbeit.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Null Fehler, drei Schranken (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Greifregler hat 500 simulierte Griffe ohne Fallenlassen geschafft. (a) Wie sicher bist du mit gleichverteiltem Prior, dass <span class="m">p<sub>fail</sub> &lt; 0,005</span>? (b) Welche Schranke gibt die Dreierregel (Clopper-Pearson) für 95 %? (c) Welche die Hoeffding-Ungleichung? (d) Wie viele fehlerfreie Griffe bräuchtest du für „unter 0,001 mit 95 %“? Die Aufgabe entspricht den Übungen 7.3 und 7.4 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+        <ul>
+          <li>(a) Posterior Beta(1, 501): 1 − 0,995⁵⁰¹ = 1 − 0,0813 = 0,919, also 92 %</li>
+          <li>(b) <span class="m">(1 − δ)⁵⁰⁰ = 0,05</span> ergibt <span class="m">δ = 0,00597</span>, die Dreierregel 3/500 = 0,006 trifft das fast genau</li>
+          <li>(c) Hoeffding, neunmal lockerer als (b):<span class="eq">√(ln 20 / 1000) = √0,002996 = 0,0547</span></li>
+          <li>(d) rund 3000 Griffe:<span class="eq">m = ln 20 / 0,001 ≈ 2996</span></li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Bremsweg mit Importance Sampling (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Übung 7.6 im Buch: Ein Simulator bekommt einen Reibungsparameter und gibt den Bremsweg aus; der Fehler ist ein Bremsweg über 10 m. Nominal ist der Parameter <span class="m">N(5, 1²)</span> verteilt. Ein Kollege nimmt als Vorschlag <span class="m">N(10, 1²)</span>, fast jede Stichprobe daraus ist ein Fehler, und trotzdem streut die Schätzung stark. (1) Erkläre, warum. (2) Baue ein Zahlenmodell: Fehler, sobald der Parameter über einer Schwelle liegt, die der Kollege nicht kennt; setze sie auf 7,5. Schätze <span class="m">p<sub>fail</sub></span> direkt mit 1000 Stichproben und mit dem Vorschlag <span class="m">N(10, 1²)</span>, je zehn Durchläufe mit Streuband. (3) Berechne die ESS. (4) Verschiebe den Vorschlag auf <span class="m">N(7,5; 1,5²)</span> und wiederhole.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Wahrer Wert im Zahlenmodell: <span class="m">1 − Φ(2,5) = 0,0062</span>. Die Fehler mit der höchsten Wahrscheinlichkeit unter <span class="m">p</span> liegen direkt über der Schwelle; der Vorschlag um 10 zieht fast nur Parameter weit darüber, die unter <span class="m">p</span> extrem selten sind. Die Gewichte reichen deshalb von etwa 1 (an der Schwelle) bis <span class="m">φ(5)/φ(0) ≈ 4 · 10⁻⁶</span> (bei 10), sechs Größenordnungen, und die ESS bricht ein. Die Buchlösung sagt dasselbe ohne Zahlen: Mittelwert des Vorschlags senken oder Varianz vergrößern. Der Vorschlag um 7,5 mit Breite 1,5 sitzt auf der Schwelle und deckt die Flanke ab: engeres Streuband, höhere ESS. Das Labor in Thema 2 zeigt denselben Effekt.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Prüfplan für die Sturzwahrscheinlichkeit (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein gelernter Laufregler soll für den Einsatz in einer Halle freigegeben werden: höchstens ein Sturz in 10⁵ Stößen durch Personen oder Wagen. Schreibe einen Prüfplan mit: Störmodell <span class="m">p(τ)</span> und seine Datenquelle, gewähltes Schätzverfahren mit Begründung, Vorschlag oder Stufenfolge, Kennzahlen im Bericht, Abbruchkriterien, und der Satz, der die Grenzen der Zahl benennt. Entscheide auch, ob du die Zahl aus Kapitel 7 oder eine Menge aus Teil II (Lektion 4) zur Freigabe vorlegst.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: Störmodell aus aufgezeichneten Stößen in der Halle (Kraft, Richtung, Gangphase), validiert nach Kapitel 2. Verfahren: Kreuzentropie mit einer Gauß-Mischung über (Kraft, Richtung, Phase), weil die Fehlersuche vermutlich zwei bis drei Moden findet; bei Störfolgen über den ganzen Rollout Splitting entlang der Schwerpunktrobustheit. Bericht: Schätzung, Standardfehler, ESS, Streuband über zehn Durchläufe, Direktschätzung als Referenz, soweit bezahlbar. Abbruch: ESS unter 10 % der Fehlerstichproben oder Streuband breiter als eine Größenordnung. Grenzsatz: „gilt unter dem Störmodell vom Stichtag, nicht für Stöße außerhalb seiner Reichweite“. Zur Freigabe beides: die Zahl für den gelernten Regler, die Menge für den Filter darüber.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Fehlerwahrscheinlichkeit</td><td>probability of failure</td><td>Erwartungswert der Indikatorfunktion „Trajektorie verletzt <span class="m">ψ</span>“ unter <span class="m">p(τ)</span></td></tr>
+        <tr><td>die direkte Schätzung</td><td>direct estimation</td><td>Rollouts ziehen, Fehler zählen, teilen</td></tr>
+        <tr><td>unverzerrt / konsistent</td><td>unbiased / consistent</td><td>im Mittel richtig / im Grenzwert richtig</td></tr>
+        <tr><td>der Variationskoeffizient</td><td>coefficient of variation</td><td>Standardabweichung geteilt durch Mittelwert</td></tr>
+        <tr><td>die Dreierregel</td><td>rule of three</td><td>nach m fehlerfreien Läufen: <span class="m">p<sub>fail</sub></span> unter etwa <span class="m">3/m</span> mit 95 %</td></tr>
+        <tr><td>die Vorschlagsverteilung</td><td>proposal distribution</td><td>Verteilung <span class="m">q</span>, aus der statt <span class="m">p</span> gezogen wird</td></tr>
+        <tr><td>das Importance-Gewicht</td><td>importance weight</td><td><span class="m">p(τ)/q(τ)</span>, korrigiert die Verzerrung durch <span class="m">q</span></td></tr>
+        <tr><td>der Träger</td><td>support</td><td>Bereich, in dem eine Dichte größer als null ist</td></tr>
+        <tr><td>die effektive Stichprobengröße</td><td>effective sample size</td><td><span class="m">(Σw)²/Σw²</span>, wie viele gleichwertige Stichproben die Gewichte tragen</td></tr>
+        <tr><td>Multiple Importance Sampling</td><td>multiple importance sampling</td><td>mehrere Vorschläge; s-MIS oder deterministische Mischung</td></tr>
+        <tr><td>die Kreuzentropie-Methode</td><td>cross entropy method</td><td>Vorschlag rundenweise an gewichtete Elite anpassen</td></tr>
+        <tr><td>die Elite-Stichproben</td><td>elite samples</td><td>fester Anteil der besten (robustheitsärmsten) Stichproben einer Runde</td></tr>
+        <tr><td>Population Monte Carlo</td><td>population Monte Carlo</td><td>adaptives MIS mit Resampling der Population</td></tr>
+        <tr><td>das Resampling</td><td>resampling</td><td>neu ziehen proportional zu den Gewichten</td></tr>
+        <tr><td>sequentielles Monte Carlo</td><td>sequential Monte Carlo</td><td>Stichproben über Zwischenverteilungen per MCMC zur Fehlerverteilung führen</td></tr>
+        <tr><td>die Zwischenverteilung</td><td>intermediate distribution</td><td>geglättete oder abgeschnittene Verteilung zwischen <span class="m">p</span> und Fehlerverteilung</td></tr>
+        <tr><td>die Normierungskonstante</td><td>normalizing constant</td><td>Integral einer unnormierten Dichte; für die Fehlerdichte gleich <span class="m">p<sub>fail</sub></span></td></tr>
+        <tr><td>Umbrella / Bridge Sampling</td><td>umbrella / bridge sampling</td><td>Schätzer für Verhältnisse von Normierungskonstanten über Schirm- oder Brückendichte</td></tr>
+        <tr><td>Multilevel Splitting</td><td>multilevel splitting</td><td>Produkt bedingter Wahrscheinlichkeiten entlang adaptiver Schwellen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 7 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-06.html">← Kapitel 6</a>
+    <span class="eyebrow"><a href="kapitel-08.html">Als Nächstes: Kapitel 8 · Erreichbarkeit, linear</a></span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 7 · Vorlesung 8 „Importance Sampling“ ab Minute 19 und Vorlesung 9 „Adaptive Importance Sampling“ (Transkripte gelesen) · Folien Lecture 09/10 (Box-Kopie, nur privat) · Kursseiten CMU 16-883 (Liu, Vorlesungen 7 und 8) und CMU 16-886 (Bajcsy, Vorlesung 14) · Hsu, Hu, Fisac „The Safety Filter“ 2023 · Manganaris et al. 2026 · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Laufregler hat 300 simulierte Stöße ohne Sturz überstanden. Ein Kollege trägt in die Zulassungsakte „Sturzwahrscheinlichkeit 0“ ein. Was ist die belastbare Aussage?', opts: ['Sie ist 0, weil der Maximum-Likelihood-Schätzer 0/300 ergibt und unverzerrt ist', 'Sie liegt sicher unter 1/300, weil 300 Läufe jede größere Wahrscheinlichkeit ausschließen', 'Sie ist nicht abschätzbar, weil ohne beobachteten Fehler keine Statistik möglich ist', 'Sie liegt mit 95 % Sicherheit unter etwa 1 %, denn aus (1 − δ)^300 = 0,05 folgt δ ≈ 3/300'], a: 3, why: 'Dreierregel: Null Fehler in m Läufen schließen nur Wahrscheinlichkeiten aus, unter denen null Fehler unwahrscheinlich wären. (1 − δ)^m = 0,05 ergibt δ ≈ 3/m. Null ist nie die Antwort, und 1/300 ist keine Schranke.' },
+  { q: 'Das Zulassungsziel ist p_fail unter 10⁻⁷. Der Simulator schafft 10 000 Rollouts pro Tag. Ein Kollege plant, direkt zu schätzen: zählen, bis das Streuband schmal genug ist. Was folgt?', opts: ['Für einen Variationskoeffizienten von 0,1 braucht es etwa 10⁹ Rollouts, also rund 300 Jahre', 'Nach rund 100 Tagen ist die Schätzung brauchbar, weil die Varianz mit 1/m fällt und 10⁶ Rollouts reichen', 'Nach 10⁷ Rollouts, also 1000 Tagen, ist im Mittel ein Fehler gesehen, und das genügt für die Zahl', 'Das Ziel ist mit Simulation grundsätzlich unerreichbar, nur ein Beweis über Mengen kann es zeigen'], a: 0, why: 'CV = √((1 − p)/(p·m)). Für p = 10⁻⁷ und CV = 0,1 folgt m ≈ 10⁹. Ein einziger beobachteter Fehler ergibt eine Schätzung mit CV ≈ 1. Das ist der Anlass für Importance Sampling, nicht für den Verzicht auf Simulation.' },
+  { q: 'Dein Importance-Sampling-Lauf mit 500 Stichproben liefert p̂ = 2 · 10⁻⁶ mit winzigem Standardfehler. Die effektive Stichprobengröße der Fehlerstichproben ist 2. Was folgt?', opts: ['Die Schätzung ist belastbar, denn der Standardfehler ist klein und der Schätzer ist unverzerrt', 'Zwei Trajektorien tragen fast das ganze Gewicht; der Vorschlag sitzt falsch, der Standardfehler sagt nichts', 'ESS 2 bedeutet, dass nur zwei Fehler gezogen wurden; das Problem löst sich mit mehr Stichproben von allein', 'Die ESS ist bei Importance Sampling immer klein, weil die Gewichte im Fehlerbereich unter 1 liegen'], a: 1, why: 'Denkmuster: Der Standardfehler wird aus denselben degenerierten Gewichten geschätzt und ist dann selbst unbrauchbar. ESS = (Σw)²/Σw² nahe 1 heißt, eine Trajektorie dominiert. Abhilfe ist ein breiterer oder besser sitzender Vorschlag, nicht mehr Stichproben aus demselben.' },
+  { q: 'Ein Kollege wählt als Vorschlag eine Gleichverteilung über den Bereich, in dem er Fehler vermutet. Die Schätzung ist stabil. Später findet die Fehlersuche einen Fehler außerhalb dieses Bereichs. Was ist mit der Schätzung?', opts: ['Sie ist zu niedrig, und das bleibt bei beliebig vielen Stichproben so: Masse außerhalb von q fehlt dauerhaft', 'Sie ist zu hoch, weil die Gleichverteilung den vermuteten Fehlerbereich im Vergleich zu p übergewichtet', 'Sie bleibt unverzerrt, weil der Schätzer für jeden Vorschlag unverzerrt ist; nur die Varianz ist größer als nötig', 'Sie ist korrekt, solange die Gleichverteilung normiert ist und p/q für jede Stichprobe ausgewertet werden kann'], a: 0, why: 'Trägerbedingung: Wo q null ist, p aber nicht, kann keine Stichprobe hinkommen, und die Unverzerrtheit gilt nicht mehr. Stabilität über Durchläufe zeigt nur kleine Varianz, keine fehlende Masse.' },
+  { q: 'Zwei Läufe mit je 1000 Stichproben: Direktschätzung mit 3 beobachteten Fehlern, Importance Sampling mit 400 Fehlern und ESS 350. Welche Schätzung verdient mehr Vertrauen?', opts: ['Die direkte, weil sie ohne Annahmen über einen Vorschlag auskommt und unverzerrt ist', 'Beide gleich, weil beide dasselbe Simulationsbudget von 1000 Rollouts verbraucht haben und unverzerrt sind', 'Das Importance Sampling: rund 350 gleichwertige Fehlerstichproben statt 3 bei gleichem Budget', 'Die direkte, weil drei beobachtete Fehler für die Dreierregel bereits ausreichen'], a: 2, why: 'Die Direktschätzung hat bei 3 Fehlern einen Variationskoeffizienten von etwa 0,6. Eine ESS von 350 bei 400 Fehlern heißt, die Gewichte sind ausgeglichen und der Vorschlag sitzt gut. Vorausgesetzt bleibt die Trägerbedingung.' },
+  { q: 'Multilevel Splitting mit zehn Stufen: In neun Stufen überleben je 50 %, in der letzten Stufe (Schwelle 0) kein einziger. Was ist die Schätzung, und was ist zu tun?', opts: ['0,5⁹ ≈ 2 · 10⁻³; die letzte Stufe darf ignoriert werden, weil sie keine Information trägt', '0; mehr Stufen oder Stichproben zulassen, bis die Schwelle 0 mit Überlebenden erreicht wird', '0,5¹⁰ ≈ 10⁻³, weil die letzte Stufe durch das Mittel der übrigen Stufen ersetzt wird', 'Unbestimmt; Splitting taugt für so kleine Wahrscheinlichkeiten grundsätzlich nicht'], a: 1, why: 'Das Produkt bedingter Wahrscheinlichkeiten hat einen Faktor 0, sobald eine Stufe leer ist. Das Buch warnt genau davor: Die letzte Schwelle muss 0 sein und noch Überlebende haben, sonst ist die Schätzung 0 und wertlos.' },
+  { q: 'Die Kreuzentropie-Methode läuft 20 Runden ohne Abschneiden der Schwelle bei 0. Der Vorschlag ist am Ende sehr schmal und sitzt tief im Fehlerbereich. Was folgt für die Schätzung?', opts: ['Sie ist besonders genau, weil jetzt fast jede gezogene Stichprobe ein Fehler ist', 'Sie ist unverzerrt mit minimaler Varianz, weil der Vorschlag die Fehlerverteilung erreicht hat', 'Sie ist nach oben verzerrt, weil die extremsten Fehler mehrfach gezählt werden', 'Sie neigt nach unten mit großer Varianz: q deckt nur die extremsten Fehler ab, die übrigen fehlen'], a: 3, why: 'Übung 7.9: Ohne Abschneiden rutscht γ ins Negative, die Elite sind die extremsten Fehler, und q wird schmaler als die Fehlerverteilung. Dann gilt für den Großteil der Fehler q ≈ 0, und man ist wieder beim schlechten Vorschlag q₁ aus Beispiel 7.4.' },
+  { q: 'Die Fehlersuche aus Kapitel 4 hat zwei getrennte Fehlerarten gefunden: zu späte Bremsung und seitliches Wegrutschen. Die Kreuzentropie-Methode mit einer Gaußverteilung liefert eine stabile Schätzung. Was ist zu prüfen?', opts: ['Nichts, denn Stabilität über mehrere Durchläufe zeigt, dass beide Fehlerarten erfasst sind', 'Ob die Schwelle bei 0 abgeschnitten wurde; ohne Abschneiden erfasst die Methode die zweite Mode nicht', 'Ob der Vorschlag beide Moden abdeckt; sonst Gauß-Mischung, PMC oder SMC, denn eine Mode fehlt lautlos', 'Ob genügend Runden gelaufen sind; mit mehr Runden findet eine Gaußverteilung beide Moden'], a: 2, why: 'Abbildung 7.7: Eine Gaußverteilung wandert in die Mode, die zuerst Elite liefert, und die zweite Mode verschwindet aus dem Träger. Stabilität und Rundenzahl ändern daran nichts; die Verteilungsfamilie muss multimodal sein.' },
+  { q: 'Für Projekt 2 sollst du die Sturzwahrscheinlichkeit eines Laufreglers unter Stößen per Importance Sampling schätzen. Was muss vorab feststehen, damit die Zahl etwas über den Einsatz aussagt?', opts: ['Eine Fehlerverteilung aus Kapitel 6, aus der direkt gezogen wird, weil sie die optimale Vorschlagsverteilung ist', 'Die nominale Verteilung der Stöße (Stärke, Richtung, Zeitpunkt) im Einsatz, denn p(τ) steht in jedem Gewicht', 'Ein Vorschlag mit möglichst kleiner Varianz, denn die nominale Verteilung kürzt sich aus dem Schätzer heraus', 'Mindestens eine Milliarde Rollouts, denn Importance Sampling ändert die nötige Stichprobenzahl nicht'], a: 1, why: 'Jedes Gewicht ist p(τ)/q(τ). Die geschätzte Zahl ist ein Erwartungswert unter p, also unter dem Störmodell. Die Fehlerverteilung taugt nicht als Vorschlag, weil ihre Normierung p_fail selbst ist.' },
+  { q: 'Nach 10 000 fehlerfreien Simulationen trägt ein Kollege ein: „p_fail unter 4,6 · 10⁻⁴ mit 99 % Sicherheit“. Welche Einschränkung gehört in denselben Satz?', opts: ['Dass die Zahl nur für die ersten 10 000 Einsatzstunden des Systems gilt', 'Dass sie mit mehr Rollouts beliebig kleiner wird und deshalb nur eine vorläufige Angabe ist', 'Dass sie den gleichverteilten Prior und das Simulationsmodell aus Kapitel 2 voraussetzt', 'Dass sie frequentistisch nicht haltbar ist, weil Clopper-Pearson eine deutlich andere Zahl liefert'], a: 2, why: 'Das 99 %-Quantil von Beta(1, 10 001) ist 0,00046 (Übung 7.4). Die Aussage gilt unter dem Prior und unter dem Modell p(τ); Clopper-Pearson liefert hier fast dieselbe Zahl. Mehr Rollouts verkleinern die Schranke nur, wenn weiter kein Fehler auftritt.' }
+];
+</script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  if (!$('#is') && !$('#ce')) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const txt = (x, y, s, cls, anchor) => { const t = el('text', { x, y, class: cls || 't-sm', 'text-anchor': anchor || 'start' }); t.textContent = s; return t; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const sup = n => (n < 0 ? '⁻' : '') + String(Math.abs(n)).split('').map(c => SUP[+c]).join('');
+  const sci = x => { if (!(x > 0)) return '0'; const e = Math.floor(Math.log10(x)); const m = x / Math.pow(10, e); return (e >= -2 && e <= 0) ? de(x, 4) : de(m, 2) + ' · 10' + sup(e); };
+  const pct = x => de(100 * x, 0) + ' %';
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const erfc = x => { const z = Math.abs(x), t = 1 / (1 + 0.5 * z); const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277))))))))); return x >= 0 ? r : 2 - r; };
+  const Phi = z => 0.5 * erfc(-z / Math.SQRT2);
+  const qnorm = p => { let lo = -12, hi = 0; for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (Phi(mid) < p) lo = mid; else hi = mid; } return (lo + hi) / 2; };
+  const pdf = (x, mu, sd) => Math.exp(-0.5 * ((x - mu) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+  const val = id => +$('#' + id).value;
+  const set = (id, s) => { $('#' + id).textContent = s; };
+  const X0 = -7, X1 = 4, W = 640, H = 300, L = 14, R = 14, T = 12, B = 30;
+  const X = x => L + (W - L - R) * (x - X0) / (X1 - X0);
+  const curve = (f, ymax, y0, y1, cls, style) => { const d = []; for (let i = 0; i <= 160; i++) { const x = X0 + (X1 - X0) * i / 160; const y = y0 - (y0 - y1) * Math.min(f(x) / ymax, 1); d.push((i ? 'L' : 'M') + X(x).toFixed(1) + ' ' + y.toFixed(1)); } const p = el('path', { d: d.join(''), class: cls || 's-line' }); if (style) p.setAttribute('style', style); return p; };
+  const axis = (svg, c) => { const y = H - B; svg.appendChild(el('line', { x1: L, y1: y, x2: W - R, y2: y, class: 's-line' })); for (let x = -6; x <= 4; x += 2) { svg.appendChild(el('line', { x1: X(x), y1: y, x2: X(x), y2: y + 4, class: 's-line' })); svg.appendChild(txt(X(x), y + 17, String(x).replace('-', '−'), 't-sm s-muted', 'middle')); } svg.appendChild(el('rect', { x: L, y: T, width: X(c) - L, height: y - T, class: 's-fail', opacity: 0.55 })); svg.appendChild(txt(X(c) - 4, T + 14, 'Fehler: τ < ' + de(c, 2), 't-sm s-muted', 'end')); };
+
+  /* Labor 1: Direktschätzung gegen Importance Sampling */
+  if ($('#is')) {
+    const svg = $('#is-svg'); let seed = 7;
+    const draw = () => {
+      const pf = Math.pow(10, -val('is-p')), m = val('is-m'), mu = val('is-mu'), sd = val('is-sd'), c = qnorm(pf);
+      set('is-p-out', sci(pf)); set('is-m-out', String(m)); set('is-mu-out', de(mu, 1).replace('-', '−')); set('is-sd-out', de(sd, 1));
+      const r = mkRng(seed);
+      let nd = 0; for (let i = 0; i < m; i++) if (r.g() < c) nd++;
+      const xs = [], ws = []; let sum = 0, sum2 = 0, nf = 0, swf = 0, swf2 = 0, wmax = 0;
+      for (let i = 0; i < m; i++) { const x = mu + sd * r.g(); const fail = x < c; const w = fail ? pdf(x, 0, 1) / pdf(x, mu, sd) : 0; xs.push(x); ws.push(w); sum += w; sum2 += w * w; if (fail) { nf++; swf += w; swf2 += w * w; if (w > wmax) wmax = w; } }
+      const est = sum / m, v = Math.max(sum2 / m - est * est, 0), se = Math.sqrt(v / m), ess = swf2 > 0 ? swf * swf / swf2 : 0, share = swf > 0 ? wmax / swf : 0;
+      set('is-direct', sci(nd / m)); set('is-est', sci(est)); set('is-se', sci(se)); set('is-ess', de(ess, 1)); set('is-wmax', pct(share)); set('is-true', sci(pf));
+      let msg;
+      if (nf === 0) msg = 'Unter q ist kein Fehler gezogen worden, Schätzung 0. Verschiebe q nach links.';
+      else if (ess < Math.max(3, 0.05 * nf)) msg = nf + ' Fehler gezogen, aber nur ' + de(ess, 1) + ' gleichwertige: Ein Gewicht trägt ' + pct(share) + '. Beim Neuwürfeln springt die Schätzung.';
+      else if (ess > 0.25 * m) msg = nf + ' Fehler gezogen, ESS ' + de(ess, 0) + ' von ' + m + ': q sitzt gut, der Standardfehler ist belastbar. Direkt sieht ' + nd + (nd === 1 ? ' Fehler.' : ' Fehler.');
+      else msg = nf + ' Fehler gezogen, ESS ' + de(ess, 0) + ': brauchbar. Direkt sieht ' + nd + (nd === 1 ? ' Fehler.' : ' Fehler.');
+      set('is-msg', msg);
+      svg.innerHTML = '';
+      axis(svg, c);
+      const y0 = H - B, yTop = T + 24, ymax = Math.max(pdf(0, 0, 1), pdf(mu, mu, sd)) * 1.05;
+      svg.appendChild(curve(x => pdf(x, 0, 1), ymax, y0, yTop, 's-line'));
+      svg.appendChild(curve(x => pdf(x, mu, sd), ymax, y0, yTop, 's-line', 'stroke:var(--accent);stroke-width:2'));
+      svg.appendChild(txt(X(0) + 6, yTop + 10, 'p(τ) = N(0, 1)', 't-sm s-muted'));
+      svg.appendChild(txt(X(mu), T + 14 + (mu > c - 1.2 ? 0 : 0), 'q(τ)', 't-sm', 'middle')).setAttribute('style', 'fill:var(--accent);font-weight:600');
+      const ySt = y0 - 10, yWt = y0 - 26; let shown = 0;
+      for (let i = 0; i < m && shown < 400; i++) { if (xs[i] < X0 || xs[i] > X1) continue; shown++; const fail = xs[i] < c; svg.appendChild(el('circle', { cx: X(xs[i]), cy: ySt, r: fail ? 2.4 : 1.6, class: fail ? 's-muted' : 's-muted', opacity: fail ? 0.9 : 0.25 })); if (fail && wmax > 0) { const hgt = 4 + 40 * ws[i] / wmax; const ln = el('line', { x1: X(xs[i]), y1: yWt, x2: X(xs[i]), y2: yWt - hgt, 'stroke-width': 1.5 }); ln.setAttribute('style', 'stroke:var(--accent)'); svg.appendChild(ln); } }
+      svg.appendChild(txt(L + 6, yWt - 50, 'Gewichte der Fehler (Höhe relativ zum größten)', 't-sm s-muted'));
+      svg.appendChild(txt(L + 6, ySt - 5, 'Stichproben aus q', 't-sm s-muted'));
+    };
+    ['is-p', 'is-m', 'is-mu', 'is-sd'].forEach(id => $('#' + id).addEventListener('input', draw));
+    $('#is-again').addEventListener('click', () => { seed = (seed * 31 + 17) % 100003; draw(); });
+    draw();
+  }
+
+  /* Labor 2: Kreuzentropie-Methode */
+  if ($('#ce')) {
+    const svg = $('#ce-svg'); let seed = 3; const M = 200;
+    const draw = () => {
+      const pf = Math.pow(10, -val('ce-p')), frac = val('ce-elite'), K = val('ce-k'), clip = $('#ce-clip').checked, c = qnorm(pf);
+      set('ce-p-out', sci(pf)); set('ce-elite-out', de(frac, 2)); set('ce-k-out', String(K));
+      const r = mkRng(seed);
+      let mu = 0, sd = 1, gamma = NaN, hist = [[0, 1]], elite = [];
+      for (let k = 0; k < K; k++) {
+        const xs = []; for (let i = 0; i < M; i++) xs.push(mu + sd * r.g());
+        const rho = xs.map(x => x - c).sort((a, b) => a - b);
+        const ne = Math.max(5, Math.round(frac * M));
+        gamma = rho[ne - 1]; if (clip && gamma < 0) gamma = 0;
+        let sw = 0, sx = 0; elite = [];
+        xs.forEach(x => { if (x - c <= gamma) { const w = pdf(x, 0, 1) / pdf(x, mu, sd); elite.push([x, w]); sw += w; sx += w * x; } });
+        if (sw > 0) { const nmu = sx / sw; let sv = 0; elite.forEach(([x, w]) => { sv += w * (x - nmu) ** 2; }); mu = nmu; sd = Math.max(Math.sqrt(sv / sw), 0.1); }
+        hist.push([mu, sd]);
+      }
+      let est = 0; { let s = 0; for (let i = 0; i < M; i++) { const x = mu + sd * r.g(); if (x < c) s += pdf(x, 0, 1) / pdf(x, mu, sd); } est = s / M; }
+      set('ce-gamma', K ? de(gamma, 2).replace('-', '−') : '–'); set('ce-mu', de(mu, 2).replace('-', '−')); set('ce-sd', de(sd, 2)); set('ce-est', sci(est)); set('ce-true', sci(pf));
+      const nfail = elite.filter(([x]) => x < c).length;
+      let msg;
+      if (!K) msg = 'Noch keine Runde: q ist die nominale Verteilung. Schiebe die Runden hoch.';
+      else if (gamma > 0) msg = 'Runde ' + K + ': Schwelle noch über 0, erst ' + nfail + ' echte Fehler in der Elite. q wandert weiter.';
+      else if (!clip && gamma < 0) msg = 'Ohne Abschneiden liegt die Schwelle bei ' + de(gamma, 2).replace('-', '−') + ': Die Elite sind nur die extremsten Fehler, q wird schmaler als die Fehlerverteilung.';
+      else msg = 'Schwelle bei 0 angekommen: Die Elite besteht aus ' + nfail + ' Fehlern, q passt sich nur noch an Fehler an.';
+      set('ce-msg', msg);
+      svg.innerHTML = '';
+      axis(svg, c);
+      const y0 = H - B, yTop = T + 24, ymax = Math.max(pdf(0, 0, 1), pdf(mu, mu, sd)) * 1.05;
+      const Zf = Phi(c);
+      svg.appendChild(curve(x => x < c ? pdf(x, 0, 1) / Zf : 0, ymax, y0, yTop, 's-line', 'stroke:var(--fail);stroke-dasharray:4 3'));
+      hist.forEach(([m0, s0], i) => { const last = i === hist.length - 1; svg.appendChild(curve(x => pdf(x, m0, s0), ymax, y0, yTop, 's-line', 'stroke:var(--accent);stroke-width:' + (last ? 2.2 : 1.2) + ';opacity:' + (last ? 1 : 0.25 + 0.6 * i / Math.max(hist.length - 1, 1)))); });
+      elite.forEach(([x]) => { if (x >= X0 && x <= X1) svg.appendChild(el('circle', { cx: X(x), cy: y0 - 8, r: 2.4, class: 's-muted', opacity: 0.8 })); });
+      if (K) { const g = X(c + gamma); if (g > L && g < W - R) { svg.appendChild(el('line', { x1: g, y1: yTop - 6, x2: g, y2: y0, class: 's-line', 'stroke-dasharray': '2 3' })); svg.appendChild(txt(g + 4, yTop + 4, 'γ', 't-sm s-muted')); } }
+      svg.appendChild(txt(W - R, yTop - 2, 'Fehlerverteilung (gestrichelt), q je Runde (dunkler = später)', 't-sm s-muted', 'end'));
+      svg.appendChild(txt(L + 6, y0 - 16, 'Elite der letzten Runde', 't-sm s-muted'));
+    };
+    ['ce-clip', 'ce-p', 'ce-elite', 'ce-k'].forEach(id => $('#' + id).addEventListener('input', draw));
+    $('#ce-again').addEventListener('click', () => { seed = (seed * 31 + 11) % 100003; draw(); });
+    draw();
+  }
+})();
+</script>
+<script src="course.js"></script>
+</body>
+</html>

@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 9 · Erreichbarkeit, nichtlinear</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="9">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-08.html">← Kapitel 8</a> · <span class="eyebrow">Kapitel 9 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Formale Methoden</span>
+    <h1>Erreichbarkeit für nichtlineare Systeme</h1>
+    <p class="lead">Sobald ein Sinus, ein Produkt oder ein neuronales Netz in der Dynamik steckt, lassen sich Mengen nicht mehr exakt durch das System schieben. Dieses Kapitel zeigt, wie man sie trotzdem einschließt: mit Intervallen, Taylor-Entwicklungen, Schritt-für-Schritt-Rechnung und Zerlegung der Startmenge, und warum jede dieser Garantien einen Preis hat.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein Polytop bleibt unter einer linearen Abbildung ein Polytop. Unter einem Sinus wird aus einer Strecke eine <b>gekrümmte, nichtkonvexe Menge</b>. Deshalb rechnet man mit <b>Überapproximationen</b> <span class="en">(overapproximations)</span>: Schneidet die größere Menge die verbotene Zone nicht, ist das System sicher; schneidet sie sie, weiß man nichts.</span></li>
+      <li><span class="n">2</span><span><b>Intervallarithmetik</b> rechnet mit Zahlenbereichen statt Zahlen. Ersetzt man in der Dynamik jede elementare Funktion durch ihr Intervall-Gegenstück, entsteht die <b>natürliche Inklusionsfunktion</b>. Sie ist korrekt, aber wegen des <b>Abhängigkeitseffekts</b> oft viel zu breit.</span></li>
+      <li><span class="n">3</span><span><b>Mittelwert- und Taylor-Inklusionsfunktionen</b> entwickeln die Funktion um die Intervallmitte und schließen nur den Rest ein. Je linearer die Funktion über dem Intervall, desto enger das Ergebnis. Ausgabe bleibt immer ein Hyperrechteck; <b>Taylor-Modelle</b> geben Polytope und damit engere Mengen.</span></li>
+      <li><span class="n">4</span><span><b>Symbolisch</b> rechnet man den ganzen Rollout als eine Funktion, <b>konkret</b> Schritt für Schritt. Konkret ist billiger und erlaubt den Invarianz-Test, zahlt aber mit dem <b>Wrapping-Effekt</b>; symbolisch leidet unter sich aufstapelnden Nichtlinearitäten.</span></li>
+      <li><span class="n">5</span><span>Alle Verfahren werden auf kleinen Mengen genauer. <b>Partitionierung</b> zerlegt die Startmenge und vereinigt die Ergebnisse. Ein <b>neuronales Netz</b> ist nur eine große Formel aus Matrixprodukten und Aktivierungen, also lässt sich seine Ausgabemenge mit denselben Werkzeugen einschließen.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 270" width="800" height="270" role="img" aria-label="Von der Startmenge über eine Inklusionsfunktion zur überapproximierten erreichbaren Menge, darunter die beiden Entscheidungen sicher oder unentschieden">
+        <defs><marker id="k9a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="130" height="110" rx="8" class="s-box"/>
+        <text x="75" y="64" text-anchor="middle" class="t-b">Startmenge S</text>
+        <rect x="45" y="76" width="60" height="44" class="s-acc"/>
+        <text x="75" y="138" text-anchor="middle" class="t-sm s-muted">Box, Störung als Box</text>
+        <path d="M140 95 L178 95" class="s-line" marker-end="url(#k9a)"/>
+        <rect x="180" y="20" width="290" height="150" rx="8" class="s-acc"/>
+        <text x="325" y="44" text-anchor="middle" class="t-b">Inklusionsfunktion [r]</text>
+        <text x="325" y="66" text-anchor="middle" class="t-sm">natürlich: jede Funktion durch ihr Gegenstück</text>
+        <text x="325" y="86" text-anchor="middle" class="t-sm">Mittelwert: f(c) + [f′]([x])·([x] − c)</text>
+        <text x="325" y="106" text-anchor="middle" class="t-sm">Taylor: mehr Terme um die Mitte c</text>
+        <text x="325" y="132" text-anchor="middle" class="t-sm s-muted">symbolisch (ganzer Rollout) oder konkret (Schritte)</text>
+        <text x="325" y="152" text-anchor="middle" class="t-sm s-muted">Startmenge zerlegen: Partition</text>
+        <path d="M470 95 L508 95" class="s-line" marker-end="url(#k9a)"/>
+        <rect x="510" y="40" width="130" height="110" rx="8" class="s-box"/>
+        <text x="575" y="64" text-anchor="middle" class="t-b">R̄ ⊇ R</text>
+        <rect x="530" y="74" width="90" height="52" class="s-acc"/>
+        <path d="M550 118 L562 86 L605 80 L596 112 Z" class="s-safe"/>
+        <text x="575" y="140" text-anchor="middle" class="t-sm s-muted">Box außen, wahr innen</text>
+        <rect x="655" y="20" width="140" height="62" rx="8" class="s-safe"/>
+        <text x="725" y="44" text-anchor="middle" class="t-b">R̄ meidet verboten</text>
+        <text x="725" y="66" text-anchor="middle" class="t-sm">sicher, bewiesen</text>
+        <rect x="655" y="108" width="140" height="62" rx="8" class="s-box"/>
+        <text x="725" y="132" text-anchor="middle" class="t-b">R̄ trifft verboten</text>
+        <text x="725" y="154" text-anchor="middle" class="t-sm">unentschieden</text>
+        <path d="M640 80 L653 60" class="s-line" marker-end="url(#k9a)"/>
+        <path d="M640 110 L653 130" class="s-line" marker-end="url(#k9a)"/>
+        <text x="400" y="205" text-anchor="middle" class="t-sm s-muted">Je kleiner die Startmenge und je linearer die Dynamik darüber, desto näher liegt R̄ an R.</text>
+        <text x="400" y="228" text-anchor="middle" class="t-sm s-muted">Unentschieden heißt nicht unsicher: enger rechnen (höhere Ordnung, Partition, Polytope)</text>
+        <text x="400" y="248" text-anchor="middle" class="t-sm s-muted">oder mit Falsifikation (Kapitel 4 und 5) nach einem Gegenbeispiel suchen.</text>
+      </svg>
+      </div>
+      <figcaption>Der Weg des Kapitels in einem Bild. Welche Inklusionsfunktion, ob symbolisch oder konkret und wie fein die Partition: alles Stellschrauben zwischen Rechenzeit und Überapproximationsfehler.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Die Vorlesung schließt in den ersten 25 Minuten Kapitel 8 ab und behandelt dann Intervallarithmetik, Inklusionsfunktionen und Taylor-Inklusionsfunktionen: <a href="https://www.youtube.com/watch?v=KsR5zqAS_GE&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 11 auf YouTube</b></a>. Taylor-Modelle, konkrete Erreichbarkeit und Partitionierung holt die folgende <a href="https://www.youtube.com/watch?v=GysI7p6y1Hs&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 12</b></a> in ihren ersten 34 Minuten nach. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="KsR5zqAS_GE"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 11 im Überblick<span class="oneline">„Reachability for Nonlinear Systems“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=5s" data-v="KsR5zqAS_GE" data-t="5"><span class="t">0:05</span></a><span><b>Nachlese Kapitel 8.</b> Beim Fortschreiben von Polytopen wächst die Zahl der Ecken exponentiell; Zonotope wachsen linear, können aber nicht jedes Polytop darstellen. Der dritte Ausweg: alle paar Schritte überapproximieren. Kein Schnitt mit der verbotenen Menge heißt sicher, ein Schnitt heißt nur unentschieden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=1169s" data-v="KsR5zqAS_GE" data-t="1169"><span class="t">19:29</span></a><span><b>Welche Richtungen für die Stützfunktion?</b> Vier achsenparallele Richtungen geben eine Box mit viel Luft, 10 oder 50 zufällige Richtungen sind Glückssache. Vier Richtungen aus einer Hauptkomponentenanalyse von Stichproben-Rollouts geben eine enge Hülle. Stichproben außerhalb der berechneten Menge sind ein Alarmzeichen für einen Rechenfehler.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=1509s" data-v="KsR5zqAS_GE" data-t="1509"><span class="t">25:09</span></a><span><b>Warum nichtlinear schwerer ist.</b> Eine Strecke durch 2x + 1 bleibt eine Strecke. Dieselbe Strecke durch <span class="m">sin(x) + 1</span> wird eine Kurve, und die ist nicht einmal konvex. Der Plan für den Rest der Vorlesung: solche Mengen mit Polytopen einschließen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=1646s" data-v="KsR5zqAS_GE" data-t="1646"><span class="t">27:26</span></a><span><b>Intervalle und Intervallboxen.</b> Ein Intervall ist alles zwischen unterer und oberer Schranke; das kartesische Produkt mehrerer Intervalle ist eine Box, also ein achsenparalleles Hyperrechteck. Die Addition zweier Intervalle rechnet man wie die Minkowski-Summe: [−1, 1] + [2, 4] = [1, 5].</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=1968s" data-v="KsR5zqAS_GE" data-t="1968"><span class="t">32:48</span></a><span><b>Gegenstücke elementarer Funktionen.</b> Bei Multiplikation und Division probiert man alle vier Endpunkt-Kombinationen. Für monotone Funktionen wie <span class="m">exp</span> reichen die Funktionswerte an den Enden. Nachfrage aus dem Hörsaal: Division ist nicht definiert, wenn der Nenner die Null enthält.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=2115s" data-v="KsR5zqAS_GE" data-t="2115"><span class="t">35:15</span></a><span><b>Fallunterscheidung beim Quadrat.</b> Über [−1,5, 1] liegt das Minimum von <span class="m">x²</span> nicht am Rand, sondern bei 0. Enthält das Intervall die Null, beginnt das Ergebnis bei 0. Das Paket IntervalArithmetic.jl kennt diese Regeln für viele Funktionen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=2239s" data-v="KsR5zqAS_GE" data-t="2239"><span class="t">37:19</span></a><span><b>Zurück zum Ziel.</b> Die erreichbare Menge ist das Bild der Startmenge unter dem Rollout. Beim Pendel steckt ein Sinus in der Geschwindigkeitsgleichung, und über mehrere Schritte multiplizieren sich die Sinus-Terme: Die Funktion ist weit komplizierter als ein einzelnes <span class="m">exp</span> oder <span class="m">sin</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=2363s" data-v="KsR5zqAS_GE" data-t="2363"><span class="t">39:23</span></a><span><b>Inklusionsfunktion.</b> Das exakte Gegenstück ist für zusammengesetzte Funktionen selten berechenbar. Eine Inklusionsfunktion liefert ein Intervall, das das exakte Gegenstück garantiert enthält. Man zerlegt <span class="m">r</span> in eine Funktion pro Zustandsgröße und erhält als Ausgabe immer ein Hyperrechteck, egal wie fein man rechnet.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=2814s" data-v="KsR5zqAS_GE" data-t="2814"><span class="t">46:54</span></a><span><b>Natürliche Inklusionsfunktion.</b> Jede elementare Funktion durch ihr Gegenstück ersetzen. Für <span class="m">x − sin(x)</span> über [−1, 1] kommt ein riesiges Intervall heraus, weil beide Vorkommen von <span class="m">x</span> unabhängig voneinander über das Intervall laufen: der Abhängigkeitseffekt, Beispiel 8.2 im Buch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=3033s" data-v="KsR5zqAS_GE" data-t="3033"><span class="t">50:33</span></a><span><b>Demo am Pendel.</b> Schon nach dem zweiten Schritt sprengt die natürliche Inklusionsfunktion den Bildbereich, obwohl die Stichproben eng beieinander liegen. Ergebnis: unentschieden, die Analyse sagt nichts mehr.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=3100s" data-v="KsR5zqAS_GE" data-t="3100"><span class="t">51:40</span></a><span><b>Der Mittelwertsatz.</b> Für eine stetig differenzierbare Funktion gibt es im Intervall einen Punkt, an dem die Tangente so steil ist wie die Sekante zwischen den Enden. Die Dozentin hatte ihn in der Schule für nutzlos gehalten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=3232s" data-v="KsR5zqAS_GE" data-t="3232"><span class="t">53:52</span></a><span><b>Von der Mitte aus.</b> Wendet man den Satz auf das Teilintervall zwischen Mitte <span class="m">c</span> und einem beliebigen <span class="m">x</span> an, liegt der Zwischenpunkt immer im großen Intervall. Umgestellt: <span class="m">f(x) = f(c) + f′(x′)(x − c)</span>. Ersetzt man <span class="m">x′</span> durch das ganze Intervall, entsteht die Mittelwert-Inklusionsfunktion.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=3490s" data-v="KsR5zqAS_GE" data-t="3490"><span class="t">58:10</span></a><span><b>Vorgerechnet.</b> Natürlich: <span class="m m-wrap">[−1, 1] − sin([−1, 1]) = [−1,84, 1,84]</span>. Mittelwertform: <span class="m m-wrap">0 + (1 − cos([−1, 1]))·[−1, 1]</span>, an der Tafel etwa [−0,44, 0,44] (eigene Nachrechnung: <span class="m">1 − cos(1) = 0,46</span>). Das wahre Bild ist [−0,16, 0,16].</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=3848s" data-v="KsR5zqAS_GE" data-t="3848"><span class="t">1:04:08</span></a><span><b>Taylor-Inklusionsfunktionen.</b> Die Mittelwertform ist eine Taylor-Reihe erster Ordnung. Nullte Ordnung ist die natürliche Inklusionsfunktion, höhere Ordnungen werden enger; dritte Ordnung ist hier sehr eng. Über einem breiteren, stärker gekrümmten Intervall hilft erste Ordnung weniger. In Julia läuft ein Intervall sogar durch den Gradienten des Rollout-Codes.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=4146s" data-v="KsR5zqAS_GE" data-t="4146"><span class="t">1:09:06</span></a><span><b>Demo: Ordnung 1 und 2.</b> Deutlich besser als natürlich, zweite Ordnung bringt beim Pendel kaum mehr. Nach einigen Schritten platzt die Menge trotzdem: Mit jedem Zeitschritt stapelt sich ein weiterer Sinus auf, die Funktion wird immer nichtlinearer.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=KsR5zqAS_GE&t=4372s" data-v="KsR5zqAS_GE" data-t="4372"><span class="t">1:12:52</span></a><span><b>Ausblick.</b> Inklusionsfunktionen geben immer Hyperrechtecke aus. Taylor-Modelle können ausdrucksstärkere Mengen darstellen; eine Vorschau zeigt, wie viel enger die Pendelmenge damit wird.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 9, Seiten 231 bis 262. Abschnitt 9.5 (optimierungsbasierte Verfahren, MILP) und 9.7 (neuronale Netze) kommen in keiner der beiden Vorlesungen vor.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/14-nonlinear-reachability/index.html"><a href="folien/lectures/14-nonlinear-reachability/index.html">Lecture 12 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 12 „Reachability for Nonlinear Systems“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/14-nonlinear-reachability/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Intervalle statt Polytope<span class="oneline">Warum nichtlineare Dynamik Mengen verbiegt, und wie man mit Zahlenbereichen rechnet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>In Kapitel 8 ließ sich ein Polytop durch Matrixmultiplikation und Addition schieben und blieb ein Polytop. Ein nichtlineares System hat irgendwo einen Sinus, ein Produkt von Zuständen oder ein neuronales Netz in Agent, Umgebung oder Sensor. Dann wird aus einer Strecke eine Kurve, und die erreichbaren Mengen sind oft <b>nichtkonvex</b> und exakt nicht zu berechnen. Das ganze Kapitel macht deshalb eines: Es schließt die wahre Menge in eine einfachere, größere Menge ein.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-09/folie-004.webp" alt="Folie 4: links wird eine Strecke durch 2x + 1 wieder zu einer Strecke, rechts wird dieselbe Strecke durch sin(x) + 1 zu einer gekrümmten, nichtkonvexen Menge" loading="lazy"><figcaption><b>Folie 4</b>: Dieselbe Strecke, einmal durch 2x + 1 (bleibt ein Polytop), einmal durch <span class="m">sin(x) + 1</span> (kein Polytop, nicht konvex). <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+        <p>Was man aber durch nichtlineare Funktionen schieben kann, sind <b>Intervalle</b> <span class="en">(intervals)</span>. Ein Intervall <span class="m">[x] = [a, b]</span> ist die Menge aller Zahlen zwischen <span class="m">a</span> und <span class="m">b</span>. Das kartesische Produkt von <span class="m">n</span> Intervallen ist eine <b>Intervallbox</b> <span class="en">(interval box)</span>, dasselbe wie ein achsenparalleles Hyperrechteck.</p>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-9-1.svg" alt="Zwei Intervalle auf den Achsen x1 und x2, deren kartesisches Produkt ein blaues Rechteck in der Ebene bildet" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.1</b> aus dem Buch: Das Produkt der Intervalle <span class="m">[x₁]</span> und <span class="m">[x₂]</span> ist ein Rechteck. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-9-2.svg" alt="Drei Diagramme: exp, Quadrat und Sinus, jeweils mit einem Eingangsintervall auf der x-Achse und dem resultierenden Ausgangsintervall als blauem Band" loading="lazy" style="max-width:560px"><figcaption><b>Abbildung 9.2</b> aus dem Buch: Intervall-Gegenstücke von <span class="m">exp</span>, Quadrat und Sinus. Beim Quadrat und beim Sinus liegt eine Grenze des Ausgangsintervalls nicht an den Enden des Eingangsintervalls. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <p><b>Intervallarithmetik</b> <span class="en">(interval arithmetic)</span> erweitert die Grundrechenarten auf Intervalle: Das Ergebnis ist die Menge aller Werte, die eine Kombination von Punkten aus beiden Eingangsintervallen liefern kann.</p>
+        <span class="eq">[a, b] + [c, d] = [a + c, b + d]</span>
+        <span class="eq">[a, b] − [c, d] = [a − d, b − c]</span>
+        <span class="eq">[a, b] · [c, d] = [min(ac, ad, bc, bd), max(ac, ad, bc, bd)]</span>
+        <p>Die Division ist genauso definiert, aber nur, wenn der Nenner die Null nicht enthält. Für eine beliebige Funktion <span class="m">f</span> ist das <b>Intervall-Gegenstück</b> <span class="en">(interval counterpart)</span> das kleinste Intervall, das alle Funktionswerte über dem Eingangsintervall enthält. Für monoton steigende Funktionen wie <span class="m">exp</span>, <span class="m">log</span> und Wurzel reichen die Enden.</p>
+        <span class="eq">f([a, b]) = [f(a), f(b)]   (f monoton steigend)</span>
+        <ul>
+          <li>[−1, 1] + [2, 4] = [1, 5] (Beispiel der Vorlesung)</li>
+          <li>[−1, 1] · [2, 4] = [−4, 4]: Die vier Produkte sind −2, −4, 2, 4.</li>
+          <li><span class="m m-wrap">exp([1, 2]) = [e, e²] ≈ [2,72, 7,39]</span></li>
+        </ul>
+        <details>
+          <summary><span class="ttl">Nichtmonotone Funktionen: Fallunterscheidung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beim Quadrat liegt das Minimum bei null, wenn das Intervall die Null enthält. Dann darf man nicht einfach die Enden quadrieren.</p>
+            <span class="eq">[a, b]² = [min(a², b²), max(a², b²)]   falls 0 ∉ [a, b]</span>
+            <span class="eq">[a, b]² = [0, max(a², b²)]   sonst</span>
+            <ul>
+              <li>[−1,5, 1]² = [0, 2,25]: Die Enden allein hätten [1, 2,25] ergeben und alles unter 1 verpasst.</li>
+              <li><span class="m">sin([−2, 2]) = [−1, 1]</span>, weil ±<span class="m">π/2</span> im Intervall liegen; <span class="m">sin([−1, 1]) = [−0,84, 0,84]</span>, weil der Sinus dort monoton ist.</li>
+            </ul>
+            <p>Für Sinus, Kosinus und andere periodische Funktionen prüft man, welche Extremstellen im Intervall liegen. Bibliotheken wie IntervalArithmetic.jl haben diese Regeln für viele elementare Funktionen eingebaut; in Julia lassen sich Intervalle dann durch gewöhnlichen Rollout-Code schicken. Die Übung 9.1 des Buchs fragt nach monoton fallenden Funktionen: Dort tauschen die Enden die Rollen, <span class="m">f([a, b]) = [f(b), f(a)]</span>.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Inklusionsfunktionen<span class="oneline">Natürlich, Mittelwert, Taylor: drei Wege, ein Intervall durch eine zusammengesetzte Funktion zu schicken.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für den Rollout eines Pendels gibt es kein exaktes Intervall-Gegenstück mehr. Das Beste, was man bekommt, ist eine <b>Inklusionsfunktion</b> <span class="en">(inclusion function)</span> <span class="m">[f]([x])</span>: ein Intervall, das das exakte Gegenstück garantiert enthält.</p>
+        <span class="eq">f([x]) ⊆ [f]([x])</span>
+        <p>Für die Erreichbarkeit zerlegt man die Funktion <span class="m">r(s, x<sub>1:d</sub>)</span>, die aus Startzustand und Störungen den Zustand bei Tiefe <span class="m">d</span> macht, in eine Teilfunktion pro Zustandsgröße: beim Pendel <span class="m">r₁</span> für den Winkel und <span class="m">r₂</span> für die Winkelgeschwindigkeit. Jede Teilfunktion bekommt eine Inklusionsfunktion, und das kartesische Produkt der Ausgangsintervalle ist ein <b>Hyperrechteck</b>, das die erreichbare Menge enthält. Das ist zugleich die Schwäche: Egal wie gut die Inklusionsfunktion, heraus kommt immer eine achsenparallele Box.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-09/folie-027.webp" alt="Folie 27: Definition der erreichbaren Menge bei Tiefe d und die Gleichungen des Pendels für einen Zeitschritt mit einem Sinus in der Geschwindigkeitsgleichung" loading="lazy"><figcaption><b>Folie 27</b>: Die Erreichbarkeitsfunktion des Pendels: <span class="m">θ′</span> ist linear, aber in <span class="m">ω′</span> steckt 15 sin θ. Über mehrere Schritte multiplizieren sich die Sinus-Terme. <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-09/folie-030.webp" alt="Folie 30: die Erreichbarkeitsfunktion r als Vektor von Teilfunktionen r1 bis rn, daneben der Vektor ihrer Inklusionsfunktionen als überapproximiertes hyperrechteckiges Ergebnis" loading="lazy"><figcaption><b>Folie 30</b>: Eine Teilfunktion pro Zustandsgröße, eine Inklusionsfunktion pro Teilfunktion, zusammen ein Hyperrechteck. <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Natürlich</h4><p>Jede elementare Funktion im Ausdruck durch ihr Intervall-Gegenstück ersetzen. Einfach, immer korrekt, oft viel zu breit.</p></div>
+          <div class="tile"><h4>Mittelwert</h4><p>Funktion um die Intervallmitte <span class="m">c</span> linearisieren; nur die Steigung läuft als Intervall. Eng, wenn die Funktion über dem Intervall fast linear ist.</p></div>
+          <div class="tile"><h4>Taylor, Ordnung <span class="m">n</span></h4><p>Mehr Terme der Taylor-Reihe um <span class="m">c</span>, nur der letzte als Intervall. Nullte Ordnung ist natürlich, erste Ordnung ist Mittelwert.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor: der Abhängigkeitseffekt<span class="oneline">Dieselbe Funktion, drei Inklusionsfunktionen und das wahre Bild. Verschiebe und verbreitere das Intervall.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="incl">
+              <label class="toggle" for="incl-fn"><input type="checkbox" id="incl-fn"> <span class="m">f(x) = x·(1 − x)</span> statt <span class="m">f(x) = x − sin(x)</span></label>
+              <div class="controls">
+                <label for="incl-c">Mitte <span class="m">c</span> = <output id="incl-c-out">0,0</output><input id="incl-c" type="range" min="-1.5" max="1.5" step="0.1" value="0"></label>
+                <label for="incl-w">halbe Breite <span class="m">w</span> = <output id="incl-w-out">1,0</output><input id="incl-w" type="range" min="0.1" max="1.5" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="incl-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Funktionskurve mit Eingangsintervall und vier Ausgangsintervallen: wahres Bild, Taylor zweiter Ordnung, Mittelwertform, natürliche Inklusionsfunktion"></svg></div>
+              <div class="readout">
+                <div><b id="incl-true">0</b><span>Breite des wahren Bilds</span></div>
+                <div><b id="incl-nat">0</b><span>natürliche Inklusionsfunktion</span></div>
+                <div><b id="incl-mv">0</b><span>Mittelwertform</span></div>
+                <div><b id="incl-t2">0</b><span>Taylor, 2. Ordnung</span></div>
+                <div><b id="incl-fac">0</b><span>Faktor natürlich / wahr</span></div>
+              </div>
+              <p id="incl-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die natürliche Inklusionsfunktion behandelt die beiden Vorkommen von <span class="m">x</span> in <span class="m">x − sin(x)</span>, als dürften sie unabhängig voneinander durch das Intervall laufen; deshalb ist ihr Band ein Vielfaches des wahren Bilds. Die Mittelwertform linearisiert um die Mitte und ist bei <span class="m">w = 1</span> schon dreimal enger. Schiebe die Mitte auf 1,5 und mache das Intervall schmal: Dort ist die Funktion fast linear, und die Mittelwertform liegt dicht am wahren Bild. Für <span class="m">x·(1 − x)</span> ist Taylor zweiter Ordnung exakt, weil die Funktion selbst ein Polynom zweiten Grades ist.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Natürliche Inklusionsfunktion und der Abhängigkeitseffekt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für <span class="m">f(x) = x − sin(x)</span> ist die natürliche Inklusionsfunktion <span class="m">[x] − sin([x])</span>. Über [−1, 1]:</p>
+            <span class="eq">[−1, 1] − [−0,84, 0,84] = [−1,84, 1,84]</span>
+            <p>Das wahre Bild ist [−0,16, 0,16], weil <span class="m">f</span> monoton steigt und <span class="m">f(1) = 1 − 0,84</span> ist. Faktor 11,6. Der Grund ist der <b>Abhängigkeitseffekt</b> <span class="en">(dependency effect)</span>: Der Ausdruck kennt nicht, dass beide <span class="m">x</span> derselbe Wert sind. In Kapitel 8 ließ sich das wegvereinfachen, indem man alle Vorkommen einer Variablen algebraisch zusammenfasst; bei <span class="m">x − sin(x)</span> geht das nicht.</p>
+            <figure class="book"><img src="bilder/buch/fig-9-3.svg" alt="Kurve von x minus sin x mit dem Eingangsintervall von −1 bis 1 und einem breiten lila Band von etwa −1,8 bis 1,8 als Ausgangsintervall" loading="lazy" style="max-width:300px"><figcaption><b>Abbildung 9.3</b> aus dem Buch: die natürliche Inklusionsfunktion für <span class="m">x − sin(x)</span>. Das lila Band ist das Ausgangsintervall, die Kurve verlässt es in der Mitte nie. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-9-1.svg" alt="Phasenebene des Pendels mit roten verbotenen Streifen; eine kleine blaue Punktwolke in der Mitte und ein viel größeres lila Rechteck darum" loading="lazy" style="max-width:300px"><figcaption><b>Beispiel 9.1</b> aus dem Buch: <span class="m">R₂</span> des Pendels mit der natürlichen Inklusionsfunktion (lila) gegen Stichproben (blau). Die Box ist ein Vielfaches der wahren Menge. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: Erreichbarkeit mit der natürlichen Inklusionsfunktion</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Algorithmus 9.1 des Buchs in eigener Python-Fassung. Die Funktion <code>r</code> ist der gewöhnliche Rollout; die Intervallklasse überlädt die Rechenoperationen, sodass derselbe Code mit Intervallen läuft.</p>
+<pre>def intervals(d):                      # Startbox plus eine Störbox pro Schritt
+    I = [Iv(-pi/16, pi/16), Iv(-1, 1)]
+    I += [Iv(-0.01, 0.01)] * (2 * d)
+    return I
+
+def reachable_natural(sys, h):
+    out = []
+    for d in range(1, h + 1):
+        I = intervals(d)               # Eingangsintervalle für Tiefe d
+        out.append(r(sys, I))          # Rollout mit Intervallen statt Zahlen
+    return out                         # eine Box pro Tiefe, R_1 bis R_h</pre>
+                <p>Das Buch nutzt Julia mit IntervalArithmetic.jl, wo die Überladung bereits existiert. In Python müsste man eine eigene Intervallklasse mit <code>__add__</code>, <code>__mul__</code>, <code>sin</code> und so weiter schreiben; die Rechenregeln stehen in Abschnitt 1.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mittelwert-Inklusionsfunktion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der <b>Mittelwertsatz</b> <span class="en">(mean value theorem)</span>: Für eine auf <span class="m">[x]</span> stetig differenzierbare Funktion gibt es einen Punkt <span class="m">x′</span>, an dem die Tangente so steil ist wie die Sekante zwischen den Intervallenden. Wendet man ihn auf das Teilintervall zwischen der Mitte <span class="m">c</span> und einem beliebigen <span class="m">x</span> an, liegt <span class="m">x′</span> erst recht im großen Intervall.</p>
+            <span class="eq">f(x) = f(c) + f′(x′)·(x − c)   mit x′ ∈ [x]</span>
+            <p>Weil man <span class="m">x′</span> nicht kennt, ersetzt man <span class="m">f′(x′)</span> durch eine Inklusionsfunktion der Ableitung über dem ganzen Intervall, meist die natürliche:</p>
+            <span class="eq">[f]([x]) = f(c) + [f′]([x])·([x] − c)</span>
+            <span class="eq">[f]([x]) = f(c) + [∇f]([x])<sup>T</sup>·([x] − c)   (mehrdimensional)</span>
+            <p>Das ist eine Linearisierung. Sie ist eng, wo die Funktion über dem Intervall fast linear ist, und wird gröber, wenn das Intervall gekrümmte Teile enthält.</p>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/fig-9-4.svg" alt="Parabel x² über dem Intervall von 1 bis 4 mit der Sekante zwischen den Enden und einer parallelen Tangente an einem Zwischenpunkt x′" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.4</b> aus dem Buch: der Mittelwertsatz an <span class="m">x²</span> über [1, 4]. Irgendwo ist die Tangente parallel zur Sekante. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-9-5.svg" alt="Dieselbe Parabel mit dem Teilintervall zwischen der Mitte c und einem Punkt x, darin der Zwischenpunkt x′" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.5</b> aus dem Buch: Der Satz gilt auch für das Teilintervall <span class="m">[c, x]</span>; der Zwischenpunkt liegt dann im ganzen Intervall. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/fig-9-6.svg" alt="Kurve von x minus sin x über −1 bis 1 mit einem schmalen lila Band von etwa −0,5 bis 0,5" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.6</b> aus dem Buch: die Mittelwertform über demselben Intervall wie Abbildung 9.3. Deutlich enger. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-9-7.svg" alt="Dieselbe Kurve über dem breiteren Intervall von −1,5 bis 1,5 mit einem wieder breiteren lila Band" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.7</b> aus dem Buch: Über dem breiteren Intervall [−1,5, 1,5] enthält das Intervall gekrümmte Teile, und die Mittelwertform wird wieder konservativer. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-047.webp" alt="Folie 47: Herleitung in drei Zeilen vom Mittelwertsatz mit der Intervallmitte c über f(x) = f(c) + f′(x′)(x − c) zur Mittelwert-Inklusionsfunktion" loading="lazy"><figcaption><b>Folie 47</b>: die Herleitung in drei Zeilen. Der Pfeil zeigt, wo die natürliche Inklusionsfunktion der Ableitung eingesetzt wird. <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Vorgerechnet: x − sin(x) über [−1, 1]</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mitte <span class="m">c = 0</span>, <span class="m">f(0) = 0</span>, Ableitung <span class="m">f′(x) = 1 − cos(x)</span>.</p>
+                <span class="eq">[f′]([−1, 1]) = 1 − cos([−1, 1]) = 1 − [0,54, 1] = [0, 0,46]</span>
+                <span class="eq">[f]([−1, 1]) = 0 + [0, 0,46]·[−1, 1] = [−0,46, 0,46]</span>
+                <p>Die Vorlesung nennt an der Tafel ±0,44; mit <span class="m">cos(1) = 0,5403</span> ergibt sich ±0,46. Gegen das wahre Bild [−0,16, 0,16] bleibt ein Faktor 2,9, gegen die natürliche Inklusionsfunktion ist das viermal enger.</p>
+                <p><b>Zweite Ordnung</b> über demselben Intervall, mit <span class="m">f″(x) = sin(x)</span>:</p>
+                <span class="eq">[f]([x]) = f(0) + f′(0)·[x] + [f″]([x])/2 · [x]² = 0 + 0 + [−0,84, 0,84]/2 · [0, 1] = [−0,42, 0,42]</span>
+                <p>Kaum besser als erste Ordnung. <b>Dritte Ordnung</b> mit der dritten Ableitung <span class="m">cos(x)</span>: der Term <span class="m">f″(0)/2 · [x]²</span> fällt weg, weil <span class="m">sin(0) = 0</span>, und übrig bleibt [0,54, 1]/6 · [−1, 1] = [−0,17, 0,17], fast das wahre Bild. Das Buch zeigt alle vier in Abbildung 9.8.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Taylor-Inklusionsfunktionen und ihr Preis über viele Schritte</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Mittelwertform ist eine Taylor-Reihe erster Ordnung um <span class="m">c</span>. Allgemein nimmt eine <b>Taylor-Inklusionsfunktion</b> der Ordnung <span class="m">n</span> die ersten Terme exakt an der Mitte und lässt nur die n-te Ableitung als Intervall laufen:</p>
+            <span class="eq">[f]([x]) = f(c) + f′(c)·([x] − c) + f″(c)/2! · ([x] − c)² + … + [f<sup>(n)</sup>]([x])/n! · ([x] − c)<sup>n</sup></span>
+            <p>Nullte Ordnung ist die natürliche Inklusionsfunktion, erste Ordnung die Mittelwertform. Höhere Ordnung wird enger, aber ob sich das lohnt, hängt davon ab, wie nichtlinear die Funktion über dem Intervall ist. Beim Pendel bringt die zweite Ordnung gegenüber der ersten fast nichts: Ein Schritt der Dynamik ist über der Startmenge nahezu linear.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-053.webp" alt="Folie 53: die Mittelwert-Inklusionsfunktion als Spezialfall der allgemeinen Taylor-Inklusionsfunktion mit Termen bis zur n-ten Ableitung" loading="lazy"><figcaption><b>Folie 53</b>: die allgemeine Formel. Nur der letzte Term läuft als Intervall; alle anderen werden an der Mitte ausgewertet. <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-9-8.svg" alt="Zwei Zeilen mit je vier Diagrammen von x minus sin x: natürliche Inklusion, erste, zweite und dritte Ordnung über −1 bis 1 und über −1,5 bis 1,5; die lila Bänder werden nach rechts schmaler" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 9.8</b> aus dem Buch: Taylor-Inklusionsfunktionen der Ordnung 0 bis 3 über [−1, 1] (oben) und [−1,5, 1,5] (unten). Höhere Ordnung hilft vor allem über dem breiteren Intervall. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-9-9.svg" alt="Drei Phasenebenen des Pendels: natürliche Inklusion mit großem lila Rechteck, erste und zweite Ordnung mit viel kleineren Rechtecken um die blaue Stichprobenwolke" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 9.9</b> aus dem Buch: <span class="m">R₂</span> des Pendels mit natürlicher, erster und zweiter Ordnung. Erste Ordnung ist der große Sprung, zweite bringt kaum mehr. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note limit"><b class="h">Der Haken über viele Schritte</b><p>Die Funktion <span class="m">r(s, x<sub>1:d</sub>)</span> enthält für jeden Zeitschritt einen weiteren Sinus, der mit den vorigen multipliziert wird. Mit wachsender Tiefe wird sie immer nichtlinearer, und eine Entwicklung mit wenigen Termen beschreibt sie immer schlechter. Die Überapproximation wächst mit <span class="m">d</span>, auch wenn die wahre Menge klein bleibt. Außerdem braucht die Taylor-Form eine stetig differenzierbare Funktion: Das Buch nutzt deshalb in diesem Kapitel ein Pendel ohne Begrenzung (Clamping) im Umgebungsmodell.</p></div>
+            <figure class="book"><img src="bilder/buch/bsp-9-2.svg" alt="Vier Phasenebenen für R2 bis R5 mit erster Ordnung: die lila Rechtecke werden von links nach rechts größer, die blauen Stichprobenwolken bleiben klein" loading="lazy" style="max-width:700px"><figcaption><b>Beispiel 9.2</b> aus dem Buch: <span class="m">R₂</span> bis <span class="m">R₅</span> mit erster Ordnung. Die Box wächst mit der Tiefe schneller als die Stichprobenwolke. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: Taylor-Inklusion erster und zweiter Ordnung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Algorithmus 9.2 des Buchs in eigener Fassung. Der entscheidende Trick: Gradient und Hesse-Matrix werden per automatischer Differentiation aus dem Rollout-Code gewonnen und mit Intervallen ausgewertet.</p>
+<pre>def taylor_inclusion(sys, I, order):
+    c  = [iv.mid() for iv in I]                 # Intervallmitten
+    fc = r(sys, c)                               # Rollout an der Mitte, Zahlen
+    out = []
+    for i in range(len(fc)):                     # eine Teilfunktion pro Zustandsgröße
+        ri = lambda x: r(sys, x)[i]
+        if order == 1:
+            out.append(fc[i] + gradient(ri, I) @ (I - c))        # Gradient über Intervalle
+        else:
+            out.append(fc[i] + gradient(ri, c) @ (I - c)
+                       + (I - c) @ hessian(ri, I) @ (I - c))      # Hesse-Matrix über Intervalle
+    return out                                   # ein Intervall je Zustandsgröße</pre>
+                <p>Bei Ordnung 1 läuft das Intervall durch den Gradienten, bei Ordnung 2 durch die Hesse-Matrix; die Vorlesung nennt das den Moment, in dem Julia „einfach funktioniert“. Für die zweite Ordnung ist das Produkt mit der Hesse-Matrix im Buch ohne den Faktor ½ geschrieben; die Schranke bleibt gültig, nur gröber.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Taylor-Modelle und Optimierung<span class="oneline">Polynom plus Restintervall: Mengen, die keine Boxen sind, und wie daraus lineare Programme werden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Inklusionsfunktionen nehmen Intervalle und geben Hyperrechtecke. Ein <b>Taylor-Modell</b> <span class="en">(Taylor model)</span> trennt die Entwicklung in zwei Teile: ein Polynom, das die Funktion annähert, und ein Intervall, das den Fehler der Näherung über der ganzen Eingangsmenge einschließt.</p>
+        <span class="eq">T = { p(x) + α | x ∈ X, α ∈ [α] }</span>
+        <span class="eq">p(x) = f(c) + f′(c)(x − c) + f″(c)/2!·(x − c)² + … + f<sup>(n−1)</sup>(c)/(n−1)!·(x − c)<sup>n−1</sup></span>
+        <span class="eq">[α] = [f<sup>(n)</sup>]([x])/n! · ([x] − c)<sup>n</sup>   (Lagrange-Rest)</span>
+        <p>Schickt man ein Intervall durch ein Taylor-Modell, rechnet man dasselbe wie mit der Taylor-Inklusionsfunktion gleicher Ordnung. Der Unterschied: Durch das Polynom darf man auch andere Mengen schicken, etwa Zonotope. Ab zweiter Ordnung trennen sich die Wege: Ein Taylor-Modell zweiter Ordnung liefert ein beliebiges Polytop, die Inklusionsfunktion nur eine Box. Ab dritter Ordnung werden die Mengen nichtkonvex und schwer zu handhaben, deshalb bleibt das Buch bei Ordnung 2.</p>
+        <figure class="book"><img src="bilder/buch/fig-9-10.svg" alt="Vier Diagramme von x minus sin x über −1,5 bis 0: Taylor-Modelle nullter bis dritter Ordnung; das lila Band wird vom Rechteck zum schmalen gekrümmten Schlauch um die Kurve" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 9.10</b> aus dem Buch: Taylor-Modelle der Ordnung 0 bis 3 über [−1,5, 0]. Ab Ordnung 2 ist die Menge kein Rechteck mehr; gestrichelt die Taylor-Inklusionsfunktion gleicher Ordnung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Konservative Linearisierung</b><p>So heißt das Taylor-Modell zweiter Ordnung für Funktionen mit mehreren Ausgängen, mit der Jacobi-Matrix <span class="m">J</span> an der Mitte:</p><span class="eq">T = f(c) + J·(X ⊕ −c) ⊕ [α]</span><p>Alles darin ist linear, also lassen sich konvexe Mengen genau wie in Kapitel 8 durchschieben; nur der Rest <span class="m">[α]</span> kommt per Intervallarithmetik aus der Hesse-Matrix über der Intervallhülle von <span class="m">X</span>.</p></div>
+        <figure class="book"><img src="bilder/buch/bsp-9-3.svg" alt="Zwei Phasenebenen des Pendels: links ein lila Rechteck der Taylor-Inklusion, rechts ein schräges Parallelogramm der konservativen Linearisierung, beide um die blaue Stichprobenwolke" loading="lazy" style="max-width:520px"><figcaption><b>Beispiel 9.3</b> aus dem Buch: <span class="m">R₂</span> des Pendels, links Taylor-Inklusion zweiter Ordnung, rechts konservative Linearisierung. Das Polytop folgt der schrägen Form der wahren Menge. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Taylor-Modell zweiter Ordnung, nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <span class="eq">T = { f(c) + J(x − c) + α | x ∈ X, α ∈ [α] }</span>
+            <span class="eq">[α] = ½ ([X] − c)<sup>T</sup> [∇²f]([X]) ([X] − c)</span>
+            <p>Dabei ist <span class="m">[X]</span> die Intervallhülle der Eingangsmenge, also die kleinste Box um X. Übung 9.6 des Buchs rechnet ein Modell dritter Ordnung für <span class="m">x − sin(x)</span> über [−1,5, 0] aus, Mitte <span class="m">c = −0,75</span>; eigene Nachrechnung:</p>
+            <ul>
+              <li><span class="m m-wrap">f(c) = −0,75 + sin(0,75) = −0,068</span>, <span class="m m-wrap">f′(c) = 1 − cos(0,75) = 0,268</span>, <span class="m">f″(c) = sin(−0,75) = −0,682</span></li>
+              <li>Polynom ausmultipliziert: <span class="m m-wrap">p(x) = −0,341x² − 0,243x − 0,059</span></li>
+              <li>Rest: <span class="m m-wrap">[α] = cos([−1,5, 0])/6 · [−0,75, 0,75]³ = [0,07, 1]/6 · [−0,42, 0,42] = [−0,07, 0,07]</span></li>
+            </ul>
+            <p>Ein Schlauch der Breite 0,14 um eine Parabel: Das ist die nichtkonvexe Menge ganz rechts in Abbildung 9.10.</p>
+            <details>
+              <summary><span class="ttl">Code: konservative Linearisierung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>def conservative_linearization(sys, P):          # P: Polytop aus Startmenge × Störmengen
+    I  = intervals_of(hull(P))                   # Intervallhülle
+    c  = [iv.mid() for iv in I]
+    fc = r(sys, c)
+    J  = jacobian(lambda x: r(sys, x), c)        # Zahlenmatrix an der Mitte
+    alpha = box([(I - c) @ hessian(lambda x: r(sys, x)[i], I) @ (I - c)
+                 for i in range(len(fc))])       # Rest als Box, per Intervallarithmetik
+    return fc + J @ (P + (-c)) + alpha           # lineare Abbildung ⊕ Minkowski-Summe</pre>
+                <p>Die letzte Zeile ist dieselbe Mengenrechnung wie in Kapitel 8: lineare Abbildung eines Polytops plus Minkowski-Summe mit einer Box. Dafür gibt es in LazySets.jl fertige Operationen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Optimierung: lineares Programm und MILP</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wie in Abschnitt 8.5 kann man statt Mengen zu schieben die <b>Stützfunktion</b> der erreichbaren Menge in gewählte Richtungen ausrechnen: minimiere <span class="m">d<sup>T</sup> s<sub>d</sub></span> unter der Bedingung, dass <span class="m">s₁</span> aus der Startmenge, jede Störung aus ihrer Störmenge und <span class="m">s<sub>d</sub> = r(s₁, x<sub>1:d</sub>)</span> ist. Für nichtlineares <span class="m">r</span> ist das ein nichtlineares Programm, und nur das <i>globale</i> Minimum liefert eine gültige Schranke. Weil man das im Allgemeinen nicht findet, überapproximiert man das Programm selbst.</p>
+            <div class="cols">
+              <div class="tile"><h4>Lineares Programm</h4><p>Die Dynamik-Nebenbedingung durch die konservative Linearisierung ersetzen, mit <span class="m">α</span> als zusätzlicher Variablen im Restintervall. Alles linear, exakt lösbar, aber überapproximiert.</p></div>
+              <div class="tile"><h4>Stückweise linear: MILP</h4><p>Ist <span class="m">r</span> stückweise linear, wählen binäre Variablen den aktiven Abschnitt. Das gemischt-ganzzahlige lineare Programm <span class="en">(mixed-integer linear program, MILP)</span> lösen Solver wie Gurobi exakt.</p></div>
+              <div class="tile"><h4>Nichtlinear: Schranken</h4><p>Jede elementare Nichtlinearität bekommt eine stückweise lineare untere und obere Schranke. Mehr Segmente: enger, aber mehr binäre Variablen. So arbeitet OVERT.</p></div>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-9-14.svg" alt="Eine stückweise lineare Funktion aus fünf Geradenstücken mit der Fallunterscheidung als Formel" loading="lazy" style="max-width:420px"><figcaption><b>Abbildung 9.14</b> aus dem Buch: eine stückweise lineare Funktion. Jeder Abschnitt ist eine Gerade; welcher gilt, entscheidet der Bereich von <span class="m">x</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Die ReLU-Funktion <span class="m">max(0, x)</span> ist das wichtigste Beispiel, weil sie in neuronalen Netzen steckt. Jede stückweise lineare Funktion lässt sich mit <span class="m">max</span> und <span class="m">min</span> schreiben, und <span class="m">max</span> und <span class="m">min</span> werden zu gemischt-ganzzahligen Nebenbedingungen.</p>
+            <figure class="book"><img src="bilder/buch/bsp-9-6.svg" alt="Drei Diagramme der Sinusfunktion über −2 bis 2 mit lila stückweise linearen Ober- und Unterschranken, die nach rechts feiner werden" loading="lazy" style="max-width:600px"><figcaption><b>Beispiel 9.6</b> aus dem Buch: <span class="m">sin(x)</span> über [−2, 2] zwischen stückweise linearen Schranken mit wachsender Segmentzahl, berechnet mit OVERT.jl. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: ReLU als vier Ungleichungen und ein Bit</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Gesucht ist <span class="m">y = max(0, x)</span> mit bekanntem <span class="m">x ∈ [a, b]</span>, <span class="m">a &lt; 0 &lt; b</span>. Eine binäre Variable <span class="m">z</span> sagt, ob das Neuron aktiv ist:</p>
+                <span class="eq">y ≤ x − a·(1 − z)</span>
+                <span class="eq">y ≥ x</span>
+                <span class="eq">y ≤ b·z</span>
+                <span class="eq">y ≥ 0</span>
+                <span class="eq">z ∈ {0, 1}</span>
+                <ul>
+                  <li><span class="m">z = 0</span>: Aus der dritten und vierten Zeile folgt <span class="m">y = 0</span>, aus der zweiten <span class="m">x ≤ 0</span>. Inaktiv.</li>
+                  <li><span class="m">z = 1</span>: Aus der ersten und zweiten Zeile folgt <span class="m">y = x</span>, aus der vierten <span class="m">x ≥ 0</span>. Aktiv.</li>
+                </ul>
+                <p>Die Schranken <span class="m">a</span> und <span class="m">b</span> braucht der Solver; man nimmt entweder eine großzügige Zahl für alle Neuronen oder rechnet sie vorher mit der natürlichen Inklusionsfunktion aus. Beispiel 9.5 des Buchs zeichnet die Teilbereiche für beide Werte von <span class="m">z</span>.</p>
+                <figure class="book"><img src="bilder/buch/bsp-9-5.svg" alt="Zwei Zeilen mit je vier Diagrammen in der x-y-Ebene, die für z = 0 und z = 1 nacheinander die vier Ungleichungen hinzufügen, bis ein Strich beziehungsweise eine Diagonale übrig bleibt" loading="lazy" style="max-width:620px"><figcaption><b>Beispiel 9.5</b> aus dem Buch: die zulässige Menge wächst Ungleichung für Ungleichung zusammen. Für <span class="m">z = 0</span> bleibt ein Stück der x-Achse, für <span class="m">z = 1</span> ein Stück der Diagonale. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Symbolisch oder konkret<span class="oneline">Den ganzen Rollout als eine Funktion rechnen oder Schritt für Schritt: zwei Fehlerquellen, ein Kompromiss, ein Invarianz-Test.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Verfahren bisher waren <b>symbolisch</b> <span class="en">(symbolic reachability)</span>: Die Funktion <span class="m">r(s₁, x<sub>1:d</sub>)</span> nimmt den ganzen Rollout auf einmal, und erst bei Tiefe <span class="m">d</span> wird eine Menge ausgerechnet. Mit der Tiefe wachsen die Zahl der Eingänge, also Gradient und Hesse-Matrix, und die aufgestapelten Nichtlinearitäten. <b>Konkrete Erreichbarkeit</b> <span class="en">(concrete reachability)</span> zerlegt den Rollout: Sie rechnet <span class="m">R₂</span> aus <span class="m">R₁</span>, konkretisiert das Ergebnis als Box oder Polytop und nimmt es als Startmenge für <span class="m">R₃</span>.</p>
+        <figure class="book"><img src="bilder/buch/fig-9-11.svg" alt="Oben: ein Pfeil von R1 direkt zu R3 mit der Funktion r(s1, x1:3); unten: zwei Pfeile R1 nach R2 nach R3 mit je einer Ein-Schritt-Funktion" loading="lazy" style="max-width:620px"><figcaption><b>Abbildung 9.11</b> aus dem Buch: symbolisch (oben) springt direkt zu <span class="m">R₃</span>; konkret (unten) berechnet <span class="m">R₂</span> ausdrücklich und benutzt es als Eingang. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Symbolisch</h4><p>Nur eine Fehlerquelle: die Linearisierung der ganzen Rollout-Funktion. Teuer, und mit der Tiefe immer ungenauer.</p></div>
+          <div class="tile"><h4>Konkret</h4><p>Linearisiert nur einen Schritt, also genauer und billiger. Dafür kommt bei jedem Konkretisieren Fehler hinzu, der sich aufsummiert: der <b>Wrapping-Effekt</b> <span class="en">(wrapping effect)</span>.</p></div>
+          <div class="tile"><h4>Gemischt</h4><p>Nur alle <span class="m">k</span> Schritte konkretisieren. Welche Mischung besser ist, hängt vom System und vom Verfahren ab.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-09/folie-072.webp" alt="Folie 72: Gegenüberstellung symbolischer und konkreter Erreichbarkeit mit je drei Punkten, Daumen hoch oder runter, und dem Fazit, dass es vom Problem abhängt" loading="lazy"><figcaption><b>Folie 72</b>: die Gegenüberstellung der Vorlesung. Kein Verfahren gewinnt immer. <span class="src">Quelle: Lecture 12 (S. Katz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Wann welcher Fehler dominiert</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Im Buchbeispiel mit Taylor-Inklusionsfunktionen (Boxen) ist bis Tiefe 5 der Konkretisierungsfehler größer, symbolisch gewinnt; bei Tiefe 6 dominiert der Linearisierungsfehler, konkret gewinnt. Mit konservativer Linearisierung (Polytope) verliert das Konkretisieren weniger, und konkret ist von Anfang an enger.</p>
+            <figure class="book"><img src="bilder/buch/fig-9-12.svg" alt="Zwei Zeilen Phasenebenen für R2 bis R6, oben symbolisch, unten konkret, jeweils mit Taylor-Inklusion; unten wachsen die Rechtecke stetig, oben explodiert das letzte" loading="lazy" style="max-width:760px"><figcaption><b>Abbildung 9.12</b> aus dem Buch: symbolisch gegen konkret mit Taylor-Inklusionsfunktionen. Oben platzt <span class="m">R₆</span>, unten wächst der Wrapping-Fehler gleichmäßig. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-9-13.svg" alt="Dieselbe Gegenüberstellung mit konservativer Linearisierung: schräge Polytope, unten durchweg kleiner als oben" loading="lazy" style="max-width:760px"><figcaption><b>Abbildung 9.13</b> aus dem Buch: mit konservativer Linearisierung. Polytope verlieren beim Konkretisieren wenig, und konkret ist überall enger. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Invarianz-Test, nur konkret</b><p>Liegt die konkrete Menge <span class="m">R₆</span> ganz in der konkreten Menge <span class="m">R₅</span>, dann bleibt das System für alle Zeit in <span class="m">R₆</span>: Was aus <span class="m">R₅</span> nach einem Schritt in <span class="m">R₆ ⊆ R₅</span> landet, landet auch im nächsten Schritt wieder dort. Das ist derselbe Test wie in Abschnitt 8.2. Symbolisch geht er nicht, weil man dafür zwei aufeinanderfolgende, ausdrücklich berechnete Mengen braucht.</p></div>
+            <details>
+              <summary><span class="ttl">Code: konkrete Erreichbarkeit</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>def reachable_concrete(sys, h, order):
+    I = intervals(2)                     # Startbox + Störbox für einen Schritt
+    s = I[:2]                            # Zustandsteil
+    out = [s]
+    for d in range(2, h + 1):
+        I_next = taylor_inclusion(sys, I, order)   # ein Schritt, Ergebnis: Box
+        out.append(I_next)
+        I[:2] = I_next                   # neue Startbox für den nächsten Schritt
+        if contains(out[-2], out[-1]):   # R_d ⊆ R_{d−1}: invariant
+            break
+    return out</pre>
+                <p>Die Version mit konservativer Linearisierung (Algorithmus 9.5) ist dieselbe Schleife mit Polytopen statt Boxen. Die Störbox bleibt in jedem Schritt gleich; nur der Zustandsteil wird ausgetauscht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Partitionierung<span class="oneline">Kleine Mengen, kleine Fehler: die Startmenge zerlegen und die Ergebnisse vereinigen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine Taylor-Näherung ist nahe der Mitte genau und wird zum Rand hin schlechter. Alle Verfahren dieses Kapitels liefern deshalb auf kleinen Eingangsmengen engere Ergebnisse. Die Folgerung: Die Startmenge <span class="m">S</span> in m Teile zerlegen, für jeden Teil die erreichbare Menge berechnen und die Ergebnisse vereinigen.</p>
+        <span class="eq">R<sub>d</sub> = R<sub>d</sub><sup>(1)</sup> ∪ R<sub>d</sub><sup>(2)</sup> ∪ … ∪ R<sub>d</sub><sup>(m)</sup></span>
+        <p>Die Vereinigung ist meist nichtkonvex und beschreibt die wahre Menge deshalb besser als eine einzige Box oder ein einziges Polytop.</p>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-9-15.svg" alt="Kurve von x minus sin x mit einer gestrichelten Tangente im Ursprung, die sich zum Rand hin immer weiter von der Kurve entfernt" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 9.15</b> aus dem Buch: Taylor erster Ordnung um <span class="m">x = 0</span>. Nahe der Mitte liegt die Gerade auf der Kurve, am Rand nicht mehr. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-9-16.svg" alt="Vier Phasenebenen: Startmenge, Zerlegung in vier Rechtecke, vier kleine Ausgangsmengen und ihre Vereinigung als nichtkonvexe Menge" loading="lazy" style="max-width:600px"><figcaption><b>Abbildung 9.16</b> aus dem Buch: Startmenge in vier Teile, vier erreichbare Mengen mit erster Ordnung, Vereinigung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-9-17.svg" alt="Zwei Zeilen: oben die Startmenge in 1, 4, 16 und 100 Teile zerlegt, unten die zugehörigen Mengen R6, die von einem großen Rechteck zu einer kleinen schrägen Wolke schrumpfen" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 9.17</b> aus dem Buch: <span class="m">R₆</span> des Pendels mit <span class="m">m = 1</span>, 4, 16, 100 Teilen und erster Ordnung. Mit 100 Teilen ist die Menge fast die Stichprobenwolke. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Partitionierung<span class="oneline">Wie viele Teilstücke braucht die natürliche Inklusionsfunktion, um das wahre Bild zu treffen?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="part">
+              <label class="toggle" for="part-mv"><input type="checkbox" id="part-mv"> Mittelwertform je Teilstück statt natürlicher Inklusionsfunktion</label>
+              <div class="controls">
+                <label for="part-m">Teilstücke m = <output id="part-m-out">1</output><input id="part-m" type="range" min="1" max="32" step="1" value="1"></label>
+                <label for="part-w">halbe Breite <span class="m">w</span> = <output id="part-w-out">1,0</output><input id="part-w" type="range" min="0.2" max="1.5" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="part-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Kurve von x minus sin x, über jedem Teilstück des Eingangsintervalls ein Kasten mit dem Ausgangsintervall, rechts die Vereinigung gegen das wahre Bild"></svg></div>
+              <div class="readout">
+                <div><b id="part-union">0</b><span>Breite der Vereinigung</span></div>
+                <div><b id="part-true">0</b><span>Breite des wahren Bilds</span></div>
+                <div><b id="part-fac">0</b><span>Faktor Vereinigung / wahr</span></div>
+                <div><b id="part-evals">1</b><span>Auswertungen</span></div>
+              </div>
+              <p id="part-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit einem Teilstück ist die natürliche Inklusionsfunktion über [−1, 1] das Band aus Abbildung 9.3. Jedes weitere Teilstück macht die Kästen schmaler, und die Vereinigung legt sich wie eine Treppe um die Kurve. Der Abhängigkeitseffekt verschwindet nicht, er wird nur auf kurze Stücke beschränkt, über denen <span class="m">x</span> kaum variieren kann. Die Mittelwertform braucht für denselben Faktor viel weniger Stücke. Der Preis steht in der letzten Zahl: In einer Dimension sind es m Auswertungen, in zwei <span class="m">m²</span>, bei einem Humanoiden mit 40 Zustandsgrößen <span class="m">m<sup>40</sup></span>.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Gleichmäßig oder adaptiv</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Abbildung 9.17 zerlegt die Startmenge <b>gleichmäßig</b> in gleich große Teile. In hohen Dimensionen wächst die Zahl der Teile exponentiell: Wer jede der <span class="m">n</span> Achsen in <span class="m">k</span> Stücke teilt, hat <span class="m">k<sup>n</sup></span> Teile. Deshalb teilt man <b>adaptiv</b>: nur dort feiner, wo die Überapproximation groß ist, etwa gesteuert durch Stichproben-Rollouts, die zeigen, wo die wahre Menge liegt. Das Buch verweist dafür auf Everett und Kollegen (2021), die so geschlossene Regelkreise mit neuronalen Netzen analysieren.</p>
+            <div class="note def"><b class="h">Zwei Gewinne auf einmal</b><p>Partitionierung senkt nicht nur den Fehler pro Teil. Weil die Vereinigung vieler kleiner Mengen nichtkonvex sein darf, kann sie auch Formen darstellen, die eine einzelne Box oder ein einzelnes Polytop nie trifft (Übung 9.11 des Buchs).</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Neuronale Netze<span class="oneline">Ein Netz ist eine große Formel. Seine Ausgabemenge lässt sich mit denselben Werkzeugen einschließen, exakt oder überapproximiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein vorwärtsgerichtetes neuronales Netz ist eine Kette von Schichten; jede Schicht wendet eine affine Abbildung und dann eine nichtlineare Aktivierung an. Das Auswerten gleicht einem Rollout, nur dass der „Zeitschritt“ eine Schicht ist:</p>
+        <span class="eq">s<sub>t+1</sub> = φ(W<sub>t</sub> s<sub>t</sub> + b<sub>t</sub>)</span>
+        <p>Übliche Aktivierungen <span class="m">φ</span> sind ReLU, Sigmoid und Tangens hyperbolicus. Die Frage der <b>Netzverifikation</b> <span class="en">(neural network verification)</span> lautet: Welche Ausgaben kann das Netz für eine Menge von Eingaben erzeugen? Zum Beispiel: Gibt ein Kollisionswarnsystem für jede Eingabe aus einem Bereich „ausweichen“ aus? Das ist Erreichbarkeit mit der Eingangsmenge als Startmenge und der Ausgabeschicht als Tiefe <span class="m">d</span>.</p>
+        <figure class="book"><img src="bilder/buch/fig-9-18.svg" alt="Netzdiagramm mit zwei Eingängen, einer verdeckten Schicht aus zwei Neuronen und zwei Ausgängen; die Schichtformeln stehen darüber" loading="lazy" style="max-width:600px"><figcaption><b>Abbildung 9.18</b> aus dem Buch: ein Netz mit zwei Schichten und je zwei Neuronen. Jede Schicht ist Matrix mal Vektor plus Bias, dann <span class="m">φ</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Exakt</h4><p>Bei ReLU ist das Netz stückweise linear. Jede Kombination aus aktiven und inaktiven Neuronen, ein <b>Aktivierungsmuster</b>, ist ein linearer Abschnitt. Pro Muster ein Polytop; die Zahl der Muster wächst exponentiell mit der Neuronenzahl.</p></div>
+          <div class="tile"><h4>Überapproximiert</h4><p>Jede Aktivierung durch ihr Intervall-Gegenstück ersetzen: die natürliche Inklusionsfunktion des Netzes. Billig, Hyperrechteck als Ausgabe, oft sehr konservativ.</p></div>
+          <div class="tile"><h4>Optimiert</h4><p>Stützfunktion der Ausgabemenge per MILP; jedes ReLU wird zu den Ungleichungen aus Abschnitt 3. Die nötigen Schranken pro Neuron liefert die natürliche Inklusionsfunktion.</p></div>
+        </div>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-9-19.svg" alt="Drei Diagramme: ReLU, Sigmoid und tanh mit Eingangsintervall und blauem Ausgangsband" loading="lazy" style="max-width:600px"><figcaption><b>Abbildung 9.19</b> aus dem Buch: Intervall-Gegenstücke von ReLU, Sigmoid und tanh. Alle drei sind monoton, die Enden genügen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-9-20.svg" alt="Drei Diagramme: quadratische Eingangsmenge, Ausgabe der ersten Schicht als blaue Menge mit lila Rechteck darum, Ausgabemenge mit lila Rechteck darum" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 9.20</b> aus dem Buch: natürliche Inklusionsfunktion des Netzes aus Abbildung 9.18. Blau die wahre Menge je Schicht, lila die Box. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Intervallfortpflanzung durch ein ReLU-Netz<span class="oneline">Zwei Neuronen, eine Eingangsbox, ein Ausgangsintervall: wie viel Luft die Intervalle lassen, und ob Zerlegen hilft.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Netz hat zwei Eingänge, zwei verdeckte ReLU-Neuronen und einen Ausgang:</p>
+            <span class="eq">y = ReLU(s₁ + a·s₂) − ReLU(a·s₁ + s₂)</span>
+            <p>Der Regler <span class="m">a</span> ist das Kopplungsgewicht. Die Eingangsbox ist <span class="m">[−r, r]²</span>.</p>
+            <div class="lab" id="relu">
+              <div class="controls">
+                <label for="relu-a">Kopplung <span class="m">a</span> = <output id="relu-a-out">0,50</output><input id="relu-a" type="range" min="-1" max="1" step="0.05" value="0.5"></label>
+                <label for="relu-r">halbe Breite <span class="m">r</span> = <output id="relu-r-out">1,0</output><input id="relu-r" type="range" min="0.2" max="2" step="0.1" value="1"></label>
+                <label for="relu-m">Teile je Achse m = <output id="relu-m-out">1</output><input id="relu-m" type="range" min="1" max="8" step="1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="relu-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Eingangsbox mit Zerlegung und den Knicklinien der beiden Neuronen, rechts drei Balken: Intervallfortpflanzung, Vereinigung über die Teile, wahres Ausgangsintervall"></svg></div>
+              <div class="readout">
+                <div><b id="relu-nat">0</b><span>Intervall, ganze Box</span></div>
+                <div><b id="relu-part">0</b><span>Vereinigung über <span class="m">m²</span> Teile</span></div>
+                <div><b id="relu-true">0</b><span>wahres Ausgangsintervall</span></div>
+                <div><b id="relu-fac">0</b><span>Faktor Intervall / wahr</span></div>
+              </div>
+              <p id="relu-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Bei <span class="m">a = 0</span> sind die beiden Neuronen unabhängig, und das Intervall ist exakt. Bei <span class="m">a = 1</span> berechnen beide dasselbe, das Netz gibt immer 0 aus, aber die Intervallrechnung weiß das nicht und meldet <span class="m">[−2r, 2r]</span>: derselbe Abhängigkeitseffekt wie bei <span class="m">x − sin(x)</span>, nur zwischen zwei Neuronen. Zerlegen schrumpft das Band dort nur im Verhältnis <span class="m">1/m</span>, nie auf null, weil die Abhängigkeit in jedem Teil steckt; bei <span class="m">a = 0,5</span> schrumpft die Vereinigung mit m deutlich. Das wahre Intervall stammt aus den Ecken der Box und den Schnittpunkten der Knicklinien mit dem Rand, weil die Funktion stückweise linear ist.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Exakte Erreichbarkeit über Aktivierungsmuster</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beispiel 9.7 des Buchs schickt eine Eingangsmenge durch die erste Schicht. Erst die lineare Abbildung: Das Quadrat wird ein Parallelogramm (Matrix mal Menge plus Bias). Dann das ReLU: Jeder Quadrant der z-Ebene ist ein Aktivierungsmuster. Im ersten Quadranten sind beide Neuronen aktiv, die Menge bleibt, wie sie ist. Ist nur ein Neuron aktiv, wird die andere Koordinate auf 0 gesetzt und das Stück auf eine Achse projiziert. Die Ausgabe ist die Vereinigung von bis zu vier Stücken; nach der zweiten Schicht wären es bis zu 16.</p>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/bsp-9-7a.svg" alt="Links ein graues Quadrat als Eingangsmenge, rechts ein graues Parallelogramm nach der linearen Abbildung" loading="lazy" style="max-width:420px"><figcaption><b>Beispiel 9.7 (links)</b> aus dem Buch: Eingangsmenge und ihr Bild unter der affinen Abbildung der ersten Schicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-9-7b.svg" alt="Drei Diagramme: das Parallelogramm in Quadranten gefärbt, die Teilmengen nach dem ReLU als Dreieck und Strecke, die Vereinigung als Ausgabemenge" loading="lazy" style="max-width:560px"><figcaption><b>Beispiel 9.7 (rechts)</b> aus dem Buch: Aktivierungsmuster, Teilmengen nach dem ReLU und ihre Vereinigung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <div class="note limit"><b class="h">Taylor fällt aus</b><p>Taylor-Inklusionsfunktionen und Taylor-Modelle setzen stetige Differenzierbarkeit voraus. ReLU hat bei 0 einen Knick. Wendet man sie trotzdem an, ist das Ergebnis keine gültige Überapproximation mehr (Übung 9.12 des Buchs). Für ReLU-Netze bleiben natürliche Inklusion, Partitionierung, engere lineare Relaxationen wie in Zhang und Kollegen (2018) und die MILP-Formulierung.</p></div>
+            <p><b>Geschlossener Kreis:</b> Steckt das Netz als Agent in einem System, verbindet man die Netzschranken mit den Verfahren der Abschnitte 1 bis 5 und bekommt Erreichbarkeit für den ganzen Regelkreis. Die MILP-Formulierung erlaubt außerdem andere Fragen als die Stützfunktion: Schneidet die Ausgabemenge eine verbotene Menge? Welche kleinste Störung kippt die Entscheidung des Netzes?</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Unentschieden ist das häufigste Ergebnis</b><p>Jede Überapproximation kann die verbotene Menge schneiden, obwohl das System sicher ist. Das Kapitel sagt dann: enger rechnen. Es gibt aber kein Verfahren, das verspricht, dass irgendeine Ordnung oder Partition am Ende reicht.</p></div>
+    <div class="note limit"><b class="h">Boxen vergessen Zusammenhänge</b><p>Inklusionsfunktionen geben achsenparallele Hyperrechtecke aus, egal wie fein sie rechnen. Eine schräge, schmale Menge wie die des Pendels wird zur großen Box. Erst Taylor-Modelle und Partitionierung lösen das, mit eigenem Preis.</p></div>
+    <div class="note limit"><b class="h">Nichtlinearität stapelt sich</b><p>Mit jedem Zeitschritt wird die Rollout-Funktion nichtlinearer. Symbolisch wächst der Linearisierungsfehler, konkret der Wrapping-Fehler. Welche Mischung besser ist, muss man pro System ausprobieren; eine Regel gibt das Buch nicht.</p></div>
+    <div class="note limit"><b class="h">Partition explodiert mit der Dimension</b><p>Gleichmäßige Zerlegung kostet <span class="m">k<sup>n</sup></span> Teile. Adaptive Verfahren sind erwähnt, aber nicht ausgearbeitet. Das Pendel hat zwei Zustandsgrößen; ein Humanoid hat Dutzende.</p></div>
+    <div class="note limit"><b class="h">Differenzierbarkeit ist Voraussetzung</b><p>Taylor-Verfahren brauchen stetig differenzierbare Dynamik. Das Buch streicht dafür sogar die Begrenzung aus dem Pendelmodell. Kontakt, Reibungsumkehr, Sättigung und ReLU haben Knicke, und genau dort ist die Sicherheitsfrage am interessantesten.</p></div>
+    <div class="note limit"><b class="h">Nur Boxen als Unsicherheit</b><p>Störungen und Startmengen sind Mengen ohne Wahrscheinlichkeit. Eine seltene, aber mögliche Störung zählt wie eine häufige. Eine Verteilung fortzuschreiben, behandelt erst Kapitel 10 für diskrete Systeme.</p></div>
+    <div class="note limit"><b class="h">Neuronale Netze: exakt ist exponentiell, grob ist nutzlos</b><p>Aktivierungsmuster wachsen wie 2 hoch Neuronenzahl, die natürliche Inklusion ist oft so breit, dass sie nichts beweist. Dazwischen liegen Relaxationen und MILP, die das Buch nur in Fußnoten nennt.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, mit der Übersichtsarbeit von Hsu, Hu und Fisac als gemeinsamem Rahmen. Die Zuordnung ist eine eigene Einordnung.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 9</th><th>Liu, 16-883</th><th>Bajcsy 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Richtung der Rechnung</b></td><td>Vorwärts aus einer Startmenge, überapproximiert, für einen Horizont</td><td>Vorwärtsinvarianz einer von Hand entworfenen Menge: Bedingung am Rand, kein Fortschreiben von Mengen</td><td>Rückwärts von der verbotenen Menge: Hamilton-Jacobi-Wertfunktion, größte haltbare Menge (Lektion 5)</td></tr>
+        <tr><td><b>Umgang mit Nichtlinearität</b></td><td>Intervalle, Inklusionsfunktionen, Taylor-Modelle, Partition</td><td>Die Nichtlinearität steckt in <span class="m">φ̇</span>; der Entwurf des Index macht sie handhabbar</td><td>Partielle Differentialgleichung numerisch auf einem Gitter; exakt bis auf die Diskretisierung, aber exponentiell in der Dimension</td></tr>
+        <tr><td><b>Ergebnis</b></td><td>Sicher oder unentschieden, pro Tiefe</td><td>Beweis: Menge ist invariant, wenn die Bedingung mit zulässigem <span class="m">u</span> erfüllbar ist</td><td>Wertfunktion und optimaler Gegenspieler; daraus Filter und sichere Menge</td></tr>
+        <tr><td><b>Neuronale Netze</b></td><td>Netz als Formel: Ausgabemenge per Inklusion, Muster oder MILP</td><td>Filter um eine gelernte Policy, die Policy selbst bleibt ungeprüft (Lektion 7)</td><td>Gelernte Wertfunktionen im Stil von DeepReach, Garantie nur mit nachträglicher Verifikation (Lektion 9)</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p>Lektion 5 · Robuste Sicherheit und Hamilton-Jacobi: dieselbe Rechnung rückwärts, mit der Störung als Gegenspieler; dort entsteht die sichere Menge, die dieses Kapitel vorwärts nachprüft. Lektion 9 · Verifikation neuronaler Netze und gelernte Zertifikate: Schranken für neuronale Netze sind das Werkzeug beider Seiten. Wer hier die Ausgabemenge eines Netzes einschließt, kann dort prüfen, ob eine gelernte Barriere oder Wertfunktion ihre Bedingung überall erfüllt.</p></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Rückwärts statt vorwärts</b><p>Vorwärts-Erreichbarkeit beantwortet „Was kann aus dieser Startmenge passieren?“. Hamilton-Jacobi beantwortet „Von wo aus kann ich noch gewinnen?“ und liefert damit direkt den Filter. Manganaris und Kollegen ordnen beides unter Erreichbarkeit ein: vorwärts zum Prüfen eines konkreten Szenarios, rückwärts für die allgemeine Aussage, welche Zustände sicher sind.</p></div>
+        <div class="note robot"><b class="h">Kleine Welten</b><p>Dieselbe Übersicht hält fest, dass Mengenfortschreibung mit neuronalen Reglern bisher vor allem an Doppelintegratoren, Quadrotoren und vereinfachten Autos gezeigt wurde, und nennt als Hauptgründe die Hyperrechtecke, die nichtkonvexe Netzausgaben schlecht erfassen, und den Wrapping-Effekt. Als Ausweg wurde das Netz selbst als Taylor-Polynom genähert (Sherlock), genau die Idee von Abschnitt 3.</p></div>
+        <div class="note robot"><b class="h">Erreichbarkeit als Prüfer zur Laufzeit</b><p>„No Free Checker“ führt Erreichbarkeits-Checks als regelbasierte Prüfer: vorab berechnete erreichbare Mengen einer Trajektorienfamilie samt Folgefehler des Reglers (RTD), gegen die der Planer zur Laufzeit nur noch Parameter wählt. Die Mengen sind konservativ, also werden auch sichere Kandidaten verworfen: der Preis der Überapproximation, nun im Betrieb bezahlt. NeuralPARC passt sogar ein ReLU-Netz an Trajektoriendaten eines Blackbox-Roboters an, um daran Erreichbarkeit zu rechnen.</p></div>
+        <div class="note robot"><b class="h">Was AA228V der Robotik voraus hat</b><p>Die saubere Fehlerlehre: Abhängigkeitseffekt, Linearisierungs- gegen Wrapping-Fehler, Partitionsgewinn. Wer einen Filter mit erreichbaren Mengen baut, sollte benennen können, welcher dieser drei Fehler seine Menge aufbläht.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Startmenge als Box</b></td><td>Gelenkwinkel und -geschwindigkeiten mit Toleranzen, Störungen als Box</td><td>Eine Box vergisst Zusammenhänge: Dass der Fuß am Boden steht, koppelt viele Koordinaten. Die Box enthält unmögliche Zustände</td></tr>
+            <tr><td><b>Natürliche Inklusionsfunktion</b></td><td>Simulator-Schritt mit Intervallen statt Zahlen, wenn der Code das zulässt</td><td>Kontakt heißt <span class="m">max</span>, <span class="m">min</span>, Begrenzung: nicht differenzierbar, Taylor fällt aus; und der Abhängigkeitseffekt über 40 Koordinaten ist enorm</td></tr>
+            <tr><td><b>Konservative Linearisierung</b></td><td>Um eine Nominalbahn linearisieren und den Rest als Box einschließen, verwandt mit Tube-MPC aus Lektion 6</td><td>Hesse-Matrix über einer großen Box wird riesig; bei Kontaktwechsel springt die Linearisierung</td></tr>
+            <tr><td><b>Konkret, wenige Schritte</b></td><td>Erreichbare Menge für die nächsten 0,5 s als Laufzeit-Check</td><td>Wrapping; nach wenigen Schritten ist die Box der ganze Arbeitsraum</td></tr>
+            <tr><td><b>Partition</b></td><td>Nur die unsicheren Richtungen zerlegen, gesteuert durch Rollouts</td><td>Gleichmäßig unmöglich; adaptive Verfahren sind Forschung, nicht Werkzeug</td></tr>
+            <tr><td><b>Netz-Ausgabemenge</b></td><td>Für ein kleines Policy-Netz: Box der möglichen Drehmomente für eine Eingangsbox</td><td>VLA-Policies mit Millionen Neuronen sind weder exakt noch per MILP erreichbar; Bildeingaben haben keine sinnvolle Box</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Kontakt als Knick</b><p>Taylor-Verfahren brauchen Differenzierbarkeit, Kontakt hat Knicke. Eine Hybrid-Variante, die die Dynamik je Kontaktmodus linearisiert und die Modi wie Aktivierungsmuster behandelt, würde die ReLU-Idee aus Abschnitt 6 auf die Physik des Humanoiden übertragen. Offen ist, wie man die Zahl der Modi klein hält.</p></div>
+    <div class="note idea"><b class="h">Partition entlang der Rollouts</b><p>Die Stichproben-Rollouts aus Kapitel 4 bis 7 zeigen, wo die wahre Menge liegt. Eine Partition, die nur dort fein wird, wo Rollouts und Überapproximation auseinanderlaufen, verbindet beide Teile des Kurses und wäre für hohe Dimensionen der einzige gangbare Weg.</p></div>
+    <div class="note idea"><b class="h">Unentschieden auflösen</b><p>Schneidet die Überapproximation die verbotene Menge, sucht man heute von Hand nach engeren Verfahren. Ein Schleife, die beim Schnitt Falsifikation startet (Gegenbeispiel?) und sonst Ordnung oder Partition erhöht (Beweis?), hätte ein klares Abbruchkriterium und könnte Rechenzeit gegen Aussage tauschen.</p></div>
+    <div class="note idea"><b class="h">Schranken für die Wertfunktion</b><p>Lektion 9 prüft gelernte Barrieren und Wertfunktionen nachträglich. Mit den Netzschranken dieses Kapitels lässt sich die Bedingung „<span class="m">V</span> fällt nirgends unter null auf der sicheren Menge“ über Eingangsboxen beweisen statt nur stichprobenartig testen. Die Frage ist, bis zu welcher Netzgröße das trägt.</p></div>
+    <div class="note idea"><b class="h">Wrapping messen</b><p>Der Wrapping-Effekt ist bekannt, aber selten beziffert. Ein Maß, das pro Schritt den Anteil der Box misst, der nicht von der wahren Menge gedeckt ist, würde erlauben, die Konkretisierungsfrequenz <span class="m">k</span> aus Daten zu wählen statt zu raten.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Natürlich gegen Mittelwert (20 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Bestimme für <span class="m">f(x) = x·sin(x/2)</span> über [−1, 1]: (a) die natürliche Inklusionsfunktion, (b) die Mittelwert-Inklusionsfunktion mit <span class="m">c = 0</span>, (c) das wahre Bild. Welche ist hier enger, und warum? Das entspricht den Übungen 9.3 und 9.4 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m m-wrap">[−1, 1]·sin([−0,5, 0,5]) = [−1, 1]·[−0,48, 0,48] = [−0,48, 0,48]</span>. (b) Ableitung <span class="m m-wrap">f′(x) = sin(x/2) + (x/2)·cos(x/2)</span>; natürliche Inklusion über [−1, 1]: [−0,48, 0,48] + [−0,5, 0,5]·[0,88, 1] = [−0,98, 0,98]; mit <span class="m">f(0) = 0</span> und <span class="m">[x] − 0 = [−1, 1]</span> ergibt sich [−0,98, 0,98]. (c) <span class="m">f</span> ist gerade, Minimum 0 bei <span class="m">x = 0</span>, Maximum <span class="m">sin(0,5) = 0,48</span>: wahres Bild [0, 0,48]. Die natürliche Form ist hier enger, weil die Funktion über dem Intervall stark gekrümmt ist und die Linearisierung der Mittelwertform wenig taugt. Abhilfe: zweite Ordnung.</p>
+        <figure class="book"><img src="bilder/buch/ue-9-4.svg" alt="Drei Diagramme der Funktion x mal sin(x/2) mit lila Bändern: natürliche Inklusion schmal, Mittelwertform breiter, Taylor zweiter Ordnung wieder schmal" loading="lazy" style="max-width:600px"><figcaption><b>Lösungsbild zu Übung 9.4</b> aus dem Buch: natürlich, Mittelwert und zweite Ordnung für dieselbe Funktion. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Pendel mit Intervallen (90 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Schreibe eine kleine Intervallklasse in Python (Addition, Subtraktion, Multiplikation, Sinus mit Fallunterscheidung). Nimm die Pendelgleichungen von Folie 27 mit Startbox <span class="m">θ ∈ [−π/16, π/16]</span>, <span class="m">ω ∈ [−1, 1]</span> und Störungen ±0,01. (1) Rechne konkret fünf Schritte mit der natürlichen Inklusionsfunktion und vergleiche mit 1000 Stichproben-Rollouts. (2) Baue die Mittelwertform mit per Hand abgeleitetem Gradienten ein. (3) Zerlege die Startbox in 4 und in 16 Teile und miss die Fläche der Vereinigung gegen die Fläche der Stichprobenhülle.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Winkelgleichung ist linear, also exakt; der Sinus in der Geschwindigkeitsgleichung erzeugt den Abhängigkeitseffekt, weil <span class="m">θ</span> dort zweimal vorkommt. Erwartung wie in Abbildung 9.12: Die Boxen wachsen schneller als die Stichprobenwolke; mit der Mittelwertform bleiben sie einige Schritte länger im Bild; mit 16 Teilen deckt die Vereinigung die schräge Wolke sichtbar besser. Prüfe als Sanity-Check, dass nie eine Stichprobe außerhalb der Box liegt, so wie die Vorlesung es empfiehlt.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Balanceregler als Netz (45 Minuten, schriftlich und Code)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein gelernter Balanceregler für einen Humanoiden sei ein ReLU-Netz mit 8 Eingängen, zwei verdeckten Schichten zu je 16 Neuronen und 4 Ausgängen (Drehmomente). (1) Wie viele Aktivierungsmuster gibt es höchstens? (2) Berechne für eine Eingangsbox von ±0,05 rad um die aufrechte Lage mit Zufallsgewichten die Ausgangsbox per Intervallfortpflanzung und vergleiche mit 10 000 Stichproben. (3) Welche Aussage über den geschlossenen Kreis erlaubt dir die Ausgangsbox, und welche nicht? Was fehlt, um Erreichbarkeit für Regler plus Körperdynamik zu rechnen?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(1) Höchstens 2 hoch 32, rund 4 Milliarden; die meisten sind für eine kleine Eingangsbox nicht erreichbar, aber niemand weiß ohne Rechnung, welche. (2) Die Intervallbox ist typischerweise ein Vielfaches der Stichprobenhülle, und der Faktor wächst mit jeder Schicht; Partitionierung der Eingangsbox hilft, kostet aber <span class="m">k<sup>8</sup></span> Teile. (3) Die Box sagt, welche Drehmomente das Netz höchstens befiehlt, also eine Schranke für die Stellgröße. Für den geschlossenen Kreis braucht man die Körperdynamik als differenzierbares Modell über der Box oder stückweise lineare Schranken für ihre Nichtlinearitäten; und die Störung durch Kontakt müsste als Box modelliert sein. Das ist die Brücke zu Lektion 9.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Überapproximation</td><td>overapproximation</td><td>Menge, die die wahre Menge garantiert enthält</td></tr>
+        <tr><td>das Intervall, die Intervallbox</td><td>interval, interval box</td><td>Zahlenbereich; Produkt mehrerer Bereiche ist ein Hyperrechteck</td></tr>
+        <tr><td>die Intervallarithmetik</td><td>interval arithmetic</td><td>Rechenregeln für Intervalle statt Zahlen</td></tr>
+        <tr><td>das Intervall-Gegenstück</td><td>interval counterpart</td><td>kleinstes Intervall aller Funktionswerte über dem Eingang</td></tr>
+        <tr><td>die Intervallhülle</td><td>interval hull</td><td>kleinste Box um eine Menge</td></tr>
+        <tr><td>die Inklusionsfunktion</td><td>inclusion function</td><td>Intervall, das das Gegenstück garantiert enthält</td></tr>
+        <tr><td>der Abhängigkeitseffekt</td><td>dependency effect</td><td>mehrfaches Vorkommen einer Variablen wird unabhängig behandelt</td></tr>
+        <tr><td>die Mittelwert-Inklusionsfunktion</td><td>mean value inclusion function</td><td>Linearisierung um die Mitte, Steigung als Intervall</td></tr>
+        <tr><td>die Taylor-Inklusionsfunktion</td><td>Taylor inclusion function</td><td>Taylor-Reihe um die Mitte, letzter Term als Intervall</td></tr>
+        <tr><td>das Taylor-Modell</td><td>Taylor model</td><td>Polynom plus Restintervall; erlaubt Polytope als Ausgabe</td></tr>
+        <tr><td>die konservative Linearisierung</td><td>conservative linearization</td><td>Taylor-Modell zweiter Ordnung mit Jacobi-Matrix</td></tr>
+        <tr><td>symbolische / konkrete Erreichbarkeit</td><td>symbolic / concrete reachability</td><td>ganzer Rollout auf einmal / Schritt für Schritt mit Zwischenmengen</td></tr>
+        <tr><td>der Wrapping-Effekt</td><td>wrapping effect</td><td>Fehler, der sich durch wiederholtes Konkretisieren aufsummiert</td></tr>
+        <tr><td>die Partitionierung</td><td>partitioning</td><td>Startmenge zerlegen, Ergebnisse vereinigen</td></tr>
+        <tr><td>das gemischt-ganzzahlige lineare Programm</td><td>mixed-integer linear program (MILP)</td><td>lineares Programm mit binären Variablen für Fallunterscheidungen</td></tr>
+        <tr><td>das Aktivierungsmuster</td><td>activation pattern</td><td>welche Neuronen einer Schicht aktiv sind; ein linearer Abschnitt</td></tr>
+        <tr><td>die Netzverifikation</td><td>neural network verification</td><td>Ausgabemenge eines Netzes für eine Eingangsmenge bestimmen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 9 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-08.html">← Kapitel 8</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 10 · Erreichbarkeit, diskret</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 9 · Vorlesung 11 „Reachability for Nonlinear Systems“ (Transkript gelesen) und Anfang von Vorlesung 12 · Folien Lecture 12 · Kursseiten CMU 16-883 und 16-886 · Hsu, Hu, Fisac: „The Safety Filter“ · Manganaris et al. 2026 · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege rechnet x − sin(x) über [−1, 1] mit der natürlichen Inklusionsfunktion und bekommt [−1,84, 1,84]. Stichproben liegen alle in [−0,16, 0,16]. Er vermutet einen Fehler im Code. Was folgt?', opts: ['Der Sinus wurde ohne Fallunterscheidung ausgewertet; mit ±π/2 im Intervall wäre das Ergebnis korrekt', 'Die Stichproben decken das Intervall nicht ab; mit mehr Rollouts tauchen Werte nahe ±1,8 auf', 'Kein Fehler: Beide x laufen getrennt durch das Intervall, der Abhängigkeitseffekt bläht alles auf', 'Das Intervall muss vorher um die Mitte zentriert werden, sonst addieren sich die Vorzeichen'], a: 2, why: 'Die natürliche Inklusionsfunktion ist korrekt, nur grob: [−1, 1] − [−0,84, 0,84] behandelt beide Vorkommen von x getrennt. Das Denkmuster: erst fragen, ob eine Variable mehrfach vorkommt, dann Mittelwert- oder Taylor-Form nehmen.' },
+  { q: 'Konkrete Erreichbarkeit mit Boxen: Die Menge wird bei jedem Schritt breiter, obwohl Stichproben-Rollouts auf engem Raum bleiben und das Pendel stabil geregelt ist. Was folgt?', opts: ['Wrapping-Effekt: Jedes Konkretisieren als Box fügt Fehler hinzu; seltener konkretisieren oder Polytope nehmen', 'Der Regler ist in Wahrheit instabil; die Stichproben haben die kritische Störfolge nur noch nicht getroffen', 'Die Störbox wurde pro Schritt doppelt gezählt; man muss sie nur in der ersten Tiefe anhängen', 'Die Linearisierung über den ganzen Rollout versagt; symbolisch rechnen beseitigt das Wachstum'], a: 0, why: 'Konkret linearisiert nur einen Schritt, zahlt aber mit dem Wrapping-Effekt: Die schräge wahre Menge wird jedes Mal in eine achsenparallele Box gepackt, und die Luft summiert sich. Abhilfe laut Buch: nur alle k Schritte konkretisieren oder Polytope statt Hyperrechtecke.' },
+  { q: 'Abbildung 9.17 zeigt: 100 statt 1 Teilstück macht R₆ des Pendels fast exakt. Ein Kollege will dasselbe für einen Humanoiden mit 40 Zustandsgrößen, 10 Teile pro Achse. Was folgt?', opts: ['Machbar: 400 Teile mit je einer Auswertung sind für einen Rechner kein Problem', 'Nur die Störbox darf zerlegt werden, der Zustand bleibt wegen der Kopplung eine Box', 'Partition hilft in hohen Dimensionen nie, weil der Wrapping-Effekt dominiert', 'Gleichmäßig wären das 10 hoch 40 Teile; nur adaptiv entlang von Rollouts ist denkbar'], a: 3, why: 'Gleichmäßige Zerlegung wächst exponentiell mit der Dimension: k Teile pro Achse ergeben k hoch n. Das Buch nennt als Ausweg adaptive Partitionierung, etwa gesteuert durch Stichproben. Das Denkmuster: vor jeder Partition die Dimension zählen.' },
+  { q: 'Ein Kollege nähert die Pendeldynamik mit einem Polynom zweiten Grades um die Intervallmitte und erklärt die durchgeschobene Menge für die erreichbare Menge. Was fehlt?', opts: ['Nichts; ein Polynom zweiten Grades ist für einen Schritt des Pendels mehr als genau genug', 'Das Restintervall [α], das den Rest der Reihe über der ganzen Eingangsmenge einschließt', 'Die Jacobi-Matrix muss über dem Intervall statt an der Mitte ausgewertet werden', 'Das Polynom muss mindestens dritten Grades sein, sonst gilt der Mittelwertsatz nicht'], a: 1, why: 'Ein Taylor-Modell ist Polynom plus Lagrange-Rest. Ohne [α] ist die Menge nur eine Näherung, keine Überapproximation, und damit kein Beweis. Das Denkmuster: Jede Näherung braucht eine Schranke für ihren eigenen Fehler.' },
+  { q: 'Dein Balanceregler ist ein ReLU-Netz. Ein Kollege schlägt eine Taylor-Inklusionsfunktion zweiter Ordnung vor, „weil die beim Pendel so gut war“. Was folgt?', opts: ['Ungültig: ReLU ist bei 0 nicht differenzierbar; natürliche Inklusion, Muster oder MILP nehmen', 'Gut, aber die Hesse-Matrix des Netzes muss numerisch statt automatisch differenziert werden', 'Gut, sofern die Eingangsbox so klein ist, dass kein Neuron sein Vorzeichen wechselt', 'Ungültig, weil Netze keine Teilfunktion pro Zustandsgröße haben; nur Taylor-Modelle gehen'], a: 0, why: 'Taylor-Verfahren setzen stetige Differenzierbarkeit voraus; am Knick der ReLU gilt der Mittelwertsatz nicht, das Ergebnis wäre keine gültige Überapproximation (Übung 9.12). Das Denkmuster: Erst die Voraussetzung des Satzes prüfen, dann den Satz benutzen.' },
+  { q: 'Dein Nachweis sagt: Für θ ∈ [−π/16, π/16] und ω ∈ [−1, 1] bleibt das Pendel sechs Schritte lang in der erlaubten Zone. Im Einsatz startet es bei θ = 0,3 rad. Was gilt?', opts: ['Sicher: 0,3 rad liegt nur knapp außerhalb der Startmenge, und die Überapproximation hat genug Reserve', 'Unsicher: Außerhalb der Startmenge gilt das Gegenteil des Beweises', 'Sicher, sofern die Störungen weiterhin in der Box ±0,01 bleiben', 'Nichts: Die Garantie gilt nur für die geprüfte Startmenge; neu rechnen oder zur Laufzeit prüfen'], a: 3, why: 'π/16 ≈ 0,196, also liegt 0,3 außerhalb der Startbox. Eine Überapproximation beweist etwas über genau die Eingangsmenge, nicht darüber hinaus und auch nicht ihr Gegenteil. Das Denkmuster: Jeder Beweis hat einen Geltungsbereich, und ein Laufzeitmonitor prüft, ob man ihn verlässt.' },
+  { q: 'Für den gelernten Balanceregler plus Körperdynamik schneidet die Überapproximation nach sechs Schritten die Sturzzone. Der Chef will wissen, ob der Roboter stürzen kann. Was antwortest du?', opts: ['Ja: Der Schnitt mit der verbotenen Zone ist ein Gegenbeispiel', 'Unentschieden: enger rechnen oder per Falsifikation nach einem echten Sturz suchen', 'Nein: Sechs Schritte reichen nicht, um einen Sturz zu zeigen', 'Ja, mit der Wahrscheinlichkeit, die dem Flächenanteil der Box in der Sturzzone entspricht'], a: 1, why: 'Schneidet die größere Menge die Zone, weiß man nichts über die wahre Menge. Weder sicher noch unsicher ist bewiesen, und Mengen tragen keine Wahrscheinlichkeit. Das Denkmuster aus der Vorlesung: Kein Schnitt heißt sicher, ein Schnitt heißt nur unentschieden.' },
+  { q: 'Abbildung 9.12: bis Tiefe 5 ist symbolisch enger, bei Tiefe 6 konkret. Ein Kollege folgert, konkret sei immer vorzuziehen, weil es ohnehin billiger ist. Was folgt?', opts: ['Richtig: Konkret hat nur eine Fehlerquelle und ist deshalb ab Tiefe 2 immer enger', 'Falsch: Symbolisch ist immer enger, Tiefe 6 ist ein numerischer Ausreißer', 'Zwei Fehler konkurrieren: Linearisierung wächst mit der Tiefe, Wrapping mit jedem Schritt', 'Die Wahl hängt nur von der Ordnung ab: erste Ordnung konkret, zweite Ordnung symbolisch'], a: 2, why: 'Symbolisch leidet unter aufgestapelten Nichtlinearitäten, konkret unter dem Wrapping-Effekt. Welcher Fehler dominiert, hängt von System, Verfahren und Tiefe ab; das Buch empfiehlt Mischformen, etwa alle k Schritte konkretisieren. Das Denkmuster: Erst die Fehlerquelle benennen, dann das Verfahren wählen.' },
+  { q: 'Konkrete Erreichbarkeit liefert R₆ ⊆ R₅. Ein Kollege will trotzdem bis Tiefe 100 weiterrechnen, um sicherzugehen. Was folgt?', opts: ['Nötig, weil Wrapping die Mengen später wieder wachsen lassen kann', 'Unnötig: R₆ ist invariant, das System bleibt für alle Zeit darin', 'Nötig, weil der Invarianz-Test nur für symbolische Verfahren gilt', 'Unnötig, aber nur, wenn die Störbox ab Tiefe 6 leer ist'], a: 1, why: 'Was aus R₅ nach einem Schritt in R₆ ⊆ R₅ landet, landet im nächsten Schritt wieder in R₆. Der Test braucht zwei aufeinanderfolgende, ausdrücklich berechnete Mengen, geht also nur konkret. Das Denkmuster: Invarianz beendet die Rechnung mit einer Aussage für alle Zeit.' },
+  { q: 'Im Sensormodell steht exp(x) mit x ∈ [1, 2]. Ein Kollege baut dafür die Mittelwert-Inklusionsfunktion, „weil die enger ist als die natürliche“. Was folgt?', opts: ['Richtig: Die Mittelwertform ist für jede elementare Funktion enger als die natürliche', 'Falsch: exp ist nicht differenzierbar genug für den Mittelwertsatz', 'Richtig, aber nur, wenn die Mitte c auf den linken Rand gelegt wird', 'Überflüssig: exp ist monoton, die Enden liefern das exakte Gegenstück [e, e²]'], a: 3, why: 'Für monotone elementare Funktionen ist das Intervall-Gegenstück exakt: Werte an den Enden. Jede Inklusionsfunktion kann es nur vergröbern. Der Abhängigkeitseffekt entsteht erst, wenn eine Variable mehrfach vorkommt. Das Denkmuster: Erst fragen, ob es ein exaktes Gegenstück gibt.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, Intervallarithmetik von Hand. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',').replace('-', '−');
+  const dw = x => de(x, x < 0.01 ? 4 : 2);   // Breiten: kleine Werte mit mehr Stellen
+  const ivTxt = iv => '[' + de(iv[0], 2) + ', ' + de(iv[1], 2) + ']';
+
+  /* --- Intervallarithmetik: [a, b] als Array --- */
+  const add = (p, q) => [p[0] + q[0], p[1] + q[1]];
+  const sub = (p, q) => [p[0] - q[1], p[1] - q[0]];
+  const mul = (p, q) => { const v = [p[0] * q[0], p[0] * q[1], p[1] * q[0], p[1] * q[1]]; return [Math.min(...v), Math.max(...v)]; };
+  const sq = p => (p[0] <= 0 && p[1] >= 0) ? [0, Math.max(p[0] * p[0], p[1] * p[1])] : [Math.min(p[0] * p[0], p[1] * p[1]), Math.max(p[0] * p[0], p[1] * p[1])];
+  const hull = ivs => [Math.min(...ivs.map(v => v[0])), Math.max(...ivs.map(v => v[1]))];
+  const width = iv => iv[1] - iv[0];
+  // Gegenstück einer periodischen Funktion: Enden plus Extremstellen phase + k·π im Intervall
+  const periodic = (fn, phase) => p => {
+    const vals = [fn(p[0]), fn(p[1])];
+    for (let k = Math.ceil((p[0] - phase) / Math.PI); phase + k * Math.PI <= p[1]; k++) vals.push(fn(phase + k * Math.PI));
+    return [Math.min(...vals), Math.max(...vals)];
+  };
+  const sinI = periodic(Math.sin, Math.PI / 2), cosI = periodic(Math.cos, 0);
+
+  /* Zwei Beispielfunktionen mit wahrem Bild und drei Inklusionsfunktionen */
+  const FN = {
+    sin: { label: 'x − sin(x)', f: x => x - Math.sin(x), d1: x => 1 - Math.cos(x),
+      nat: p => sub(p, sinI(p)), d1I: p => sub([1, 1], cosI(p)), d2I: p => sinI(p),
+      truth: p => [p[0] - Math.sin(p[0]), p[1] - Math.sin(p[1])] },                          // monoton steigend
+    par: { label: 'x·(1 − x)', f: x => x * (1 - x), d1: x => 1 - 2 * x,
+      nat: p => mul(p, sub([1, 1], p)), d1I: p => sub([1, 1], mul([2, 2], p)), d2I: () => [-2, -2],
+      truth: p => { const v = [p[0] * (1 - p[0]), p[1] * (1 - p[1])]; if (p[0] <= 0.5 && p[1] >= 0.5) v.push(0.25); return [Math.min(...v), Math.max(...v)]; } }
+  };
+  const meanValue = (F, p) => { const c = (p[0] + p[1]) / 2; return add([F.f(c), F.f(c)], mul(F.d1I(p), sub(p, [c, c]))); };
+  const taylor2 = (F, p) => { const c = (p[0] + p[1]) / 2, w = (p[1] - p[0]) / 2; return add(add([F.f(c), F.f(c)], mul([F.d1(c), F.d1(c)], [-w, w])), mul(mul(F.d2I(p), [0.5, 0.5]), [0, w * w])); };
+
+  /* --- Labor 1: Abhängigkeitseffekt --- */
+  const incl = $('#incl');
+  if (incl) {
+    const svg = $('#incl-svg'), W = 640, H = 300, L = 40, PW = 380, T = 14, B = 30;
+    const draw = () => {
+      const F = $('#incl-fn').checked ? FN.par : FN.sin, c = +$('#incl-c').value, w = +$('#incl-w').value, p = [c - w, c + w];
+      $('#incl-c-out').textContent = de(c, 1); $('#incl-w-out').textContent = de(w, 1);
+      const nat = F.nat(p), mv = meanValue(F, p), t2 = taylor2(F, p), tr = F.truth(p);
+      const x0 = c - w - 0.6, x1 = c + w + 0.6, yl = hull([nat, mv, t2, tr, [F.f(x0), F.f(x0)], [F.f(x1), F.f(x1)]]);
+      const pad = Math.max(0.2, 0.08 * width(yl)), y0 = yl[0] - pad, y1 = yl[1] + pad;
+      const X = x => L + PW * (x - x0) / (x1 - x0), Y = y => T + (H - T - B) * (1 - (y - y0) / (y1 - y0));
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(p[0]), y: T, width: X(p[1]) - X(p[0]), height: H - T - B, fill: 'var(--accent-soft)' }),
+        el('line', { x1: L, x2: L + PW, y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), x2: X(0), y1: T, y2: H - B, class: 'axis' }));
+      let pts = ''; for (let i = 0; i <= 200; i++) { const x = x0 + (x1 - x0) * i / 200; pts += X(x).toFixed(1) + ',' + Y(F.f(x)).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: pts, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: X(c), y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, '[x] = ' + ivTxt(p)), el('text', { x: L + 4, y: T + 12, class: 't-sm s-muted' }, F.label));
+      const bars = [[nat, 'var(--fail)', 'natürl.'], [mv, 'var(--accent)', 'Mittelw.'], [t2, 'var(--robot)', 'Taylor 2'], [tr, 'var(--safe)', 'wahr']];
+      bars.forEach(([iv, col, lab], i) => {
+        const x = L + PW + 34 + i * 56;
+        svg.append(el('rect', { x: x - 7, y: Y(iv[1]), width: 14, height: Math.max(1, Y(iv[0]) - Y(iv[1])), fill: col, opacity: 0.8 }), el('text', { x, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, lab));
+        svg.append(el('line', { x1: L, x2: x - 7, y1: Y(iv[1]), y2: Y(iv[1]), stroke: col, 'stroke-width': 0.8, 'stroke-dasharray': '3 4', opacity: 0.6 }), el('line', { x1: L, x2: x - 7, y1: Y(iv[0]), y2: Y(iv[0]), stroke: col, 'stroke-width': 0.8, 'stroke-dasharray': '3 4', opacity: 0.6 }));
+      });
+      const fac = width(tr) > 1e-9 ? width(nat) / width(tr) : Infinity;
+      $('#incl-true').textContent = dw(width(tr)); $('#incl-nat').textContent = dw(width(nat)); $('#incl-mv').textContent = dw(width(mv)); $('#incl-t2').textContent = dw(width(t2));
+      $('#incl-fac').textContent = isFinite(fac) ? de(fac, 1) : '∞';
+      const rmv = width(mv) / Math.max(width(tr), 1e-9);
+      $('#incl-msg').textContent = F === FN.par && width(t2) - width(tr) < 1e-6 ? 'Taylor zweiter Ordnung trifft das wahre Bild ' + ivTxt(tr) + ' genau: Das Polynom ist die Funktion, der Rest ist exakt. Die natürliche Form ' + ivTxt(nat) + ' sieht die beiden x in x·(1 − x) nicht als dasselbe.'
+        : rmv < 1.3 ? 'Über ' + ivTxt(p) + ' ist ' + F.label + ' fast linear: Die Mittelwertform ' + ivTxt(mv) + ' liegt dicht am wahren Bild ' + ivTxt(tr) + '. Die natürliche Form bleibt bei ' + ivTxt(nat) + '.'
+          : 'Natürlich ' + ivTxt(nat) + ', Mittelwert ' + ivTxt(mv) + ', wahr ' + ivTxt(tr) + '. Das Intervall enthält gekrümmte Teile der Funktion; verschiebe die Mitte oder verkleinere w, dann schließt die Mittelwertform auf.';
+    };
+    ['incl-c', 'incl-w'].forEach(i => $('#' + i).addEventListener('input', draw)); $('#incl-fn').addEventListener('change', draw); draw();
+  }
+
+  /* --- Labor 2: Partitionierung --- */
+  const part = $('#part');
+  if (part) {
+    const svg = $('#part-svg'), W = 640, H = 300, L = 40, PW = 440, T = 14, B = 30, F = FN.sin;
+    const draw = () => {
+      const m = +$('#part-m').value, w = +$('#part-w').value, mv = $('#part-mv').checked, p = [-w, w];
+      $('#part-m-out').textContent = m; $('#part-w-out').textContent = de(w, 1);
+      const pieces = []; for (let i = 0; i < m; i++) pieces.push([p[0] + width(p) * i / m, p[0] + width(p) * (i + 1) / m]);
+      const outs = pieces.map(q => mv ? meanValue(F, q) : F.nat(q)), uni = hull(outs), tr = F.truth(p);
+      const x0 = -w - 0.4, x1 = w + 0.4, yl = hull([uni, tr]), pad = Math.max(0.15, 0.1 * width(yl)), y0 = yl[0] - pad, y1 = yl[1] + pad;
+      const X = x => L + PW * (x - x0) / (x1 - x0), Y = y => T + (H - T - B) * (1 - (y - y0) / (y1 - y0));
+      svg.replaceChildren();
+      pieces.forEach((q, i) => svg.append(el('rect', { x: X(q[0]), y: Y(outs[i][1]), width: Math.max(1, X(q[1]) - X(q[0])), height: Math.max(1, Y(outs[i][0]) - Y(outs[i][1])), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 })));
+      svg.append(el('line', { x1: L, x2: L + PW, y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), x2: X(0), y1: T, y2: H - B, class: 'axis' }));
+      let pts = ''; for (let i = 0; i <= 200; i++) { const x = x0 + (x1 - x0) * i / 200; pts += X(x).toFixed(1) + ',' + Y(F.f(x)).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: pts, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: X(0), y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, '[x] = ' + ivTxt(p) + ' in ' + m + (m === 1 ? ' Stück' : ' Stücke')), el('text', { x: L + 4, y: T + 12, class: 't-sm s-muted' }, F.label + (mv ? ', Mittelwertform' : ', natürliche Inklusion')));
+      [[uni, 'var(--accent)', 'Vereinigung', 0], [tr, 'var(--safe)', 'wahr', 1]].forEach(([iv, col, lab, i]) => {
+        const x = L + PW + 36 + i * 56;
+        svg.append(el('rect', { x: x - 8, y: Y(iv[1]), width: 16, height: Math.max(1, Y(iv[0]) - Y(iv[1])), fill: col, opacity: 0.8 }), el('text', { x, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, lab));
+      });
+      const fac = width(uni) / width(tr);
+      $('#part-union').textContent = dw(width(uni)); $('#part-true').textContent = dw(width(tr)); $('#part-fac').textContent = de(fac, 2); $('#part-evals').textContent = m;
+      $('#part-msg').textContent = fac < 1.15 ? 'Mit ' + m + ' Stücken ist die Vereinigung nur noch ' + de((fac - 1) * 100, 0) + ' % breiter als das wahre Bild. In zwei Dimensionen wären das ' + m * m + ' Auswertungen, bei 40 Zustandsgrößen ' + m + ' hoch 40.'
+        : 'Vereinigung ' + ivTxt(uni) + ' gegen wahr ' + ivTxt(tr) + ': Faktor ' + de(fac, 2) + '. Jedes Stück ist so kurz, dass x darüber kaum variiert; der Abhängigkeitseffekt wirkt nur noch innerhalb der Stücke.';
+    };
+    ['part-m', 'part-w'].forEach(i => $('#' + i).addEventListener('input', draw)); $('#part-mv').addEventListener('change', draw); draw();
+  }
+
+  /* --- Labor 3: ReLU-Netz y = ReLU(s1 + a·s2) − ReLU(a·s1 + s2) --- */
+  const relu = $('#relu');
+  if (relu) {
+    const svg = $('#relu-svg'), W = 640, H = 300, S = 230, OX = 50, OY = 25;
+    const reluI = p => [Math.max(0, p[0]), Math.max(0, p[1])];
+    const net = (a, s1, s2) => Math.max(0, s1 + a * s2) - Math.max(0, a * s1 + s2);
+    const netI = (a, b1, b2) => sub(reluI(add(b1, mul([a, a], b2))), reluI(add(mul([a, a], b1), b2)));
+    const draw = () => {
+      const a = +$('#relu-a').value, r = +$('#relu-r').value, m = +$('#relu-m').value;
+      $('#relu-a-out').textContent = de(a, 2); $('#relu-r-out').textContent = de(r, 1); $('#relu-m-out').textContent = m;
+      const box = [-r, r];
+      const nat = netI(a, box, box);
+      const subs = []; for (let i = 0; i < m; i++) for (let j = 0; j < m; j++) subs.push([[-r + 2 * r * i / m, -r + 2 * r * (i + 1) / m], [-r + 2 * r * j / m, -r + 2 * r * (j + 1) / m]]);
+      const uni = hull(subs.map(([b1, b2]) => netI(a, b1, b2)));
+      // wahres Bild: stückweise linear, Extremwerte an Ecken, Knicklinien × Rand und Knick × Knick
+      const cand = [[-r, -r], [-r, r], [r, -r], [r, r], [0, 0]];
+      for (const e of [-r, r]) { cand.push([e, -e / a], [-a * e, e], [-e * a, e], [e, -a * e]); }
+      const vals = cand.filter(q => Math.abs(q[0]) <= r + 1e-9 && Math.abs(q[1]) <= r + 1e-9 && isFinite(q[0]) && isFinite(q[1])).map(q => net(a, q[0], q[1]));
+      const tr = [Math.min(...vals), Math.max(...vals)];
+      // Zeichnung links: Eingangsbox mit Partition und Knicklinien
+      const X = s => OX + S / 2 + S / 2 * s / 2.2, Y = s => OY + S / 2 - S / 2 * s / 2.2;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: X(-2.2), x2: X(2.2), y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), x2: X(0), y1: Y(2.2), y2: Y(-2.2), class: 'axis' }));
+      subs.forEach(([b1, b2]) => svg.append(el('rect', { x: X(b1[0]), y: Y(b2[1]), width: X(b1[1]) - X(b1[0]), height: Y(b2[0]) - Y(b2[1]), class: 's-acc' })));
+      const kink = (f, col, lab) => { let pts = ''; for (let i = 0; i <= 40; i++) { const s1 = -2.2 + 4.4 * i / 40, s2 = f(s1); if (Math.abs(s2) <= 2.2) pts += X(s1).toFixed(1) + ',' + Y(s2).toFixed(1) + ' '; } if (pts) svg.append(el('polyline', { points: pts, fill: 'none', stroke: col, 'stroke-width': 1.5, 'stroke-dasharray': '5 4' })); };
+      if (Math.abs(a) > 1e-9) kink(s1 => -s1 / a, 'var(--fail)', 1); else svg.append(el('line', { x1: X(0), x2: X(0), y1: Y(2.2), y2: Y(-2.2), stroke: 'var(--fail)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+      kink(s1 => -a * s1, 'var(--robot)', 2);
+      svg.append(el('text', { x: X(2.2), y: Y(0) - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 's₁'), el('text', { x: X(0) + 6, y: Y(2.2) + 10, class: 't-sm s-muted' }, 's₂'),
+        el('text', { x: OX, y: H - 8, class: 't-sm s-muted' }, 'Knicklinien: Neuron 1 rot, Neuron 2 lila'));
+      // rechts: drei Balken auf einer gemeinsamen Skala
+      const yl = hull([nat, uni, tr]), pad = Math.max(0.1, 0.1 * width(yl)), y0 = yl[0] - pad, y1 = yl[1] + pad;
+      const BY = y => OY + S * (1 - (y - y0) / (y1 - y0));
+      const bars = [[nat, 'var(--fail)', 'Intervall'], [uni, 'var(--accent)', 'Vereinigung'], [tr, 'var(--safe)', 'wahr']];
+      bars.forEach(([iv, col, lab], i) => {
+        const x = 370 + i * 80;
+        svg.append(el('rect', { x: x - 10, y: BY(iv[1]), width: 20, height: Math.max(1, BY(iv[0]) - BY(iv[1])), fill: col, opacity: 0.8 }),
+          el('text', { x, y: OY + S + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, lab),
+          el('text', { x, y: BY(iv[1]) - 4, 'text-anchor': 'middle', class: 't-sm' }, de(iv[1], 2)), el('text', { x, y: BY(iv[0]) + 12, 'text-anchor': 'middle', class: 't-sm' }, de(iv[0], 2)));
+      });
+      svg.append(el('line', { x1: 345, x2: 620, y1: BY(0), y2: BY(0), class: 'axis' }), el('text', { x: 348, y: BY(0) - 4, class: 't-sm s-muted' }, 'y = 0'));
+      const fac = width(tr) > 1e-9 ? width(nat) / width(tr) : Infinity;
+      $('#relu-nat').textContent = ivTxt(nat); $('#relu-part').textContent = ivTxt(uni); $('#relu-true').textContent = ivTxt(tr); $('#relu-fac').textContent = isFinite(fac) ? de(fac, 2) : '∞';
+      $('#relu-msg').textContent = !isFinite(fac) ? 'Bei a = ' + de(a, 2) + ' rechnen beide Neuronen dasselbe, das Netz gibt immer 0 aus. Die Intervallrechnung meldet trotzdem ' + ivTxt(nat) + '; Zerlegen schrumpft das nur im Verhältnis 1/m, nie auf null: Die Abhängigkeit steckt in jedem Teil.'
+        : fac < 1.05 ? 'Bei a = ' + de(a, 2) + ' ist das Intervall ' + ivTxt(nat) + ' (fast) das wahre Bild: Die Extreme beider Neuronen liegen in derselben Ecke der Box, der Abhängigkeitseffekt kostet nichts.'
+          : 'Das Intervall über der ganzen Box ist ' + de(fac, 2) + '-mal so breit wie das wahre Bild ' + ivTxt(tr) + (m === 1 ? '. Zerlege die Box: Jeder Teil trägt den Abhängigkeitseffekt nur noch über seine kleine Fläche.' : '. Mit ' + m * m + ' Teilen schrumpft die Vereinigung auf ' + ivTxt(uni) + '; jeder Teil trägt noch den Effekt beider Vorkommen von s₁ und s₂.');
+    };
+    ['relu-a', 'relu-r', 'relu-m'].forEach(i => $('#' + i).addEventListener('input', draw)); draw();
+  }
+})();
+</script>
+</body>
+</html>

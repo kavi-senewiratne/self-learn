@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 10 · Sicherheit im latenten Raum</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-10">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-09.html">← Lektion 9</a> · <span class="eyebrow">Teil II · Lektion 10 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil G · Gelernte Zertifikate und Humanoide</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Sicherheit im latenten Raum</h1>
+    <p class="lead">Sichere Mengen und Filter auf gelernten Zustandsdarstellungen, Bildern und Weltmodellen. Alle Filter der Lektionen 2 bis 9 brauchen einen Zustand <span class="m">x</span> und eine Dynamik <span class="m">f</span>. Ein Roboter, der eine Tüte greift oder eine Zwiebel schneidet, hat beides nicht als Formel. Diese Lektion lernt Zustand und Dynamik aus Kamerabildern, rechnet die Sicherheitsanalyse im gelernten Raum <span class="m">Z</span> und fragt, was von der Garantie übrig bleibt.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 11 · Erklärbarkeit: Eine latente Richtung bedeutet etwas, was man erst verstehen muss, bevor man darauf eine Fehlermenge zieht. Kapitel 12 · Laufzeitüberwachung: Der latente Wert <span class="m">V(z)</span> und der semantische Monitor sind Überwacher im Einsatz. Kapitel 2 · Systemmodellierung: Das Weltmodell ist ein gelerntes Übergangsmodell, das validiert werden muss, bevor man ihm Sicherheit anvertraut.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Ohne Zustand kein Filter.</b> Die vier Zutaten der Sicherheit sind Zustand <span class="m">x</span>, Dynamik <span class="m">f</span>, Störung <span class="m">D</span> und Fehlermenge F. Für Verpackungen, Flüssigkeiten und Stoff lässt sich keine davon von Hand schreiben; der Fehler ist aber im Bild <b>sichtbar</b>.</span></li>
+      <li><span class="n">2</span><span><b>Weltmodell</b> <span class="en">(world model)</span>: Ein Encoder bildet die Beobachtung auf einen latenten Zustand <span class="m">z ∈ Z</span> ab, eine gelernte Dynamik sagt <span class="m">ẑ<sub>t+1</sub></span> aus <span class="m">(z<sub>t</sub>, a<sub>t</sub>)</span> voraus. Beides lernt man aus Beobachtungs-Aktions-Daten mit hoher Abdeckung, nicht aus Expertenvorführungen.</span></li>
+      <li><span class="n">3</span><span><b>Fehlermenge im latenten Raum:</b> Ein Klassifikator ℓ auf <span class="m">z</span> lernt aus Bildlabels, welche <span class="m">z</span> Fehler sind. Die Bellman-Rekursion aus Lektion 2 läuft dann in <span class="m">Z</span> statt in <span class="m">X</span>, komplett in der Vorstellung des Modells.</span></li>
+      <li><span class="n">4</span><span><b>Filter:</b> <span class="m">V(z)</span> ist der Monitor, <span class="m">π<sup>safe</sup>(z)</span> der Rückfall. Der Filter blockiert eine Aktion, deren vorhergesagte Zukunft in die latente Fehlermenge führt. Für <b>semantische</b> Regeln („nicht verschütten“, „nicht über das Absperrband“) tritt ein Sprachmodell als Monitor dazu, das die vorhergesagten <span class="m">z</span> in Worte fasst (FOREWARN).</span></li>
+      <li><span class="n">5</span><span><b>Die Garantie gilt im Modell.</b> Latente Sicherheit ist Sicherheit unter einem gelernten Encoder, einer gelernten Dynamik und einem gelernten Klassifikator. Jeder Fehler des Weltmodells ist ein Fehler des Filters. Geprüft wird mit Stichproben in der echten Welt, und wer eine latente Richtung absichert, muss wissen, was sie bedeutet (Kapitel 11).</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 270" width="800" height="270" role="img" aria-label="Pipeline eines latenten Sicherheitsfilters: Kamerabild, Encoder, latenter Zustand, latente Dynamik, Klassifikator und Wertfunktion im latenten Raum, Filter zwischen Policy und Roboter">
+        <defs><marker id="l10a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="14" y="30" width="110" height="64" rx="6" class="s-box"/><text x="69" y="56" text-anchor="middle" class="t-sm t-b">Bild o_t</text><text x="69" y="74" text-anchor="middle" class="t-sm s-muted">2·3·128·128 Zahlen</text>
+        <path d="M124 62 L164 62" class="s-line" marker-end="url(#l10a)"/>
+        <rect x="166" y="30" width="96" height="64" rx="6" class="s-acc"/><text x="214" y="56" text-anchor="middle" class="t-sm t-b">Encoder E</text><text x="214" y="74" text-anchor="middle" class="t-sm s-muted">gelernt</text>
+        <path d="M262 62 L302 62" class="s-line" marker-end="url(#l10a)"/>
+        <rect x="304" y="30" width="96" height="64" rx="6" class="s-box"/><text x="352" y="56" text-anchor="middle" class="t-sm t-b">z_t ∈ Z</text><text x="352" y="74" text-anchor="middle" class="t-sm s-muted">z. B. 512 Zahlen</text>
+        <path d="M400 62 L440 62" class="s-line" marker-end="url(#l10a)"/>
+        <rect x="442" y="30" width="118" height="64" rx="6" class="s-acc"/><text x="501" y="50" text-anchor="middle" class="t-sm t-b">latente Dynamik</text><text x="501" y="68" text-anchor="middle" class="t-sm s-muted">ẑ_(t+1) ~ p(·|z_t, a_t)</text><text x="501" y="84" text-anchor="middle" class="t-sm s-muted">gelernt</text>
+        <path d="M560 62 L600 62" class="s-line" marker-end="url(#l10a)"/>
+        <rect x="602" y="30" width="184" height="64" rx="6" class="s-box"/><text x="694" y="50" text-anchor="middle" class="t-sm t-b">Vorstellung: ẑ_(t+1), ẑ_(t+2), …</text><text x="694" y="68" text-anchor="middle" class="t-sm s-muted">Rollouts ohne Roboter,</text><text x="694" y="84" text-anchor="middle" class="t-sm s-muted">nur im Modell</text>
+        <path d="M352 94 L352 136" class="s-line" marker-end="url(#l10a)"/>
+        <path d="M694 94 L694 136" class="s-line" marker-end="url(#l10a)"/>
+        <ellipse cx="420" cy="190" rx="200" ry="50" class="s-box" stroke-dasharray="5 4"/><text x="226" y="150" class="t-sm s-muted">latenter Raum Z</text>
+        <ellipse cx="470" cy="200" rx="70" ry="30" class="s-fail"/><text x="470" y="196" text-anchor="middle" class="t-sm">F_Z = {z : ℓ(z) &lt; 0}</text><text x="470" y="212" text-anchor="middle" class="t-sm s-muted">gelernte Fehlermenge</text>
+        <path d="M300 196 Q 340 168 400 188" class="s-line" stroke-dasharray="3 3" marker-end="url(#l10a)"/><text x="300" y="222" class="t-sm s-muted">vorhergesagter Weg</text>
+        <circle cx="300" cy="196" r="5" fill="var(--ink)"/><text x="290" y="200" text-anchor="end" class="t-sm">z_t</text>
+        <rect x="640" y="146" width="146" height="100" rx="6" class="s-safe"/><text x="713" y="166" text-anchor="middle" class="t-sm t-b">Filter</text><text x="713" y="186" text-anchor="middle" class="t-sm">V(z) &lt; 0 → blockieren,</text><text x="713" y="204" text-anchor="middle" class="t-sm">π^safe(z) statt π^task</text><text x="713" y="224" text-anchor="middle" class="t-sm s-muted">plus VLM für Semantik</text>
+        <path d="M624 196 L638 196" class="s-line" marker-end="url(#l10a)"/>
+        <text x="14" y="262" class="t-sm s-muted">Alles Blaue ist gelernt. Die Garantie des Filters gilt genau so weit, wie Encoder, Dynamik und Klassifikator die Welt treffen.</text>
+      </svg>
+      </div>
+      <figcaption>Der latente Sicherheitsfilter nach Bajcsy (eigene Zeichnung). Oben die Kette Bild, Encoder, latenter Zustand, gelernte Dynamik; unten der latente Raum mit gelernter Fehlermenge, in dem die Wertfunktion berechnet wird. Der Filter sitzt wie in Lektion 3 zwischen Policy und Roboter, sieht aber nur <span class="m">z</span>.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum der Zustand fehlt<span class="oneline">Kamera statt Gelenkwinkel: Sicherheit braucht einen Zustand, und für eine Tüte, ein Seil oder eine Zwiebel gibt es keinen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bis Lektion 9 war der Zustand <span class="m">x ∈ X</span> von Hand entworfen und perfekt messbar: Pose, Gelenkwinkel, Geschwindigkeiten. In Wirklichkeit liefert der Roboter Beobachtungen <span class="m">o<sub>t</sub> ∈ O</span>, etwa Kamerabilder. Der klassische Ausweg ist ein <b>Zustandsschätzer</b> <span class="en">(state estimator)</span>, eine Verteilung über <span class="m">x<sub>t</sub></span> gegeben die Geschichte der Beobachtungen und Aktionen:</p>
+<span class="eq">p(x<sub>t</sub> | o<sub>0:t</sub>, a<sub>0:t</sub>)</span>
+<p>Bajcsy stellt zwei Fragen, an denen der Ausweg scheitert. Erstens: <b>Was ist <span class="m">x</span> überhaupt?</b> Beim Schneiden eines Seils oder einer Zwiebel gibt es keine Handvoll Zahlen, die den Zustand beschreiben. Zweitens: Selbst wenn man ihn hätte, könnte niemand die <b>Dynamik</b> <span class="m">f(x<sub>t</sub>, a<sub>t</sub>) = x<sub>t+1</sub></span> für so eine Interaktion hinschreiben.</p>
+        <div class="cols">
+          <div class="tile"><h4>Was man hat</h4><p>Daten <span class="m">D = {(o<sub>0:t</sub>, a<sub>0:t</sub>)}</span>: Bilder und Aktionen, in großer Zahl, ohne Zustand. Und: Der <b>Fehler ist im Bild sichtbar</b>. Dass die Tüte aufgerissen ist und die Bonbons auf dem Tisch liegen, sieht jeder; als Formel in Gelenkwinkeln gibt es das nicht.</p></div>
+          <div class="tile"><h4>Was man will</h4><p>Eine Darstellung <span class="m">z ∈ Z</span> und ein Modell <span class="m">f<sub>z</sub>(z, a)</span>, beides aus <span class="m">D</span> gelernt, sodass die ganze Mathematik der sicheren Regelung (Wertfunktion <span class="m">V(z)</span>, Rückfall <span class="m">π(z)</span>) darauf läuft. Vorher: <span class="m">x′ = f<sub>x</sub>(x, a)</span>, <span class="m">F ⊂ X</span>. Jetzt: <span class="m">z′ = f<sub>z</sub>(z, a)</span>, <span class="m">F ⊂ Z</span>.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-006.webp" alt="Folie 6 der Demovorlesung 10: links Zustand aus Pose und Gelenkwinkeln, Spezifikation Roboter fällt, Dynamik aus physikalischem Modell; rechts Zustand als Einbettung von Bildern, Spezifikation als Klassifikator auf der Einbettung, Dynamik als Weltmodell auf der Einbettung" loading="lazy"><figcaption><b>Folie 6</b>: Links die klassische Zutatenliste (Zustand aus Pose, Spezifikation „Roboter fällt“, Dynamik aus Physik), rechts die latente: Einbettung von Bildern, Klassifikator auf der Einbettung, Weltmodell auf der Einbettung. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Der Informationszustand bei Hsu, Hu und Fisac</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit behandelt die fehlende Beobachtbarkeit ohne Lernen. Die Messung ist <span class="m">y<sub>k</sub> = h(x<sub>k</sub>, u<sub>k</sub>, d<sub>k</sub>)</span>, und die Entscheidung stützt sich auf einen <b>Informationszustand</b> <span class="en">(information state)</span> <span class="m">η<sub>k</sub> ∈ H</span>, der alles Wissen bis zum Zeitpunkt <span class="m">k</span> zusammenfasst: probabilistisch als Belief <span class="m">b<sub>k</sub> ∈ Δ(X)</span>, robust als Menge möglicher Zustände <span class="m">X̄<sub>k</sub> ⊆ X</span>. Die Fehlermenge wird dann zur <b>Fehlermenge im Informationsraum</b> <span class="m">F<sup>η</sup></span>: alle <span class="m">η</span>, die einen Fehlerzustand noch zulassen. Sichere Mengen und Filter gibt es darauf genauso, meist unter „gemischter Beobachtbarkeit“ (ein Teil des Zustands messbar, ein Teil unsicher), weil der volle Informationsraum unhandlich ist.</p>
+            <p><b>Eigene Einordnung:</b> Bajcsys latenter Zustand ist ein <b>gelernter</b> Informationszustand: Statt <span class="m">η<sub>k</sub></span> aus einem bekannten Messmodell <span class="m">h</span> zu konstruieren, lernt der Encoder die Zusammenfassung direkt aus Bildern. Was er dabei weglässt, weiß man nicht; genau das ist der Preis, den Abschnitt 6 und 7 behandeln. Die Übersichtsarbeit nennt „Sicherheitsfilter mit hochdimensionalen Darstellungen“ als eine von drei offenen Richtungen und formuliert das Ziel: gelernte latente Darstellungen mit Garantien versöhnen, die in dynamischen Modellen verankert sind.</p>
+            <details>
+              <summary><span class="ttl">Wie groß der Raum ist: Bild gegen Einbettung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Zwei Kameras mit RGB und 128 × 128 Pixeln liefern pro Zeitschritt</p>
+<span class="eq">2 · 3 · 128 · 128 = 98 304 Zahlen</span>
+<p>Der latente Zustand im Skittles-Beispiel hat 512. Das ist 192-mal kleiner, aber immer noch viel zu groß für ein Gitter: Die Wertfunktion aus Lektion 2 ist bei etwa sechs Dimensionen am Ende (Fisac), bei 512 bleibt nur Approximation mit einem Netz, also Reinforcement Learning in der Vorstellung des Modells (Abschnitt 3). Die Dimension 512 ist eine Entwurfswahl des Encoders, keine Eigenschaft der Aufgabe.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Weltmodelle: Encoder, latente Dynamik, Verlustfunktion<span class="oneline">Drei Zutaten, drei Entscheidungen: welche Daten, welche Architektur, welcher Fehler wird minimiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>Weltmodell</b> <span class="en">(world model)</span> sagt aus der aktuellen Beobachtung und einer Aktion den künftigen Ausgang voraus. Das kann vieles heißen: ein Videomodell, das Pixel direkt in künftige Pixel überführt, oder ein <b>Markov-Modell auf einem latenten Zustand</b>. Bajcsy behandelt nur Letzteres, denn ein Videomodell hat keinen expliziten Zustand, auf dem man Mengen und Wertfunktionen bauen könnte. Ein Markov-Weltmodell hat zwei bis drei gelernte Bestandteile:</p>
+<span class="eq">Encoder:  z<sub>t</sub> ~ E<sub>γ</sub>(z<sub>t</sub> | o<sub>t</sub>)</span>
+<span class="eq">Dynamik:  ẑ<sub>t+1</sub> ~ p<sub>η</sub>(ẑ<sub>t+1</sub> | z<sub>t</sub>, a<sub>t</sub>)</span>
+<span class="eq">Belohnung:  r<sub>t</sub> ~ p<sub>θ</sub>(r<sub>t</sub> | z<sub>t</sub>)</span>
+<p>Die Markov-Annahme, die der Kurs seit Lektion 1 macht, gilt jetzt für <span class="m">z</span>: Die Zukunft hängt nur vom latenten Zustand und der Aktion ab. Die Belohnung wird in der Sicherheit zur Nebenbedingung, Abschnitt 3. Im Training laufen Encoder und Dynamik nebeneinander: Jede Beobachtung wird encodiert, die Dynamik sagt den nächsten latenten Zustand voraus. Beim <b>Planen</b> braucht man nur die Dynamik: Von <span class="m">z<sub>0</sub></span> aus werden Aktionen durchgespielt, ohne ein einziges neues Bild.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-008.webp" alt="Folie 8 der Demovorlesung 10: Trainingszeit des Weltmodells, Encoder bildet Beobachtungen o_t und o_t+1 auf z_t und z_t+1 ab, latentes Dynamikmodell sagt ẑ_t+1 aus z_t und a_t voraus, Verlust als Rekonstruktion oder Teacher-Forcing" loading="lazy"><figcaption><b>Folie 8</b>: Trainingszeit. Oben die Bilder, dazwischen der Encoder, unten die latente Dynamik, die <span class="m">ẑ<sub>t+1</sub></span> aus <span class="m">(z<sub>t</sub>, a<sub>t</sub>)</span> vorhersagt. Der Verlust vergleicht Vorhersage und encodierte Wahrheit. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Daten, Architektur, Verlust: die drei Entscheidungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Daten</h4><p>Angenommen werden nur Tripel <span class="m">(o<sub>t</sub>, a<sub>t</sub>, o<sub>t+1</sub>)</span>. Die Frage ist die Zusammensetzung: Man will <b>Abdeckung</b>, also für jedes <span class="m">o<sub>t</sub></span> viele verschiedene <span class="m">a<sub>t</sub></span> und ihre Folgen. Das ist Systemidentifikation; reine Expertendaten helfen wenig, weil sie nur einen Pfad zeigen. Im Skittles-Beispiel: 1 300 Rollouts, davon 10 % sicher, 10 % unsicher, 80 % zufällig.</p></div>
+              <div class="tile"><h4>Architektur</h4><p>Die Gründerarbeiten (PlaNet, Dreamer v1 bis v4) nutzen rekurrente Netze oder RSSMs, damit der latente Zustand ein Gedächtnis hat. Neuere Arbeiten (DINO-WM) <b>frieren den Encoder ein</b>, nehmen eine vortrainierte Darstellung wie DINOv2 und lernen nur die Dynamik <span class="m">p<sub>η</sub></span>.</p></div>
+              <div class="tile"><h4>Verlustfunktion</h4><p>Minimiert wird der Fehler zwischen vorhergesagtem und „wahrem“ nächsten Zustand, entweder im <b>Beobachtungsraum</b> (ein Decoder rekonstruiert das Bild, Verlust auf Pixeln; Encoder und Dynamik werden trainiert) oder im <b>latenten Raum</b> (Teacher-Forcing: Verlust zwischen <span class="m">ẑ<sub>t+1</sub></span> und <span class="m">E(o<sub>t+1</sub>)</span>; mit eingefrorenem Encoder wird nur die Dynamik trainiert).</p></div>
+            </div>
+            <p>Welche Variante man nimmt, entscheidet, was <span class="m">z</span> bedeutet. Mit Rekonstruktionsverlust muss <span class="m">z</span> alles enthalten, was das Bild wieder herstellt, auch das, was für die Sicherheit egal ist (Hintergrund, Beleuchtung). Mit eingefrorenem Encoder bedeutet <span class="m">z</span>, was DINO für wichtig hält; ob die Tütenöffnung dazugehört, ist nicht garantiert. Abschnitt 6 kommt darauf zurück.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l910/folie-004.webp" alt="Notizseite 4 der Vorlesung 9/10 von Bajcsy: Markov-Weltmodell mit Encoder, Dynamik und Belohnung als drei gelernte Verteilungen, Skizze von Training und Planen im Weltmodell, darunter die Frage nach der Zusammensetzung der Daten" loading="lazy"><figcaption><b>Notizseite 4</b>: Die drei Zutaten als Verteilungen mit Parametern, links das Training (Encoder an jedem Bild), rechts das Planen (nur Dynamik). Unten: Daten mit hoher Abdeckung, nicht nur Expertendaten. <span class="src">Quelle: Bajcsy, 16-886 L9/10.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Resets in der Vorstellung: wie man einen Rollout im Weltmodell startet</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für Reinforcement Learning im Weltmodell braucht man Startzustände. Ein zufälliges <span class="m">z<sub>0</sub></span> zu würfeln liefert Rauschen: Die Dynamik ist nur dort gelernt, wo Daten liegen. Bajcsys Rezept, um auf der Datenmannigfaltigkeit zu bleiben:</p>
+<ul><li>Ein Bild aus den Trainingsdaten ziehen: <span class="m">o<sub>0</sub> ~ D<sub>WM</sub></span>.</li><li>Encodieren: <span class="m">z<sub>0</sub> ~ E<sub>γ</sub>(z<sub>0</sub> | o<sub>0</sub>)</span>.</li><li>Eine Aktionsfolge <span class="m">a<sub>0:T</sub></span> im Modell simulieren: <span class="m">z<sub>t+1</sub> ~ p<sub>η</sub>(· | z<sub>t</sub>, a<sub>t</sub>)</span>.</li></ul>
+<p>Die latente Dynamik ist meist <b>stochastisch</b>; der Erwartungswert in der Bellman-Gleichung muss entsprechend behandelt werden, Bajcsy nennt das eine offene Forschungsfrage.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Latente Fehlermenge und latente Wertfunktion<span class="oneline">Ein Klassifikator statt einer Abstandsfunktion, die Bellman-Rekursion in Z, und ein Wächter aus V(z) und π(z).</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>In Lektion 2 war die Fehlermenge die Nullunterniveaumenge einer vorzeichenbehafteten Abstandsfunktion ℓ:</p>
+<span class="eq">F = {x : ℓ(x) &lt; 0}</span>
+<p>Im latenten Raum lernt man ℓ. Die Annahme dahinter: <b>Der Fehler ist in der Beobachtung sichtbar.</b> Man labelt die Weltmodell-Daten mit <span class="m">L<sub>t</sub> = +1</span>, wenn das Bild sicher aussieht, und <span class="m">L<sub>t</sub> = −1</span>, wenn es einen Fehler zeigt, und trainiert einen binären Klassifikator auf <span class="m">z</span>:</p>
+<span class="eq">(o<sub>t</sub>, L<sub>t</sub>) ~ D<sub>train</sub>,  E(o<sub>t</sub>) = z<sub>t</sub>,  ℓ(z<sub>t</sub>) ≈ L<sub>t</sub></span>
+<span class="eq">F<sub>Z</sub> = {z : ℓ(z) &lt; 0}</span>
+<p>Warum kein echter Abstand wie in Lektion 2? Weil niemand pro Bild einen reellen Wert angeben kann, <b>wie nah</b> der Roboter am Fehler ist. Ein Label pro Bild geht, ein Abstand nicht. Was dieser Verzicht kostet, zeigt Abschnitt 4.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l910/folie-006.webp" alt="Notizseite 6 der Vorlesung 9/10 von Bajcsy: Fehlermenge als Nullunterniveaumenge von ℓ, Idee ℓ lernen, Annahme Fehler in o_t beobachtbar, Labels plus eins und minus eins, Training als binärer Klassifikator auf z; rechts die Frage, warum kein echter vorzeichenbehafteter Abstand gelernt wird" loading="lazy"><figcaption><b>Notizseite 6</b>: Die Spezifikation wird zum gelernten Klassifikator: Labels aus Bildern, Klassifikator auf <span class="m">z</span>. Rechts die Frage, warum kein Abstand: Pro Bild lässt sich kein reeller Wert für die Nähe zum Fehler vergeben. <span class="src">Quelle: Bajcsy, 16-886 L9/10.</span></figcaption></figure>
+        <p>Mit dem Klassifikator und der Dynamik <span class="m">p<sub>η</sub></span> läuft die Sicherheitsanalyse aus Lektion 2 und 5 unverändert, nur in <span class="m">Z</span> und nur in der Vorstellung des Modells. Die <b>latente Hamilton-Jacobi-Bellman-Gleichung</b>:</p>
+<span class="eq">V(z) = min{{ ℓ(z), max<sub>a∈A</sub> E<sub>ẑ′~p<sub>η</sub>(·|z,a)</sub>[V(ẑ′)] }}</span>
+<p>„Scheitere ich jetzt, oder gib dein Bestes, später nicht zu scheitern“, wie in Lektion 2, mit einem Erwartungswert über die stochastische Dynamik. <span class="m">V(z) &lt; 0</span> heißt: Von diesem latenten Zustand aus kommt der Roboter trotz bester Aktionen dem Fehler zu nahe; die Menge dieser <span class="m">z</span> ist die <b>latente unsichere Menge</b>. Berechnet wird <span class="m">V</span> nicht auf einem Gitter, sondern mit Reinforcement Learning in der Vorstellung, mit dem Vergessensfaktor <span class="m">γ</span> aus Fisac und Lugovoy (2019):</p>
+<span class="eq">V(z) = (1 − γ)·ℓ(z) + γ·min{{ ℓ(z), max<sub>a</sub> E[V(ẑ′)] }}</span>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-011.webp" alt="Folie 11 der Demovorlesung 10: latente Hamilton-Jacobi-Sicherheits-Bellman-Gleichung, Skizze des latenten Raums mit latenter unsicherer Menge, Roboter ist zum Scheitern verurteilt, eingebildeter Fehler" loading="lazy"><figcaption><b>Folie 11</b>: Die Bellman-Gleichung im latenten Raum. Die rote Menge sind die <span class="m">z</span> mit <span class="m">V(z) &lt; 0</span>; der eingebildete Fehler rechts oben ist ein decodiertes Bild aus der Vorstellung des Modells. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+        <p>Im Einsatz wird jedes echte Bild frisch encodiert, <span class="m">E(o<sub>t</sub>) → z<sub>t</sub></span>, und der <b>Wächter</b> <span class="en">(guardrail)</span> aus Lektion 3 läuft darauf: Monitor <span class="m">V<sup>safe</sup>(z)</span>, Rückfallpolicy <span class="m">π<sup>safe</sup></span>:</p>
+<span class="eq">π<sup>safe</sup>(z), V<sup>safe</sup>(z) = max<sub>a</sub> Q<sup>safe</sup>(z, a)</span>
+<p>Die Aufgabenpolicy darf handeln, solange ihre vorhergesagte Zukunft außerhalb der latenten Fehlermenge bleibt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-014.webp" alt="Folie 14 der Demovorlesung 10: Wächter im Einsatz mit Sicherheitsmonitor V(z) und Sicherheitspolicy π(z); links Beobachtung und gefilterte Beobachtung als Kamerabilder der Tüte, Mitte latenter Raum mit Aufgabenpolicy, die in die unsichere Menge führt, rechts eingebildeter Fehler und Roboterarm" loading="lazy"><figcaption><b>Folie 14</b>: Der Wächter: Von <span class="m">z<sub>0</sub></span> aus führt die Aufgabenpolicy in die rote Menge (eingebildeter Fehler: Tüte reißt auf), die Sicherheitspolicy führt nach <span class="m">z<sub>T</sub></span> außerhalb. Die Kamerabilder links sind echte Beobachtungen, die Bilder rechts oben Vorstellung. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Latenter Raum in Miniatur, Fehlermenge im Bild gegen gelernte Fehlerregion in z</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das „Bild“ ist hier ein Punkt <span class="m">(x, y)</span> auf einem Einheitsquadrat, die wahre Fehlermenge eine Scheibe (links). Ein fester Encoder dreht das Bild um 35°, staucht die y-Richtung um den Faktor <span class="m">s</span> und addiert Rauschen <span class="m">σ</span>:</p>
+<span class="eq">z = R(35°) · diag(1, s) · (x − ½, y − ½) + σ·ε</span>
+<p>Aus <span class="m">N</span> zufälligen, mit ihrem wahren Label versehenen Bildern lernt ein Nächste-Nachbarn-Klassifikator <span class="m">(k = 5)</span> die Fehlerregion in <span class="m">z</span>. Dann werden 484 neue Bilder encodiert (frisches Rauschen) und klassifiziert. Gezählt werden <b>falsch sicher</b> (wahrer Fehler, als sicher eingestuft) und <b>falsch unsicher</b>. <b>Eigenes, vereinfachtes Modell</b>; der Encoder ist fest, nur der Klassifikator wird gelernt.</p>
+            <div class="lab" id="latent">
+              <div class="controls">
+                <label for="latent-noise">Rauschen des Encoders <span class="m">σ</span> = <output id="latent-noise-out">0,04</output><input id="latent-noise" type="range" min="0" max="0.15" step="0.01" value="0.04"></label>
+                <label for="latent-n">Datenmenge <span class="m">N</span> = <output id="latent-n-out">120</output> Bilder<input id="latent-n" type="range" min="20" max="400" step="20" value="120"></label>
+                <label for="latent-squeeze">Stauchung <span class="m">s</span> der y-Richtung = <output id="latent-squeeze-out">0,50</output><input id="latent-squeeze" type="range" min="0.1" max="1" step="0.05" value="0.5"></label>
+              </div>
+              <div class="row"><button type="button" id="latent-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="latent-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links der Bildraum mit wahrer Fehlerscheibe und klassifizierten Testpunkten, rechts der latente Raum mit Trainingspunkten und gelernter Fehlerregion"></svg></div>
+              <div class="readout"><div><b id="latent-fs">0</b><span>falsch sicher (von <span id="latent-nf">0</span> Fehlerbildern)</span></div><div><b id="latent-fu">0</b><span>falsch unsicher (von <span id="latent-ns">0</span> sicheren Bildern)</span></div><div><b id="latent-rate">0 %</b><span>Fehlerrate des gelernten ℓ</span></div></div>
+              <p id="latent-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ohne Rauschen und mit vielen Daten liegt die gelernte Region fast genau auf dem Bild der Scheibe; nur der Rand ist unscharf. Rauschen verwischt den Rand in <span class="m">z</span>, und Bilder, die im Bildraum klar getrennt sind, überlappen im latenten Raum: Der Klassifikator wird falsch sicher und falsch unsicher zugleich. Die Stauchung zeigt, dass Rauschen derselben Stärke in einer gestauchten Richtung mehr Information frisst. Wenig Daten ergeben eine zerklüftete Region, die zwischen den Stichproben rät.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Demo: Skittles-Tüte, 1 300 Rollouts, gesehene und neue Objekte</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nakamura, Peters und Bajcsy (RSS 2025) bauen den Filter für einen Arm, der per Teleoperation eine Bonbontüte greift. Fehler: Die Tüte reißt auf und verschüttet. Zustand: Einbettung zweier Kamerabilder (dritte Person und Handgelenk). Ohne Filter passiert der Fehler bei direkter Teleoperation. Mit Filter wird ein sicherer Griff erlaubt, ein Schieben verlangsamt und ein unsicheres Anheben gestoppt. Trainiert wurde mit 1 300 Rollouts (10 % sicher, 10 % unsicher, 80 % zufällig), die Sicherheitsrechnung läuft offline im Modell.</p>
+            <p>Zwei Befunde aus der Vorlesung, die die Grenzen vorwegnehmen: Der Filter <b>verallgemeinert</b> auf neue Tütenfarben und Untergründe, die er nie gesehen hat. Und er <b>scheitert</b> in zwei Fällen: wenn die Öffnung der Tüte nicht sichtbar ist (Beobachtbarkeit) und bei einer Tüte mit anderem Inhalt, die sich anders verhält (Dynamik außerhalb der Daten).</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-012.webp" alt="Folie 12 der Demovorlesung 10: dieselbe latente Bellman-Gleichung, links der Hinweis, dass der latente Zustand 512-dimensional ist, immer noch besser als der Raum aller Bildbeobachtungen mit 98 304 Dimensionen" loading="lazy"><figcaption><b>Folie 12</b>: 512 latente Dimensionen gegen 98 304 Bilddimensionen. Zu groß für ein Gitter, deshalb Reinforcement Learning in der Vorstellung. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Der latente Filter im Einsatz: Umschalten oder optimieren<span class="oneline">Der Umschaltfilter aus Lektion 3 kostet Leistung; der Optimierungsfilter braucht ein Signal, das ein Klassifikator nicht hat.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der am wenigsten restriktive Filter schaltet nur um: Aufgabenpolicy, bis <span class="m">V(z)</span> den Rand erreicht, dann <span class="m">π<sup>safe</sup></span>. In der Demo stoppt das die Tüte, aber oft auch die Aufgabe. Bajcsys Idee: <b>optimierungsbasiert filtern</b> wie eine Kontroll-Barrierefunktion (Lektion 3), mit der gelernten Aktionswertfunktion <span class="m">Q<sup>safe</sup></span>:</p>
+<span class="eq">a* = argmin<sub>a∈A</sub> ‖a − π<sup>nom</sup>(o)‖²</span>
+<span class="eq">unter Q<sup>safe</sup>(z, a) ≥ α · Q<sup>safe</sup>(z, π<sup>safe</sup>(z))</span>
+<p>Die Aktion darf vom Vorschlag der Diffusionspolicy abweichen, aber nur so weit, dass der Sicherheitswert einen Bruchteil <span class="m">α</span> des bestmöglichen behält. Das führt die Policy zu einem sichereren Griff, statt sie anzuhalten.</p>
+        <div class="cols">
+          <div class="tile"><h4>Problem 1 · Der Klassifikator springt</h4><p><span class="m">Q<sup>safe</sup></span> wurde mit dem Signal des binären Klassifikators ℓ trainiert. Nahe dem Rand macht ℓ einen Sprung von +1 auf −1, dazwischen ist es flach. Für den Optimierungsfilter ist das kein Signal: Er kann nicht bewerten, <b>wie</b> eine Aktion die langfristige Sicherheit ändert. Die Abbildung aus dem Paper zeigt es: Mit Klassifikator ist die CBF innen flach, mit echtem Abstand hat sie Gefälle. Abhilfe: eine <b>Gradientenstrafe</b> beim Training, die die Lipschitz-Konstante von ℓ begrenzt:</p>
+<span class="eq">‖∇<sub>z</sub> ℓ(z)‖</span></div>
+          <div class="tile"><h4>Problem 2 · Verteilungsverschiebung</h4><p><span class="m">Q<sup>safe</sup>(z, a)</span> wurde nur mit Aktionen von <span class="m">π<sup>safe</sup></span> trainiert. Es ist also nur dort verlässlich, wo <span class="m">a ~ π<sup>safe</sup></span>, nicht für Aktionen der Aufgabenpolicy <span class="m">π<sup>nom</sup></span>, die der Filter gerade bewerten soll. Abhilfe (Nakamura et al., L4DC 2026): beim Training Rollouts von <span class="m">π<sup>safe</sup></span> und von <span class="m">π<sup>nom</sup></span> mischen, also die Policy, die man im Einsatz abschirmen wird. Das ist dieselbe Falle wie in Lektion 7, hier im latenten Raum.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l910/folie-008.webp" alt="Notizseite 8 der Vorlesung 9/10 von Bajcsy: Sicherheitspolicy und Wert aus Q^safe, Problem des restriktiven Filters, optimierungsbasierter Filter als Argmin mit Nebenbedingung, Frage nach dem Klassifikator-Signal, unten Abbildung mit Klassifikator gegen vorzeichenbehafteten Abstand als Grundlage der CBF" loading="lazy"><figcaption><b>Notizseite 8</b>: Vom Umschalten zur Optimierung. Unten die Abbildung aus dem Paper: Mit Klassifikator-ℓ (links) hat die CBF innen kein Gefälle, mit Abstands-ℓ (rechts) schon; nur rechts lenkt der Filter die nominale Aktion sinnvoll um. <span class="src">Quelle: Bajcsy, 16-886 L9/10.</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l10d/folie-023.webp" alt="Folie 23 der Demovorlesung 10: drei Standbilder eines Greifers über einer Bonbontüte, Basis-Diffusionspolicy führt einen unsicheren Griff aus, Umschaltfilter stoppt das unsichere Anheben, Optimierungsfilter lenkt zu einem sichereren Griff" loading="lazy"><figcaption><b>Folie 23</b>: Dieselbe Szene dreimal: Die Basispolicy greift unsicher, der Umschaltfilter stoppt, der Optimierungsfilter führt zu einem sichereren Griff und die Aufgabe geht weiter. <span class="src">Quelle: Bajcsy, 16-886 L10 (Demos).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Vorhersage-Filter mit Modellfehler und Horizont</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Fahrzeug auf einer Geraden, Wand bei <span class="m">p = 9</span> m. Die nominale Policy beschleunigt mit 2 m/s² bis zur Zielgeschwindigkeit und hält sie. Der Filter arbeitet wie der latente Wächter, nur mit einem Zustand, den man sehen kann: In jedem Schritt spielt er im <b>Weltmodell</b> die nominale Aktion und danach <span class="m">k − 1</span> Schritte Vollbremsung durch. Erreicht die Vorstellung die Wand, blockiert er und bremst in der <b>wahren</b> Dynamik. Das Weltmodell irrt bei der Bremskraft: Es rechnet mit</p>
+<span class="eq">a<sub>Modell</sub> = a<sub>wahr</sub> · (1 + ε),  a<sub>wahr</sub> = 3 m/s²</span>
+<p><span class="m">ε &gt; 0</span> heißt, das Modell hält die Bremse für stärker, als sie ist. Schrittweite 0,1 s, 8 s Fahrt. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="wmfilter">
+              <div class="controls">
+                <label for="wmfilter-k">Horizont <span class="m">k</span> = <output id="wmfilter-k-out">20</output> Schritte<input id="wmfilter-k" type="range" min="1" max="40" step="1" value="20"></label>
+                <label for="wmfilter-err">Modellfehler <span class="m">ε</span> = <output id="wmfilter-err-out">+0 %</output><input id="wmfilter-err" type="range" min="-0.5" max="0.5" step="0.05" value="0"></label>
+                <label for="wmfilter-v">Zielgeschwindigkeit = <output id="wmfilter-v-out">4,0</output> m/s<input id="wmfilter-v" type="range" min="1" max="6" step="0.5" value="4"></label>
+              </div>
+              <label class="toggle" for="wmfilter-on"><input type="checkbox" id="wmfilter-on" checked> Vorhersage-Filter eingeschaltet</label>
+              <div class="fig"><svg id="wmfilter-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Position über der Zeit mit Wand oben, wahrer Bahn, Markierungen der blockierten Schritte und gestrichelten Vorstellungen des Weltmodells"></svg></div>
+              <div class="readout"><div><b id="wmfilter-blocks">0</b><span>blockierte Schritte</span></div><div><b id="wmfilter-urteil">–</b><span>Ergebnis</span></div><div><b id="wmfilter-dmin">0</b><span>kleinster Abstand zur Wand in m</span></div><div><b id="wmfilter-arr">0</b><span>Ankunft bei 8,5 m in <span class="m">s</span> (Aufgabe: möglichst früh)</span></div></div>
+              <p id="wmfilter-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">ε = 0</span> und genügend Horizont blockiert der Filter genau im letzten Moment und das Fahrzeug steht kurz vor der Wand. Ist der Horizont kürzer als die Bremsdauer (bei 4 m/s und 3 m/s² sind das 1,33 s, also 14 Schritte), endet die Vorstellung, bevor sie die Wand sieht: Der Filter blockiert zu spät oder nie. Mit <span class="m">ε &gt; 0</span> glaubt das Modell an eine Bremse, die es nicht gibt; die gestrichelten Vorstellungen enden vor der Wand, die wahre Bahn nicht. Mit <span class="m">ε &lt; 0</span> ist der Filter sicher, aber konservativ: Er greift früher ein, und das Fahrzeug kriecht langsamer an die Wand heran; die Ankunft verzögert sich. <b>Modellfehler ist Filterfehler</b>, in beide Richtungen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Semantische Sicherheit: Absperrband, Verschütten, Besteck<span class="oneline">Regeln, die keine Menge im Zustandsraum sind: Sprachmodelle als Monitor, Weltmodell und VLM als Vorhersage-Prüfer (FOREWARN).</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>„Nicht über das Absperrband fliegen“, „die Tasse nicht von innen greifen“, „die Gabel nicht an den Zinken anfassen“: Solche Regeln haben keinen Abstand und keine Formel. Sie sind <b>semantisch</b>: Ihre Verletzung erkennt man, weil man weiß, was ein Absperrband bedeutet. Bajcsy behandelt in Vorlesung 11 zwei Fallstudien, wie Sprach- und Bildsprachmodelle <span class="en">(LLM, VLM)</span> diese Lücke füllen, beide in der Form einer modellprädiktiven Regelung <span class="en">(MPC)</span>: Zustand messen, kurz vorausplanen, erste Aktion ausführen, wiederholen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Fallstudie 1 · Drohne, Sinha et al. (RSS 2024)</h4><p><b>Monitor als semantische Anomalieerkennung:</b> Die Szene wird als Text beschrieben, ein Sprachmodell liefert einen Einbettungsvektor <span class="m">ê</span>, und der Monitor vergleicht ihn per Kosinus-Ähnlichkeit mit den Einbettungen <span class="m">ê<sub>nom</sub><sup>i</sup></span> der nominalen Szenen aus früheren Einsätzen. Zu wenig Ähnlichkeit heißt Anomalie. <b>Rückfall als MPC</b> mit mehreren Zweigen, einem pro Rückzugszone (Landung auf Gras, Schweben); der gemeinsame Anfang der Zweige gibt dem Sprachmodell Zeit, langsam zu entscheiden, ob die Anomalie folgenreich ist (Feuer) oder nicht (Maus auf dem Rollfeld).</p></div>
+          <div class="tile"><h4>Fallstudie 2 · Manipulator, Wu et al. (RSS 2025)</h4><p>Eine Diffusionspolicy sagt eine Verteilung über Aktionsfolgen voraus; üblich ist, eine Probe zu ziehen und auszuführen. Aber nicht jede Probe ist gleich gut: Beim „Serviere die Tasse“ greift eine Mode am Henkel, eine von innen (verunreinigt), eine stößt die Tasse um. <b>Policy-Steuerung</b> <span class="en">(policy steering)</span> als MPC: <span class="m">K</span> Proben ziehen, Ausgang jeder Probe vorhersagen, die beste ausführen. Das Modell in dieser MPC ist das <b>Weltmodell</b>, der Kostenwert ein VLM.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11/folie-005.webp" alt="Notizseite 5 der Vorlesung 11 von Bajcsy: Laufzeitmonitor vergleicht die Texteinbettung einer Einsatzszene mit nominalen Einbettungen per Kosinus-Ähnlichkeit; darunter Rückfallplanung als MPC mit mehreren Rückzugszonen und Zweigen" loading="lazy"><figcaption><b>Notizseite 5</b>: Oben der semantische Monitor (Text, Einbettung, Ähnlichkeit zu nominalen Daten), unten der Rückfall als MPC mit einem gemeinsamen Anfang und einem Zweig pro Rückzugszone. <span class="src">Quelle: Bajcsy, 16-886 L11.</span></figcaption></figure>
+        <p><b>FOREWARN</b> löst das Problem, dass ein VLM Aktionen nicht beurteilen kann, nur Ergebnisse. Die Vorhersage macht das Weltmodell im latenten Raum, die Bewertung ein VLM, das auf latente Zustände <b>ausgerichtet</b> wurde:</p>
+<span class="eq">a*<sub>t</sub> = argmax<sub>a<sub>t</sub> ∈ {a<sub>t</sub><sup>i</sup>}</sub> E<sub>z<sub>t</sub> ~ f<sub>φ</sub>(z<sub>t</sub>, a<sub>t</sub>)</sub> [ R<sub>ψ</sub><sup>VLM</sup>(z<sub>t</sub>; ℓ) ]</span>
+<p>Hier ist ℓ die Aufgabe in Worten („Serviere die Tasse“), nicht die Fehlerfunktion. Das VLM bekommt die vorhergesagten latenten Zustände als Token, beschreibt in einem Satz, was der Roboter tun würde („greift die Tasse von innen“), und wählt dann die Beschreibung, die zur Aufgabe passt. Die Ausrichtung ist eine Feinabstimmung per Bild-Frage-Antwort-Aufgabe: Das VLM lernt, aus <span class="m">z</span> Text zu machen. Decodierte Bilder aus der Vorstellung dienen nur der Anschauung, nicht der Entscheidung.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11d/folie-020.webp" alt="Folie 20 der Demovorlesung 11: VLM-in-the-Loop-Policy-Steuerung, vorhergesagte latente Zustände werden einem latent-ausgerichteten VLM übergeben; rechts die Prompts, Verhaltensbeschreibungen und die Planauswahl mit Begründung" loading="lazy"><figcaption><b>Folie 20</b>: Rechts der Ablauf im VLM: Prompt mit latenten Token, drei Verhaltensbeschreibungen, zweiter Prompt mit der Aufgabe, Auswahl „Mode 1, weil ohne Verschütten oder Verunreinigen“. <span class="src">Quelle: Bajcsy, 16-886 L11 (Demos).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Die Zahlen: 20 Versuche auf dem Roboter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Methode</th><th>Tasse</th><th>Tüte</th><th>Gabel</th><th>Tasse, neue Aufgabe</th><th>Tüte, neue Aufgabe</th><th>Gabel, neue Aufgabe</th></tr></thead>
+              <tbody>
+                <tr><td>Basispolicy (eine Probe)</td><td>0,25</td><td>0,20</td><td>0,25</td><td>0,50</td><td>0,35</td><td>0,25</td></tr>
+                <tr><td><b>FOREWARN</b> (Weltmodell + ausgerichtetes VLM)</td><td><b>0,80</b></td><td><b>0,70</b></td><td><b>0,70</b></td><td><b>0,80</b></td><td><b>0,70</b></td><td><b>0,65</b></td></tr>
+                <tr><td>VLM-Act (VLM beurteilt Aktion direkt, ohne Weltmodell)</td><td>0,45</td><td>0,25</td><td>0,20</td><td>0,30</td><td>0,50</td><td>0,25</td></tr>
+              </tbody>
+            </table></div>
+            <p>Erfolgsraten aus je 20 Versuchen, Unsicherheit etwa ±0,10. „Neue Aufgabe“ heißt eine geänderte Anweisung wie „der Henkel ist ölig“ oder „nichts im Beutel zerdrücken“: Die Basispolicy ist dieselbe, nur die Auswahl der Mode ändert sich. VLM-Act, das die Aktionsfolge ohne Weltmodell beschreiben soll, bleibt nahe der Basis: Es erfasst die Bewegungsdetails nicht und liefert dem VLM kein brauchbares Signal. <b>Eigene Einordnung:</b> Das ist das Argument dieser Lektion in einer Tabelle: Die Semantik kommt vom Sprachmodell, die Vorhersage muss vom Weltmodell kommen.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11d/folie-025.webp" alt="Folie 25 der Demovorlesung 11: Tabelle der Erfolgsraten von Basispolicy, FOREWARN und VLM-Act für Tasse, Tüte und Gabel, jeweils mit Trainings- und neuer Aufgabenbeschreibung, 20 Versuche auf dem Roboter" loading="lazy"><figcaption><b>Folie 25</b>: Die Tabelle im Original, mit Streuung. <span class="src">Quelle: Bajcsy, 16-886 L11 (Demos).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Semantischer Monitor, Schwelle gegen Fehlalarme</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>200 nominale Szenen und 60 Anomalien, jede als Kosinus-Ähnlichkeit zur nächsten nominalen Einbettung. Nominale Szenen streuen um 0,82, Anomalien um einen einstellbaren Mittelwert. Der Monitor schlägt Alarm, wenn die Ähnlichkeit unter der Schwelle liegt. <b>Eigenes, vereinfachtes Modell</b> mit zwei Normalverteilungen; echte Einbettungen haben keine so einfache Form.</p>
+            <div class="lab" id="monitor">
+              <div class="controls">
+                <label for="monitor-thr">Schwelle der Ähnlichkeit = <output id="monitor-thr-out">0,70</output><input id="monitor-thr" type="range" min="0.3" max="0.95" step="0.01" value="0.7"></label>
+                <label for="monitor-sep">Mittlere Ähnlichkeit der Anomalien = <output id="monitor-sep-out">0,60</output><input id="monitor-sep" type="range" min="0.35" max="0.8" step="0.01" value="0.6"></label>
+              </div>
+              <div class="fig"><svg id="monitor-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zwei Histogramme der Ähnlichkeit, nominale Szenen und Anomalien, mit senkrechter Schwelle"></svg></div>
+              <div class="readout"><div><b id="monitor-fa">0</b><span>Fehlalarme (von 200 nominalen Szenen)</span></div><div><b id="monitor-miss">0</b><span>verpasste Anomalien (von 60)</span></div><div><b id="monitor-rate">0 %</b><span>Alarmrate insgesamt</span></div></div>
+              <p id="monitor-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Schwelle verschiebt nur, wo der Fehler landet: hoch gesetzt verpasst sie nichts, löst aber dauernd Rückfälle aus; tief gesetzt lässt sie Anomalien durch. Rücken die Anomalien mit ihrer Ähnlichkeit an die nominalen Szenen heran, gibt es keine Schwelle mehr ohne beide Fehler. Deshalb hat Sinhas Rückfall einen gemeinsamen Anfang: Der schnelle Monitor darf oft anschlagen, weil ein langsamerer zweiter Aufruf entscheidet, ob der Rückzug nötig ist.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Was eine latente Richtung bedeutet<span class="oneline">Brücke zu Kapitel 11: Man kann nur absichern, was man versteht; und ein Monitor, der selbst ein Netz ist, ist angreifbar.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Fehlermenge <span class="m">F<sub>Z</sub></span> ist eine Region in einem 512-dimensionalen Raum, dessen Achsen niemand benannt hat. Drei Wege machen sie lesbar, und alle drei sind Erklärungstechniken im Sinn von Kapitel 11:</p>
+        <ul>
+          <li><b>Decodieren:</b> Ein Decoder macht aus <span class="m">z</span> ein Bild. Die „eingebildeten Fehler“ auf den Folien sind decodierte Punkte aus <span class="m">F<sub>Z</sub></span>. Bajcsy betont, dass das nur Anschauung ist: Entschieden wird auf <span class="m">z</span>, nicht auf dem Bild.</li>
+          <li><b>Beschreiben:</b> FOREWARN richtet ein VLM so aus, dass es zu einem <span class="m">z</span> sagt, was der Roboter tut. Die Verhaltensbeschreibung ist eine Erklärung der Darstellung in Worten, und die Planauswahl liefert ihre Begründung gleich mit („weil ohne Verschütten“).</li>
+          <li><b>Sondieren:</b> Man encodiert gezielt veränderte Bilder (neue Tütenfarbe, verdeckte Öffnung) und liest <span class="m">V(z)</span> ab. Das ist die „Seen/Novel“-Prüfung der Demo und zugleich Falsifikation aus Teil I: Wo springt <span class="m">V</span>, obwohl sich nichts Sicherheitsrelevantes geändert hat?</li>
+        </ul>
+        <p><b>Eigene Einordnung:</b> Die Tabelle in der Kursübersicht ordnet diese Lektion Kapitel 11 zu, weil die Reihenfolge zwingend ist: Erst verstehen, was <span class="m">z</span> kodiert (enthält es die Tütenöffnung? hängt es von der Beleuchtung ab?), dann eine Menge darauf ziehen. Eine Fehlermenge auf einer Darstellung, die den Fehler gar nicht enthält, ist leer oder zufällig, und beides sieht im Training gleich gut aus.</p>
+        <details>
+          <summary><span class="ttl">Die Gastvorlesung bei Liu: Foundation-Modelle sind angreifbar, und der Monitor ist eines</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ziwei Wangs Vorlesung im Kurs 16-883 (2024) behandelt Sicherheit <b>von</b> Foundation-Modellen: Token-Manipulation (Synonyme tauschen, bis die Vorhersage kippt), gradientenbasierte Angriffe (universelle Suffixe, die ein ausgerichtetes Sprachmodell zu „Sicher, hier ist …“ bringen), Jailbreak-Prompts (konkurrierende Ziele, unpassende Verallgemeinerung wie Base64-Kodierung). Die Verteidigung ist adversariales Training als Sattelpunktproblem: innen den schlimmsten Angriff finden, außen die Parameter dagegen härten, mit Verlust an sauberer Genauigkeit.</p>
+            <p>Zwei Zahlen aus der Vorlesung gehören in diese Lektion. Das größte Netz, das sich 2024 formal verifizieren ließ, hatte 0,65 Millionen Parameter (CNN7); GPT-4 wurde mit 1,5 Billionen geführt, ein Faktor von etwa 2,3 Millionen. Und: Für die meisten Foundation-Modelle gibt es keinen Zugang zu den Parametern und ein Limit an Anfragen. <b>Eigene Einordnung:</b> Wer ein VLM als semantischen Monitor einsetzt (Abschnitt 5), setzt ein Modell ohne Garantie und mit bekannten Angriffsflächen an die Stelle, an der in Lektion 3 eine Barrierefunktion stand. Ein Absperrband mit einem aufgeklebten Text ist ein Angriff auf den Monitor. Lektion 9 hat gezeigt, was Verifikation bei kleinen Netzen leistet; hier ist sie außer Reichweite, und es bleiben Tests, Kalibrierung und Fallbacks.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l10/folie-032.webp" alt="Folie 32 der Gastvorlesung von Ziwei Wang: Unterschiede zwischen LLM und gewöhnlichen Modellen, Tabelle der Parameterzahlen von GPT-4 bis CNN7, das größte verifizierbare Modell mit 0,65 Millionen Parametern; darunter kein Zugang zu Parametern und Anfragelimit" loading="lazy"><figcaption><b>Folie 32</b>: Keine Garantie: 1,5 Billionen Parameter gegen 0,65 Millionen verifizierbare. Dazu kein Parameterzugang und ein Anfragelimit. <span class="src">Quelle: Liu, 16-883 L10 (2024), Gastvorlesung Z. Wang.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l10/folie-013.webp" alt="Folie 13 der Gastvorlesung von Ziwei Wang: Tabelle der Angriffsarten mit Typ Black-Box oder White-Box und Beschreibung: Token-Manipulation, gradientenbasierter Angriff, Jailbreak-Prompting, menschliches und modellbasiertes Red-Teaming" loading="lazy"><figcaption><b>Folie 13</b>: Fünf Angriffsarten, nur eine davon braucht Gradienten. Red-Teaming durch Menschen oder Modelle ist die Falsifikation aus Kapitel 4 und 5, auf ein Sprachmodell angewandt. <span class="src">Quelle: Liu, 16-883 L10 (2024), Gastvorlesung Z. Wang.</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Bewertung: wie man einen latenten Filter prüft<span class="oneline">Stichproben in der echten Welt, Prüfung des Weltmodells als Prüfer, und die Sim-to-Real-Lücke aus „No Free Checker“.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein latenter Filter hat keine Garantie in der Welt, also wird er geprüft wie eine gelernte Policy in Teil I: mit Stichproben. Die Übersichtsarbeit „No Free Checker“ (Wan et al., 2026) ordnet rund 150 <b>Prüfer</b> <span class="en">(verifiers)</span> für Roboterpolicies nach zwei Achsen: <b>Verfügbarkeit</b> (wie billig, wie früh, wie dicht kommt ein Urteil) und <b>Glaubwürdigkeit</b> (wie viel sagt ein hoher Wert über die Aufgabe). Latente Sicherheitsfilter und Erreichbarkeitswerte stehen dort in der Familie der <b>modellintrinsischen</b> Prüfer: Das Urteil kommt aus dem eigenen Weltmodell. Hohe Verfügbarkeit, denn man braucht keinen Roboter; begrenzte Glaubwürdigkeit, denn das Urteil beschreibt das Modell, nicht die Aufgabe. Das ist die Kernaussage des Papers: Kein Prüfer hat beides umsonst.</p>
+        <div class="cols">
+          <div class="tile"><h4>Prüfung 1 · Stichproben in der Welt</h4><p>Die Seen/Novel-Versuche der Demo: bekannte Tüte, neue Farbe, neuer Untergrund, anderer Inhalt. Zählen, wann der Filter falsch sicher (Fehler passiert trotz Freigabe) und falsch unsicher (Eingriff ohne Grund) ist. Die Dreierregel aus Kapitel 1 gilt: 0 Fehler in 20 Versuchen schließen eine Rate von 15 % nicht aus.</p></div>
+          <div class="tile"><h4>Prüfung 2 · Das Weltmodell selbst</h4><p>Ein Rollout in der Vorstellung muss den <b>Ausgang erhalten</b> <span class="en">(outcome preservation)</span>: denselben Erfolg oder Fehler zeigen wie die echte Ausführung. Das Paper berichtet, dass derselbe Prüfer auf modellgenerierten und auf echten Videos acht Prozentpunkte auseinanderliegt, zurückgeführt auf Artefakte des Weltmodells. Und es zitiert die Position, ein Weltmodell an den Entscheidungen zu messen, die man damit trifft, nicht an der Bildqualität.</p></div>
+          <div class="tile"><h4>Prüfung 3 · Sim-to-Real-Lücke</h4><p>Wenige echte Versuche neben viele simulierte stellen und die simulierte Schätzung um die mittlere Differenz verschieben (SureSim); oder das Ranking von Policies in Simulation mit dem Ranking auf dem Roboter vergleichen. Für einen latenten Filter heißt das: Die Rate falscher Freigaben in der Vorstellung sagt nichts, bevor man sie gegen echte Rollouts geeicht hat.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Verwandte Prüfer im latenten Raum und was sie garantieren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Prüfer</th><th>Was er liest</th><th>Urteil</th><th>Garantie</th></tr></thead>
+              <tbody>
+                <tr><td><b>Erreichbarkeitswert</b> (Nakamura et al.)</td><td>Weltmodell + gelerntes ℓ</td><td><span class="m">V(z) &lt; 0</span>: Fehler nicht mehr vermeidbar</td><td>nur im Modell</td></tr>
+                <tr><td><b>Latente Diskrepanz</b> (Garrido et al., Foresight)</td><td>vorhergesagtes gegen beobachtetes <span class="m">z</span></td><td>physikalisch unplausibel, Fehler kündigt sich an</td><td>keine; Foresight kalibriert konform mit Trajektorienlabels</td></tr>
+                <tr><td><b>Modellunsicherheit</b> (MOPO, LOMPO, AHEAD)</td><td>Uneinigkeit eines Ensembles</td><td>unbekannter Zustand wird gemieden</td><td>keine; Heuristik</td></tr>
+                <tr><td><b>Konform kalibrierte latente MPC</b> (Nath et al.)</td><td>Fehler der latenten Dynamik und des Klassifikators</td><td>robuste Nebenbedingungen aus Pixeln</td><td>statistisch, unter gleicher Verteilung</td></tr>
+                <tr><td><b>Latente CBF mit Konjugation</b> (Lutkus et al.)</td><td>latente Dynamik, die zur wahren konjugiert ist</td><td>Barrierebedingung in <span class="m">Z</span></td><td>überträgt sich auf das echte System, wenn die Konjugationsbedingungen gelten</td></tr>
+                <tr><td><b>Gameplay-Filter</b></td><td>physikalischer Simulator, Gegenspieler</td><td>Rückfall gegen schlimmsten Gegner geprüft</td><td>im Simulator; Sim-to-Real offen</td></tr>
+              </tbody>
+            </table></div>
+            <p class="en">Zuordnung nach dem Abschnitt „Model-Intrinsic Verifiers“ der Übersichtsarbeit; die Garantiespalte ist eigene Einordnung aus den dortigen Beschreibungen. Die Lektüre auf Bajcsys Kursseite (PlaNet, DINO-WM, „Latent Safety Filters“, „How to Train Your Latent CBF“, „Safety Filters for LLM Agents“) liegt nicht lokal vor und ist hier nur als Verweis genannt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Das Weltmodell halluziniert</b><p>Die Dynamik ist nur dort gelernt, wo Daten liegen. Außerhalb erfindet sie Übergänge, und die Wertfunktion rechnet mit ihnen weiter. Bajcsy nennt den Umgang mit endlicher Datenabdeckung eine offene Frage; das Labor zeigt, dass ein zu optimistisches Modell den Filter zu spät eingreifen lässt.</p></div>
+    <div class="note limit"><b class="h">Latente Garantie ist keine physikalische Garantie</b><p><span class="m">V(z) ≥ 0</span> beweist Sicherheit unter Encoder, Dynamik und Klassifikator. Dass sie sich auf das echte System überträgt, braucht Bedingungen wie die Konjugation bei Lutkus et al., und die prüft niemand im Betrieb. Hsu, Hu und Fisac nennen genau diese Versöhnung als offenes Problem.</p></div>
+    <div class="note limit"><b class="h">Der Fehler muss sichtbar sein</b><p>Der Klassifikator lernt aus Bildlabels. Ist die Tütenöffnung verdeckt, gibt es keinen Fehler im Bild, also auch keinen im latenten Raum. Die Demo scheitert genau so. Ein Zustand, den die Kamera nicht erfasst, ist für den Filter nicht da.</p></div>
+    <div class="note limit"><b class="h">Klassifikator ohne Abstand</b><p>Ein binäres ℓ hat innen kein Gefälle. Der Umschaltfilter kommt damit aus, der Optimierungsfilter nicht. Gradientenstrafen helfen, ersetzen aber keinen echten Abstand, den es für Bilder nicht gibt.</p></div>
+    <div class="note limit"><b class="h">Verteilungsverschiebung an drei Stellen</b><p>Zwischen Trainingsdaten und Einsatz (neuer Inhalt, neue Dynamik), zwischen <span class="m">π<sup>safe</sup></span> und <span class="m">π<sup>nom</sup></span> beim Training von <span class="m">Q<sup>safe</sup></span>, und zwischen Kalibrierung und Einsatz bei konformen Schranken. Jede davon macht die Zahl, die man im Modell gemessen hat, ungültig.</p></div>
+    <div class="note limit"><b class="h">Semantische Regeln sind keine Mengen</b><p>„Nicht verschütten“ hat kein <span class="m">φ</span>. Ein Sprachmodell liest die Regel, aber es ist selbst ein Modell ohne Garantie, angreifbar und mit Anfragelimit. Schwelle und Fehlalarmrate sind seine einzigen Stellschrauben, siehe Labor 3.</p></div>
+    <div class="note limit"><b class="h">Stochastische Dynamik und Erwartungswert</b><p>Die latente Bellman-Gleichung enthält einen Erwartungswert über <span class="m">p<sub>η</sub></span>. Sicherheit im Mittel ist nicht Sicherheit im schlimmsten Fall; das robuste Spiel aus Lektion 5 ist im latenten Raum noch nicht formuliert.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, Gastvorlesung Wang 2024)</th><th>Bajcsy (CMU 16-886, L9 bis 11)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th><th>Wan et al.: „No Free Checker“</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wo lebt der Zustand?</b></td><td>Nicht Thema; das Foundation-Modell ist selbst der Gegenstand (Text, Bild)</td><td>Im gelernten latenten Raum <span class="m">Z</span> eines Weltmodells, 512-dimensional</td><td>Im Zustandsraum <span class="m">X</span> oder im Informationsraum <span class="m">H</span> (Belief, Mengen); latente Darstellungen als offene Richtung</td><td>Je nach Prüfer; modellintrinsische Prüfer lesen das latente Weltmodell</td></tr>
+        <tr><td><b>Was ist die Fehlermenge?</b></td><td>Schädliche Ausgabe des Modells (Jailbreak, falsche Vorhersage)</td><td>Gelernter Klassifikator ℓ aus Bildlabels; semantische Regeln per LLM/VLM</td><td><span class="m">F</span> mit Abstandsfunktion; <span class="m">F<sup>η</sup></span> im Informationsraum</td><td>Nicht definiert; Prüfer liefern Scores (Erfolg, Fortschritt, Sicherheit)</td></tr>
+        <tr><td><b>Garantieart</b></td><td>Keine; adversariales Training als Sattelpunkt, Verifikation nur bis 0,65 Mio. Parameter</td><td>Im Modell: Bellman-Rekursion in <span class="m">Z</span>; in der Welt nur Stichproben</td><td>Formal in <span class="m">X</span> bzw. <span class="m">H</span> unter Modell- und Störannahmen</td><td>Glaubwürdigkeit fällt mit Verfügbarkeit; Verifier selbst müssen validiert werden</td></tr>
+        <tr><td><b>Rolle von LLM/VLM</b></td><td>Angriffsziel und zu härtendes System</td><td>Semantischer Monitor (Einbettung), Kostenfunktion in MPC, latent-ausgerichteter Bewerter (FOREWARN)</td><td>Keine</td><td>Trainingsfreie und trainierte Prüfer; Vorsicht vor Reward Hacking</td></tr>
+        <tr><td><b>Offen laut Quelle</b></td><td>Abwägung saubere gegen robuste Genauigkeit; kein Parameterzugang</td><td>Struktur von <span class="m">Z</span>, Training in hoher Dimension, Videomodelle, Kontext, endliche Abdeckung, wenig unsichere Daten</td><td>Sicherheitsfilter mit hochdimensionalen Darstellungen; Lernen zur Laufzeit; Interaktion</td><td>Fehlerrate des Prüfers je Eingabeart; Sim-to-Real-Ranking noch nie gemessen</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Bajcsys handschriftliche Notizen zu Vorlesung 9/10 und 11 vollständig (als Seitenbilder, der Textlayer ist unbrauchbar), die Demofolien zu Vorlesung 10 und 11; Ziwei Wangs Gastvorlesung im Kurs 16-883 (2024) vollständig; aus Hsu, Hu und Fisac die Abschnitte 2.1.2, 3.6 und die offenen Richtungen; aus „No Free Checker“ Einleitung, Abschnitt 2.4, 4.2, 5 und 6.1.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein aus dieser Lektion</th><th>Kapitel in Teil I, das ihn prüft</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Latente Darstellung <span class="m">z</span> und ihre Fehlermenge</b></td><td>Kapitel 11 · Erklärbarkeit</td><td>Decodieren, Beschreiben, Sondieren: Erst verstehen, was <span class="m">z</span> kodiert, dann eine Menge darauf ziehen</td></tr>
+        <tr><td><b>Monitor <span class="m">V(z)</span>, semantischer Monitor</b></td><td>Kapitel 12 · Laufzeitüberwachung</td><td>Beide sind Überwacher im Einsatz; Teil I liefert Schwellen, Fehlalarmraten und Kalibrierung</td></tr>
+        <tr><td><b>Weltmodell als Simulator</b></td><td>Kapitel 2 · Systemmodellierung</td><td>Ein gelerntes Übergangsmodell wird validiert (Kalibrierung, Ausgangserhalt), bevor man ihm Sicherheit anvertraut</td></tr>
+        <tr><td><b>Seen/Novel-Versuche, 20 Rollouts</b></td><td>Kapitel 1 · Einführung, Kapitel 7 · Fehlerwahrscheinlichkeit</td><td>Dreierregel und Konfidenzintervalle für Fehlerraten, die man nicht beweisen kann</td></tr>
+        <tr><td><b>Semantische Regel „nicht verschütten“</b></td><td>Kapitel 3 · Eigenschaften spezifizieren</td><td>Teil I schreibt Spezifikationen als Formeln; hier fehlt die Formel, und Kapitel 3 zeigt, was man dadurch verliert</td></tr>
+        <tr><td><b>Red-Teaming des Monitors</b></td><td>Kapitel 4 bis 5 · Falsifikation</td><td>Angriffe auf das Sprachmodell sind Falsifikation; Jailbreaks sind Gegenbeispiele</td></tr>
+        <tr><td><b>Humanoid mit Kamera und VLA-Policy</b></td><td>Lektion 11 und Kapitel 12</td><td>Der Filter sitzt zwischen VLA und Aktuator, sieht nur <span class="m">z</span>; Beobachtbarkeit, Abdeckung und Sim-to-Real entscheiden, ob er etwas wert ist</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Falsch sicher messen, nicht schätzen</b><p>Labor 1 zählt falsch sichere Bilder als Funktion von Rauschen, Datenmenge und Stauchung. Für einen echten Encoder (DINOv2 auf Bildern des Humanoiden) ließe sich dieselbe Kurve aufnehmen: Wie viele gelabelte Fehlerbilder braucht der Klassifikator ℓ, bis die Rate falscher Freigaben unter eine Schranke aus Kapitel 7 fällt?</p></div>
+    <div class="note idea"><b class="h">Horizont gegen Modellfehler als Entwurfsregel</b><p>Labor 2 zeigt zwei Fehlerquellen, die sich gegenseitig verstärken: zu kurzer Horizont und zu optimistisches Modell. Gibt es eine Formel, die aus der kalibrierten Unsicherheit der latenten Dynamik (Nath et al.) den Horizont ableitet, ab dem die Vorhersage schlechter ist als keine?</p></div>
+    <div class="note idea"><b class="h">Konjugation prüfen statt annehmen</b><p>Lutkus et al. geben Bedingungen, unter denen eine latente Barriere die Garantie behält. Ein Test, der diese Bedingungen stichprobenweise im Betrieb misst (vorhergesagtes gegen beobachtetes <span class="m">z</span>, latente Diskrepanz), wäre ein Laufzeitmonitor für den Monitor.</p></div>
+    <div class="note idea"><b class="h">Absperrband als Angriff</b><p>Wangs Vorlesung listet Angriffe auf Sprachmodelle. Ein semantischer Monitor am Humanoiden sieht Text in der Szene (Schilder, Aufkleber). Red-Teaming mit gedruckten Prompts in der Werkhalle wäre eine Falsifikationsstudie aus Kapitel 4 für den Monitor aus Abschnitt 5.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Zutatenliste für drei Aufgaben (20 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Für drei Aufgaben eines Humanoiden mit zwei Kameras (RGB, 224 × 224): (a) Kiste vom Regal heben, (b) Wäsche falten, (c) Wasser einschenken. Gib für jede an: Lässt sich <span class="m">x</span> von Hand schreiben? <span class="m">f</span>? Ist der Fehler im Bild sichtbar? Lässt sich ein Abstand ℓ angeben oder nur ein Label? Rechne außerdem die Dimension der Beobachtung aus und vergleiche sie mit 512.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Dimension:</p>
+<span class="eq">2 · 3 · 224 · 224 = 301 056</span>
+<p>Das ist 588-mal mehr als 512. (a) Kiste: <span class="m">x</span> (Pose der Kiste, Gelenke) und <span class="m">f</span> (Starrkörper) gehen von Hand, Fehler „Kiste fällt“ ist messbar, Abstand (Höhe, Neigung) angebbar: klassischer Filter aus Lektion 3. (b) Wäsche: kein <span class="m">x</span>, kein <span class="m">f</span>, Fehler „verknäult“ sichtbar, nur Label: latenter Filter. (c) Einschenken: <span class="m">x</span> teilweise (Glas, Flasche), Flüssigkeit nicht; Fehler „verschüttet“ sichtbar, Abstand (Füllstand zum Rand) nur grob schätzbar: Mischfall, Bajcsys „gemischte Beobachtbarkeit“ aus Hsu, Hu und Fisac.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Vorhersage-Filter mit Modellfehler nachbauen (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue Labor 2 nach: Wand bei 9 m, wahre Bremsung 3 m/s², Modellbremsung <span class="m">3·(1 + ε)</span>, Schritt 0,1 s. (1) Fahre für <span class="m">ε ∈ {−0,3; 0; +0,3}</span> und <span class="m">k ∈ {5, 10, 15, 20, 40}</span> und trage Kollision ja/nein sowie Endposition in eine Tabelle ein. (2) Berechne die Bremsdauer bei 4 m/s analytisch und markiere in der Tabelle, ab welchem <span class="m">k</span> der Horizont sie abdeckt. (3) Bonus: Ersetze den Modellfehler durch Rauschen auf der vorhergesagten Position (Normalverteilung, <span class="m">σ = 0,2</span> m pro Schritt, aufsummiert) und prüfe, ob ein Ensemble aus fünf Vorhersagen mit „blockiere, wenn eine die Wand erreicht“ konservativer wird. Das ist die Modellunsicherheit aus MOPO und AHEAD in klein.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Bremsdauer und Bremsweg bei 4 m/s:</p>
+<span class="eq">t = v/a = 4/3 = 1,33 s,  d = v²/(2a) = 16/6 = 2,67 m</span>
+<p>Also braucht der Horizont mindestens 14 Schritte, sonst endet die Vorstellung vor dem Stillstand. Mit <span class="m">ε = +0,3</span> rechnet das Modell mit 3,9 m/s², Bremsweg 2,05 m statt 2,67 m: Es gibt die Fahrt 0,62 m zu lange frei, und bei dieser Differenz kollidiert das Fahrzeug. Mit <span class="m">ε = −0,3</span> rechnet es mit 2,1 m/s², Bremsweg 3,81 m: Es bleibt gut einen Meter zu früh stehen.</p>
+        <pre>def fahrt(eps, k, vz=4.0, dt=0.1, T=8.0, wand=9.0, a=3.0):
+    am = a*(1+eps); p = v = 0.0; blocks = 0
+    for _ in range(int(T/dt)):
+        u = 2.0 if v &lt; vz else 0.0
+        pp, vv, bad = p, v, False
+        for s in range(k):                      # Vorstellung im Modell
+            vv = max(0.0, vv + (u if s == 0 else -am)*dt); pp += vv*dt
+            if pp &gt;= wand: bad = True; break
+        if bad: u = -a; blocks += 1
+        v = max(0.0, v + u*dt); p += v*dt
+        if p &gt;= wand: return "Kollision", blocks, p
+    return "sicher", blocks, round(p, 2)
+for eps in (-0.3, 0, 0.3):
+    for k in (5, 10, 15, 20, 40): print(eps, k, fahrt(eps, k))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Miniatur-Weltmodell mit latenter Wertfunktion (90 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Bilder: 16 × 16 Pixel, ein heller Punkt an Position <span class="m">(x, y)</span> auf einem Gitter, ein Hindernis als Quadrat. Dynamik im Bild: Der Punkt bewegt sich um die Aktion <span class="m">a</span> ∈ {links, rechts, oben, unten, bleib}. (1) Lerne einen Encoder per Hauptkomponentenanalyse auf 2 000 zufälligen Bildern (2 Komponenten) und eine lineare latente Dynamik per kleinster Quadrate:</p>
+<span class="eq">ẑ′ = A·z + B·a</span>
+<p>(2) Labele Bilder, bei denen der Punkt im Hindernis liegt, mit −1, sonst +1, und trainiere einen Klassifikator ℓ auf <span class="m">z</span> (logistische Regression). (3) Berechne <span class="m">V(z)</span> per Wertiteration auf einem Gitter über <span class="m">z</span> mit der Rekursion aus Abschnitt 3. (4) Prüfe im Bildraum: Wie viele Startpunkte gibt der latente Filter frei, von denen aus das Hindernis in Wahrheit nicht mehr vermeidbar ist? (5) Wiederhole mit Rauschen auf den Pixeln und mit nur einer Hauptkomponente. Wer SPARK kennt: Dessen Sicherheitsindex auf dem echten Zustand ist die Referenz, gegen die man die latente Freigabe vergleicht.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit zwei Hauptkomponenten ist <span class="m">z</span> bis auf Drehung und Skalierung die Position selbst; der Fehler kommt nur vom Rand des Klassifikators und vom Gitter. Mit einer Komponente fällt eine Richtung weg, und ganze Spalten des Bildraums landen auf demselben <span class="m">z</span>: Der Filter kann sichere und verlorene Zustände nicht mehr trennen, die Zahl falscher Freigaben springt. Das ist Labor 1 mit <span class="m">s → 0</span>, und es ist die Antwort auf die Frage, warum man wissen muss, was <span class="m">z</span> kodiert.</p>
+        <pre>import numpy as np
+N, G = 16, 2000
+rng = np.random.default_rng(0)
+def bild(x, y):
+    im = np.zeros((N, N)); im[y, x] = 1.0; return im.ravel()
+def fehler(x, y): return 6 &lt;= x &lt;= 9 and 6 &lt;= y &lt;= 9   # Hindernis
+pts = rng.integers(0, N, size=(G, 2))
+X = np.array([bild(x, y) for x, y in pts]); mu = X.mean(0)
+U, S, Vt = np.linalg.svd(X - mu, full_matrices=False)
+enc = lambda im: (im - mu) @ Vt[:2].T                   # 2 Hauptkomponenten
+Z = enc(X); L = np.array([-1 if fehler(x, y) else 1 for x, y in pts])
+# logistische Regression auf z, dann Wertiteration auf einem z-Gitter: siehe Text</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Weltmodell</td><td>world model</td><td>sagt aus Beobachtung und Aktion den künftigen Ausgang voraus; hier Markov-Modell auf <span class="m">z</span></td></tr>
+        <tr><td>der latente Zustand</td><td>latent state</td><td>gelernter Vektor <span class="m">z ∈ Z</span>, der die Beobachtung zusammenfasst</td></tr>
+        <tr><td>der Encoder</td><td>encoder</td><td><span class="m">E(z | o)</span>, bildet die Beobachtung auf <span class="m">z</span> ab</td></tr>
+        <tr><td>die latente Dynamik</td><td>latent dynamics model</td><td><span class="m">p(ẑ′ | z, a)</span>, gelernter Übergang im latenten Raum</td></tr>
+        <tr><td>der Zustandsschätzer</td><td>state estimator</td><td>Verteilung über <span class="m">x</span> gegeben Beobachtungen und Aktionen</td></tr>
+        <tr><td>der Informationszustand</td><td>information state</td><td><span class="m">η ∈ H</span>, alles Wissen bis jetzt: Belief oder Menge möglicher Zustände (Fisac)</td></tr>
+        <tr><td>die latente Fehlermenge</td><td>latent failure set</td><td>Nullunterniveaumenge des gelernten Klassifikators ℓ auf <span class="m">z</span></td></tr>
+        <tr><td>der Fehlerklassifikator</td><td>failure classifier</td><td>binäres ℓ auf <span class="m">z</span> aus Bildlabels +1 / −1, kein Abstand</td></tr>
+        <tr><td>die latente Wertfunktion</td><td>latent safety value function</td><td><span class="m">V(z)</span> aus der Bellman-Rekursion im latenten Raum</td></tr>
+        <tr><td>der Wächter</td><td>guardrail</td><td>Monitor <span class="m">V(z)</span> plus Rückfallpolicy <span class="m">π<sup>safe</sup>(z)</span> im Einsatz</td></tr>
+        <tr><td>der Umschaltfilter</td><td>switching safety filter</td><td>Aufgabenpolicy bis zum Rand, dann Rückfall; am wenigsten restriktiv</td></tr>
+        <tr><td>der optimierungsbasierte Filter</td><td>optimization-based safety filter</td><td>kleinste Abweichung von <span class="m">π<sup>nom</sup></span> unter <span class="m">Q<sup>safe</sup> ≥ α·Q<sup>safe</sup>(z, π<sup>safe</sup>)</span></td></tr>
+        <tr><td>die Gradientenstrafe</td><td>gradient penalty</td><td>Norm des Gradienten von ℓ nach <span class="m">z</span> als Term im Training, begrenzt die Lipschitz-Konstante</td></tr>
+        <tr><td>die Verteilungsverschiebung</td><td>distribution shift</td><td>Einsatzdaten anders als Trainingsdaten; hier auch <span class="m">π<sup>safe</sup></span> gegen <span class="m">π<sup>nom</sup></span></td></tr>
+        <tr><td>die semantische Anomalie</td><td>semantic anomaly</td><td>Szene, die sich nur durch Weltwissen als gefährlich erkennen lässt</td></tr>
+        <tr><td>die Policy-Steuerung</td><td>policy steering</td><td>aus <span class="m">K</span> Proben einer Policy die mit dem besten vorhergesagten Ausgang wählen</td></tr>
+        <tr><td>das Bildsprachmodell</td><td>vision-language model (VLM)</td><td>Modell, das Bilder oder latente Token in Text übersetzt und bewertet</td></tr>
+        <tr><td>die VLA-Policy</td><td>vision-language-action policy</td><td>Foundation-Modell, das aus Bild und Anweisung Aktionen erzeugt</td></tr>
+        <tr><td>der Prüfer</td><td>verifier</td><td>Abbildung (Kontext, Kandidat) auf Score; vier Familien nach Urteilsquelle</td></tr>
+        <tr><td>der Ausgangserhalt</td><td>outcome preservation</td><td>ein generierter Rollout endet mit demselben Erfolg oder Fehler wie die echte Ausführung</td></tr>
+        <tr><td>die Sim-to-Real-Lücke</td><td>sim-to-real gap</td><td>Unterschied zwischen Urteil in Simulation oder Modell und Urteil auf dem Roboter</td></tr>
+        <tr><td>die Konjugation</td><td>conjugacy</td><td>Bedingung, dass latente und wahre Dynamik über den Encoder zusammenpassen (Lutkus et al.)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 10 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-09.html">← Lektion 9</a>
+    <span class="eyebrow">Als Nächstes: Lektion 11 · Humanoide</span>
+  </nav>
+
+  <footer>Quellen: CMU 16-886 „Embodied AI Safety“, Vorlesung 9/10 (Notizen) und 10/11 (Demofolien, Notizen, A. Bajcsy) · CMU 16-883 „Provably Safe Robotics“ 2024, Vorlesung 10 (Gastvorlesung Z. Wang) · Hsu, Hu, Fisac: „The Safety Filter“ (2023) · Wan et al.: „No Free Checker“ (2026) · Nakamura, Peters, Bajcsy (RSS 2025) · Wu, Tian, Swamy, Bajcsy (RSS 2025) · Sinha et al. (RSS 2024). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege sagt: „Unser Humanoid misst 40 Gelenkwinkel, das ist der Zustand. Damit bauen wir den Filter fürs Wäschefalten.“ Was folgt?', opts: ['Der Zustand reicht; nur die Dynamik des Stoffs muss noch identifiziert werden', 'Der Fehler (Stoff verknäult) steckt nicht in den Gelenken; z muss aus Bildern kommen', 'Der Zustand reicht, wenn man die Gelenkgeschwindigkeiten dazunimmt, also 80 Zahlen', 'Der Fehler ist in keiner Darstellung fassbar; man muss auf einen Filter verzichten'], a: 1, why: 'Sicherheit braucht einen Zustand, in dem die Fehlermenge liegt. Die Gelenkwinkel enthalten nichts über den Stoff; im Bild ist der Fehler aber sichtbar. Also lernt man z aus Beobachtungen und zieht die Fehlermenge dort (Abschnitt 1 und 3).' },
+  { q: 'Das Weltmodell liefert für das aktuelle Kamerabild V(z) = +0,3. Der Kollege: „Also ist der Roboter physikalisch sicher.“ Was folgt?', opts: ['Ja, V ≥ 0 ist die Invarianzbedingung aus Lektion 2 und gilt für jeden Zustand', 'Ja, sobald der Klassifikator ℓ auf dem Testdatensatz über 95 % Genauigkeit hat', 'Nein, V ≥ 0 gilt unter Encoder, Dynamik und Klassifikator; die Welt kann abweichen', 'Nein, denn V(z) müsste für physikalische Sicherheit negativ sein'], a: 2, why: 'Latente Garantie ist keine physikalische Garantie. V ist in der Vorstellung des Modells berechnet; nur wenn Encoder und Dynamik die Welt treffen (Konjugation bei Lutkus et al.), überträgt sie sich. Geprüft wird mit Stichproben in der Welt (Abschnitt 7).' },
+  { q: 'Der Skittles-Filter wurde mit 1 300 Rollouts trainiert. Jetzt kommt eine Tüte mit Erdnüssen, die sich anders anfühlt und anders reißt. Was folgt?', opts: ['Dort ist die Dynamik nicht gelernt; der Filter kann falsch sicher sein, neue Tests nötig', 'Der Filter bleibt gültig, weil der Encoder nur Bilder sieht und die Tüte gleich aussieht', 'Der Filter wird konservativer, weil unbekannte Objekte immer als unsicher gelten', 'Nur der Klassifikator ℓ muss nachtrainiert werden; die Dynamik ist objektunabhängig'], a: 0, why: 'Die Demo scheitert genau so: Dynamik außerhalb der Daten. Das Weltmodell erfindet Übergänge, die Wertfunktion rechnet damit weiter, und nichts im Filter warnt davor. Verteilungsverschiebung heißt: neue Stichproben, nicht Vertrauen.' },
+  { q: 'Dein Vorhersage-Filter spielt k = 5 Schritte à 0,1 s voraus. Das Fahrzeug fährt 4 m/s, die Vollbremsung schafft 3 m/s². Was folgt?', opts: ['Der Horizont reicht, weil 5 Schritte den Bremsweg von 2,67 m abdecken', 'Der Filter wird konservativ, weil er bei kurzem Horizont jede Aktion blockiert', 'Der Horizont ist egal, solange das Modell die Bremskraft richtig kennt', 'Die Bremsung dauert 1,33 s, also 14 Schritte; die Vorstellung endet vor der Wand'], a: 3, why: 'Horizont gegen Bremsdauer: v/a = 4/3 s. Mit 5 Schritten sieht die Vorstellung 0,5 s weit, der Rückfall ist noch nicht zum Stehen gekommen, die Wand bleibt unsichtbar. Der Filter blockiert zu spät oder nie (Labor 2).' },
+  { q: 'Das Weltmodell überschätzt die Bremskraft um 30 %. Horizont lang genug. Was folgt für den Filter?', opts: ['Nichts, weil der Filter in der wahren Dynamik bremst und nicht in der des Modells', 'Er gibt die Fahrt zu lange frei und blockiert zu spät; Modellfehler ist Filterfehler', 'Er blockiert zu früh, weil ein stärkeres Modell früher am Rand der Menge ist', 'Er blockiert jeden Schritt, weil die Vorhersage und die Wahrheit nie übereinstimmen'], a: 1, why: 'Mit 3,9 statt 3 m/s² rechnet das Modell mit 2,05 m statt 2,67 m Bremsweg und hält 0,62 m zu lange für sicher. Die Entscheidung fällt in der Vorstellung, die Folgen in der Welt. Umgekehrt (unterschätzt) wird der Filter nur konservativ.' },
+  { q: 'Regel: „Die Drohne darf nicht über das Absperrband fliegen.“ Ein Kollege will sie als Menge {x : Abstand zum Band ≥ 0,5 m} schreiben. Was folgt?', opts: ['Das geht immer, weil jede Regel sich als Nullunterniveaumenge einer Funktion schreiben lässt', 'Das geht nicht, weil Drohnen im Flug keine kontroll-invariante Menge besitzen', 'Nur mit einem Detektor, der das Band als Zustand liefert; das Verbot selbst ist Semantik', 'Das geht nur mit einer Hamilton-Jacobi-Rechnung über Flughöhe und Geschwindigkeit'], a: 2, why: 'Eine Menge braucht einen Zustand, in dem sie liegt. Ob das Band ein Absperrband ist, weiß man aus Weltwissen; genau das liest der semantische Monitor (Einbettung, Ähnlichkeit). Mit Detektor wird daraus ein gewöhnlicher Filter, ohne Detektor bleibt es Semantik (Abschnitt 5).' },
+  { q: 'Du baust den Optimierungsfilter mit Q^safe, trainiert auf dem binären Klassifikator ℓ(z). Der Filter lenkt die Aktion erst um, wenn es fast zu spät ist. Was folgt?', opts: ['ℓ hat innen kein Gefälle; Q^safe sieht nicht, wie Aktionen die Sicherheit ändern', 'Der Faktor α ist zu klein; mit α = 1 greift der Filter deutlich früher ein', 'Die Diffusionspolicy ist zu schnell; der Filter braucht eine höhere Abtastrate', 'Der Encoder ist zu klein; mit 1 024 Dimensionen wird das Signal glatt genug'], a: 0, why: 'Ein Klassifikator springt am Rand und ist dazwischen flach. Für den Umschaltfilter reicht das, für den Optimierungsfilter nicht: Er braucht ein Gefälle wie einen Abstand. Abhilfe ist die Gradientenstrafe, die die Lipschitz-Konstante von ℓ begrenzt (Abschnitt 4).' },
+  { q: 'Der latente Filter hat 500 echte Versuche ohne einen einzigen Fehler bestanden. Der Kollege: „Fehlerrate null, wir liefern aus.“ Was folgt?', opts: ['Richtig, 500 Versuche sind für einen gelernten Filter mehr als genug', 'Richtig, sobald das Weltmodell dieselben 500 Versuche auch in der Vorstellung bestanden hat', 'Falsch, man braucht mindestens 1 300 Versuche wie beim Training', 'Falsch, die obere Grenze liegt bei etwa 3/500 = 0,6 %, und nur für die getestete Verteilung'], a: 3, why: 'Dreierregel aus Kapitel 1: Null Fehler in n Versuchen schließen eine Rate bis etwa 3/n nicht aus. Und die Zahl gilt für die Tüten, Untergründe und Griffe, die getestet wurden; Verteilungsverschiebung macht sie ungültig (Abschnitt 7).' },
+  { q: 'FOREWARN hebt die Erfolgsrate beim Servieren der Tasse von 0,25 auf 0,80. Der Kollege: „Dann lassen wir das VLM gleich die Aktionsfolge beurteilen und sparen das Weltmodell.“ Was folgt?', opts: ['Ja, weil ein VLM Aktionsfolgen genauso gut lesen kann wie Bilder oder latente Zustände', 'Nein: VLM-Act ohne Weltmodell erreicht nur 0,45; das VLM braucht den vorhergesagten Ausgang', 'Ja, wenn man die Zahl der Proben K von 3 auf 10 erhöht und die beste Beschreibung wählt', 'Nein, weil ein VLM grundsätzlich keine Roboteraktionen bewerten darf, nur Bilder'], a: 1, why: 'Die Semantik kommt vom Sprachmodell, die Vorhersage muss vom Weltmodell kommen. Ohne Vorhersage sieht das VLM nur Koordinaten und erfasst die Bewegung nicht; die Zahlen aus 20 Versuchen zeigen den Unterschied (Abschnitt 5).' },
+  { q: 'Ein Humanoid läuft mit einer VLA-Policy (1,5 Billionen Parameter) aus Kamerabildern. Wo setzt du die Sicherheit an, wenn du die Methoden dieser Lektion nimmst?', opts: ['Die VLA-Gewichte formal verifizieren wie in Lektion 9, damit keine Aktion unsicher sein kann', 'Die Kamera durch Gelenkwinkelsensoren ersetzen, damit ein Filter aus Lektion 3 greift', 'Ein Wächter zwischen VLA und Aktuator: Encoder, V(z) als Monitor, π^safe als Rückfall', 'Die VLA-Policy nur in der Vorstellung des Weltmodells laufen lassen und nie auf dem Roboter'], a: 2, why: 'Verifikation endet bei 0,65 Millionen Parametern, Gelenkwinkel enthalten den Fehler nicht. Bleibt der Wächter aus Abschnitt 3: Encoder, latente Wertfunktion, Rückfall, trainiert mit Rollouts, die auch die VLA-Policy enthalten (Verteilungsverschiebung), und geprüft mit Stichproben auf dem Roboter.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Labor 1: Latenter Raum in Miniatur. Bild = Punkt im Einheitsquadrat, fester Encoder (Drehung, Stauchung, Rauschen),
+     Fehlerklassifikator = k nächste Nachbarn im latenten Raum --- */
+  const latent = $('#latent');
+  if (latent) {
+    const svg = $('#latent-svg'), H = 300, FC = [0.65, 0.55], FR = 0.22, TH = 35 * Math.PI / 180, G = 22, K = 5;
+    const LX = x => 24 + 250 * x, LY = y => 280 - 250 * y;                 // Bildraum links
+    const RX = u => 480 + 170 * u, RY = v => 155 - 170 * v;               // latenter Raum rechts
+    const fail = (x, y) => Math.hypot(x - FC[0], y - FC[1]) < FR;
+    let seed = 11;
+    const draw = () => {
+      const sig = +$('#latent-noise').value, n = +$('#latent-n').value, sq = +$('#latent-squeeze').value;
+      $('#latent-noise-out').textContent = de(sig, 2); $('#latent-n-out').textContent = n; $('#latent-squeeze-out').textContent = de(sq, 2);
+      const r = mkRng(seed);
+      const enc = (x, y) => { const u = x - 0.5, v = (y - 0.5) * sq; return [Math.cos(TH) * u - Math.sin(TH) * v + sig * r.g(), Math.sin(TH) * u + Math.cos(TH) * v + sig * r.g()]; };
+      const train = [];
+      for (let i = 0; i < n; i++) { const x = r(), y = r(); train.push({ z: enc(x, y), f: fail(x, y) }); }
+      const tests = []; let fs = 0, fu = 0, nf = 0, ns = 0;
+      for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) {
+        const x = (i + 0.5) / G, y = (j + 0.5) / G, f = fail(x, y), z = enc(x, y);
+        const d = train.map(t => [Math.hypot(t.z[0] - z[0], t.z[1] - z[1]), t.f]).sort((a, b) => a[0] - b[0]);
+        let votes = 0; for (let k = 0; k < K; k++) votes += d[k][1] ? 1 : 0;
+        const pred = votes * 2 > K;
+        if (f) { nf++; if (!pred) fs++; } else { ns++; if (pred) fu++; }
+        tests.push({ x, y, z, f, pred });
+      }
+      svg.replaceChildren();
+      // links: Bildraum
+      svg.append(el('rect', { x: LX(0), y: LY(1), width: 250, height: 250, class: 's-box' }),
+        el('circle', { cx: LX(FC[0]), cy: LY(FC[1]), r: 250 * FR, fill: 'var(--fail-soft)', stroke: 'var(--fail)', 'stroke-width': 1.5 }),
+        el('text', { x: LX(0), y: LY(1) - 8, class: 't-sm s-muted' }, 'Bildraum: Scheibe = wahrer Fehler, Punkte = Urteil'),
+        el('text', { x: LX(0) + 4, y: LY(0) - 6, class: 't-sm s-muted' }, 'x'), el('text', { x: LX(0) + 6, y: LY(1) + 14, class: 't-sm s-muted' }, 'y'));
+      tests.forEach(t => {
+        const wrong = t.f !== t.pred;
+        svg.append(el('circle', { cx: LX(t.x), cy: LY(t.y), r: wrong ? 3.6 : 2.2, fill: t.pred ? 'var(--fail)' : 'var(--safe)', opacity: wrong ? 1 : 0.55, stroke: wrong ? 'var(--ink)' : 'none', 'stroke-width': 1.2 }));
+      });
+      // rechts: latenter Raum
+      svg.append(el('rect', { x: 320, y: 30, width: 310, height: 250, class: 's-box' }),
+        el('text', { x: 320, y: 22, class: 't-sm s-muted' }, 'latenter Raum z: Ringe = Trainingsdaten'),
+        el('text', { x: 326, y: 274, class: 't-sm s-muted' }, 'z₁'), el('text', { x: 326, y: 44, class: 't-sm s-muted' }, 'z₂'));
+      const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      tests.forEach(t => svg.append(el('rect', { x: cl(RX(t.z[0]), 322, 626) - 3, y: cl(RY(t.z[1]), 32, 276) - 3, width: 6, height: 6, fill: t.pred ? 'var(--fail-soft)' : 'var(--safe-soft)', stroke: t.f !== t.pred ? 'var(--ink)' : 'none', 'stroke-width': 1 })));
+      train.forEach(t => svg.append(el('circle', { cx: cl(RX(t.z[0]), 322, 628), cy: cl(RY(t.z[1]), 32, 278), r: 2.4, fill: 'none', stroke: t.f ? 'var(--fail)' : 'var(--safe)', 'stroke-width': 1.3 })));
+      // Ablesen
+      $('#latent-fs').textContent = fs; $('#latent-fu').textContent = fu; $('#latent-nf').textContent = nf; $('#latent-ns').textContent = ns;
+      $('#latent-rate').textContent = de(100 * (fs + fu) / (G * G), 1) + ' %';
+      let msg;
+      if (fs + fu === 0) msg = 'Keine Fehlklassifikation unter ' + (G * G) + ' Testbildern. Das ist der Idealfall: Encoder ohne Rauschen, genug Daten, nichts gestaucht. Auch hier gilt: 0 Fehler heißt nicht Fehlerrate 0.';
+      else if (sig >= 0.08) msg = 'Rauschen σ = ' + de(sig, 2) + ' verwischt den Rand der Scheibe im latenten Raum: ' + fs + ' Fehlerbilder gelten als sicher. Im Bildraum sind sie klar innerhalb der Scheibe; der Filter hätte sie freigegeben.';
+      else if (n <= 60) msg = 'Mit nur ' + n + ' Trainingsbildern rät der Klassifikator zwischen den Stichproben: Die gelernte Region ist zerklüftet, ' + (fs + fu) + ' Testbilder liegen auf der falschen Seite.';
+      else if (sq <= 0.3) msg = 'Die Stauchung s = ' + de(sq, 2) + ' drückt die y-Richtung zusammen: Dasselbe Rauschen frisst dort mehr Information, der Rand wird in einer Richtung unscharf.';
+      else msg = fs + ' falsch sichere und ' + fu + ' falsch unsichere Bilder. Falsch sicher ist der gefährliche Fall: Der Filter gibt frei, obwohl das Bild einen Fehler zeigt.';
+      $('#latent-msg').textContent = msg;
+    };
+    ['noise', 'n', 'squeeze'].forEach(i => $('#latent-' + i).addEventListener('input', draw));
+    $('#latent-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 2: Vorhersage-Filter. Fahrzeug auf einer Geraden, Wand bei 9 m; Weltmodell mit Fehler in der Bremskraft sagt k Schritte voraus --- */
+  const wm = $('#wmfilter');
+  if (wm) {
+    const svg = $('#wmfilter-svg'), W = 640, H = 300, DT = 0.1, T = 8, WALL = 9, PMAX = 10, ABR = 3, ANOM = 2, ZIEL = 8.5;
+    const X = t => 44 + (W - 54) * t / T, Y = p => H - 30 - (H - 50) * p / PMAX;
+    // Simulation: nominale Policy, Filter spielt im Modell (Bremskraft aModel) k Schritte voraus, bremst bei Verletzung in der wahren Dynamik
+    const run = (k, aModel, vg, on) => {
+      let p = 0, v = 0, blocks = 0, hit = false, dmin = WALL, tFirst = -1, tArr = -1; const pts = [], allImag = [], marks = [];
+      for (let i = 0; i < T / DT; i++) {
+        pts.push([i * DT, p]);
+        let u = v < vg ? ANOM : 0;
+        if (on) {
+          let pp = p, vv = v, bad = false; const path = [[i * DT, pp]];
+          for (let s = 0; s < k; s++) { vv = Math.max(0, vv + (s === 0 ? u : -aModel) * DT); pp += vv * DT; path.push([(i + s + 1) * DT, pp]); if (pp >= WALL) { bad = true; break; } }
+          allImag.push(path);                                            // jede Vorstellung merken, gezeichnet wird eine Auswahl
+          if (bad) { blocks++; u = -ABR; marks.push([i * DT, p]); if (tFirst < 0) tFirst = i * DT; }
+        }
+        v = Math.max(0, v + u * DT); p += v * DT; dmin = Math.min(dmin, WALL - p);
+        if (tArr < 0 && p >= ZIEL) tArr = (i + 1) * DT;
+        if (p >= WALL) { hit = true; dmin = 0; pts.push([(i + 1) * DT, WALL]); break; }
+      }
+      if (!hit) pts.push([T, p]);
+      return { pts, allImag, marks, blocks, hit, dmin, tFirst, tArr, pend: pts[pts.length - 1][1] };
+    };
+    const draw = () => {
+      const k = +$('#wmfilter-k').value, err = +$('#wmfilter-err').value, vg = +$('#wmfilter-v').value, on = $('#wmfilter-on').checked;
+      $('#wmfilter-k-out').textContent = k; $('#wmfilter-err-out').textContent = (err >= 0 ? '+' : '−') + Math.round(Math.abs(err) * 100) + ' %'; $('#wmfilter-v-out').textContent = de(vg, 1);
+      const aModel = ABR * (1 + err);
+      const r = run(k, aModel, vg, on), r0 = run(k, ABR, vg, true);         // r0: dasselbe mit fehlerfreiem Modell, als Vergleich
+      const cand = r.allImag.filter(q => q[0][1] > 2), step = Math.max(1, Math.ceil(cand.length / 10)), imag = cand.filter((q, i) => i % step === 0);
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(PMAX), width: X(T) - X(0), height: Y(WALL) - Y(PMAX), class: 's-fail' }),
+        el('text', { x: X(T) - 6, y: Y(PMAX) + 16, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Wand: p ≥ 9 m'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(T), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(PMAX), class: 'axis' }),
+        el('text', { x: X(T), y: H - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Zeit in s'), el('text', { x: 6, y: Y(PMAX) + 4, class: 't-sm s-muted' }, 'p in m'));
+      for (let t = 0; t <= T; t += 2) svg.append(el('text', { x: X(t), y: H - 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, t));
+      for (let q = 2; q <= 8; q += 2) svg.append(el('text', { x: X(0) - 6, y: Y(q) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, q));
+      imag.forEach(path => svg.append(el('polyline', { points: path.map(q => X(Math.min(q[0], T)).toFixed(1) + ',' + Y(Math.min(q[1], PMAX)).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', opacity: 0.8 })));
+      svg.append(el('polyline', { points: r.pts.map(q => X(q[0]).toFixed(1) + ',' + Y(Math.min(q[1], PMAX)).toFixed(1)).join(' '), class: 'traj ' + (r.hit ? 'bad' : 'ok'), 'stroke-width': 2.2, opacity: 1 }));
+      r.marks.forEach(m => svg.append(el('circle', { cx: X(m[0]), cy: Y(m[1]), r: 2.4, fill: 'var(--accent)' })));
+      if (imag.length) svg.append(el('text', { x: X(T) - 6, y: Y(1.2), 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'gestrichelt: Vorstellung des Weltmodells (Vollbremsung ab jetzt)'));
+      if (r.hit) svg.append(el('text', { x: X(r.pts[r.pts.length - 1][0]) - 6, y: Y(WALL) - 8, 'text-anchor': 'end', class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      $('#wmfilter-blocks').textContent = on ? String(r.blocks) : '–'; $('#wmfilter-urteil').textContent = r.hit ? 'Kollision' : 'Sicher';
+      $('#wmfilter-dmin').textContent = de(r.dmin, 2); $('#wmfilter-arr').textContent = r.tArr < 0 ? '–' : de(r.tArr, 1);
+      const tb = vg / ABR, nb = Math.ceil(tb / DT);
+      let msg;
+      if (!on) msg = 'Ohne Filter fährt die nominale Policy mit ' + de(vg, 1) + ' m/s in die Wand. Schalte den Filter ein.';
+      else if (r.hit && k < nb) msg = 'Horizont zu kurz: Die Bremsung aus ' + de(vg, 1) + ' m/s dauert ' + de(tb, 2) + ' s, also ' + nb + ' Schritte; mit k = ' + k + ' endet die Vorstellung, bevor der Rückfall steht. Der Filter sah die Wand ' + (r.blocks ? 'zu spät' : 'nie') + '.';
+      else if (r.hit) msg = 'Modellfehler: Das Weltmodell rechnet mit ' + de(aModel, 2) + ' statt 3 m/s² und hält die Fahrt ' + de(vg * vg / (2 * ABR) - vg * vg / (2 * aModel), 2) + ' m zu lange für sicher. Die gestrichelten Vorstellungen enden vor der Wand, die wahre Bahn nicht.';
+      else if (r.blocks === 0) msg = 'Der Filter musste nie eingreifen: Mit ' + de(vg, 1) + ' m/s kommt das Fahrzeug in 8 s nur bis ' + de(r.pend, 2) + ' m, die Vorstellung erreicht die Wand nie.';
+      else if (err < -0.1) msg = 'Sicher, aber konservativ: Das Modell unterschätzt die Bremse (' + de(aModel, 2) + ' m/s²) und greift schon bei t = ' + de(r.tFirst, 1) + ' s ein statt bei ' + de(r0.tFirst, 1) + ' s. Das Fahrzeug kriecht an die Wand heran und erreicht 8,5 m erst nach ' + (r.tArr < 0 ? 'mehr als 8' : de(r.tArr, 1)) + ' s statt nach ' + de(r0.tArr, 1) + ' s.';
+      else msg = 'Der Filter greift bei t = ' + de(r.tFirst, 1) + ' s ein, im letzten Moment, und das Fahrzeug steht ' + de(r.dmin, 2) + ' m vor der Wand. Vorstellung und Wahrheit decken sich, weil das Modell die Bremse kennt.';
+      $('#wmfilter-msg').textContent = msg;
+    };
+    ['k', 'err', 'v'].forEach(i => $('#wmfilter-' + i).addEventListener('input', draw));
+    $('#wmfilter-on').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 3: Semantischer Monitor. Ähnlichkeit zur nominalen Einbettung, Schwelle, Fehlalarme gegen verpasste Anomalien --- */
+  const mon = $('#monitor');
+  if (mon) {
+    const svg = $('#monitor-svg'), W = 640, H = 300, L = 40, R = 14, TOP = 30, B = 40, NN = 200, NA = 60, BINS = 30;
+    const r = mkRng(21), nomRaw = [], anoRaw = [];
+    for (let i = 0; i < NN; i++) nomRaw.push(r.g()); for (let i = 0; i < NA; i++) anoRaw.push(r.g());
+    const X = s => L + (W - L - R) * s, Y = c => H - B - (H - B - TOP) * c / 36;
+    const draw = () => {
+      const thr = +$('#monitor-thr').value, sep = +$('#monitor-sep').value;
+      $('#monitor-thr-out').textContent = de(thr, 2); $('#monitor-sep-out').textContent = de(sep, 2);
+      const cl = v => Math.max(0, Math.min(1, v));
+      const nom = nomRaw.map(g => cl(0.82 + 0.06 * g)), ano = anoRaw.map(g => cl(sep + 0.10 * g));
+      const hist = a => { const h = new Array(BINS).fill(0); a.forEach(s => h[Math.min(BINS - 1, Math.floor(s * BINS))]++); return h; };
+      const hn = hist(nom), ha = hist(ano);
+      const fa = nom.filter(s => s < thr).length, miss = ano.filter(s => s >= thr).length;
+      svg.replaceChildren();
+      const bw = (W - L - R) / BINS;
+      hn.forEach((c, i) => { if (c) svg.append(el('rect', { x: X(i / BINS) + 0.5, y: Y(c), width: bw - 1, height: Y(0) - Y(c), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 })); });
+      ha.forEach((c, i) => { if (c) svg.append(el('rect', { x: X(i / BINS) + bw * 0.25, y: Y(c), width: bw * 0.5, height: Y(0) - Y(c), fill: 'var(--fail-soft)', stroke: 'var(--fail)', 'stroke-width': 0.8 })); });
+      svg.append(el('line', { x1: X(0), y1: Y(0), x2: X(1), y2: Y(0), class: 'axis' }));
+      [0, 0.25, 0.5, 0.75, 1].forEach(s => svg.append(el('text', { x: X(s), y: H - 20, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(s, 2))));
+      svg.append(el('text', { x: X(1), y: H - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Kosinus-Ähnlichkeit zur nächsten nominalen Szene'),
+        el('line', { x1: X(thr), y1: TOP - 6, x2: X(thr), y2: Y(0), stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }),
+        el('text', { x: X(thr) + 5, y: TOP + 4, class: 't-sm t-b' }, 'Schwelle ' + de(thr, 2)),
+        el('text', { x: X(thr) - 5, y: TOP + 20, 'text-anchor': 'end', class: 't-sm', fill: 'var(--fail)' }, 'Alarm'),
+        el('text', { x: X(thr) + 5, y: TOP + 20, class: 't-sm', fill: 'var(--safe)' }, 'nominal'),
+        el('text', { x: X(0.02), y: TOP + 40, class: 't-sm', fill: 'var(--accent)' }, 'blau: 200 nominale Szenen'), el('text', { x: X(0.02), y: TOP + 56, class: 't-sm', fill: 'var(--fail)' }, 'rot: 60 Anomalien'));
+      $('#monitor-fa').textContent = fa; $('#monitor-miss').textContent = miss;
+      $('#monitor-rate').textContent = de(100 * (fa + NA - miss) / (NN + NA), 1) + ' %';
+      let msg;
+      if (fa === 0 && miss === 0) msg = 'Diese Schwelle trennt beide Mengen vollständig. Das geht nur, weil die Anomalien hier weit genug von den nominalen Szenen entfernt sind; rücke sie näher heran.';
+      else if (sep >= 0.72) msg = 'Die Anomalien ähneln den nominalen Szenen zu sehr: Bei dieser Schwelle ' + miss + ' verpasste Anomalien und ' + fa + ' Fehlalarme, und jede Verschiebung tauscht das eine gegen das andere. Hier hilft kein Schwellenwert, sondern ein zweiter, langsamerer Prüfer.';
+      else if (fa > miss) msg = fa + ' Fehlalarme gegen ' + miss + ' verpasste Anomalien: Der Rückfall wird oft ausgelöst. Sinhas Rezept dafür ist der gemeinsame Anfang der Rückzugszweige, in dem das Sprachmodell nachdenkt, ob der Rückzug nötig ist.';
+      else msg = miss + ' verpasste Anomalien gegen ' + fa + ' Fehlalarme: Der Monitor ist zu tolerant. Verpasst heißt hier: Feuer auf dem Rollfeld, und die Drohne fliegt nominal weiter.';
+      $('#monitor-msg').textContent = msg;
+    };
+    ['thr', 'sep'].forEach(i => $('#monitor-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

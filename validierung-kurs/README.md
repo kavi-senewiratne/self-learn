@@ -4,7 +4,7 @@ German-language learning course in two parts. **Part I "Sicherheit prüfen"** (c
 *Algorithms for Validation* (Kochenderfer, Katz, Corso, Moss), the Stanford lecture AA228V and the slides by
 Sydney Katz, with a robotics bridge. **Part II "Sicherheit einbauen"** (building in safety) follows CMU 16-883
 "Provably Safe Robotics" (Changliu Liu), CMU 16-886 (Andrea Bajcsy), the survey by Hsu, Hu and Fisac and Liu's
-talks; eleven lessons, lessons 1 and 2 are built.
+talks; eleven lessons. All chapters (1–12 plus an addendum) and all eleven lessons are built (2026-12-15).
 
 ## Run
 
@@ -41,6 +41,29 @@ book figures (inline SVG, large point clouds as WebP) and the rendered slides, t
 a real heading (h3/h4) and writes the quiz questions statically into the HTML so the Syflo chat can read them.
 Slides are rendered once by `tools/render_folien.py` from the local deck to `bilder/folien/` (selection and
 captions in `tools/folien_auswahl.py`); the server must be running for that.
+
+## Update in Syflo
+
+Every file is its own HTML source in Syflo. A new version is not re-uploaded but swapped into the existing source with
+`tools/syflo_swap.js` (highlights and chats survive; Node 22, Syflo may keep running). IDs as of 2026-12-04, see also `CLAUDE.md`:
+
+```bash
+NODE=~/.nvm/versions/node/v22.23.2/bin/node
+$NODE tools/syflo_swap.js 5d990293-b2f5-4311-ad5b-4a42864febeb syflo-upload/00-uebersicht.html      # overview
+$NODE tools/syflo_swap.js e3e58dea-8412-411d-b6a1-dd334f6b3fee syflo-upload/kapitel-01.html         # chapter 1
+$NODE tools/syflo_swap.js c1ee7025-604e-4d91-8f90-0609e0f28e47 syflo-upload/kapitel-02.html         # chapter 2
+$NODE tools/syflo_swap.js ae04568f-5923-4a10-a8f3-53bcbf7edbdf syflo-upload/teil2-lektion-01.html   # part II, lesson 1
+$NODE tools/syflo_swap.js 515f35ec-4b34-4867-89fc-e4fefd52188d syflo-upload/teil2-lektion-02.html   # part II, lesson 2
+```
+
+A NEW lesson goes into Syflo once via the API (create chat, upload file); after that, swap:
+
+```bash
+cid=$(curl -s -X POST http://127.0.0.1:3001/api/chats -H 'content-type: application/json' -d '{"title":"Teil II · Lektion 3 · …"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+curl -s -X POST http://127.0.0.1:3001/api/html-sources -F "chat_id=$cid" -F "html=@syflo-upload/teil2-lektion-03.html;type=text/html"
+```
+
+Source IDs live in `~/.syflo/syflo.db`, table `html_sources` (port 3001 = Syflo dev instance).
 
 ## Structure
 

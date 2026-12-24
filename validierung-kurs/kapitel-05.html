@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 5 · Falsifikation durch Planung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="5">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-04.html">← Kapitel 4</a> · <span class="eyebrow">Kapitel 5 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Stichprobenbasierte Verfahren</span>
+    <h1>Falsifikation durch Planung</h1>
+    <p class="lead">Statt eine ganze Störfolge auf einmal zu optimieren, baut dieses Kapitel den Fehlerpfad Schritt für Schritt auf: mit Shooting-Verfahren, Suchbäumen (RRT, <span class="m">A*</span>, Monte-Carlo-Baumsuche) und einem Gegenspieler, der per Verstärkendem Lernen lernt, das System zu Fall zu bringen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Kapitel 4 sucht Startzustand und alle Störungen <b>auf einmal</b>. Beim Pendel mit Tiefe 21 sind das 44 Zahlen. Planung zerlegt die Suche in kleine Teilprobleme <b>entlang der Zeit</b>.</span></li>
+      <li><span class="n">2</span><span><b>Shooting-Verfahren</b> schneiden die Trajektorie in Segmente und bestrafen den <b>Defekt</b> zwischen ihnen mit einem Gewicht <span class="m">λ</span>.</span></li>
+      <li><span class="n">3</span><span><b>Baumsuche</b>: Knoten sind Zustände, Kanten sind Störungen. Jede Iteration hat zwei Schritte, <b>Auswählen</b> und <b>Erweitern</b>. RRT, <span class="m">A*</span> und MCTS unterscheiden sich nur darin.</span></li>
+      <li><span class="n">4</span><span><b>Heuristiken</b> lenken den Baum: Ziel aus der Fehlerregion, Störung Richtung Ziel, Abdeckungsmaße, Kosten für den kürzesten oder wahrscheinlichsten Fehler. MCTS wägt mit <span class="m">Q</span>, <span class="m">N</span> und der Konstante <span class="m">c</span> zwischen Erkunden und Ausnutzen ab.</span></li>
+      <li><span class="n">5</span><span><b>Verstärkendes Lernen</b> trainiert einen Gegenspieler, der aus jedem Zustand heraus Fehler findet. Welches Verfahren überhaupt geht, entscheidet der <b>Simulator</b>: Rollout, Episode oder Einzelschritt aus beliebigem Zustand.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Links die Suche aus Kapitel 4 über die ganze Trajektorie, rechts die Baumsuche dieses Kapitels mit den Schritten Auswählen und Erweitern, darunter die drei Verfahrensfamilien">
+        <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="14" width="300" height="140" rx="8" class="s-box"/>
+        <text x="160" y="38" text-anchor="middle" class="t-sm s-muted">KAPITEL 4</text>
+        <text x="160" y="58" text-anchor="middle" class="t-b">Alles auf einmal</text>
+        <polyline points="40,120 70,112 100,122 130,106 160,116 190,100 220,110 250,92 280,104" class="s-line"/>
+        <circle cx="40" cy="120" r="4" class="s-acc"/><circle cx="280" cy="104" r="5" class="s-fail" style="stroke:var(--fail);stroke-width:1.5"/>
+        <text x="160" y="142" text-anchor="middle" class="t-sm">ein Vektor aus s und x₁ … x<tspan baseline-shift="sub" font-size="9">d</tspan>, ein Optimierer</text>
+        <path d="M312 84 L348 84" class="s-line" marker-end="url(#a5)"/>
+        <rect x="360" y="14" width="430" height="140" rx="8" class="s-acc"/>
+        <text x="575" y="38" text-anchor="middle" class="t-sm s-muted">KAPITEL 5</text>
+        <text x="575" y="58" text-anchor="middle" class="t-b">Schritt für Schritt: ein Baum über die Zeit</text>
+        <line x1="430" y1="80" x2="400" y2="112" class="s-line"/><line x1="430" y1="80" x2="460" y2="112" class="s-line"/><line x1="460" y1="112" x2="440" y2="140" class="s-line"/><line x1="460" y1="112" x2="486" y2="140" class="s-line"/>
+        <circle cx="430" cy="80" r="6" class="s-box"/><circle cx="400" cy="112" r="6" class="s-box"/><circle cx="460" cy="112" r="6" class="s-box"/><circle cx="440" cy="140" r="6" class="s-box"/>
+        <circle cx="486" cy="140" r="7" class="s-safe"/>
+        <text x="386" y="78" text-anchor="end" class="t-sm s-muted">s</text>
+        <text x="512" y="86" class="t-sm"><tspan class="t-b">1 Auswählen:</tspan> einen Knoten im Baum wählen</text>
+        <text x="512" y="106" class="t-sm"><tspan class="t-b">2 Erweitern:</tspan> Störung ziehen, ein Schritt,</text>
+        <text x="512" y="124" class="t-sm">neuen Zustand als Kind anhängen</text>
+        <text x="512" y="144" class="t-sm s-muted">wiederholen, bis ein Pfad im Fehler endet</text>
+        <rect x="10" y="176" width="246" height="40" rx="20" class="s-box"/><text x="133" y="194" text-anchor="middle" class="t-b">Shooting-Verfahren</text><text x="133" y="209" text-anchor="middle" class="t-sm s-muted">Segmente, Defekt, λ · Abschnitt 5.1</text>
+        <rect x="276" y="176" width="246" height="40" rx="20" class="s-acc"/><text x="399" y="194" text-anchor="middle" class="t-b">Baumsuche</text><text x="399" y="209" text-anchor="middle" class="t-sm s-muted">RRT, A*, MCTS · Abschnitte 5.2 bis 5.4</text>
+        <rect x="542" y="176" width="248" height="40" rx="20" class="s-safe"/><text x="666" y="194" text-anchor="middle" class="t-b">Verstärkendes Lernen</text><text x="666" y="209" text-anchor="middle" class="t-sm s-muted">Gegenspieler lernt eine Policy · 5.5</text>
+      </svg>
+      </div>
+      <figcaption>Alle drei Familien lösen dasselbe Falsifikationsproblem wie Kapitel 4, zerlegen es aber entlang der Zeit. Abschnitt 5.6 sagt, welcher Simulator welche Familie zulässt.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel ist <a href="https://www.youtube.com/watch?v=162ToWqAMnc&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 6 auf YouTube</b></a> ab Minute 21. Davor schließt die Dozentin Kapitel 4 ab (Likelihood im Ziel, Optimierer). Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="162ToWqAMnc"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 6 im Überblick<span class="oneline">„Falsification through Planning“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=1269s" data-v="162ToWqAMnc" data-t="1269"><span class="t">21:09</span></a><span><b>Warum speichert man zwischendurch?</b> Der Laptop des Ehemanns stürzt ab, drei Stunden nicht gespeichert. Die Lehre: Manches baut man leichter stückweise auf als auf einmal. Genau das tun Planungsverfahren mit der Störfolge.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=1453s" data-v="162ToWqAMnc" data-t="1453"><span class="t">24:13</span></a><span><b>44 Dimensionen.</b> Das Optimierungsproblem aus Kapitel 4 sucht über Startzustand und jede Störung zugleich. Beim Pendel mit Tiefe 21 sind das 44 Zahlen (zwei für den Zustand, zwei je Schritt); bei größeren Systemen Hunderte. Planung baut die Trajektorie stattdessen Schritt für Schritt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=1580s" data-v="162ToWqAMnc" data-t="1580"><span class="t">26:20</span></a><span><b>Der Baum und die Continuum World.</b> Jeder Knoten ist ein Zustand, jede Kante ein Übergang mit Störung <span class="m">x</span>, Beobachtung <span class="m">o</span> und Aktion <span class="m">a</span>. Beispielwelt: eine stetige Gitterwelt, in der der Agent zum grünen Ziel will, das rote Hindernis meiden soll und bei jedem Schritt etwas schräg wegrutscht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=1710s" data-v="162ToWqAMnc" data-t="1710"><span class="t">28:30</span></a><span><b>Eine Iteration: Auswählen, Erweitern.</b> Erst einen Knoten des Baums wählen, dann eine Störung ziehen, einen Schritt simulieren und den neuen Zustand anhängen. Alle Baumsuchen des Kapitels passen in dieses Schema; sie unterscheiden sich nur in den zwei Schritten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=1859s" data-v="162ToWqAMnc" data-t="1859"><span class="t">30:59</span></a><span><b>RRT: Zielzustand ziehen, nächsten Knoten erweitern.</b> Auswählen heißt: einen zufälligen Zielzustand ziehen, für jeden Knoten ein Ziel berechnen (etwa den Abstand) und den besten nehmen. Erweitern heißt: eine zufällige Störung ziehen und einen Schritt gehen. Fragen aus dem Hörsaal: Warum erkundet das überhaupt? Weil der Zielzustand jedes Mal woanders liegt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2262s" data-v="162ToWqAMnc" data-t="2262"><span class="t">37:42</span></a><span><b>Hundert Iterationen, kein Fehler.</b> Der Baum folgt dem nominalen Weg zum grünen Ziel, weil die Störungen aus der nominalen Verteilung kommen und die Policy ja genau dorthin trainiert wurde.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2351s" data-v="162ToWqAMnc" data-t="2351"><span class="t">39:11</span></a><span><b>Verbesserung 1: Ziel aus der Fehlerregion.</b> Statt aus dem ganzen Zustandsraum zieht man den Zielzustand nur aus dem Hindernis. Geht nur, wenn sich eine Fehlerregion angeben lässt; bei zeitlichen Eigenschaften ist das oft unmöglich.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2428s" data-v="162ToWqAMnc" data-t="2428"><span class="t">40:28</span></a><span><b>Verbesserung 2: Störung Richtung Ziel.</b> Beim Erweitern viele Störungen ziehen und die nehmen, die am nächsten ans Ziel führt. Mehr Stichproben kosten mehr Rechenzeit. Mit beiden Verbesserungen findet RRT schnell einen Fehler.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2621s" data-v="162ToWqAMnc" data-t="2621"><span class="t">43:41</span></a><span><b>Abdeckungsmaße.</b> Dispersion und Stern-Diskrepanz messen, wie gut die Baumknoten den Zustandsraum füllen; man kann damit den nächsten Knoten wählen und das Wachstum der Abdeckung als Stoppkriterium nutzen. Ohne Garantie, und in der Vorlesung aus Zeitgründen nur angerissen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2747s" data-v="162ToWqAMnc" data-t="2747"><span class="t">45:47</span></a><span><b>Kostenfunktion: bisherige Kosten plus Rest.</b> Für alternative Ziele wird das Auswahlziel eine Kostenfunktion aus zwei Teilen. Die Restkosten kennt niemand, also schätzt eine Heuristik <span class="m">h</span> sie, etwa die Luftlinie. Für den kürzesten Fehlerweg: zurückgelegter Weg plus Luftlinie; Knoten 6 gewinnt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=2935s" data-v="162ToWqAMnc" data-t="2935"><span class="t">48:55</span></a><span><b>Wahrscheinlichster Fehler.</b> Bisherige Kosten sind die negative Log-Likelihood des Pfads, plus eine Konstante, damit alle Kosten positiv bleiben und die Suche endet. Für die Restkosten dient der Abstand als Ersatz: kürzere Wege sind wahrscheinlicher. Michael Kochenderfer ergänzt: Solche Heuristiken brauchen Fachwissen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=3336s" data-v="162ToWqAMnc" data-t="3336"><span class="t">55:36</span></a><span><b><span class="m">A*</span> als Spezialfall.</b> Ist die Heuristik zulässig (überschätzt nie) und sind Zustände und Störungen diskret, wird aus dem Verfahren die Suche <span class="m">A*</span> mit Garantie auf den optimalen Pfad. In der Gitterwelt ist die Luftlinie zulässig, weil man nur zwischen Zellen laufen darf.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=3549s" data-v="162ToWqAMnc" data-t="3549"><span class="t">59:09</span></a><span><b>Monte-Carlo-Baumsuche.</b> „Folien-Karaoke“: So weit hatte die Dozentin nicht geplant. MCTS führt pro Knoten eine Wertschätzung <span class="m">Q</span> (klein ist gut, anders als in AA228) und eine Besuchszahl <span class="m">N</span> (wie oft er besucht wurde). Auswählen läuft vom Wurzelknoten abwärts: Hat ein Knoten höchstens <span class="m">k·N<sup>α</sup></span> Kinder, wird er erweitert; sonst geht es zum Kind mit der kleinsten unteren Vertrauensschranke.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=3900s" data-v="162ToWqAMnc" data-t="3900"><span class="t">1:05:00</span></a><span><b>Zahlenbeispiel und ein Fehler auf der Folie.</b> Mit <span class="m">k = 1</span>, <span class="m">α = 0,5</span> und <span class="m">N = 8</span> dürfen 2,83 Kinder sein; bei drei Kindern geht es tiefer. Eine Folie zeigt alte Zahlen, weil die Korrektur nicht gespeichert wurde. Die Bedingung <span class="m">k·N<sup>α</sup></span> ist die progressive Verbreiterung, nötig, weil stetige Störungen unendlich viele Kinder zuließen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=4253s" data-v="162ToWqAMnc" data-t="4253"><span class="t">1:10:53</span></a><span><b>Erweitern und zurückmelden.</b> Störung ziehen, neuen Knoten mit <span class="m">N = 1</span> anhängen, seinen Wert aus ein paar Rollouts (mittlere Robustheit) schätzen und das Ergebnis als gleitenden Mittelwert bis zur Wurzel hochreichen. Übliche Startwerte: <span class="m">k = 2</span>, <span class="m">α = 0,5</span>; <span class="m">c</span> ist problemabhängig.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=162ToWqAMnc&t=4490s" data-v="162ToWqAMnc" data-t="4490"><span class="t">1:14:50</span></a><span><b>Lieblingsabbildung.</b> Ein MCTS-Lauf in der Continuum World, oft besuchte Knoten dunkler: Man sieht das Abwägen zwischen Erkunden und Ausnutzen. Verstärkendes Lernen und Simulator-Anforderungen folgen in der nächsten Sitzung.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 5, Seiten 111 bis 138. Shooting-Verfahren (5.1), die Mathematik der Abdeckungsmaße (5.3.2), Verstärkendes Lernen (5.5) und die Simulator-Anforderungen (5.6) kommen in diesem Video nicht vor.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/06-falsification-planning/index.html"><a href="folien/lectures/06-falsification-planning/index.html">Lecture 07 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 07 „Falsification through Planning“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/06-falsification-planning/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Stückweise statt alles auf einmal<span class="oneline">Warum Planung, und wie Shooting-Verfahren eine Trajektorie in Segmente schneiden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 4 formuliert die Fehlersuche als ein Optimierungsproblem über den Startzustand <span class="m">s</span> und die ganze Störfolge <span class="m">x</span>. Das ist ein einziger, sehr langer Vektor. Beim Pendel mit Tiefe 21 sind es 44 Zahlen, bei einem Fahrzeug mit vielen Sensoren schnell Hunderte. Ein Optimierer muss alle auf einmal richtig setzen.</p>
+        <p>Die Dozentin erzählt dazu vom Laptop ihres Mannes, der nach drei Stunden ohne Speichern abstürzte. Wer zwischendurch speichert, kann zu einem guten Zwischenstand zurück. <b>Planungsverfahren</b> <span class="en">(planning algorithms)</span> tun das mit der Trajektorie: Sie bauen sie Schritt für Schritt auf und zerlegen das große Problem in eine Folge kleiner.</p>
+        <div class="cols">
+          <div class="tile"><h4>Kapitel 4</h4><p>Ein Vektor, ein Optimierer. Jede Änderung am Anfang verschiebt das ganze Ende.</p></div>
+          <div class="tile"><h4>Kapitel 5</h4><p>Teilprobleme entlang der Zeit: Segmente (Shooting), Knoten (Baumsuche) oder Schritte eines Gegenspielers (RL).</p></div>
+          <div class="tile"><h4>Was bleibt</h4><p>Das Ziel <span class="m">f(τ)</span> aus Abschnitt 4.5, meist die Robustheit, und die Störungen <span class="m">x</span> als Stellschrauben.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-05/folie-005.webp" alt="Folie: minimiere f(Rollout(s, x)); beim Pendel ist s zweidimensional und x 2d-dimensional, für d = 21 also 44 Dimensionen; Planung baut die Trajektorie stattdessen iterativ auf" loading="lazy"><figcaption><b>Folie 5</b>: Dasselbe Problem wie in Kapitel 4, nur mit dem Rollout eingesetzt: <span class="m">τ</span> entsteht aus <span class="m">s</span> und <span class="m">x</span>. Für das Pendel mit Tiefe 21 ist der Suchraum 44-dimensional. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Shooting-Verfahren: Segmente und Defekt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Name kommt vom Schießen auf ein Ziel: Von einem Anfangspunkt aus „schießt“ man Trajektorien, bis eine am Zielpunkt ankommt. Für die Fehlersuche zerlegt ein <b>Mehrfach-Shooting</b> <span class="en">(multiple shooting)</span> die Trajektorie in <span class="m">n</span> Segmente. Jedes Segment hat einen eigenen Startzustand <span class="m">s<sub>i</sub></span> und eine eigene Störfolge <span class="m">x<sub>i</sub></span> und entsteht durch einen Rollout.</p>
+            <span class="eq">τ = (τ<sub>1</sub>, …, τ<sub>n</sub>),  τ<sub>i</sub> = Rollout(s<sub>i</sub>, x<sub>i</sub>)</span>
+            <p>Der <b>Defekt</b> <span class="en">(defect)</span> ist der Abstand zwischen dem Endzustand eines Segments und dem Startzustand des nächsten. Nur wenn alle Defekte null sind, ergeben die Segmente eine gültige Trajektorie.</p>
+            <span class="eq">Defekt(τ<sub>i</sub>, τ<sub>i+1</sub>) = ‖ Start(τ<sub>i+1</sub>) − Ende(τ<sub>i</sub>) ‖</span>
+            <p>Als harte Nebenbedingung macht das vielen Optimierern Mühe. In der Praxis wandert der Defekt als Strafe mit Gewicht <span class="m">λ</span> ins Ziel:</p>
+            <span class="eq">minimiere f(τ<sub>1</sub>, …, τ<sub>n</sub>) + λ · Σ<sub>i</sub> Defekt(τ<sub>i</sub>, τ<sub>i+1</sub>)</span>
+            <ul>
+              <li><span class="m">n = 1</span>: ein Segment, also genau das Problem aus Kapitel 4. Das heißt <b>Einfach-Shooting</b> <span class="en">(single shooting)</span>.</li>
+              <li><span class="m">n &gt; 1</span>: mehr Variablen und mehr Nebenbedingungen, aber oft leichter. Beispiel Labyrinth: Eine falsche Abzweigung am Anfang führt in eine Sackgasse. Mit Segmenten kann sich jedes Stück auf seine Region konzentrieren.</li>
+              <li>Jeder Optimierer aus Abschnitt 4.6 passt. Für Blackbox-Simulatoren gibt es eigens entwickelte direkte Verfahren.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-5-1.svg" alt="Fünf Bilder der Continuum World, Iteration 2, 4, 6, 8 und konvergiert; vier farbige Trajektoriensegmente rücken von Bild zu Bild näher zusammen, bis sie eine durchgehende Bahn vom Start zum roten Hindernis bilden" loading="lazy" style="max-width:587px"><figcaption><b>Abbildung 5.1</b> aus dem Buch: Mehrfach-Shooting mit vier Segmenten in der Continuum World, optimiert mit L-BFGS. Gleiche Farbe heißt: Diese Enden sollen sich treffen. Mit den Iterationen schließen sich die Lücken, bis eine gültige Fehlertrajektorie entsteht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: das Shooting-Ziel mit Robustheit</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Algorithmus 5.1 des Buchs in eigener Fassung. Der Vektor <span class="m">x</span> enthält alle Segmentstarts und Störfolgen hintereinander; eine systemspezifische Funktion zerlegt ihn.</p>
+<pre>def shooting_objective(x, sys, spec, lam=1.0, smooth=0.0):
+    segments = extract(sys, x)                      # [(s_i, x_i), ...]
+    pieces = [rollout(sys, s, xs) for s, xs in segments]
+    traj = concat(pieces)
+    rho = smooth_robustness(states(traj), spec, w=smooth)
+    defects = [norm(pieces[i+1][0].s - pieces[i][-1].s) for i in range(len(pieces) - 1)]
+    return rho + lam * sum(defects)</pre>
+                <p>Ist das Ergebnis eine Bahn, die zwar am Hindernis endet, deren Segmente aber nicht zusammenpassen, war <span class="m">λ</span> zu klein (Übung 5.1).</p>
+                <figure class="book"><img src="bilder/buch/ue-5-1.svg" alt="Continuum World mit vier farbigen Trajektoriensegmenten, die am roten Hindernis enden, aber Lücken zwischen den Segmenten lassen" loading="lazy" style="max-width:220px"><figcaption><b>Übung 5.1</b> aus dem Buch: Die Segmente erreichen das Hindernis, aber die gleichfarbigen Enden treffen sich nicht. Keine gültige Trajektorie; Abhilfe ist ein größeres <span class="m">λ</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Baumsuche: Auswählen und Erweitern<span class="oneline">Zwei Schritte, in die jede Baumsuche des Kapitels passt, und ein Labor zum Ausprobieren.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>Baumsuche</b> <span class="en">(tree search)</span> baut nach und nach einen Baum möglicher Trajektorien. Jeder Knoten ist ein Zustand <span class="m">s</span>, jede Kante ein Übergang, der durch eine Störung <span class="m">x</span> entsteht und dabei Beobachtung <span class="m">o</span> und Aktion <span class="m">a</span> hervorbringt. Jeder Pfad von der Wurzel zu einem Blatt ist eine gültige Trajektorie des Systems.</p>
+        <div class="cols">
+          <div class="tile"><h4>Auswählen <span class="en">(select)</span></h4><p>Einen Knoten im Baum wählen, der erweitert werden soll. Hier steckt die Heuristik, die den Baum Richtung Fehler lenkt.</p></div>
+          <div class="tile"><h4>Erweitern <span class="en">(extend)</span></h4><p>Eine Störung wählen, einen Schritt simulieren und den neuen Zustand als Kind anhängen.</p></div>
+          <div class="tile"><h4>Aufhören</h4><p>Nach einer festen Zahl Iterationen oder beim ersten Fehler. Am Ende werden alle Blätter zurück zur Wurzel verfolgt und auf Fehler geprüft.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-5-2.svg" alt="Drei Bäume nebeneinander: der aktuelle Baum aus Zustandsknoten s mit Kanten o, a, x; im mittleren Baum ist ein Knoten blau markiert; im rechten hängt an diesem Knoten ein neues Kind" loading="lazy" style="max-width:584px"><figcaption><b>Abbildung 5.2</b> aus dem Buch: eine Iteration der Baumsuche. Links der aktuelle Baum, in der Mitte der ausgewählte Knoten (blau), rechts der neue Kindknoten nach dem Erweitern. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Ein Rahmen für alle</b><p>Das Buch fasst RRT, Kostensuche wie bei <span class="m">A*</span> und Monte-Carlo-Baumsuche in genau diese zwei Schritte. Die Verfahren unterscheiden sich nur darin, <i>wie</i> sie auswählen und <i>wie</i> sie erweitern. Die Dozentin nennt das eine der schönsten Vereinheitlichungen des Buchs.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Breitensuche, Tiefensuche, Heuristik<span class="oneline">Wie viele Knoten braucht jede Strategie bis zum ersten Fehler?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigenes, vereinfachtes Modell.</b> Ein Zustand <span class="m">y</span> (etwa der Winkel eines Pendels) startet bei 0. Ein Regler holt ihn jeden Schritt halb zurück, eine Störung <span class="m">x</span> schiebt ihn:</p>
+            <span class="eq">y<sub>t+1</sub> = 0,5 · y<sub>t</sub> + x<sub>t</sub>,   x<sub>t</sub> aus b gleichmäßig verteilten Werten in [−2, 2]</span>
+            <p>Fehler heißt <span class="m">|y| ≥ L</span>. Der Baum hat Tiefe <span class="m">d</span> und Verzweigung <span class="m">b</span>. Drei Strategien fürs Auswählen, eigene Einordnung, denn Breiten- und Tiefensuche kommen im Buch nicht vor: <b>Breitensuche</b> erweitert Ebene für Ebene, <b>Tiefensuche</b> folgt zuerst der kleinsten Störung bis zur Tiefe <span class="m">d</span> und kehrt dann um, die <b>Heuristik</b> erweitert immer den Knoten mit der kleinsten Robustheit <span class="m">ρ = L − |y|</span>, also der „Entfernung zum Fehler“ aus dem Buch.</p>
+            <div class="lab" id="tree">
+              <div class="controls">
+                <label for="tree-d"><span>Tiefe <span class="m">d</span> = <output id="tree-d-out">6</output></span><input id="tree-d" type="range" min="3" max="9" step="1" value="6"></label>
+                <label for="tree-b"><span>Verzweigung <span class="m">b</span> = <output id="tree-b-out">3</output></span><input id="tree-b" type="range" min="2" max="5" step="1" value="3"></label>
+                <label for="tree-L"><span>Fehlergrenze <span class="m">L</span> = <output id="tree-L-out">3,5</output></span><input id="tree-L" type="range" min="2.5" max="4" step="0.5" value="3.5"></label>
+              </div>
+              <div class="row" role="radiogroup" aria-label="Strategie">
+                <label class="toggle" for="tree-bfs"><input type="radio" name="tree-strat" id="tree-bfs"> Breitensuche</label>
+                <label class="toggle" for="tree-dfs"><input type="radio" name="tree-strat" id="tree-dfs"> Tiefensuche</label>
+                <label class="toggle" for="tree-heur"><input type="radio" name="tree-strat" id="tree-heur" checked> Heuristik (Robustheit)</label>
+              </div>
+              <div class="fig"><svg id="tree-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zeit waagerecht, Zustand senkrecht; Zellen zeigen, wie oft die Suche dort einen Knoten anlegte, rote Bänder sind der Fehlerbereich, die rote Linie der gefundene Fehlerpfad"></svg></div>
+              <div class="readout"><div><b id="tree-n">0</b><span>Knoten erzeugt (Simulatorschritte)</span></div><div><b id="tree-depth">–</b><span>Tiefe des ersten Fehlers</span></div><div><b id="tree-exp">0</b><span>Knoten erweitert</span></div></div>
+              <p id="tree-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Breitensuche findet den flachsten Fehler, zahlt aber mit <span class="m">b<sup>k</sup></span> Knoten pro Ebene. Die Tiefensuche taucht entlang der kleinsten Störung bis zur Tiefe <span class="m">d</span> und findet den Fehler erst spät und tief, weil sie die ersten Störungen kaum variiert. Die Heuristik braucht nur ein paar Erweiterungen, weil die Robustheit sie direkt Richtung Fehlerband zieht. Mit <span class="m">L = 4</span> ist kein Fehler erreichbar, denn <span class="m">y</span> nähert sich 4 nur an; dann durchsuchen alle drei den ganzen Baum oder brechen am Budget ab.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Code: der generische Rahmen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Algorithmen 5.2 und 5.3 des Buchs in eigener Fassung. Jede konkrete Baumsuche liefert nur <code>select</code> und <code>extend</code>.</p>
+<pre>def falsify(alg, sys, spec):
+    tree = alg.init_tree(sys)                 # ein Wurzelknoten mit s ~ P_s
+    for _ in range(alg.k_max):
+        node = alg.select(sys, spec, tree)    # welchen Knoten erweitern?
+        alg.extend(sys, spec, tree, node)     # Störung wählen, step, Kind anhängen
+    return failures(tree, sys, spec)
+
+def failures(tree, sys, spec):
+    leaves = [n for n in tree if not n.children]
+    trajs = [path_to_root(leaf) for leaf in leaves]   # Kanten (s, o, a, x) rückwärts
+    return [t for t in trajs if is_failure(spec, t)]</pre>
+            <p>Der Simulator braucht dafür eine Funktion <code>step(sys, s, x)</code>, die aus einem <i>beliebigen</i> Zustand einen Schritt rechnet. Abschnitt 6 kommt darauf zurück.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Heuristische Suche: RRT und seine Verbesserungen<span class="oneline">Zielzustand ziehen, nächsten Knoten erweitern; dann Fehlerregion, Abdeckung und Kosten als Heuristiken.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Schnell erkundende Zufallsbäume</b> <span class="en">(rapidly exploring random trees, RRT)</span> stammen aus der Bewegungsplanung für Roboter. Für die Fehlersuche erkunden sie den Raum möglicher Störfolgen. Die Grundfassung aus Algorithmus 5.4 und 5.5:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Schritt</th><th>Grundfassung</th><th>Verbesserung</th></tr></thead>
+          <tbody>
+            <tr><td><b>Auswählen</b></td><td>Zielzustand <span class="m">s<sub>goal</sub></span> gleichverteilt aus dem Zustandsraum ziehen; für jeden Knoten den euklidischen Abstand zum Ziel rechnen; den nächsten Knoten nehmen</td><td>Zielzustand aus der <b>Fehlerregion</b> ziehen, oder nach <b>Abdeckung</b> oder nach <b>Kosten</b> wählen</td></tr>
+            <tr><td><b>Erweitern</b></td><td>eine Störung aus der nominalen Störverteilung ziehen, einen Schritt simulieren, Kind anhängen</td><td>m Störungen ziehen und die nehmen, deren Folgezustand dem Ziel am nächsten ist</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/bsp-5-1-rrt.svg" alt="Drei Bilder der Continuum World nach 5, 15 und 100 Iterationen; der blaue Baum wächst vom Start unten links am roten Hindernis vorbei zum grünen Ziel, mit einem Stern als Zielzustand und einem markierten Knoten" loading="lazy" style="max-width:480px"><figcaption><b>Beispiel 5.1</b> aus dem Buch: RRT in der Grundfassung nach 5, 15 und 100 Iterationen. Der Stern ist der nächste Zielzustand, der markierte Knoten wird als Nächstes erweitert. Nach 100 Iterationen: kein Fehler. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <p>Warum nicht? Die Störungen kommen aus der nominalen Verteilung, die nur kleine Abweichungen vom geplanten Weg beschreibt. Der Baum folgt deshalb dem nominalen Pfad zum grünen Ziel. Die Policy wurde ja genau dafür trainiert.</p>
+
+        <details>
+          <summary><span class="ttl">Zielheuristiken: Fehlerregion und Störung Richtung Ziel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Erweitern verbessern (Algorithmus 5.6):</b> Statt einer zufälligen Störung zieht man m Störungen aus der nominalen Verteilung, simuliert je einen Schritt und behält die Störung, deren Folgezustand dem Ziel am nächsten liegt. Größeres m: bessere Schritte, mehr Rechenzeit. Statt Stichproben geht auch ein Optimierer aus Abschnitt 4.6.</p>
+            <figure class="book"><img src="bilder/buch/fig-5-3.svg" alt="Drei Bilder: aktueller Baum mit Zielstern, ausgewählter Knoten nahe dem Stern, dann ein Fächer aus zehn grauen Probeschritten, von denen einer als neue Kante übernommen wird" loading="lazy" style="max-width:554px"><figcaption><b>Abbildung 5.3</b> aus dem Buch: eine RRT-Iteration mit <span class="m">m = 10</span>. Vom ausgewählten Knoten gehen zehn Probeschritte aus; der dem Ziel nächste wird zur neuen Kante. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Auswählen verbessern:</b> Eine <b>Fehlerregion</b> <span class="en">(failure region)</span> ist eine Menge von Zuständen, durch die jede Trajektorie zum Fehler wird. In der Continuum World ist das der rote Kreis um (4,5, 4,5) mit Radius 0,5. Zieht man die Zielzustände nur von dort, wächst der Baum Richtung Hindernis.</p>
+            <span class="eq">s<sub>goal</sub> = (4,5, 4,5) + r · (cos θ, sin θ),   r ~ U(0, 0,5),   θ ~ U(0, 2π)</span>
+            <figure class="book"><img src="bilder/buch/fig-5-4.svg" alt="Continuum World mit einem blauen Baum, der vom Start unten links fächerförmig zum roten Hindernis wächst; einige Pfade enden rot markiert im Hindernis" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.4</b> aus dem Buch: RRT mit Zielzuständen aus der Fehlerregion und <span class="m">m = 10</span>, 100 Iterationen. Die rot markierten Pfade sind gefundene Fehlertrajektorien. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note limit"><b class="h">Wo das endet</b><p>Eine Fehlerregion gibt es nur, wenn die Spezifikation allein vom Zustand abhängt. Bei zeitlichen Eigenschaften („innerhalb von zehn Schritten erreichen“) lässt sich kein einzelner Zustand als Fehler bezeichnen, außer man erweitert den Zustand um die Zeit. Und wer nur aus der Fehlerregion zieht, findet womöglich immer denselben Fehlermodus (Übung 5.3): Besser eine Verteilung, die die Region bevorzugt, aber den Rest nicht ausschließt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Abdeckungsheuristiken: Dispersion und Diskrepanz</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wer verschiedene Fehlerarten finden will, braucht verschiedenartige Trajektorien. <b>Abdeckungsmaße</b> <span class="en">(coverage metrics)</span> messen, wie gut die Knoten des Baums den Zustandsraum füllen. Im Auswahlschritt zieht man dann mehrere Kandidaten für den Zielzustand und nimmt den, der die Abdeckung am stärksten erhöht.</p>
+            <div class="cols">
+              <div class="tile"><h4>Dispersion</h4><p>Radius der größten Kugel, die in den Raum passt, ohne einen Punkt zu enthalten. Groß heißt: große Lücke, schlechte Abdeckung. Konservativ und in hohen Dimensionen schwer zu berechnen.</p></div>
+              <div class="tile"><h4>Mittlere Dispersion</h4><p>Dasselbe auf einem Gitter: für jeden Gitterpunkt der Abstand zum nächsten Punkt, gekappt beim Gitterabstand <span class="m">δ</span>, gemittelt und auf 0 bis 1 normiert. Eins minus mittlere Dispersion ist ein Abdeckungsmaß.</p></div>
+              <div class="tile"><h4>Diskrepanz</h4><p>Ein gleichmäßig gefüllter Raum hat in jedem Teilrechteck so viele Punkte, wie sein Volumenanteil erwarten lässt. Diskrepanz ist die größte Abweichung davon. Die <b>Stern-Diskrepanz</b> betrachtet nur Rechtecke mit einer Ecke im Ursprung und lässt sich mit Schranken berechnen.</p></div>
+            </div>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-5-5.svg" alt="Zwei Quadrate mit je zehn Punkten: links blaue Punkte mit einer großen leeren Kugel, rechts grüne Punkte, die den Raum gleichmäßiger füllen, mit kleinerer Kugel" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.5</b> aus dem Buch: Dispersion zweier Punktmengen. In die blaue Menge passt eine größere leere Kugel: höhere Dispersion, schlechtere Abdeckung als die grüne. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/fig-5-7.svg" alt="Quadrat mit blauen Punkten und zwei grauen Rechtecken: ein kleines Rechteck mit vielen Punkten oben, ein großes mit wenigen unten" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.7</b> aus dem Buch: Diskrepanz. Das schlimmste Rechteck ist entweder klein und voll (oben) oder groß und fast leer (unten). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-5-6.svg" alt="Links eine Punktwolke mit einer großen leeren Kugel; rechts dieselbe Punktwolke mit grauen Gitterpunkten und vielen kleinen Kreisen um die Gitterpunkte" loading="lazy" style="max-width:463px"><figcaption><b>Abbildung 5.6</b> aus dem Buch: Dispersion (links) sucht die eine größte leere Kugel; mittlere Dispersion (rechts) legt um jeden Gitterpunkt die größte Kugel, die weder Punkte noch andere Gitterpunkte enthält, und mittelt die Radien. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-5-3-abdeckung.svg" alt="Zwei Continuum-World-Bilder: links ein schmaler Baum entlang des nominalen Wegs bei zufälligen Zielen, rechts ein breiterer Baum bei Zielen nach Abdeckung" loading="lazy" style="max-width:313px"><figcaption><b>Beispiel 5.3</b> aus dem Buch: zufällige Zielzustände (links) gegen Zielzustände nach mittlerer Dispersion (rechts). Der Baum rechts ist breiter und deckt mehr Zustandsraum ab. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Wann aufhören?</b> Die Abdeckung selbst taugt nicht als Stoppkriterium, weil nicht jeder Zustand erreichbar ist und die Kurve unter 1 stehen bleibt. Stattdessen das <b>Wachstum</b>: der Zuwachs an Abdeckung pro neuem Knoten. Ist er klein, ändert sich der Baum kaum noch. Eine Garantie ist das nicht; selten erreichbare Regionen können unerkundet bleiben.</p>
+            <span class="eq">Wachstum = (Abdeckung(V′) − Abdeckung(V)) / (#V′ − #V)</span>
+            <figure class="book"><img src="bilder/buch/fig-5-11.svg" alt="Kurve der Abdeckung nach mittlerer Dispersion über 300 Iterationen; sie steigt schnell und flacht bei etwa 0,6 ab" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.11</b> aus dem Buch: Abdeckung über die Iterationen von RRT in der Continuum World. Obwohl jeder Zustand erreichbar ist, bleibt die Kurve deutlich unter 1: Manche Zustände sind unter der nominalen Störverteilung extrem unwahrscheinlich. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: die drei Maße</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für eine Punktmenge <span class="m">V</span> im beschränkten Raum <span class="m">S</span>:</p>
+                <span class="eq">Dispersion = sup<sub>s ∈ S</sub> min<sub>s<sub>i</sub> ∈ V</sub> ‖ s − s<sub>i</sub> ‖</span>
+                <p>Das Supremum erlaubt Lösungen, bei denen die Kugel einen Punkt nur berührt. Auf einem Gitter aus <span class="m">n</span> Punkten mit Abstand <span class="m">δ</span>, wobei <span class="m">d<sub>j</sub>(V)</span> der Abstand vom j-ten Gitterpunkt zum nächsten Punkt in <span class="m">V</span> ist:</p>
+                <span class="eq">mittlere Dispersion = (1/n) · Σ<sub>j</sub> min(d<sub>j</sub>(V), δ) / δ</span>
+                <ul>
+                  <li>Liegt auf jedem Gitterpunkt ein Punkt aus <span class="m">V</span>, ist die mittlere Dispersion 0 und die Abdeckung 1.</li>
+                  <li>Ein feineres Gitter schätzt genauer und kostet mehr.</li>
+                  <li>Übung 5.4: Ein neuer Punkt ändert das Maß nur, wenn er für irgendeinen Gitterpunkt der nächste wird.</li>
+                </ul>
+                <figure class="book"><img src="bilder/buch/ue-5-4.svg" alt="Gitter aus grauen Punkten mit blauen Punkten und Kreisen; ein lila Punkt liegt nahe bei einem blauen, ein orangefarbener Punkt nahe dem Gitterpunkt unten rechts" loading="lazy" style="max-width:226px"><figcaption><b>Übung 5.4</b> aus dem Buch: Der lila Punkt ändert nichts, weil kein Gitterpunkt ihm am nächsten liegt. Der orangefarbene Punkt verkürzt den Abstand für den Gitterpunkt unten rechts und senkt die mittlere Dispersion. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                <p>Diskrepanz vergleicht Punktanteil und Volumenanteil über alle achsenparallelen Rechtecke <span class="m">H</span>:</p>
+                <span class="eq">Diskrepanz = sup<sub>H ⊆ S</sub> | #(V ∩ H) / #V − vol(H) / vol(S) |</span>
+                <p>Sie geht gegen 1, wenn alle Punkte übereinanderliegen, und gegen 0, wenn jedes Rechteck seinen Anteil hat. Die Stern-Diskrepanz nimmt nur Rechtecke mit einer Ecke im Ursprung des Einheitswürfels. Das Buch rechnet obere und untere Schranken, indem es den Würfel in Teilrechtecke <span class="m">h</span> zerlegt und für jedes die Rechtecke <span class="m">h<sup>+</sup></span> und <span class="m">h<sup>−</sup></span> betrachtet. Je feiner die Zerlegung, desto enger die Schranken.</p>
+                <div class="cols">
+                  <figure class="book"><img src="bilder/buch/fig-5-8.svg" alt="Gitter mit einem markierten Teilrechteck h, dem größeren Rechteck h plus vom Ursprung bis zur fernen Ecke und dem kleineren Rechteck h minus bis zur nahen Ecke" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.8</b> aus dem Buch: Zum Teilrechteck <span class="m">h</span> gehören <span class="m">h<sup>+</sup></span> (vom Ursprung bis zur fernen Ecke) und <span class="m">h<sup>−</sup></span> (bis zur nahen Ecke). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                  <figure class="book"><img src="bilder/buch/fig-5-9.svg" alt="Diagramm der Stern-Diskrepanz über der Gitterauflösung 20 bis 100; je zwei Kurven für die blaue und die grüne Punktmenge nähern sich einander an, die grünen liegen tiefer" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.9</b> aus dem Buch: obere und untere Schranke der Stern-Diskrepanz für die Mengen aus Abbildung 5.5. Mit feinerem Gitter schließen sich die Schranken; die grüne Menge hat die kleinere Diskrepanz. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                </div>
+                <figure class="book"><img src="bilder/buch/fig-5-10.svg" alt="Zwei Continuum-World-Bilder mit Baum und Gitterpunkten; die Gitterpunkte sind nach Abdeckungsgewinn eingefärbt, links glatt verlaufend für mittlere Dispersion, rechts fleckig für Stern-Diskrepanz, je mit einem Stern am gewählten Ziel" loading="lazy" style="max-width:460px"><figcaption><b>Abbildung 5.10</b> aus dem Buch: Kandidaten für den nächsten Zielzustand, eingefärbt nach dem Abdeckungsgewinn (dunkler ist mehr). Links mittlere Dispersion, rechts die untere Schranke der Stern-Diskrepanz, die wegen des Worst-Case-Rechtecks weniger glatt ist. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Alternative Ziele: kürzester und wahrscheinlichster Fehler</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wie in Kapitel 4 will man oft nicht irgendeinen Fehler, sondern den kürzesten oder den wahrscheinlichsten. Dafür ersetzt man im Auswahlschritt den bloßen Abstand durch ein Ziel aus zwei Teilen (Algorithmus 5.9):</p>
+            <span class="eq">Ziel(Knoten) = Kosten(Pfad von der Wurzel bis zum Knoten) + h(Knoten, s<sub>goal</sub>)</span>
+            <p>Die Kosten eines Pfads sind die Summe der Kosten <span class="m">c</span> seiner Knoten; <span class="m">c</span> bewertet den Übergang vom Elternknoten. Die Restkosten bis zum Ziel kennt niemand, sonst wäre das Problem gelöst. Also schätzt sie eine <b>Heuristik</b> <span class="m">h</span>, etwa die Luftlinie. Erweitert wird der Knoten mit dem kleinsten Ziel. Alle Kosten müssen positiv sein, sonst könnte die Suche in Schleifen ewig „billiger“ werden und endet nie.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Gesucht</th><th>Kosten <span class="m">c</span></th><th>Heuristik <span class="m">h</span></th></tr></thead>
+              <tbody>
+                <tr><td><b>Kürzester Fehlerweg</b></td><td>Abstand zwischen Knoten und Elternknoten</td><td>Luftlinie zum Ziel</td></tr>
+                <tr><td><b>Wahrscheinlichster Fehler</b></td><td>negative Log-Likelihood der Störung, plus eine Konstante (die höchste mögliche Log-Likelihood), damit <span class="m">c &gt; 0</span></td><td>Abstand zum Ziel als Ersatz: längere Wege häufen mehr unwahrscheinliche Störungen an; ein Skalierungsfaktor gleicht Kosten und Heuristik ab</td></tr>
+              </tbody>
+            </table></div>
+            <figure class="slide"><img src="bilder/folien/kapitel-05/folie-038.webp" alt="Folie: Kostenfunktion c = bisherige Kosten + Restkosten, mit dem Hinweis, dass man die Restkosten nicht kennt und sie mit einer Heuristik h schätzen muss; daneben die Continuum World mit Baum und Zielstern" loading="lazy"><figcaption><b>Folie 38</b>: die Kostenfunktion aus bisherigen Kosten und Restkosten. Kennte man die Restkosten, wäre das Problem schon gelöst; also eine Heuristik <span class="m">h</span>. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-5-12.svg" alt="Continuum World mit drei Pfaden vom Start zum Hindernis: der nominale Pfad, ein roter wahrscheinlichster Fehlerpfad, der dem nominalen lange folgt, und ein kürzester Fehlerpfad, der direkt zum Hindernis läuft" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.12</b> aus dem Buch: nominaler Pfad, kürzester Fehlerweg und wahrscheinlichster Fehler, gefunden mit RRT. Der wahrscheinlichste bleibt lange beim nominalen Pfad und biegt erst spät zum Hindernis ab. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Wann daraus <span class="m">A*</span> wird</b><p>Algorithmus 5.9 findet meist einen günstigen Pfad, aber ohne Garantie. Sind Zustands- und Störungsraum <b>diskret</b> und ist die Heuristik <b>zulässig</b> <span class="en">(admissible)</span>, überschätzt sie also die Restkosten nie, dann ist das Verfahren die Suche <span class="m">A*</span> und findet den optimalen Pfad. In der Gitterwelt ist die Luftlinie zulässig: Zwischen Zellen läuft man nie kürzer als die Gerade.</p></div>
+            <figure class="slide"><img src="bilder/folien/kapitel-05/folie-046.webp" alt="Folie: Ist die Heuristik zulässig und sind Zustände und Störungen diskret, wird das Verfahren zur A*-Suche; eine Gitterwelt zeigt die Luftlinie von einer Zelle zum roten Hindernis neben dem tatsächlichen Treppenweg" loading="lazy"><figcaption><b>Folie 46</b>: die Bedingung für <span class="m">A*</span>. In der Gitterwelt ist die Luftlinie nie länger als der tatsächliche Weg zwischen den Zellen, also zulässig. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-5-4-gitterwelt.svg" alt="Zwei Zeilen mit je drei Gitterwelten nach 10 und 25 Iterationen und konvergiert; oben wächst ein Suchbaum direkt zum roten Hindernis, unten folgt er lange dem grau hinterlegten nominalen Pfad" loading="lazy" style="max-width:486px"><figcaption><b>Beispiel 5.4</b> aus dem Buch: <span class="m">A*</span> in der Gitterwelt. Oben der kürzeste Fehlerweg, unten der wahrscheinlichste, der dem grau markierten nominalen Pfad lange folgt. Für den wahrscheinlichsten Fehler ist die Likelihood einer geraden Linie mit der jeweils wahrscheinlichsten Störung eine zulässige Heuristik. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: Kosten über den Baum sammeln</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>def cost_objectives(tree, s_goal, c=distance_c, h=distance_h):
+    cost = {tree[0]: 0.0}
+    queue = [tree[0]]
+    while queue:                              # Breitendurchlauf von der Wurzel
+        node = queue.pop(0)
+        for child in node.children:
+            cost[child] = cost[node] + c(child)
+            queue.append(child)
+    return [cost[n] + h(n, s_goal) for n in tree]
+
+distance_c = lambda n: norm(n.parent.state - n.state)
+distance_h = lambda n, s_goal: norm(s_goal - n.state)</pre>
+                <p>Für den wahrscheinlichsten Fehler ersetzt man <code>distance_c</code> durch <span class="m">K − log p(x)</span> mit einer Konstante <span class="m">K</span>, die alle Kosten positiv hält. Das Buch nennt das eine vereinfachte Form von RRT*.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Monte-Carlo-Baumsuche<span class="oneline">Erkunden oder ausnutzen? Wertschätzung Q, Besuchszahl N und eine untere Vertrauensschranke entscheiden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Monte-Carlo-Baumsuche</b> <span class="en">(Monte Carlo tree search, MCTS)</span> hält für jeden Knoten zwei Zahlen: eine Wertschätzung <span class="m">Q(s, x)</span>, das erwartete Ziel, wenn man von <span class="m">s</span> aus die Störung <span class="m">x</span> nimmt, und die Besuchszahl <span class="m">N(s)</span>. Klein ist gut, denn das Ziel wird minimiert. Der Baum wächst dorthin, wo es vielversprechend aussieht, probiert aber auch wenig besuchte Zweige.</p>
+        <div class="cols">
+          <div class="tile"><h4>Auswählen</h4><p>Von der Wurzel abwärts. Hat ein Knoten höchstens <span class="m">k·N<sup>α</sup></span> Kinder, wird er erweitert (<b>progressive Verbreiterung</b>). Sonst geht es zum Kind mit der kleinsten unteren Vertrauensschranke.</p></div>
+          <div class="tile"><h4>Erweitern</h4><p>Störung ziehen, einen Schritt simulieren, den Wert des neuen Knotens schätzen (etwa mit Rollouts und ihrer Robustheit) und anhängen.</p></div>
+          <div class="tile"><h4>Zurückmelden</h4><p>Auf dem Weg zur Wurzel jede Besuchszahl erhöhen und jedes <span class="m">Q</span> als gleitenden Mittelwert nachführen.</p></div>
+        </div>
+        <span class="eq">LCB(s, x) = Q(s, x) − c · √( log N(s) / N(s, x) )</span>
+        <p>Der erste Term <b>nutzt aus</b>, was man weiß. Der zweite ist der <b>Erkundungsbonus</b>: groß für Kinder, die selten besucht wurden. Die Konstante <span class="m">c</span> regelt das Gewicht; mehr <span class="m">c</span> heißt mehr Erkundung. Weil Störungen stetig sind, gäbe es ohne progressive Verbreiterung unendlich viele Kinder; <span class="m">k</span> und <span class="m">α</span> (in der Vorlesung als Startwerte 2 und 0,5 genannt) begrenzen, wie breit der Baum wird, bevor er tiefer geht.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-05/folie-054.webp" alt="Folie: Auswahlschritt der Monte-Carlo-Baumsuche als Entscheidung: Ist die Zahl der Kinder höchstens k mal N hoch alpha, wird der Knoten erweitert, sonst geht es zum Kind mit der kleinsten unteren Vertrauensschranke; daneben ein Baum in der Continuum World mit N und Q an jedem Knoten" loading="lazy"><figcaption><b>Folie 54</b>: der Auswahlschritt als Weiche. Ja: erweitern. Nein: zum Kind mit der kleinsten LCB und dort neu entscheiden. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-05/folie-056.webp" alt="Folie: die Formel der unteren Vertrauensschranke Q des Kindes minus c mal Wurzel aus log N durch N des Kindes, mit den Beschriftungen Ausnutzung, Erkundung und Erkundungsbonus" loading="lazy"><figcaption><b>Folie 56</b>: die untere Vertrauensschranke, zerlegt in Ausnutzung und Erkundungsbonus. In AA228 steht dort ein Plus, weil dort maximiert wird. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-5-13.svg" alt="Drei Continuum-World-Bilder nach 100 und 200 Iterationen und beim gefundenen Fehler; der blaue Baum wird zum roten Hindernis hin dichter und dunkler, ein roter Pfad endet im Hindernis" loading="lazy" style="max-width:556px"><figcaption><b>Abbildung 5.13</b> aus dem Buch: MCTS in der Continuum World. Dunklere Knoten wurden öfter besucht. Der Wert jedes neuen Knotens kommt aus 10 Rollouts der Tiefe 10; nach 258 Iterationen ist der rote Fehlerpfad gefunden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: MCTS-Miniatur<span class="oneline">Fünf Störungen an der Wurzel, verrauschte Rollouts: Wohin gehen die Besuche?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigenes, vereinfachtes Modell.</b> An der Wurzel stehen fünf Störungen zur Wahl, ein Stoß von −2 bis +2. Jeder Besuch macht einen Rollout, dessen Robustheit um einen wahren Mittelwert streut (Streuung <span class="m">σ</span>); ein Rollout mit Robustheit unter 0 ist ein gefundener Fehler. Die Auswahl folgt der unteren Vertrauensschranke, <span class="m">Q</span> ist der gleitende Mittelwert der Rollouts. Die wahren Mittelwerte kennt der Algorithmus nicht; im Bild stehen sie als graue Striche.</p>
+            <div class="lab" id="mcts">
+              <div class="controls">
+                <label for="mcts-n"><span>Iterationen = <output id="mcts-n-out">100</output></span><input id="mcts-n" type="range" min="10" max="500" step="10" value="100"></label>
+                <label for="mcts-c"><span>Erkundungskonstante <span class="m">c</span> = <output id="mcts-c-out">1,0</output></span><input id="mcts-c" type="range" min="0" max="4" step="0.1" value="1"></label>
+                <label for="mcts-s"><span>Streuung der Rollouts <span class="m">σ</span> = <output id="mcts-s-out">0,5</output></span><input id="mcts-s" type="range" min="0.1" max="2" step="0.1" value="0.5"></label>
+              </div>
+              <div class="row"><button type="button" id="mcts-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="mcts-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Fünf Balken für die Besuchszahlen der fünf Störungen, darüber die Wertschätzung Q, graue Striche für die wahren Mittelwerte"></svg></div>
+              <div class="readout"><div><b id="mcts-best">0 %</b><span>Besuche bei der wahren schlechtesten Störung</span></div><div><b id="mcts-fail">0</b><span>Fehler gefunden (Rollouts mit <span class="m">ρ &lt; 0</span>)</span></div><div><b id="mcts-first">–</b><span>erster Fehler bei Iteration</span></div></div>
+              <p id="mcts-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">c = 0</span> nutzt die Suche nur aus und bleibt bei der Störung hängen, die in den ersten Rollouts zufällig gut aussah; ein paar Mal „Neu würfeln“ zeigt, wie oft das die falsche ist. Mit großem <span class="m">c</span> verteilen sich die Besuche fast gleichmäßig, wie eine Breitensuche, und die schlechteste Störung bekommt nur ein Fünftel. Dazwischen liegt der Bereich, in dem MCTS die schlechteste Störung findet und trotzdem die anderen im Blick behält. Mehr Streuung braucht mehr Erkundung.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Zahlenbeispiel: Übung 5.7 nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Knoten wurde 10-mal besucht und hat zwei Kinder: das erste 7-mal besucht mit <span class="m">Q = 3</span>, das zweite 3-mal mit <span class="m">Q = 5</span>. Mit <span class="m">c = 1</span>:</p>
+            <span class="eq">LCB<sub>1</sub> = 3 − 1 · √(ln 10 / 7) = 3 − 0,574 ≈ 2,43</span>
+            <span class="eq">LCB<sub>2</sub> = 5 − 1 · √(ln 10 / 3) = 5 − 0,876 ≈ 4,12</span>
+            <p>Es geht zum ersten Kind: öfter besucht, aber besser bewertet. Das ist Ausnutzung. Mit <span class="m">c = 10</span>:</p>
+            <span class="eq">LCB<sub>1</sub> = 3 − 5,74 ≈ −2,74,   LCB<sub>2</sub> = 5 − 8,76 ≈ −3,76</span>
+            <p>Jetzt gewinnt das zweite Kind, obwohl sein <span class="m">Q</span> schlechter ist: Erkundung. Die Zahlen stimmen mit der Buchlösung überein.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Progressive Verbreiterung, Stochastik und Adaptive Stress Testing</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b><span class="m">α</span> lesen:</b> Übung 5.6 zeigt zwei MCTS-Läufe mit gleichen Parametern bis auf <span class="m">α</span>. Größeres <span class="m">α</span> verlangt mehr Kinder, bevor der Baum tiefer geht, also mehr Kinder pro Knoten.</p>
+            <figure class="book"><img src="bilder/buch/ue-5-6.svg" alt="Zwei Continuum-World-Bilder mit MCTS-Bäumen nach 150 Schritten; der rechte Baum hat deutlich mehr Kinder pro Knoten und ist breiter" loading="lazy" style="max-width:388px"><figcaption><b>Übung 5.6</b> aus dem Buch: Der rechte Lauf hat mehr Kinder pro Knoten, also das größere <span class="m">α</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Stochastische Simulatoren:</b> Alle Baumsuchen bis hier nehmen an, dass dieselbe Störung aus demselben Zustand immer denselben Folgezustand ergibt. Hat der Simulator eigenen Zufall, den man nicht steuern kann, hilft die <b>doppelte progressive Verbreiterung</b>: die Verbreiterungsregel gilt dann für die Störungen und für die Folgezustände.</p>
+            <p><b>Adaptive Stress Testing:</b> Sucht man mit MCTS oder Verstärkendem Lernen gezielt den wahrscheinlichsten Fehler, heißt das Verfahren in der Literatur so. Es stammt aus der Gruppe von Michael Kochenderfer.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-05/folie-072.webp" alt="Folie mit dem Satz: Die Suche nach dem wahrscheinlichsten Fehler mit MCTS oder Verstärkendem Lernen wird oft Adaptive Stress Testing genannt" loading="lazy"><figcaption><b>Folie 72</b>: MCTS oder Verstärkendes Lernen mit dem Ziel „wahrscheinlichster Fehler“ heißt Adaptive Stress Testing. <span class="src">Quelle: Lecture 07 (S. Katz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: Auswählen, Erweitern, Zurückmelden</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>def select(alg, tree):
+    node = tree[0]
+    while len(node.children) &gt; alg.k * node.N ** alg.alpha:    # genug Kinder: tiefer
+        node = min(node.children,
+                   key=lambda ch: ch.Q - alg.c * sqrt(log(node.N) / ch.N))
+    return node
+
+def extend(alg, sys, spec, tree, node):
+    x = alg.select_disturbance(sys, node)
+    o, a, s_next = step(sys, node.state, x)
+    q = alg.estimate_value(sys, spec, s_next)      # z. B. mittlere Robustheit aus Rollouts
+    child = Node(s_next, parent=node, edge=(o, a, x), N=1, Q=q)
+    node.children.append(child); tree.append(child)
+    while node is not None:                        # zurückmelden bis zur Wurzel
+        node.N += 1
+        node.Q += (q - node.Q) / node.N
+        q, node = node.Q, node.parent</pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Verstärkendes Lernen: ein Gegenspieler lernt<span class="oneline">Statt einen Baum zu bauen, lernt ein Agent eine Policy, die das System aus jedem Zustand zu Fall bringt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Verstärkendes Lernen</b> <span class="en">(reinforcement learning, RL)</span> trainiert einen Agenten, der mit einer Umgebung interagiert. Hier ist die Umgebung das zu prüfende System, und der Agent soll es zum Scheitern bringen. Damit er nicht mit dem Agenten <i>im</i> System verwechselt wird, heißt er <b>Gegenspieler</b> <span class="en">(adversary)</span>.</p>
+        <figure class="book"><img src="bilder/buch/fig-5-14.svg" alt="Zwei Kästen System und Gegenspieler in einem Kreislauf: vom Gegenspieler geht die Störung x zum System, vom System die Belohnung r zurück" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 5.14</b> aus dem Buch: der Regelkreis. Der Gegenspieler wählt in jedem Schritt eine Störung <span class="m">x</span>, das System antwortet mit einer Belohnung <span class="m">r</span>, die am Fehlerziel hängt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <ul>
+          <li><b>Episode:</b> eine Folge von Schritten ab einem Startzustand. Über viele Episoden lernt der Gegenspieler eine Policy <span class="m">π<sub>adv</sub>(s)</span>, die Zuständen Störungen zuordnet.</li>
+          <li><b>Erkunden und Ausnutzen</b> wie bei MCTS: am Anfang viel probieren, später die Störungen wählen, die zum Fehler führen. Stichprobeneffiziente Algorithmen brauchen wenige Episoden; man nimmt sie fertig aus Bibliotheken.</li>
+          <li><b>Verallgemeinerung:</b> Shooting und Baumsuche brauchen einen festen Startzustand. Die gelernte Policy gilt im ganzen Zustandsraum, also kann man von jedem Startzustand aus einen Rollout machen und Fehler suchen.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/bsp-5-5-rl.svg" alt="Drei Continuum-World-Bilder nach 5000, 30 000 und 50 000 Episoden; viele blaue Rollouts aus verschiedenen Startzuständen, von denen mit dem Training immer mehr rot ins Hindernis führen" loading="lazy" style="max-width:480px"><figcaption><b>Beispiel 5.5</b> aus dem Buch: Rollouts der Gegenspieler-Policy aus vielen Startzuständen nach 5000, 30 000 und 50 000 Trainingsepisoden mit PPO. Rote Rollouts sind Fehler; nach 50 000 Episoden findet der Gegenspieler sie aus fast jedem Startzustand. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Die Belohnung bauen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Im Buchbeispiel bekommt der Gegenspieler pro Schritt die Abnahme der Robustheit und einen großen Bonus, wenn der Folgezustand im Hindernis liegt:</p>
+            <span class="eq">r = ρ(s) − ρ(s′) + 10 · [ ‖ s′ − (4,5, 4,5) ‖ &lt; 0,5 ]</span>
+            <p>Der Startzustand wird gleichverteilt aus dem ganzen Raum gezogen, damit die Policy überall gilt. Die Schrittfunktion ist deterministisch, der Zufall steckt nur in der Policy.</p>
+<pre>def interact(s, x):
+    _, _, s_next = step(cw, s, Disturbance(0, x, 0))   # nur die Umgebung wird gestört
+    r = robustness(s, spec) - robustness(s_next, spec)
+    if norm(s_next - [4.5, 4.5]) &lt; 0.5:
+        r += 10.0
+    return s_next, r</pre>
+            <div class="note limit"><b class="h">Reward-Design ist Modellbau</b><p>Robustheitsabnahme pro Schritt ist nur eine Wahl. Wer die Likelihood der Störung in die Belohnung nimmt, sucht den wahrscheinlichsten Fehler (Adaptive Stress Testing). Wer sie vergisst, bekommt Fehler durch absurde Störungen, wie in Kapitel 4 beim nackten Robustheitsziel.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Was der Simulator können muss<span class="oneline">Rollout, Episode oder Einzelschritt aus beliebigem Zustand: Der Simulator entscheidet, welches Verfahren geht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Welches Falsifikationsverfahren man wählen kann, hängt davon ab, was der Simulator zulässt. Manche kommerziellen Simulatoren zeigen ihr Modell nicht, manche lassen sich nicht in einen beliebigen Zustand setzen. Abbildung 5.15 ordnet die Verfahren aus Kapitel 4 und 5 nach ihren Anforderungen.</p>
+        <figure class="book"><img src="bilder/buch/fig-5-15.svg" alt="Tabelle mit vier Zeilen: Blackbox-Rollout für direktes Ziehen, Fuzzing, direkte und Populationsverfahren; Whitebox-Rollout für Verfahren erster und zweiter Ordnung; Episode für Verstärkendes Lernen; Einzelschritt für Baumsuche und Mehrfach-Shooting; blaue Variablen steuert der Nutzer, graue sieht er nicht" loading="lazy" style="max-width:760px"><figcaption><b>Abbildung 5.15</b> aus dem Buch: Simulator-Anforderungen der Verfahrensfamilien. Blau sind Größen, die der Nutzer steuert, grau ist, was er nicht sieht. Die ersten beiden Zeilen gehören zu Kapitel 4, die letzten beiden zu diesem Kapitel. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Der Simulator kann …</th><th>Verfahren</th><th>Was er dafür annehmen muss</th></tr></thead>
+          <tbody>
+            <tr><td><b>Blackbox-Rollout</b></td><td>direktes Ziehen, Fuzzing, direkte Verfahren, Populationsverfahren</td><td>Startzustand <span class="m">s</span> und Störvektor <span class="m">x</span>, liefert nur <span class="m">f(τ)</span></td></tr>
+            <tr><td><b>Whitebox-Rollout</b></td><td>Verfahren erster und zweiter Ordnung</td><td>wie oben, aber das innere Modell ist sichtbar: Gradienten und Hessematrizen</td></tr>
+            <tr><td><b>Episode</b></td><td>Verstärkendes Lernen</td><td>Startzustand setzen, dann Schritt für Schritt: Folgezustand und Belohnung sehen, nächste Störung wählen</td></tr>
+            <tr><td><b>Einzelschritt aus beliebigem Zustand</b></td><td>Baumsuche, Mehrfach-Shooting</td><td>aus jedem <span class="m">s</span> mit Störung <span class="m">x</span> einen Schritt zu <span class="m">s′</span> rechnen; bei Kostensuche zusätzlich die Kosten <span class="m">c</span> des Schritts</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Übung 5.8 als Faustregel</b><p>Ein Simulator für die Kollisionsvermeidung zweier Flugzeuge: Man kann den Startzustand wählen, während des Laufs den Zustand sehen und das Sensorrauschen für den nächsten Schritt setzen. Aber die Gleichungen bleiben verborgen, und ein beliebiger Zustand lässt sich nicht einstellen. Dann bleiben Zeile 1 und 3: direktes Ziehen, Fuzzing, direkte und Populationsverfahren, Verstärkendes Lernen. Baumsuche, Shooting und Gradientenverfahren fallen aus.</p></div>
+        <div class="note robot"><b class="h">Für Robotersimulatoren</b><p>MuJoCo, Isaac und ähnliche Physiksimulatoren können den vollständigen Zustand setzen und zurücksetzen, also ist Baumsuche möglich. Ein Hardware-in-the-Loop-Aufbau oder ein Simulator mit internem Zufall (Kontaktlöser mit Warmstart, Renderer mit Rauschen) kann das oft nicht; dann bleiben Episoden und Rollouts, oder MCTS mit doppelter progressiver Verbreiterung. Eigene Einordnung.</p></div>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Heuristiken brauchen Fachwissen</b><p>Abstand zum Ziel, Fehlerregion, Luftlinie: In der Continuum World ist alles klar. Michael Kochenderfer merkt in der Vorlesung an, dass viele Domänen keinen natürlichen Abstand haben. Bei zeitlichen Eigenschaften gibt es nicht einmal eine Fehlerregion. Dann muss die Heuristik von Hand entworfen werden, und das Buch sagt nicht, wie.</p></div>
+    <div class="note limit"><b class="h">Kein Fehler gefunden heißt nichts</b><p>RRT nach 100 Iterationen ohne Fehler, Abdeckungswachstum nahe null, MCTS ohne roten Pfad: Keines dieser Ergebnisse ist ein Beleg für Sicherheit. Garantien gibt nur <span class="m">A*</span> für den optimalen Pfad, und nur bei diskreten Räumen und zulässiger Heuristik.</p></div>
+    <div class="note limit"><b class="h">Viele Stellschrauben</b><p><span class="m">λ</span> beim Shooting, m Probeschritte, <span class="m">k</span>, <span class="m">α</span> und <span class="m">c</span> bei MCTS, die Konstante für positive Kosten, die Belohnung beim RL. Die Vorlesung empfiehlt: ausprobieren, den Baum anschauen, nachstellen. Ein Verfahren, das die Werte selbst wählt, fehlt.</p></div>
+    <div class="note limit"><b class="h">Jede Erweiterung kostet einen Simulatorschritt</b><p>MCTS schätzt den Wert jedes neuen Knotens im Buchbeispiel mit 10 Rollouts der Tiefe 10, also 100 Schritte pro Erweiterung. RL brauchte 50 000 Episoden. Bei einem Physiksimulator mit Kontakt ist das der Engpass.</p></div>
+    <div class="note limit"><b class="h">Deterministische Übergänge vorausgesetzt</b><p>Baumsuche nimmt an, dass Zustand plus Störung den Folgezustand festlegen. Simulatoren mit eigenem Zufall brauchen doppelte progressive Verbreiterung, und dann wird jeder Knoten zu einer Verteilung über Folgezustände.</p></div>
+    <div class="note limit"><b class="h">Der Gegenspieler findet auch Simulatorfehler</b><p>Ein RL-Gegenspieler optimiert gegen alles, was Belohnung bringt, auch gegen numerische Schwächen des Simulators. Ob ein gefundener „Fehler“ im System oder im Modell liegt, muss man prüfen (Kapitel 2). Die Übersicht „No Free Checker“ nennt das Spiel gegen den Prüfer als Grund, warum Bewertungen auf nicht gegnerischen Daten zu optimistisch sind.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, dazu die Übersichtsarbeit <a href="https://arxiv.org/abs/2309.05837">„The Safety Filter“</a> von Hsu, Hu und Fisac.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 5</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wozu der Suchbaum?</b></td><td>Um die schlimmste Störfolge zu finden: Knoten sind Zustände, Kanten Störungen</td><td>Um sichere Bewegungen zu planen: dieselben Baum- und Stichprobenplaner (RRT stammt aus der Robotik), nur sucht der Planer die beste Steuerfolge</td><td>Sicherheit als Spiel zwischen Regler und Störung; der Störspieler ist der Gegenspieler dieses Kapitels, nur geschlossen gerechnet statt gesucht</td></tr>
+        <tr><td><b>Wer ist der Gegenspieler?</b></td><td>Ein gelernter Agent oder eine Heuristik, der Störungen wählt</td><td>Beschränkte Störmengen, gegen die der Regler robust sein muss (Lektion 2 und 3 in Teil II)</td><td>Der Worst-Case-Spieler in der Hamilton-Jacobi-Erreichbarkeit; „Gameplay-Filter“ simulieren ihn laut „No Free Checker“ ausdrücklich gegen die Rückfall-Policy</td></tr>
+        <tr><td><b>Was ist das Ergebnis?</b></td><td>Fehlertrajektorien, mit Glück die wahrscheinlichsten</td><td>Ein Regler oder Plan mit Garantie innerhalb der Annahmen</td><td>Eine Wertfunktion, die sagt, wo der Störspieler gewinnt</td></tr>
+        <tr><td><b>Was muss der Simulator können?</b></td><td>Schritt aus beliebigem Zustand (Baumsuche) oder Episoden (RL)</td><td>Ein Modell für Vorhersage und Regelung, oft als Gleichung statt als Simulator</td><td>Dynamik mit Störschranken, später gelernte Modelle im latenten Raum</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Die Zuordnung der Kursinhalte ist eine eigene Einordnung aus Kursseiten und Übersichtsarbeiten, keine Aussage der Quellen über das jeweils andere Fach.</p>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Derselbe Baum, anderes Vorzeichen</b><p>Planung über die Zeit teilt sich die Suchbäume mit der Fehlersuche. In Teil II (Lektion 6) sucht ein Planer über einen Horizont die Steuerfolge, die Ziel und Sicherheitsnebenbedingung erfüllt; hier sucht der Falsifikator über denselben Horizont die Störfolge, die sie bricht. Wer einen MPC-Planer hat, hat schon fast einen Falsifikator: Vorzeichen des Ziels drehen, Störung statt Steuerung als Variable.</p></div>
+        <div class="note robot"><b class="h">Der Gegenspieler ist eingebaut</b><p>Hamilton-Jacobi-Erreichbarkeit (Lektion 5) rechnet das Spiel zwischen Regler und Störung geschlossen und liefert eine Wertfunktion. Dieses Kapitel sucht denselben Störspieler mit Stichproben. Das skaliert auf Humanoide, wo die Wertfunktion nicht mehr berechenbar ist, gibt aber keine Garantie zurück.</p></div>
+        <div class="note robot"><b class="h">Falsifikation zur Laufzeit</b><p>Die Übersicht „No Free Checker“ beschreibt ausfallsichere Bewegungsplanung: Der Planer führt eine Trajektorie nur aus, solange eine zweite, abzweigende Trajektorie das Fahrzeug in einen dauerhaft sicheren Zustand bringt. Das ist eine Baumsuche der Tiefe zwei im Betrieb, mit dem Simulator als Prüfer. Die Übersicht hält außerdem fest, dass fast alle Bewertungen von Prüfern auf nicht gegnerischen Kandidaten gemessen wurden; die Suchbäume dieses Kapitels sind genau der Erzeuger gegnerischer Kandidaten.</p></div>
+        <div class="note robot"><b class="h">Abdeckung des Netzes statt des Zustandsraums</b><p>Manganaris et al. nennen Falsifikation per stochastischer Optimierung und robustheitsgeleitetem RL und ergänzen Verfahren, die die Abdeckung der Aktivierungen eines neuronalen Netzes maximieren. Die Abdeckungsmaße aus Abschnitt 3 lassen sich also auch auf den Aktivierungsraum der Policy anwenden, nicht nur auf Zustände.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Störung <span class="m">x</span> pro Schritt</b></td><td>Stoß am Rumpf, Bodenreibung, Sensorrauschen in jedem Regeltakt</td><td>Bei 1 kHz Regeltakt und 10 s ist die Störfolge zehntausendfach dimensional; Planung ist hier nicht Luxus, sondern Pflicht</td></tr>
+            <tr><td><b>Fehlerregion</b></td><td>Sturz: Schwerpunkt oder Druckpunkt außerhalb der Stützfläche, Rumpfhöhe unter Schwelle</td><td>„Aufgabe nicht in 10 s erledigt“ hat keine Region; dafür muss die Zeit in den Zustand</td></tr>
+            <tr><td><b>Robustheit als Heuristik</b></td><td>Abstand des Druckpunkts zum Rand der Stützfläche als <span class="m">ρ</span>, wie im Labor</td><td>Nicht jeder Sturz beginnt am Stützflächenrand; Gelenkgrenzen und Drehmomentgrenzen sind weitere Fehlerwege</td></tr>
+            <tr><td><b>Schritt aus beliebigem Zustand</b></td><td>MuJoCo und Isaac setzen Zustände; Baumsuche und Shooting gehen</td><td>Kontaktlöser und Regler-Puffer gehören zum Zustand, werden aber oft nicht mitgesetzt; dann ist der Schritt nicht reproduzierbar</td></tr>
+            <tr><td><b>Wertschätzung per Rollouts</b></td><td>Robustheit aus 10 Rollouts mit je 10 Schritten, parallel auf der GPU</td><td>Jede Erweiterung kostet Hunderte Physikschritte; MCTS braucht Hunderte Erweiterungen</td></tr>
+            <tr><td><b>RL-Gegenspieler</b></td><td>Lernt Stoßfolgen gegen den Laufregler und verallgemeinert über Startzustände und Gangphasen</td><td>Sucht auch Lücken im Simulator; und je besser der Laufregler, desto seltener die Belohnung</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-03.html">Lektion 3 · Sicherheitsfilter</a>: Ein Filter ist eine Policy, deren Fehler man mit den Bäumen dieses Kapitels sucht; der Gegenspieler greift den Filter an, nicht die nominale Policy. <a href="teil2-lektion-06.html">Lektion 6 · Sichere Planung</a>: Planen über die Zeit teilt sich die Suchbäume mit der Fehlersuche, nur mit der besten Steuerfolge statt der schlimmsten Störfolge als Ziel.</p></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Stoßfolgen als Suchbaum</b><p>MCTS über Stöße gegen einen Laufregler, mit der Wertschätzung aus GPU-parallelen Rollouts und der Robustheit „Druckpunkt zum Stützflächenrand“. Offen ist, welche progressive Verbreiterung bei stetigen Stößen und Gangphasen sinnvoll ist und ob der wahrscheinlichste Sturz (Adaptive Stress Testing mit Stoßverteilungen aus Menschendaten) andere Fehlerarten zeigt als der kürzeste.</p></div>
+    <div class="note idea"><b class="h">Abdeckung über Kontaktmoden</b><p>Dispersion und Diskrepanz messen Abdeckung im Zustandsraum. Für Humanoide zählt eher, welche Kontaktmoden (Fuß, Hand, Knie) und Gangphasen der Baum besucht hat. Ein Abdeckungsmaß über Kontaktmoden als Auswahlheuristik und als Stoppkriterium wäre neu.</p></div>
+    <div class="note idea"><b class="h">Gegenspieler gegen den Sicherheitsfilter</b><p>Statt der nominalen Policy den Filter aus Lektion 3 angreifen: Der RL-Gegenspieler sucht Störfolgen, bei denen der Filter eingreift und trotzdem verliert. Die Fehlerrate des Filters unter gegnerischen Störungen wäre genau die Kennzahl, die „No Free Checker“ bei fast allen Prüfern vermisst.</p></div>
+    <div class="note idea"><b class="h">Wann ist der Simulator schrittfähig?</b><p>Abschnitt 6 setzt voraus, dass der Simulator aus jedem Zustand reproduzierbar einen Schritt rechnet. Für Kontaktsimulatoren ist das nicht selbstverständlich. Eine Prüfmethode, ob ein Simulator diese Eigenschaft hat (Zustand setzen, Schritt, vergleichen), gehört vor jede Baumsuche und fehlt als Werkzeug.</p></div>
+    <div class="note idea"><b class="h">Aus dem Baum eine Garantie</b><p><span class="m">A*</span> gibt Optimalität nur diskret. Eine Diskretisierung des Humanoiden-Zustandsraums, auf der <span class="m">A*</span> den wahrscheinlichsten Sturz mit Schranke findet, würde Kapitel 5 mit der diskreten Erreichbarkeit aus Kapitel 10 verbinden.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Untere Vertrauensschranke von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Knoten wurde 20-mal besucht und hat drei Kinder: (a) 12 Besuche, <span class="m">Q = 2</span>; (b) 6 Besuche, <span class="m">Q = 1,5</span>; (c) 2 Besuche, <span class="m">Q = 4</span>. Zu welchem Kind geht MCTS bei <span class="m">c = 1</span>? Bei <span class="m">c = 3</span>? Ab welchem <span class="m">c</span> gewinnt Kind (c)? Nutze ln 20 ≈ 3,0.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <span class="eq">c = 1:  (a) 2 − √(3/12) = 1,5   (b) 1,5 − √(3/6) ≈ 0,79   (c) 4 − √(3/2) ≈ 2,78</span>
+          <span class="eq">c = 3:  (a) 2 − 1,5 = 0,5   (b) 1,5 − 2,12 ≈ −0,62   (c) 4 − 3,67 ≈ 0,33</span>
+          <p>Bei beiden <span class="m">c</span> gewinnt (b), weil es das beste <span class="m">Q</span> hat und nicht oft besucht wurde. Kind (c) gewinnt, sobald seine Schranke unter der von (b) liegt:</p>
+          <span class="eq">4 − 1,225·c &lt; 1,5 − 0,707·c   ⇒   c &gt; 2,5 / 0,518 ≈ 4,8</span>
+        </div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · RRT für das Pendel (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue RRT für das umgekehrte Pendel aus Kapitel 1 mit der Spezifikation <span class="m">|θ| ≤ π/4</span>. (1) Grundfassung: Zielzustände gleichverteilt über <span class="m">θ ∈ [−π, π]</span>, <span class="m">ω ∈ [−4, 4]</span>, Störung aus der nominalen Sensorverteilung. Zähle Fehler nach 500 Iterationen. (2) Zielzustände nur aus der Fehlerregion <span class="m">|θ| &gt; π/4</span>. (3) Zusätzlich <span class="m">m = 10</span> Probeschritte beim Erweitern. (4) Miss für jede Fassung die mittlere Dispersion der Baumknoten auf einem 20×20-Gitter. Das entspricht Übung 5.2 und 5.3 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Fassung (1) findet meist keinen Fehler, weil der Regler die kleinen nominalen Störungen ausgleicht. Fassung (2) und (3) finden Fehler, aber fast immer auf dieselbe Seite. Die Dispersion steigt von (1) nach (3), also sinkt die Abdeckung: Der Baum wird schmal. Eine Zielverteilung, die die Fehlerregion nur bevorzugt, gibt beide Kippseiten.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Simulator-Anforderungen für den Humanoiden (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Nimm den Simulations- und Prüfstand deines Humanoiden (Physiksimulator, Laufregler, gegebenenfalls Hardware-in-the-Loop). Fülle die vier Zeilen aus Abbildung 5.15 aus: Kann er Blackbox-Rollouts, Whitebox-Rollouts, Episoden, Einzelschritte aus beliebigem Zustand? Für jede Zeile: Was genau fehlt, was würde es kosten, es nachzurüsten, und welche Verfahren aus Kapitel 4 und 5 werden dadurch möglich? Entscheide am Ende, mit welchem Verfahren du Stürze unter Stößen suchen würdest, und begründe mit der Tabelle.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: Blackbox-Rollouts gehen immer. Whitebox nur, wenn der Simulator differenzierbar ist (selten mit Kontakt). Episoden gehen, sobald man Startzustände setzen kann; damit ist RL möglich. Einzelschritte aus beliebigem Zustand gehen nur, wenn auch Löser- und Reglerzustände gesetzt werden; prüfen durch Zustand setzen, Schritt, Vergleich mit dem durchgehenden Lauf. Ist das reproduzierbar, ist MCTS mit Robustheit „Druckpunkt zum Stützflächenrand“ der naheliegende Start; sonst RL-Gegenspieler über Episoden.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Planungsverfahren</td><td>planning algorithm</td><td>zerlegt die Fehlersuche in Teilprobleme entlang der Zeit</td></tr>
+        <tr><td>das Shooting-Verfahren</td><td>shooting method</td><td>optimiert über Trajektoriensegmente, die aneinanderpassen müssen</td></tr>
+        <tr><td>der Defekt</td><td>defect</td><td>Abstand zwischen Segmentende und nächstem Segmentstart</td></tr>
+        <tr><td>die Baumsuche</td><td>tree search</td><td>Knoten = Zustand, Kante = Störung; auswählen und erweitern</td></tr>
+        <tr><td>auswählen / erweitern</td><td>select / extend</td><td>die zwei Schritte jeder Baumsuche</td></tr>
+        <tr><td>schnell erkundende Zufallsbäume</td><td>rapidly exploring random trees, RRT</td><td>Zielzustand ziehen, nächsten Knoten erweitern</td></tr>
+        <tr><td>die Fehlerregion</td><td>failure region</td><td>Zustände, durch die jede Trajektorie zum Fehler wird</td></tr>
+        <tr><td>das Abdeckungsmaß</td><td>coverage metric</td><td>wie gut Punkte einen Raum füllen (Dispersion, Diskrepanz)</td></tr>
+        <tr><td>die Dispersion</td><td>dispersion</td><td>Radius der größten leeren Kugel</td></tr>
+        <tr><td>die Stern-Diskrepanz</td><td>star discrepancy</td><td>größte Abweichung zwischen Punkt- und Volumenanteil in Rechtecken am Ursprung</td></tr>
+        <tr><td>die zulässige Heuristik</td><td>admissible heuristic</td><td>überschätzt die Restkosten nie; macht aus der Kostensuche <span class="m">A*</span></td></tr>
+        <tr><td>die Monte-Carlo-Baumsuche</td><td>Monte Carlo tree search, MCTS</td><td>Baumsuche mit Wertschätzung <span class="m">Q</span> und Besuchszahl <span class="m">N</span></td></tr>
+        <tr><td>die progressive Verbreiterung</td><td>progressive widening</td><td>höchstens <span class="m">k·N<sup>α</sup></span> Kinder, dann tiefer</td></tr>
+        <tr><td>die untere Vertrauensschranke</td><td>lower confidence bound, LCB</td><td><span class="m">Q</span> minus Erkundungsbonus</td></tr>
+        <tr><td>Erkunden und Ausnutzen</td><td>exploration and exploitation</td><td>Neues probieren oder Bekanntes vertiefen</td></tr>
+        <tr><td>der Gegenspieler</td><td>adversary</td><td>RL-Agent, der Störungen wählt, um das System zu Fall zu bringen</td></tr>
+        <tr><td>die Episode</td><td>episode</td><td>Folge von Schritten ab einem Startzustand</td></tr>
+        <tr><td>Adaptive Stress Testing</td><td>adaptive stress testing</td><td>MCTS oder RL mit dem Ziel „wahrscheinlichster Fehler“</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 5 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-04.html">← Kapitel 4</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 6 · Fehlerverteilung</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 5 · Vorlesung 6 „Falsification through Planning“ ab Minute 21 (Transkript gelesen) · Folien Lecture 07 · Übersichtsarbeiten „No Free Checker“ 2026 und Manganaris et al. 2026 · Kursseiten CMU 16-883 und 16-886, Hsu-Hu-Fisac 2023. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Dein Kollege optimiert die Störfolge für ein Fahrzeug mit Tiefe 200 und drei Störgrößen pro Schritt in einem Rutsch. Nach 10 000 Auswertungen: kein Fehler. Er will die Zahl der Auswertungen verzehnfachen. Was folgt?', opts: ['Verzehnfachen reicht, weil der Optimierer auch bei 600 Dimensionen linear mit den Auswertungen besser wird', 'Die Trajektorie in Segmente zerlegen oder einen Baum bauen; 600 Zahlen auf einmal sind das Problem', 'Die Störfolge auf eine Störgröße kürzen, weil nur die erste Störgröße den Fehler auslösen kann', 'Den Rollout verkürzen, weil Fehler in den ersten 20 Schritten entstehen und der Rest Rechenzeit kostet'], a: 1, why: 'Das Denkmuster des Kapitels: Eine kleine Änderung am Anfang verschiebt das ganze Ende, und 600 Zahlen auf einmal sind für jeden Optimierer schwer. Planung zerlegt das Problem entlang der Zeit, als Segmente mit Defektstrafe oder als Baum aus Einzelschritten.' },
+  { q: 'Dein Mehrfach-Shooting liefert vier Segmente, deren letztes im Hindernis endet, aber die gleichfarbigen Enden liegen 0,8 Einheiten auseinander. Dein Kollege meldet den Fehler. Was folgt?', opts: ['Die Segmente müssen mit höherem Gewicht λ für den Defekt neu optimiert werden', 'Der Fehler zählt, weil das letzte Segment das Hindernis erreicht hat', 'Die Zahl der Segmente muss auf eins sinken, damit keine Lücken mehr entstehen', 'Der Optimierer muss gewechselt werden, weil L-BFGS keine Lücken schließen kann'], a: 0, why: 'Eine Trajektorie ist nur gültig, wenn alle Defekte null sind. Lücken von 0,8 heißen: Die Strafe war zu schwach, λ muss hoch. Das ist Übung 5.1 im Buch. Ein Segment allein wäre wieder Kapitel 4, und L-BFGS ist nicht das Problem.' },
+  { q: 'RRT läuft 100 Iterationen in der Continuum World, Zielzustände gleichverteilt, Störungen aus der nominalen Verteilung. Der Baum folgt brav dem Weg zum grünen Ziel. Was folgt?', opts: ['Den Baum auf 10 000 Iterationen laufen lassen, bis er das Hindernis irgendwann zufällig streift', 'Die nominale Störverteilung ist falsch modelliert und muss breiter werden', 'Den Regler des Systems abschalten, damit die Störungen nicht mehr ausgeglichen werden', 'Zielzustände aus der Fehlerregion ziehen und beim Erweitern Störungen Richtung Ziel nehmen'], a: 3, why: 'Die Störverteilung ist richtig; sie beschreibt nur kleine Abweichungen, und die Policy wurde trainiert, das Ziel zu erreichen. Der Baum braucht Heuristiken: Ziel aus der Fehlerregion (Auswählen) und m Probeschritte Richtung Ziel (Erweitern). Länger laufen ist Hoffnung, kein Verfahren.' },
+  { q: 'Seit du Zielzustände nur noch aus der Fehlerregion ziehst, findet RRT in jedem Lauf denselben Sturz nach rechts. Der Kollege sagt: Das System hat eben nur einen Fehlermodus. Was folgt?', opts: ['Er hat recht; ein deterministisches System kann nur auf eine Art scheitern', 'Mehr Rollout-Tiefe, weil andere Fehlermodi nur bei langen Trajektorien auftreten', 'Die Zielverteilung breiter machen oder Abdeckung in die Auswahl nehmen', 'Den Startzustand zufällig wählen, weil der Fehlermodus vom Start abhängt'], a: 2, why: 'Nur aus der Fehlerregion zu ziehen schränkt die Erkundung ein (Übung 5.3 und 5.5). Abhilfe: eine Verteilung, die die Region bevorzugt, aber nichts ausschließt, ein Abdeckungsmaß als Auswahlheuristik oder Kosten für Ähnlichkeit zu schon gefundenen Fehlern. „Nur ein Fehlermodus“ folgt aus dem Befund nicht.' },
+  { q: 'Deine Abdeckungskurve (1 minus mittlere Dispersion) steht seit 100 Iterationen bei 0,62. Der Kollege will erst bei 0,95 aufhören. Was folgt?', opts: ['Weiterlaufen lassen, weil 0,62 heißt, dass 38 % des Raums noch nie besucht wurden', 'Das Gitter verfeinern, damit die Kurve über 0,9 steigt', 'Am Wachstum statt am Wert entscheiden; 0,95 kommt womöglich nie', 'Die Dispersion durch Stern-Diskrepanz ersetzen, die bis 1 steigt'], a: 2, why: 'Nicht jeder Zustand ist unter der nominalen Störverteilung erreichbar, also bleibt die Kurve unter 1 (Abbildung 5.11). Deshalb ist das Wachstum pro neuem Knoten das Stoppkriterium, nicht der Wert. Eine Garantie liefert auch das nicht.' },
+  { q: 'Dein Kollege verspricht, mit der Kostensuche aus Algorithmus 5.9 den garantiert kürzesten Fehlerweg des Humanoiden zu finden; Zustände sind stetig, Heuristik ist die Luftlinie. Was folgt?', opts: ['Die Garantie gilt, weil die Luftlinie eine zulässige Heuristik ist', 'Die Garantie gilt nur mit Fehlerregion und m Probeschritten beim Erweitern', 'Die Garantie gilt, sobald alle Kosten positiv sind und die Suche damit sicher endet', 'Keine Garantie: A* braucht diskrete Zustände und Störungen, nicht nur Zulässigkeit'], a: 3, why: 'Zwei Bedingungen: zulässige Heuristik und diskrete Zustands- und Störräume. Erst dann ist das Verfahren A* und optimal. Bei stetigen Zuständen findet es meist einen günstigen Pfad, mehr nicht. Positive Kosten sichern nur, dass die Suche endet.' },
+  { q: 'Im Auswahlschritt von MCTS: Knoten 10-mal besucht, Kind 1 hat N = 7 und Q = 3, Kind 2 hat N = 3 und Q = 5. Mit c = 1 ging es zu Kind 1. Der Kollege setzt c = 10. Was folgt?', opts: ['Kind 1, weil Q = 3 bei jedem c kleiner bleibt als Q = 5', 'Kind 2, weil der Bonus für drei Besuche bei c = 10 den Q-Nachteil überwiegt', 'Keines; bei c = 10 wird der Knoten selbst erweitert, weil der Bonus negativ wird', 'Kind 1, weil die Wurzel aus log 10 durch 7 größer ist als aus log 10 durch 3'], a: 1, why: 'LCB = Q − c·√(ln N / N_Kind): bei c = 10 ist 3 − 5,74 = −2,74 gegen 5 − 8,76 = −3,76, also Kind 2. Großes c kauft Erkundung: Wenig besuchte Kinder bekommen einen großen Bonus, auch bei schlechterem Q. Das ist Übung 5.7 im Buch.' },
+  { q: 'Zwei MCTS-Läufe mit gleichen Parametern bis auf α: Der rechte Baum hat viel mehr Kinder pro Knoten und bleibt flach. Der Kollege meint, rechts sei c größer. Was folgt?', opts: ['Rechts ist α größer: Mehr Kinder, bevor der Baum tiefer geht', 'Rechts ist c größer, weil Erkundung immer mehr Kinder erzeugt', 'Rechts ist k kleiner, weil k die Tiefe begrenzt', 'Rechts wurde ohne Zurückmelden gerechnet, deshalb bleibt Q flach'], a: 0, why: 'Die Zahl der Kinder regelt die progressive Verbreiterung: erweitern, solange Kinder ≤ k·N^α. Größeres α verlangt mehr Kinder, bevor es tiefer geht. c wirkt erst beim Abstieg zwischen vorhandenen Kindern, nicht auf ihre Zahl (Übung 5.6).' },
+  { q: 'Dein Kollege fragt, warum du einen RL-Gegenspieler trainierst, statt MCTS vom Startzustand aus laufen zu lassen; MCTS fand den Fehler schließlich nach 258 Iterationen. Was folgt?', opts: ['MCTS findet nur Fehler, die höchstens 10 Schritte vom Start entfernt liegen', 'Der Gegenspieler lernt eine Policy über den ganzen Zustandsraum und findet Fehler aus jedem Start', 'RL braucht keinen Simulator, der Zustände setzen kann, und ist deshalb immer vorzuziehen', 'Der Gegenspieler ersetzt die Robustheit durch eine Belohnung und ist damit frei von Heuristiken'], a: 1, why: 'Shooting und Baumsuche brauchen einen festen Startzustand; der Gegenspieler lernt π_adv(s) überall und kann aus jedem Zustand einen Rollout zum Fehler machen. Der Preis: 50 000 Episoden im Buchbeispiel und eine Belohnung, die man entwerfen muss. Dass RL nur Episoden braucht, ist richtig, macht es aber nicht immer besser.' },
+  { q: 'Du willst Stürze deines Laufroboters unter Stößen suchen. MuJoCo setzt Zustände reproduzierbar. Der Kollege plant Fuzzing: 10 000 zufällige Stoßfolgen mit je 2000 Regeltakten. Was folgt?', opts: ['Fuzzing ist richtig, weil Baumsuche bei 2000 Regeltakten nie die nötige Tiefe erreicht', 'Fuzzing nur mit Stößen aus der Fehlerregion, damit Stürze in den Rollouts häufiger werden', 'Einen Baum über die Takte bauen (MCTS mit Robustheit), weil der Simulator Einzelschritte kann', 'Erst ein Whitebox-Modell schreiben, weil Baumsuche Gradienten des Simulators braucht'], a: 2, why: 'Der Simulator erfüllt die stärkste Anforderung aus Abbildung 5.15: Schritt aus beliebigem Zustand. Dann lohnt Planung: Stoß für Stoß erweitern, Robustheit als Heuristik, MCTS für Erkunden und Ausnutzen. Fuzzing verschwendet die Fähigkeit, und Gradienten braucht nur Zeile 2.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Labor 1: Baumsuche über die Zeit, Breitensuche gegen Tiefensuche gegen Robustheits-Heuristik --- */
+  const tree = $('#tree');
+  if (tree) {
+    const svg = $('#tree-svg'), W = 640, H = 300, P = 44, YMAX = 4.5, CAP = 60000;
+    /* binary heap on (rho, depth) for the heuristic strategy */
+    const heap = () => { const a = []; const less = (i, j) => a[i].k[0] < a[j].k[0] || (a[i].k[0] === a[j].k[0] && a[i].k[1] < a[j].k[1]);
+      return { size: () => a.length,
+        push(k, v) { a.push({ k, v }); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (!less(i, p)) break; [a[i], a[p]] = [a[p], a[i]]; i = p; } },
+        pop() { const top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && less(l, m)) m = l; if (r < a.length && less(r, m)) m = r; if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m; } } return top.v; } }; };
+    const draw = () => {
+      const d = +$('#tree-d').value, b = +$('#tree-b').value, L = +$('#tree-L').value;
+      const strat = $('#tree-bfs').checked ? 'bfs' : $('#tree-dfs').checked ? 'dfs' : 'heur';
+      $('#tree-d-out').textContent = d; $('#tree-b-out').textContent = b; $('#tree-L-out').textContent = de(L, 1);
+      const xs = []; for (let i = 0; i < b; i++) xs.push(-2 + 4 * i / (b - 1));
+      const order = xs.map((x, i) => i).sort((i, j) => Math.abs(xs[i]) - Math.abs(xs[j]) || xs[i] - xs[j]);   // nominal first
+      const nodes = [{ y: 0, t: 0, parent: -1 }];
+      let created = 0, expanded = 0, found = -1, capped = false;
+      const queue = [0], stack = [0], pq = heap(); pq.push([L, 0], 0);
+      const take = () => strat === 'bfs' ? queue.shift() : strat === 'dfs' ? stack.pop() : pq.pop();
+      const has = () => strat === 'bfs' ? queue.length : strat === 'dfs' ? stack.length : pq.size();
+      const put = j => { if (strat === 'bfs') queue.push(j); else if (strat === 'dfs') stack.push(j); else pq.push([L - Math.abs(nodes[j].y), nodes[j].t], j); };
+      while (has() && found < 0 && !capped) {
+        const i = take(), n = nodes[i];
+        if (n.t >= d) continue;
+        expanded++;
+        const kids = [];
+        for (const k of order) {
+          const y = 0.5 * n.y + xs[k]; const j = nodes.push({ y, t: n.t + 1, parent: i }) - 1; created++; kids.push(j);
+          if (Math.abs(y) >= L) { found = j; break; }
+          if (created >= CAP) { capped = true; break; }
+        }
+        if (strat === 'dfs') kids.reverse();          // so the first child in order is expanded first
+        kids.forEach(put);
+      }
+      /* drawing */
+      const X = t => P + (W - P - 10) * (t + 0.5) / (d + 1), Y = y => H - 30 - (H - 50) * (Math.max(-YMAX, Math.min(YMAX, y)) + YMAX) / (2 * YMAX);
+      const cw = (W - P - 10) / (d + 1), ch = (H - 50) / (2 * YMAX / 0.5);
+      svg.replaceChildren();
+      svg.append(el('rect', { x: P, y: Y(YMAX), width: W - P - 10, height: Y(L) - Y(YMAX), class: 's-fail' }), el('rect', { x: P, y: Y(-L), width: W - P - 10, height: Y(-YMAX) - Y(-L), class: 's-fail' }),
+        el('text', { x: P + 6, y: Y(YMAX) + 14, class: 't-sm s-muted' }, 'Fehler |y| ≥ ' + de(L, 1)),
+        el('line', { x1: P, y1: Y(0), x2: W - 10, y2: Y(0), class: 'axis' }), el('line', { x1: P, y1: Y(YMAX), x2: P, y2: Y(-YMAX), class: 'axis' }),
+        el('text', { x: W - 10, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Schritt t'), el('text', { x: P - 6, y: Y(0) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '0'),
+        el('text', { x: P - 6, y: Y(4) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '4'), el('text', { x: P - 6, y: Y(-4) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '−4'));
+      for (let t = 0; t <= d; t++) svg.append(el('text', { x: X(t), y: H - 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, t));
+      const cells = new Map(), firstIn = new Map(); let mx = 1;
+      nodes.forEach((n, j) => { const key = n.t + ':' + Math.round(n.y * 2) / 2; const c = (cells.get(key) || 0) + 1; cells.set(key, c); mx = Math.max(mx, c); if (!firstIn.has(key)) firstIn.set(key, j); });
+      cells.forEach((c, key) => { const [t, y] = key.split(':').map(Number); const cy = Y(y);
+        svg.append(el('rect', { x: X(t) - cw / 2 + 1, y: cy - ch / 2, width: cw - 2, height: ch, rx: 2, fill: 'var(--accent)', opacity: (0.18 + 0.82 * Math.sqrt(c / mx)).toFixed(2) }));
+      });
+      let labels = 0;
+      [...firstIn.entries()].sort((a, b) => a[1] - b[1]).forEach(([key, j]) => { if (j === 0 || labels >= 12) return; labels++; const [t, y] = key.split(':').map(Number); svg.append(el('text', { x: X(t), y: Y(y) + 4, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--bg)' }, j)); });
+      if (found >= 0) { const pts = []; for (let j = found; j >= 0; j = nodes[j].parent) pts.unshift(X(nodes[j].t).toFixed(1) + ',' + Y(nodes[j].y).toFixed(1)); svg.append(el('polyline', { points: pts.join(' '), class: 'traj bad' }), el('circle', { cx: X(nodes[found].t), cy: Y(nodes[found].y), r: 5, fill: 'var(--fail)' })); }
+      svg.append(el('circle', { cx: X(0), cy: Y(0), r: 4, fill: 'var(--ink)' }));
+      /* readout */
+      $('#tree-n').textContent = created.toLocaleString('de-DE'); $('#tree-exp').textContent = expanded.toLocaleString('de-DE');
+      $('#tree-depth').textContent = found >= 0 ? String(nodes[found].t) : '–';
+      const name = strat === 'bfs' ? 'Breitensuche' : strat === 'dfs' ? 'Tiefensuche' : 'Heuristik';
+      const total = b === 1 ? d : Math.round((Math.pow(b, d + 1) - b) / (b - 1));
+      let msg;
+      if (found >= 0) msg = name + ': Fehler in Tiefe ' + nodes[found].t + ' nach ' + created + ' erzeugten Knoten (' + expanded + ' erweitert). Der volle Baum hätte ' + total.toLocaleString('de-DE') + ' Knoten. Die Zahlen in den Zellen sind die Reihenfolge der ersten erzeugten Knoten.';
+      else if (capped) msg = name + ': Budget von ' + CAP.toLocaleString('de-DE') + ' Knoten erschöpft, kein Fehler. Mit L = ' + de(L, 1) + ' ist |y| ≥ L bis Tiefe ' + d + (L >= 4 ? ' unerreichbar: y nähert sich 4 nur an.' : ' nicht erreicht worden.');
+      else msg = name + ': ganzer Baum durchsucht (' + created + ' Knoten), kein Fehler. ' + (L >= 4 ? 'Mit L = 4 ist der Fehler unerreichbar, y nähert sich 4 nur an.' : 'Größte erreichbare Auslenkung bis Tiefe ' + d + ': ' + de(4 * (1 - Math.pow(0.5, d)), 2) + '. Mehr Tiefe oder kleineres L.');
+      $('#tree-msg').textContent = msg;
+    };
+    ['d', 'b', 'L'].forEach(i => $('#tree-' + i).addEventListener('input', draw));
+    ['bfs', 'dfs', 'heur'].forEach(i => $('#tree-' + i).addEventListener('change', draw));
+    draw();
+  }
+
+  /* --- Labor 2: MCTS-Miniatur, fünf Störungen an der Wurzel mit verrauschten Rollouts --- */
+  const mcts = $('#mcts');
+  if (mcts) {
+    const svg = $('#mcts-svg'), W = 640, H = 300, P = 44, B = 40;
+    const MU = [0.9, 1.4, 1.9, 1.2, 0.5], NAMES = ['−2', '−1', '0', '+1', '+2'];
+    const best = MU.indexOf(Math.min(...MU));
+    let seed = 17;
+    const draw = () => {
+      const n = +$('#mcts-n').value, c = +$('#mcts-c').value, sd = +$('#mcts-s').value;
+      $('#mcts-n-out').textContent = n; $('#mcts-c-out').textContent = de(c, 1); $('#mcts-s-out').textContent = de(sd, 1);
+      const r = mkRng(seed), N = MU.map(() => 0), Q = MU.map(() => 0), F = MU.map(() => 0); let fails = 0, first = -1, total = 0;
+      const visit = (i, it) => { const v = MU[i] + sd * r.g(); N[i]++; Q[i] += (v - Q[i]) / N[i]; total++; if (v < 0) { F[i]++; fails++; if (first < 0) first = it; } };
+      for (let it = 1; it <= n; it++) {
+        let pick = N.indexOf(0);                                   // jeden Arm einmal besuchen
+        if (pick < 0) { let bestLcb = Infinity; MU.forEach((_, i) => { const lcb = Q[i] - c * Math.sqrt(Math.log(total) / N[i]); if (lcb < bestLcb) { bestLcb = lcb; pick = i; } }); }
+        visit(pick, it);
+      }
+      const mxN = Math.max(...N);
+      const X = i => P + (W - P - 10) * (i + 0.5) / MU.length, Y = v => H - 30 - (H - 90) * v / mxN;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: P, y1: H - 30, x2: W - 10, y2: H - 30, class: 'axis' }),
+        el('text', { x: P, y: 16, class: 't-sm s-muted' }, 'Balken: Besuche N · oben Q und wahrer Mittelwert · unten Besuche und Fehler'));
+      MU.forEach((mu, i) => {
+        const x = X(i), top = Y(N[i]);
+        svg.append(el('rect', { x: x - B / 2, y: top, width: B, height: H - 30 - top, rx: 4, fill: i === best ? 'var(--fail-soft)' : 'var(--accent-soft)', stroke: i === best ? 'var(--fail)' : 'var(--accent)', 'stroke-width': 1.5 }));
+        svg.append(el('text', { x, y: top - 20, 'text-anchor': 'middle', class: 't-sm t-b' }, 'Q = ' + de(Q[i], 2)));
+        svg.append(el('text', { x, y: top - 6, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'wahr ' + de(mu, 1)));
+        svg.append(el('text', { x, y: H - 16, 'text-anchor': 'middle', class: 't-sm t-b' }, NAMES[i]));
+        svg.append(el('text', { x, y: H - 3, 'text-anchor': 'middle', class: 't-sm', fill: F[i] ? 'var(--fail)' : 'var(--muted)' }, N[i] + '×' + (F[i] ? ', ' + F[i] + ' Fehler' : '')));
+      });
+      const share = N[best] / n;
+      $('#mcts-best').textContent = Math.round(100 * share) + ' %'; $('#mcts-fail').textContent = fails; $('#mcts-first').textContent = first > 0 ? String(first) : '–';
+      const estBest = Q.indexOf(Math.min(...Q));
+      let msg;
+      if (c === 0) msg = estBest === best ? 'Reine Ausnutzung, und diesmal lag der erste Eindruck richtig: ' + Math.round(100 * share) + ' % der Besuche gehen zur schlechtesten Störung. Nach „Neu würfeln“ kann das anders ausgehen.' : 'Reine Ausnutzung: Die Suche hängt an Störung ' + NAMES[estBest] + ', weil sie in den ersten Rollouts zufällig gut aussah. Die wahre schlechteste Störung (' + NAMES[best] + ') bekam nur ' + N[best] + ' Besuche.';
+      else if (share < 0.3) msg = 'Viel Erkundung: Die Besuche verteilen sich fast gleichmäßig, wie bei einer Breitensuche. Die schlechteste Störung bekommt nur ' + Math.round(100 * share) + ' %. Kleineres c oder mehr Iterationen.';
+      else msg = 'Erkunden und Ausnutzen im Gleichgewicht: ' + Math.round(100 * share) + ' % der Besuche gehen zur schlechtesten Störung, die anderen werden weiter geprüft. ' + (fails ? fails + ' Rollouts lagen unter 0, der erste bei Iteration ' + first + '.' : 'Kein Rollout lag unter 0; mehr Streuung oder mehr Iterationen fänden einen Fehler.');
+      $('#mcts-msg').textContent = msg;
+    };
+    ['n', 'c', 's'].forEach(i => $('#mcts-' + i).addEventListener('input', draw));
+    $('#mcts-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

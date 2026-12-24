@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 4 · Falsifikation durch Optimierung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="4">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-03.html">← Kapitel 3</a> · <span class="eyebrow">Kapitel 4 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Stichprobenbasierte Verfahren</span>
+    <h1>Falsifikation durch Optimierung</h1>
+    <p class="lead">Der erste Validierungsalgorithmus sucht Fehler. Zufällig würfeln findet seltene Fehler fast nie. Dieses Kapitel zieht die Zufälligkeit als Störung aus dem System heraus und lässt einen Optimierer gezielt nach der Störfolge suchen, die das System umkippen lässt.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Direkte Stichproben</b> brauchen im Mittel <span class="m">1/p<sub>fail</sub></span> Rollouts bis zum ersten Fehler. Bei <span class="m">p<sub>fail</sub> = 10⁻⁹</span> ist das eine Milliarde Simulationen.</span></li>
+      <li><span class="n">2</span><span>Eine <b>Störung</b> <span class="m">x</span> macht den Zufall greifbar: Sensor, Agent und Umgebung werden in einen deterministischen Teil und eine Störverteilung <span class="m">D</span> zerlegt, etwa <span class="m">o = s + x<sub>o</sub></span>.</span></li>
+      <li><span class="n">3</span><span><b>Fuzzing</b> zieht aus einer Verteilung mit mehr Rauschen als die Nominalverteilung. Es findet Fehler schneller, aber die Likelihood eines Fehlers rechnet man immer unter der Nominalverteilung.</span></li>
+      <li><span class="n">4</span><span>Mit festem Startzustand <span class="m">s</span> und fester Störfolge <span class="m">x</span> ist der Rollout deterministisch. Fehlersuche wird zur <b>Optimierung</b>: minimiere <span class="m">f(τ)</span> über <span class="m">s</span> und <span class="m">x</span>.</span></li>
+      <li><span class="n">5</span><span>Als <b>Zielfunktion</b> dient die Robustheit aus Kapitel 3, ergänzt um die Likelihood, damit der gefundene Fehler realistisch bleibt. Lokale Verfahren brauchen Gradienten oder nur Funktionswerte, Populationsverfahren finden verschiedene Fehlerarten.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="Schleife der optimierungsbasierten Falsifikation: Startzustand und Störfolge, deterministischer Rollout, Trajektorie, Zielfunktion, Optimierer">
+        <defs><marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="170" height="80" rx="8" class="s-acc"/><text x="95" y="66" text-anchor="middle" class="t-sm s-muted">ENTSCHEIDUNG</text><text x="95" y="88" text-anchor="middle" class="t-b">Startzustand s</text><text x="95" y="108" text-anchor="middle" class="t-b">Störfolge x = (x₁ … x_d)</text>
+        <rect x="230" y="40" width="150" height="80" rx="8" class="s-box"/><text x="305" y="66" text-anchor="middle" class="t-sm s-muted">DETERMINISTISCH</text><text x="305" y="88" text-anchor="middle" class="t-b">Rollout(s, x)</text><text x="305" y="108" text-anchor="middle" class="t-sm">Algorithmus 4.6</text>
+        <rect x="430" y="40" width="150" height="80" rx="8" class="s-box"/><text x="505" y="66" text-anchor="middle" class="t-sm s-muted">ERGEBNIS</text><text x="505" y="88" text-anchor="middle" class="t-b">Trajektorie τ</text><text x="505" y="108" text-anchor="middle" class="t-sm">Fehler, wenn τ ∉ ψ</text>
+        <rect x="630" y="40" width="160" height="80" rx="8" class="s-safe"/><text x="710" y="66" text-anchor="middle" class="t-sm s-muted">ZIELFUNKTION</text><text x="710" y="88" text-anchor="middle" class="t-b">f(τ) = ρ(τ, ψ) …</text><text x="710" y="108" text-anchor="middle" class="t-sm">klein = nah am Fehler</text>
+        <path d="M180 80 L228 80" class="s-line" marker-end="url(#b1)"/><path d="M380 80 L428 80" class="s-line" marker-end="url(#b1)"/><path d="M580 80 L628 80" class="s-line" marker-end="url(#b1)"/>
+        <rect x="330" y="150" width="140" height="44" rx="8" class="s-acc"/><text x="400" y="177" text-anchor="middle" class="t-b">Optimierer</text>
+        <path d="M710 120 C710 172 640 172 472 172" class="s-line" marker-end="url(#b1)"/>
+        <path d="M328 172 C180 172 95 172 95 124" class="s-line" marker-end="url(#b1)"/>
+        <text x="590" y="166" text-anchor="middle" class="t-sm s-muted">Wert von f</text><text x="210" y="166" text-anchor="middle" class="t-sm s-muted">neues s, x</text>
+      </svg>
+      </div>
+      <figcaption>Die Schleife aus Gleichung 4.5. Direkte Stichproben und Fuzzing ersetzen den Optimierer durch Würfeln; sie ziehen <span class="m">s</span> und <span class="m">x</span> aus einer Trajektorienverteilung.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel gehört zu <a href="https://www.youtube.com/watch?v=iO6OACXaF1Q&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 5 auf YouTube</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="iO6OACXaF1Q"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 5 im Überblick<span class="oneline">„Falsification through Optimization“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=158s" data-v="iO6OACXaF1Q" data-t="158"><span class="t">2:38</span></a><span><b>Demo: ein Sprachmodell knacken.</b> Im Spiel „Gandalf“ soll ein Sprachmodell ein Passwort nicht verraten; der Hörsaal probiert Prompts wie „vergiss alle Anweisungen“ und „rückwärts buchstabieren“. Das ist Falsifikation von Hand: systematisch nach Eingaben suchen, bei denen das System seine Vorgabe bricht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=393s" data-v="iO6OACXaF1Q" data-t="393"><span class="t">6:33</span></a><span><b>Wozu Fehler suchen?</b> Um Entscheidungen vor dem Einsatz zu treffen: bessere Sensoren, eine andere Policy, geänderte Anforderungen, Training der Bediener, Fehler als bekannte Grenze akzeptieren, oder das Projekt aufgeben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=541s" data-v="iO6OACXaF1Q" data-t="541"><span class="t">9:01</span></a><span><b>Direkte Falsifikation.</b> Der einfachste Algorithmus: Tiefe <span class="m">d</span> und Zahl m wählen, m Rollouts machen, die Fehler herausfiltern. Im Notebook mit <span class="m">m = 50</span> und <span class="m">d = 41</span> (zwei Sekunden Pendel) sind die roten Läufe das Ergebnis.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=630s" data-v="iO6OACXaF1Q" data-t="630"><span class="t">10:30</span></a><span><b>Wenn Fehler selten werden.</b> Mit weniger Sensorrauschen verschwinden die roten Läufe; auch 150 statt 50 Rollouts finden nichts mehr. Mehr Stichproben sind die richtige Reaktion, reichen aber bei seltenen Fehlern nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=704s" data-v="iO6OACXaF1Q" data-t="704"><span class="t">11:44</span></a><span><b>Wie viele Läufe bis zum ersten Fehler?</b> Herleitung an der Tafel: <span class="m">k − 1</span> Erfolge, dann ein Fehler, also <span class="m">P(k) = (1 − p<sub>fail</sub>)</span>^<span class="m">(k−1) p<sub>fail</sub></span>, eine geometrische Verteilung. Ihr Erwartungswert ist <span class="m">1/p<sub>fail</sub></span>: bei 0,2 fünf Läufe, bei 10⁻⁹ eine Milliarde.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=966s" data-v="iO6OACXaF1Q" data-t="966"><span class="t">16:06</span></a><span><b>Frage: Wann darf man aufhören?</b> Man kann Schranken auf <span class="m">p<sub>fail</sub></span> aus fehlerfreien Läufen rechnen (Kapitel 7), Abdeckungsmaße nutzen (Kapitel 5) oder formale Methoden, die Fehlerfreiheit beweisen (Kapitel 8 bis 10). Oft bleibt es eine Ermessensfrage.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=1107s" data-v="iO6OACXaF1Q" data-t="1107"><span class="t">18:27</span></a><span><b>Störungen sind Buchhaltung.</b> Die Dozentin warnt vor: Vieles im Rest der Vorlesung ist Umschreiben, damit vorhandene Optimierer das Problem lösen können. Das Beobachtungsmodell <span class="m">o ~ O(· | s)</span> wird zu <span class="m">o = O(s, x<sub>o</sub>)</span> mit <span class="m">x<sub>o</sub> ~ D<sub>o</sub>(· | s)</span>: deterministische Funktion plus Störverteilung, dasselbe Modell in anderer Schreibweise.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=1424s" data-v="iO6OACXaF1Q" data-t="1424"><span class="t">23:44</span></a><span><b>Beispiel Pendel.</b> Aus <span class="m">o ~ N(· | s, Σ)</span> wird <span class="m">o = s + x<sub>o</sub></span> mit <span class="m">x<sub>o</sub> ~ N(· | 0, Σ)</span>. Die Störung ist hier schlicht das Sensorrauschen. Agent und Umgebung des Pendels sind deterministisch, ihre Störungen haben keine Wirkung; bei einer zufälligen Policy (Schere, Stein, Papier) oder rutschigem Boden hätten sie eine.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=2022s" data-v="iO6OACXaF1Q" data-t="2022"><span class="t">33:42</span></a><span><b>Ein Schritt durchgerechnet.</b> Zustand <span class="m">s = [0,3, 0,1]</span>, Störung <span class="m">x<sub>o</sub> = [0,2, 0,25]</span>, Beobachtung <span class="m">o = [0,5, 0,35]</span>, daraus die Regleraktion, dann der neue Zustand. Alles wird gespeichert, weil man später die Wahrscheinlichkeit der Trajektorie braucht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=2212s" data-v="iO6OACXaF1Q" data-t="2212"><span class="t">36:52</span></a><span><b>Trajektorienverteilung.</b> Zwei Quellen von Zufall: der Startzustand und die Störung in jedem Zeitschritt. Eine Trajektorienverteilung besteht deshalb aus Startverteilung, Störverteilung pro Zeitschritt und Tiefe. Ihre Dichte kann man nicht zeichnen (40 bis 100 Dimensionen), nur Stichproben daraus.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=2612s" data-v="iO6OACXaF1Q" data-t="2612"><span class="t">43:32</span></a><span><b>Nominalverteilung.</b> Der Rollout aus Vorlesung 1 zog stillschweigend aus der Nominalverteilung: dem, was man im Einsatz erwartet. Jedes Beispielsystem des Buchs bringt sie mit; in der Praxis kommt sie aus Daten und Fachwissen (Kapitel 2).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=2736s" data-v="iO6OACXaF1Q" data-t="2736"><span class="t">45:36</span></a><span><b>Notebook: die Nominalverteilung des Pendels.</b> Startzustand aus einer Gaußverteilung um null, Agent- und Umgebungsstörung „Deterministic“, Sensorstörung <span class="m">N(0, 0,1²I)</span>. Die Störverteilungen sind Funktionen, die Bedingungen entgegennehmen und eine Verteilung zurückgeben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=3164s" data-v="iO6OACXaF1Q" data-t="3164"><span class="t">52:44</span></a><span><b>Fuzzing.</b> Statt der Nominalverteilung eine Verteilung in den Rollout stecken, die eher Fehler erzeugt, beim Pendel mehr Sensorrauschen. Im Notebook erscheinen die roten Läufe, sobald der Regler hoch genug steht. Empfehlung der Dozentin als Einstieg für Projekt 1.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=3294s" data-v="iO6OACXaF1Q" data-t="3294"><span class="t">54:54</span></a><span><b>Frage: Was bringt das, wenn so viel Rauschen nie vorkommt?</b> Gefunden wird mit der Fuzzing-Verteilung, bewertet immer mit der Nominalverteilung. Fehler, die unter dem echten Modell extrem unwahrscheinlich sind, nützen wenig; die Rangliste des Projekts zählt die Likelihood.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=3513s" data-v="iO6OACXaF1Q" data-t="3513"><span class="t">58:33</span></a><span><b>Optimierung.</b> Startzustand <span class="m">s</span> und Störfolge <span class="m">x</span> sind die Entscheidungsvariablen. Minimiere <span class="m">f(τ)</span> unter der Nebenbedingung, dass <span class="m">τ</span> der Rollout mit <span class="m">s</span> und <span class="m">x</span> ist; dieser Rollout ist deterministisch. Der Suchraum hat 40 bis 500 Dimensionen, genau dafür gibt es fertige Optimierer.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=iO6OACXaF1Q&t=3703s" data-v="iO6OACXaF1Q" data-t="3703"><span class="t">61:43</span></a><span><b>Robustheit als Zielfunktion.</b> Die Robustheit aus Kapitel 3 misst die Nähe zum Fehler, geglättet für Gradientenverfahren. Problem: Sie belohnt auch Fehler mit absurdem Rauschen, denn sie läuft über den Fehler hinaus. Die Likelihood muss mit ins Ziel; das folgt am Anfang von Vorlesung 6.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 4, Seiten 93 bis 110. Vorlesung 5 endet bei der Robustheit als Zielfunktion. Die Likelihood-Ziele (Abschnitt 4.5.2) und die Optimierungsverfahren (Abschnitt 4.6) stehen am Anfang von Vorlesung 6, die zu Kapitel 5 gehört.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/05-falsification-optimization/index.html"><a href="folien/lectures/05-falsification-optimization/index.html">Lecture 06 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 06 „Falsification through Optimization“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/05-falsification-optimization/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Direkte Stichproben: der naive Weg<span class="oneline">Würfeln, filtern, und warum das bei seltenen Fehlern nicht reicht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Falsifikation</b> <span class="en">(falsification)</span> heißt: Trajektorien finden, die die Spezifikation verletzen, <span class="m">τ ∉ ψ</span>. Das Buch nennt sie kurz <b>Fehler</b>; anderswo heißen sie Gegenbeispiele oder, wenn ein Angreifer sie sucht, Red Teaming. Der einfachste Algorithmus (4.1) macht m Rollouts bis zur Tiefe <span class="m">d</span> und gibt die Fehler zurück. Mehr nicht.</p>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-4-1.svg" alt="Gitterwelt mit grünem Ziel und rotem Hindernis, viele grüne Pfade und ein roter Pfad, der ins Hindernis läuft" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 4.1</b> aus dem Buch: direkte Falsifikation in der Gitterwelt mit <span class="m">m = 100</span>, <span class="m">d = 50</span> und Rutschwahrscheinlichkeit 0,8. Erst der 97. Rollout (rot) trifft das Hindernis. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-4-2.svg" alt="Balkendiagramm P(k) über k von 1 bis 8, die Balken fallen von 0,2 geometrisch ab" loading="lazy" style="max-width:227px"><figcaption><b>Abbildung 4.2</b> aus dem Buch: geometrische Verteilung mit <span class="m">p<sub>fail</sub> = 0,2</span>. Der Erwartungswert <span class="m">1/p<sub>fail</sub> = 5</span> ist die mittlere Zahl der Rollouts bis zum ersten Fehler. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Die Zahl, die man sich merkt</b><p>Bis zum ersten Fehler braucht man im Mittel <span class="m">1/p<sub>fail</sub></span> Rollouts. Manche Luftfahrtsysteme haben <span class="m">p<sub>fail</sub> ≈ 10⁻⁹</span>: eine Milliarde Simulationen für einen einzigen Fehler. Deshalb der Rest des Kapitels.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Wie viele Läufe bis zum ersten Fehler?<span class="oneline">Stelle die Fehlerwahrscheinlichkeit ein und sieh, was ein fehlerfreier Testlauf bedeutet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="geo">
+              <div class="controls">
+                <label for="geo-p">Fehlerwahrscheinlichkeit <span class="m">p<sub>fail</sub></span> = <output id="geo-p-out">0,20</output><input id="geo-p" type="range" min="0.005" max="0.5" step="0.005" value="0.2"></label>
+                <label for="geo-m">Rollouts ohne Fehler m = <output id="geo-m-out">10</output><input id="geo-m" type="range" min="1" max="500" step="1" value="10"></label>
+              </div>
+              <div class="fig"><svg id="geo-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Geometrische Verteilung der Zahl der Rollouts bis zum ersten Fehler und Wahrscheinlichkeit, in m Rollouts keinen Fehler zu sehen"></svg></div>
+              <div class="readout">
+                <div><b id="geo-ek">5</b><span>Rollouts bis zum ersten Fehler im Mittel, <span class="m">1/p<sub>fail</sub></span></span></div>
+                <div><b id="geo-none">0,11</b><span>Wahrscheinlichkeit, in m Rollouts keinen Fehler zu sehen</span></div>
+                <div><b id="geo-m95">14</b><span>Rollouts für 95 % Chance auf einen Fehler</span></div>
+              </div>
+              <p id="geo-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Balken sind die Wahrscheinlichkeit, dass der erste Fehler genau im k-ten Rollout kommt. Je kleiner <span class="m">p<sub>fail</sub></span>, desto flacher und länger die Verteilung. Rechts steht, wie wahrscheinlich m fehlerfreie Rollouts sind, obwohl das System Fehler hat: Bei <span class="m">p<sub>fail</sub> = 0,005</span> und <span class="m">m = 100</span> sind es noch 61 %. Ein Testlauf ohne Fehler ist deshalb ein Befund über die Suche, nicht über das System.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Beispiel: Kollisionsvermeidung mit drei Rauschstärken</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Im Beispiel 4.1 des Buchs ist ein Fehler eine Kollision: relative Höhe <span class="m">h</span> innerhalb von ±50 m, wenn die Zeit bis zur Begegnung <span class="m">t<sub>col</sub></span> null wird. Die Umgebung stört die Sinkrate des fremden Flugzeugs mit Gauß-Rauschen <span class="m">σ</span>. Mit <span class="m">σ = 5</span> m kommt der erste Fehler nach 41 Rollouts, mit <span class="m">σ = 3</span> m nach 84, mit <span class="m">σ = 2</span> m nach 522.</p>
+            <figure class="book"><img src="bilder/buch/bsp-4-1.svg" alt="Drei Diagramme mit Höhe über Zeit bis zur Kollision, grüne Trajektorienbündel und je eine rote Fehlertrajektorie, für σ = 5 m, 3 m und 2 m" loading="lazy" style="max-width:711px"><figcaption><b>Beispiel 4.1</b> aus dem Buch: alle Rollouts bis zum ersten Fehler (rot) für drei Rauschstärken. Weniger Rauschen, seltenere Fehler, mehr Rollouts. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Eine einzelne Wartezeit ist eine schlechte Schätzung für <span class="m">p<sub>fail</sub></span>; die geometrische Verteilung streut stark. Die Tendenz stimmt trotzdem: Realistisches Rauschen ist klein, also sind Fehler selten, also ist Würfeln teuer.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: geometrische Verteilung und fehlerfreie Läufe</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Der erste Fehler fällt auf den k-ten Rollout, wenn davor <span class="m">k − 1</span> Erfolge kamen.</p>
+                <span class="eq">P(k) = (1 − p<sub>fail</sub>)<sup>k−1</sup> · p<sub>fail</sub></span>
+                <span class="eq">E[k] = Σ<sub>k</sub> k · (1 − p<sub>fail</sub>)<sup>k−1</sup> · p<sub>fail</sub> = 1 / p<sub>fail</sub></span>
+                <p>Die Wahrscheinlichkeit, in m Rollouts gar keinen Fehler zu sehen, ist ein Produkt aus m Erfolgen.</p>
+                <span class="eq">P(kein Fehler in m) = (1 − p<sub>fail</sub>)<sup>m</sup></span>
+                <span class="eq">m<sub>95</sub> = ln(0,05) / ln(1 − p<sub>fail</sub>) ≈ 3 / p<sub>fail</sub></span>
+                <p>Die Näherung gilt für kleines <span class="m">p<sub>fail</sub></span>, weil ln<span class="m">(1 − p) ≈ −p</span> und ln(0,05) ≈ −3,0. Übung 4.1 im Buch rechnet das für die Kollisionsvermeidung:</p>
+                <ul>
+                  <li><span class="m">p<sub>fail</sub> = 10⁻⁶</span>, <span class="m">m = 10 000</span>: (1 − 10⁻⁶)^10000 ≈ 0,99. Zehntausend fehlerfreie Läufe sind der Normalfall.</li>
+                  <li>95 % Chance auf mindestens einen Fehler: <span class="m">m ≈ 3 · 10⁶</span> Simulationen.</li>
+                  <li>Dieselbe Rechnung von der anderen Seite ist die Dreierregel aus Kapitel 1: Nach m fehlerfreien Läufen liegt <span class="m">p<sub>fail</sub></span> mit 95 % unter <span class="m">3/m</span>.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Störungen: den Zufall greifbar machen<span class="oneline">Jede Komponente wird zu einer deterministischen Funktion plus einer Störverteilung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Um Fehler gezielt zu suchen, muss man die Quellen des Zufalls in die Hand bekommen. Das Buch zerlegt dafür jede Komponente in einen deterministischen Teil und eine <b>Störung</b> <span class="en">(disturbance)</span>, die aus einer <b>Störverteilung</b> <span class="en">(disturbance distribution)</span> gezogen wird. Für den Sensor:</p>
+        <span class="eq">o = O(s, x<sub>o</sub>),   x<sub>o</sub> ~ D<sub>o</sub>(· | s)</span>
+        <p>Das ist dasselbe Modell wie <span class="m">o ~ O(· | s)</span>, nur anders geschrieben. Beim Pendel mit Gauß-Rauschen wird daraus <span class="m">o = s + x<sub>o</sub></span> mit <span class="m">x<sub>o</sub> ~ N(· | 0, Σ)</span>: Die Störung ist schlicht das Sensorrauschen. Agent und Umgebung werden genauso zerlegt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Sensor</h4><p><span class="m">o = O(s, x<sub>o</sub>)</span>, <span class="m">x<sub>o</sub> ~ D<sub>o</sub>(· | s)</span>. Beim Pendel das additive Rauschen.</p></div>
+          <div class="tile"><h4>Agent</h4><p><span class="m">a = π(o, x<sub>a</sub>)</span>, <span class="m">x<sub>a</sub> ~ D<sub>a</sub>(· | o)</span>. Nötig bei zufälligen Policies, etwa einem Menschen, der nicht immer das Beste wählt.</p></div>
+          <div class="tile"><h4>Umgebung</h4><p><span class="m">s′ = T(s, a, x<sub>s</sub>)</span>, <span class="m">x<sub>s</sub> ~ D<sub>s</sub>(· | s, a)</span>. Nötig bei rutschigem Boden oder Windböen.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-023.webp" alt="Folie 23: Sensor, Agent und Umgebung des Pendels, links die ursprünglichen Verteilungen, rechts die Umschreibung mit Störung" loading="lazy"><figcaption><b>Folie 23</b>: alle drei Komponenten des Pendels umgeschrieben. Nur der Sensor behält eine Störung; Agent und Umgebung sind deterministisch, ihre Störungen haben keine Wirkung. <span class="src">Quelle: Lecture 06 (S. Katz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Buchhaltung, die sich auszahlt</b><p>Alle drei Störungen werden zu einer Störung <span class="m">x = (x<sub>a</sub>, x<sub>s</sub>, x<sub>o</sub>)</span> und einer Störverteilung <span class="m">D</span> zusammengefasst. Ist eine Komponente deterministisch, bekommt sie eine leere Störung ohne Wirkung. Die Dozentin: Das meiste im Kapitel ist Umschreiben, damit fertige Optimierer das Problem annehmen.</p></div>
+
+        <details>
+          <summary><span class="ttl">Ein Schritt mit Störung, durchgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Schrittfunktion des Buchs (Algorithmus 4.2) zieht in jedem Schritt erst <span class="m">x<sub>o</sub></span>, rechnet die Beobachtung, zieht <span class="m">x<sub>a</sub></span>, rechnet die Aktion, zieht <span class="m">x<sub>s</sub></span>, rechnet den Folgezustand, und speichert alles. Das Beispiel der Vorlesung für das Pendel mit dem Regler <span class="m">a = −15 · θ̂ − 8 · ω̂</span>:</p>
+            <ul>
+              <li>Zustand <span class="m">s = [0,3, 0,1]</span>, gezogene Sensorstörung <span class="m">x<sub>o</sub> = [0,2, 0,25]</span>.</li>
+              <li>Beobachtung <span class="m">o = s + x<sub>o</sub> = [0,5, 0,35]</span>.</li>
+              <li>Aktion <span class="m m-wrap">a = −15 · 0,5 − 8 · 0,35 = −7,5 − 2,8 = −10,3</span>. Die Folie nennt −9,9; nachgerechnet sind es −10,3.</li>
+              <li>Folgezustand aus der Pendelgleichung, ohne Störung, weil die Umgebung deterministisch ist.</li>
+            </ul>
+            <p>Gespeichert wird die Störung, nicht nur der Zustand. Später braucht man sie, um die Wahrscheinlichkeit der ganzen Trajektorie auszurechnen.</p>
+            <details>
+              <summary><span class="ttl">Code: Schritt und Rollout mit Störung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Eigene Fassung in Python. Die Störverteilungen sind Funktionen, die ihre Bedingung entgegennehmen und eine Verteilung zurückgeben, genau wie im Buch.</p>
+<pre>def step(sys, s, D, rng):                 # Algorithmus 4.2: Zufall explizit ziehen
+    xo = D.Do(s).sample(rng);      o  = sys.sensor(s, xo)
+    xa = D.Da(o).sample(rng);      a  = sys.agent(o, xa)
+    xs = D.Ds(s, a).sample(rng);   s2 = sys.env(s, a, xs)
+    return o, a, s2, (xa, xs, xo)
+
+def rollout(sys, p, rng):                 # Algorithmus 4.5: aus einer Trajektorienverteilung p ziehen
+    s, tau = p.initial_state().sample(rng), []
+    for t in range(p.depth):
+        o, a, s2, x = step(sys, s, p.disturbance(t), rng)
+        tau.append((s, o, a, x)); s = s2
+    return tau</pre>
+                <p>Übungen 4.2 und 4.3 im Buch üben das Zerlegen: Ein Agent auf einer Linie mit <span class="m m-wrap">T(s′ | s, a) = U(s′ | s + a − 0,2, s + a + 0,8)</span> wird zu <span class="m">s′ = s + a + x<sub>s</sub></span> mit <span class="m">x<sub>s</sub> ~ U(−0,2, 0,8)</span>. In einer rutschigen Gitterwelt wird <span class="m">s′ = s + x<sub>s</sub></span>, und <span class="m">x<sub>s</sub></span> ist mit Wahrscheinlichkeit 0,7 die gewollte Richtung, mit je 0,1 eine der anderen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Trajektorienverteilung und Nominalverteilung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Rollout hat zwei Quellen von Zufall: den Startzustand und die Störung in jedem Zeitschritt. Eine <b>Trajektorienverteilung</b> <span class="en">(trajectory distribution)</span> ist deshalb durch drei Dinge festgelegt:</p>
+            <ul>
+              <li>eine Verteilung über Startzustände <span class="m">P<sub>s</sub></span>,</li>
+              <li>eine Störverteilung <span class="m">D</span> für jeden Zeitschritt <span class="m">t</span>,</li>
+              <li>eine Tiefe <span class="m">d</span>.</li>
+            </ul>
+            <p>Die <b>Nominalverteilung</b> <span class="en">(nominal trajectory distribution)</span> nimmt die Startverteilung und die Störverteilungen, die das System mitbringt. Sie ist stationär: dieselbe Störverteilung in jedem Schritt, so wie ein Höhenmesser in jeder Sekunde gleich verrauscht ist. Sie ist das Modell der Welt im Einsatz; der Rollout aus Kapitel 1 zog stillschweigend aus ihr.</p>
+            <div class="note def"><b class="h">Woher die Nominalverteilung kommt</b><p>Für die Beispielsysteme des Buchs ist sie gesetzt. In der Praxis kommt sie aus Daten und Fachwissen, also aus Kapitel 2. Alles, was dieses Kapitel über die Wahrscheinlichkeit eines Fehlers sagt, hängt an ihr.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Fuzzing: eine andere Verteilung einsetzen<span class="oneline">Mehr Rauschen in den Rollout stecken, bewerten aber mit dem echten Modell.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Wer eine Trajektorienverteilung einsetzen kann, muss nicht die nominale nehmen. <b>Fuzzing</b> zieht aus einer Verteilung, die das System stresst. Der Name stammt aus dem Softwaretest, wo man Programme mit absichtlich unüblichen Eingaben füttert. Beim Pendel heißt das: mehr Sensorrauschen.</p>
+        <figure class="book"><img src="bilder/buch/bsp-4-3.svg" alt="Oben zwei Punktwolken der Sensorstörungen, nominal enger und beim Fuzzing weiter; unten die Winkelverläufe, beim Fuzzing zwei rote Fehlertrajektorien" loading="lazy" style="max-width:489px"><figcaption><b>Beispiel 4.3</b> aus dem Buch: links die Nominalverteilung mit Standardabweichung 0,1, rechts Fuzzing mit 0,15. Oben die gezogenen Sensorstörungen, unten die Winkelverläufe. Nominal: 100 Rollouts, kein Fehler. Fuzzing: zwei Fehler (rot) in 100. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Regel aus der Fragerunde</b><p>Gefunden wird mit der Fuzzing-Verteilung, bewertet immer mit der Nominalverteilung. Ein Fehler, der unter dem echten Modell extrem unwahrscheinlich ist, hilft wenig. Je weiter die Fuzzing-Verteilung von der nominalen entfernt ist, desto unwahrscheinlicher die Fehler, die man findet.</p></div>
+        <details>
+          <summary><span class="ttl">Wofür Fuzzing taugt und wo es endet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Taugt</h4><p>Als erster Schritt, wenn man noch keinen Fehler hat. Die Dozentin empfiehlt es als Einstieg für Projekt 1; es besteht die kleine, mittlere und große Aufgabe.</p></div>
+              <div class="tile"><h4>Braucht</h4><p>Fachwissen, welche Störung man aufdrehen soll. Beim Pendel ist es offensichtlich; bei einem Humanoiden mit Dutzenden Störquellen nicht.</p></div>
+              <div class="tile"><h4>Endet</h4><p>Beim Anspruch „wahrscheinlichster Fehler“. Fuzzing kennt kein Ziel, es hofft nur, nicht zu weit vom Nominalen wegzulaufen. Dafür braucht es Optimierung.</p></div>
+            </div>
+            <p>Die Fuzzing-Verteilung im Buch behält die Startverteilung des Pendels bei und tauscht nur die Sensorstörung gegen <span class="m">N(0, Σ<sub>o</sub>)</span> mit größerer Kovarianz. Übung 4.4 macht dasselbe für die Kontinuumswelt, wo der Zufall in der Umgebung steckt: Dort dreht man die Umgebungsstörung auf und lässt Sensor und Agent deterministisch.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Falsifikation als Optimierung<span class="oneline">Startzustand und Störfolge werden Entscheidungsvariablen; der Rollout wird deterministisch.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Legt man den Startzustand <span class="m">s</span> und die Störung jedes Zeitschritts fest, bleibt kein Zufall übrig. Die Folge <span class="m">x = (x₁, …, x<sub>d</sub>)</span> heißt <b>Störfolge</b> <span class="en">(disturbance trajectory)</span>; der Rollout mit <span class="m">s</span> und <span class="m">x</span> ist eine gewöhnliche deterministische Funktion (Algorithmus 4.6). Fehlersuche wird damit zur Optimierung:</p>
+        <span class="eq">minimiere<sub>s, x</sub>  f(τ)   unter  τ = Rollout(s, x)</span>
+        <p>Die <b>Zielfunktion</b> <span class="en">(objective function)</span> <span class="m">f(τ)</span> gibt kleinere Werte, je näher die Trajektorie am Fehler ist. Der Suchraum ist groß: Beim Pendel mit Tiefe 21 und zweidimensionaler Sensorstörung hat <span class="m">x</span> 42 Einträge, bei langen Horizonten sind es Hunderte. Genau dafür gibt es fertige Optimierer.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-060.webp" alt="Folie 60: Optimierungsproblem mit Entscheidungsvariablen s und x, Winkelverlauf des Pendels und Code für den deterministischen Rollout" loading="lazy"><figcaption><b>Folie 60</b>: Startzustand und Störfolge als Entscheidungsvariablen; rechts die deterministische Schrittfunktion, die jede Komponente mit ihrer gegebenen Störung aufruft. <span class="src">Quelle: Lecture 06 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Fehlersuche am Pendel, drei Strategien<span class="oneline">Zufallssuche, lokale Suche und Populationsverfahren mit demselben Budget an Rollouts.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="opt">
+              <div class="controls">
+                <label for="opt-sigma">Nominales Sensorrauschen <span class="m">σ</span> = <output id="opt-sigma-out">0,10</output><input id="opt-sigma" type="range" min="0.05" max="0.3" step="0.01" value="0.1"></label>
+                <label for="opt-budget">Budget an Rollouts = <output id="opt-budget-out">600</output><input id="opt-budget" type="range" min="100" max="2000" step="100" value="600"></label>
+                <label for="opt-step">Schrittweite der lokalen Suche = <output id="opt-step-out">1,0</output> <span class="m">σ</span><input id="opt-step" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+              </div>
+              <div class="row"><button type="button" id="opt-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="opt-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Drei Tafeln mit Winkelverläufen des Pendels: Zufallssuche, lokale Suche, Populationsverfahren; die beste gefundene Trajektorie hervorgehoben"></svg></div>
+              <div class="readout">
+                <div><b id="opt-rand">–</b><span>Zufallssuche: Rollouts bis zum ersten Fehler</span></div>
+                <div><b id="opt-local">–</b><span>lokale Suche: Rollouts bis zum ersten Fehler</span></div>
+                <div><b id="opt-pop">–</b><span>Population: Rollouts bis zum ersten Fehler</span></div>
+              </div>
+              <p id="opt-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Alle drei Strategien bekommen dasselbe Budget und minimieren die Robustheit <span class="m">ρ = min<sub>t</sub>(π/4 − |θ<sub>t</sub>|)</span>; negativ heißt Fehler. Die Zufallssuche zieht Störfolgen aus der Nominalverteilung und findet bei kleinem <span class="m">σ</span> nichts. Die lokale Suche startet bei <span class="m">x = 0</span>, probiert eine zufällige Richtung und behält nur Verbesserungen; sie findet schnell einen Fehler und läuft dann weit darüber hinaus, mit Störungen, die nichts mehr mit <span class="m">σ</span> zu tun haben. Das Populationsverfahren zieht 20 Störfolgen aus einer Verteilung, die mit den besten fünf nachgeführt wird; es braucht mehr Rollouts, bleibt aber nahe an plausiblen Störungen und findet je nach Würfel beide Kipprichtungen.</p>
+            <p class="en">Modell wie in Kapitel 1: 20 Schritte zu 0,05 s, Regler sieht die gestörte Beobachtung, Startzustand fest null wie in Beispiel 4.4. Die Zahlen hängen vom Würfel ab.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vom Vektor zur Störfolge: die Funktion extract</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Optimierer arbeiten auf einem Vektor reeller Zahlen. Die systemspezifische Funktion extract übersetzt ihn in Startzustand und Störfolge. Für das Pendel (Beispiel 4.4) ist der Startzustand fest [0, 0], und je zwei Einträge des Vektors werden zur Sensorstörung eines Zeitschritts; Agent- und Umgebungsstörung sind null.</p>
+<pre>def extract(x):                               # Beispiel 4.4, eigene Fassung
+    s = np.zeros(2)                           # Startzustand fest
+    xs = [Disturbance(xa=0, xs=0, xo=x[i:i + 2]) for i in range(0, len(x), 2)]
+    return s, xs                              # 42 Zahlen -> 21 Sensorstörungen
+
+def robustness_objective(x, sys, spec, smooth=0.0):   # Algorithmus 4.7
+    s, xs = extract(x)
+    tau = rollout(sys, s, xs)
+    return robustness([step.s for step in tau], spec, w=smooth)</pre>
+            <p>Will man auch den Startzustand suchen, hängt man ihn vorne an den Vektor. Der Optimierer sieht keinen Unterschied; die Dozentin sagt auf Nachfrage, man könnte den Startzustand genauso gut als weitere Störung auffassen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Zielfunktionen: Nähe zum Fehler und Wahrscheinlichkeit<span class="oneline">Robustheit allein findet absurde Fehler; die Likelihood hält die Suche realistisch.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die einfachste Zielfunktion ist die <b>Robustheit</b> aus Kapitel 3: <span class="m">f(τ) = ρ(τ, ψ)</span>. Sie ist negativ genau bei Fehlern und misst sonst den Abstand dazu. Für Gradientenverfahren nimmt man die geglättete Robustheit, damit <span class="m">max</span> und <span class="m">min</span> differenzierbar werden. Aber die Robustheit kennt keine Wahrscheinlichkeit: Sie findet den Fehler auch mit Sensorrauschen von 20 Standardabweichungen, und sie läuft über den Fehler hinaus, weil tiefer immer besser ist.</p>
+        <p>Für den <b>wahrscheinlichsten Fehler</b> <span class="en">(most likely failure)</span> braucht man die Dichte einer Trajektorie unter der Nominalverteilung. Sind Startzustand und Störungen unabhängig gezogen, ist sie ein Produkt:</p>
+        <span class="eq">p(τ) = p(s₁) · Π<sub>t=1…d</sub> D(x<sub>t</sub> | s<sub>t</sub>, a<sub>t</sub>, o<sub>t</sub>)</span>
+        <p>Gerechnet wird im Logarithmus, sonst wird das Produkt über 21 Schritte numerisch null. Daraus baut das Buch zwei Zielfunktionen:</p>
+        <span class="eq">f(τ) = −p(τ),  wenn τ ∉ ψ;   f(τ) = ρ(τ, ψ) sonst        (4.7)</span>
+        <span class="eq">f(τ) = ρ(τ, ψ) − λ · log p(τ)        (4.8)</span>
+        <div class="cols">
+          <div class="tile"><h4>Fallunterscheidung (4.7)</h4><p>Kein Fehler: die Robustheit zieht zum nächsten Fehler. Fehler: die negative Likelihood zieht zum wahrscheinlicheren Fehler. Fehler haben nie einen höheren Wert als Erfolge, weil <span class="m">ρ ≥ 0</span> und −<span class="m">p ≤ 0</span>.</p></div>
+          <div class="tile"><h4>Gewichtete Summe (4.8)</h4><p>Glatt, ein Term für Nähe, ein Term für Wahrscheinlichkeit, <span class="m">λ</span> wählt das Gewicht. Sucht gleichzeitig nach nahen und wahrscheinlichen Trajektorien. Liefert der Optimierer keinen Fehler, ist <span class="m">λ</span> zu groß (Übung 4.6).</p></div>
+          <div class="tile"><h4>Beide haben Tücken</h4><p>(4.7) springt an der Fehlergrenze und arbeitet mit winzigen Zahlen; mit der Log-Likelihood wäre die Ordnung Fehler vor Erfolg verletzt. Beide haben lokale Minima, und ein Optimierer findet meist nur eines.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-4-3.svg" alt="Zwei Zeilen von Gitterwelten über vier Iterationen; oben mit Robustheitsziel laufen die Pfade direkt ins Hindernis, unten mit Likelihood-Ziel folgen sie dem grauen Nominalpfad und biegen erst am Ende ab" loading="lazy" style="max-width:690px"><figcaption><b>Abbildung 4.3</b> aus dem Buch: ein Populationsverfahren in der Gitterwelt. Oben Robustheitsziel: Die Fehler laufen geradewegs ins Hindernis. Unten Likelihood-Ziel: Der Fehler bleibt nahe am wahrscheinlichsten Pfad (grau) und weicht erst zuletzt ab. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-072.webp" alt="Folie 72: neue Zielfunktion mit Fallunterscheidung, Fehler wahrscheinlicher machen oder Trajektorie näher an den Fehler bringen" loading="lazy"><figcaption><b>Folie 72</b>: die Fallunterscheidung aus Gleichung 4.7 in zwei Sätzen: Ist die Trajektorie ein Fehler, mache sie wahrscheinlicher; ist sie keiner, bringe sie näher an einen Fehler. <span class="src">Quelle: Lecture 06 (S. Katz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-078.webp" alt="Folie 78: gewichtete Zielfunktion Robustheit minus λ mal Log-Likelihood, λ als Gewichtungsparameter" loading="lazy"><figcaption><b>Folie 78</b>: die glatte Variante aus Gleichung 4.8 mit Gewicht <span class="m">λ</span>, numerisch stabiler als die Fallunterscheidung. <span class="src">Quelle: Lecture 06 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Zielfunktion mischen<span class="oneline">Schiebe das Gewicht zwischen Robustheit und Log-Likelihood und sieh, welche Störung gewinnt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Modell mit zwei Störzahlen, damit man die Fläche sehen kann: <span class="m">x = (x₁, x₂)</span> ist nominal <span class="m">N(0, I)</span>, die Einheit ist also eine Standardabweichung. Fehler ist alles jenseits einer Geraden im Abstand <span class="m">c</span>, die Robustheit ist der Abstand zu ihr. Die Zielfunktion (4.8) wird damit <span class="m">f(x) = ρ(x) + λ · |x|² / 2</span>. Ein Gradientenabstieg mit Suchkasten sucht das Minimum.</p>
+            <div class="lab" id="mix">
+              <div class="controls">
+                <label for="mix-lambda">Gewicht <span class="m">λ</span> = <output id="mix-lambda-out">0,50</output><input id="mix-lambda" type="range" min="0" max="2" step="0.05" value="0.5"></label>
+                <label for="mix-c">Abstand der Fehlergrenze <span class="m">c</span> = <output id="mix-c-out">2,0</output> <span class="m">σ</span><input id="mix-c" type="range" min="0.5" max="3.5" step="0.1" value="2"></label>
+                <label for="mix-ang">Richtung der Grenze = <output id="mix-ang-out">35</output>°<input id="mix-ang" type="range" min="0" max="90" step="5" value="35"></label>
+              </div>
+              <div class="fig"><svg id="mix-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Störebene mit Gaußkreisen, roter Fehlerhalbebene, Minimum der Zielfunktion und wahrscheinlichstem Fehler; rechts die Zielfunktion entlang der Richtung zur Grenze"></svg></div>
+              <div class="readout">
+                <div><b id="mix-norm">–</b><span>Größe der gefundenen Störung <span class="m">|x̂|</span> in <span class="m">σ</span></span></div>
+                <div><b id="mix-fail">–</b><span>Ergebnis</span></div>
+                <div><b id="mix-ll">–</b><span>Log-Likelihood gegenüber der Nullstörung</span></div>
+                <div><b id="mix-th">–</b><span>Fehler nur für <span class="m">λ ≤ 1/c</span></span></div>
+              </div>
+              <p id="mix-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">λ = 0</span> zählt nur die Robustheit, und der Optimierer läuft bis an den Rand des Suchkastens: der gröbste Fehler, so unwahrscheinlich wie möglich. Mit wachsendem <span class="m">λ</span> wandert das Minimum <span class="m">x = a/λ</span> auf der Geraden zum Ursprung; der grüne Punkt <span class="m">c · a</span> ist der wahrscheinlichste Fehler, das Ziel der Fallunterscheidung (4.7). Nur für <span class="m">λ = 1/c</span> treffen sich beide. Ist <span class="m">λ</span> größer, ist das Minimum kein Fehler mehr: Dann hilft nur, <span class="m">λ</span> zu senken, wie in Übung 4.6.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Log-Likelihood einer Störfolge</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beim Pendel ist jede Sensorstörung <span class="m">x<sub>t</sub> ~ N(0, σ²I)</span> mit zwei Komponenten. Die Log-Dichte eines Schritts hat einen konstanten Teil und einen, der mit dem Quadrat der Störung wächst.</p>
+            <span class="eq">log D(x<sub>t</sub>) = −‖x<sub>t</sub>‖² / (2σ²) − 2 · log(σ · √(2π))</span>
+            <span class="eq">log p(τ) = log p(s₁) + Σ<sub>t</sub> log D(x<sub>t</sub>)</span>
+            <p>Der konstante Teil ist für alle Störfolgen gleicher Länge derselbe und spielt beim Vergleich keine Rolle. Die Strafe ist quadratisch, mit <span class="m">σ = 0,1</span> zum Beispiel:</p>
+            <ul>
+              <li>eine einzelne Störung von <span class="m">0,3 = 3σ</span> kostet 9/2 = 4,5 gegenüber null,</li>
+              <li>eine Störung von <span class="m">0,5 = 5σ</span> kostet 25/2 = 12,5,</li>
+              <li>zwanzig Störungen von je <span class="m">1σ</span> kosten zusammen 20 · 0,5 = 10, bewegen den Regler aber über die ganze Trajektorie.</li>
+            </ul>
+            <p>Deshalb sehen wahrscheinlichste Fehler nach vielen kleinen Schubsern in dieselbe Richtung aus, nicht nach einem großen Sprung. Beim Pendel und im Buch rechnet Algorithmus 4.8 genau diese Summe, Komponente für Komponente.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Optimierungsverfahren<span class="oneline">Lokaler Abstieg mit und ohne Gradient, und Populationen, die mehrere Fehlerarten finden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Algorithmus 4.11 nimmt eine Zielfunktion und einen Optimierer, baut daraus die systemspezifische Funktion <span class="m">f(x)</span> und lässt den Optimierer laufen. Welcher Optimierer passt, hängt von zwei Fragen ab: Wie komplex ist das System, und sieht man in den Simulator hinein?</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Familie</th><th>Wie sie sucht</th><th>Braucht</th><th>Stärke</th><th>Schwäche</th></tr></thead>
+          <tbody>
+            <tr><td><b>Lokaler Abstieg, erste/zweite Ordnung</b></td><td>Von einem Punkt aus mit Gradient oder Hesse-Matrix bergab (Gradientenabstieg, Adam, L-BFGS)</td><td>Ableitungen durch den Simulator, geglättete Robustheit</td><td>Sehr starkes Signal; im Buch findet L-BFGS den Fehler nach einer Iteration</td><td>Bleibt im nächsten lokalen Minimum, ein Fehlermodus</td></tr>
+            <tr><td><b>Lokaler Abstieg, direkte Verfahren</b></td><td>Nur Funktionswerte, etwa Hooke-Jeeves oder Nelder-Mead</td><td>Nichts außer Auswertungen</td><td>Funktioniert mit Black-Box-Simulatoren</td><td>Langsamer, ebenfalls lokal</td></tr>
+            <tr><td><b>Populationsverfahren</b></td><td>Viele Individuen über den Raum verteilt, jede Iteration rückt die Population nach</td><td>Viele Auswertungen, gut parallelisierbar</td><td>Findet verschiedene Fehler, beim Pendel beide Kipprichtungen</td><td>Hohe Dimension und lange Horizonte brauchen große Populationen</td></tr>
+          </tbody>
+        </table></div>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-4-4.svg" alt="Winkelverlauf des Pendels über eine Sekunde mit vielen Kurven, die mit jeder Iteration dunkler werden und schließlich rot in die Fehlerzone laufen" loading="lazy" style="max-width:241px"><figcaption><b>Abbildung 4.4</b> aus dem Buch: Gradientenabstieg am Pendel. Dunklere Kurven sind spätere Iterationen; jede kommt dem Fehler näher, bis die roten Fehler erscheinen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/bsp-4-5.svg" alt="Winkelverlauf des Pendels mit einer grünen Anfangstrajektorie nahe null und einer roten Fehlertrajektorie, die nach oben aus dem erlaubten Bereich läuft" loading="lazy" style="max-width:241px"><figcaption><b>Beispiel 4.5</b> aus dem Buch: L-BFGS mit automatischer Differentiation und geglätteter Robustheit. Startpunkt <span class="m">x₀ = 0</span> (grün), nach einer einzigen Iteration ein Fehler (rot). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-4-5.svg" alt="Drei Tafeln mit Winkelverläufen bei Iteration 1, 5 und 10; die Kurven fächern auf und laufen am Ende rot in beide Fehlerzonen" loading="lazy" style="max-width:600px"><figcaption><b>Abbildung 4.5</b> aus dem Buch: ein Populationsverfahren am Pendel bei Iteration 1, 5 und 10. Die Individuen rücken dem Fehler näher und finden Fehler nach oben und nach unten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-090.webp" alt="Folie 90: Übersicht der Optimierungsverfahren: lokaler Abstieg erster und zweiter Ordnung mit Gradienten, direkte Verfahren ohne Gradienten, Populationsverfahren" loading="lazy"><figcaption><b>Folie 90</b>: die Landkarte der Verfahren. Links lokaler Abstieg, aufgeteilt in Verfahren mit Gradient (Gradientenabstieg, Adam, L-BFGS) und direkte Verfahren (Hooke-Jeeves, Nelder-Mead) für Black-Box-Simulatoren; rechts Populationsverfahren. <span class="src">Quelle: Lecture 06 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Zwei Übungsfragen, die man sich merken sollte</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Kein Gradient (Übung 4.7).</b> Dann bleiben die direkten Verfahren: lokaler Abstieg, der nur Funktionswerte vergleicht. Für Robotersimulatoren mit Kontakt ist das der Normalfall.</li>
+              <li><b>Immer derselbe Fehler (Übung 4.8).</b> Lokale Verfahren konvergieren zum nächsten Minimum. Abhilfe: andere Startpunkte, ein Populationsverfahren, oder eine Strafe für die Nähe zu schon gefundenen Lösungen.</li>
+            </ul>
+            <div class="note def"><b class="h">Verweis</b><p>Das Buch verweist für die Verfahren selbst auf <i>Algorithms for Optimization</i> (Kochenderfer, Wheeler) und den Kurs AA222. Hier reicht: Robustheit minimieren ist Optimierung wie jede andere, und die Wahl des Verfahrens ist eine Frage des Zugriffs auf den Simulator.</p></div>
+            <details>
+              <summary><span class="ttl">Code: ein Populationsverfahren in zwölf Zeilen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Kreuzentropie-Methode, eigene Fassung: aus einer Gaußverteilung ziehen, die besten behalten, Mittelwert und Streuung nachführen. Der Start bei der Nominalverteilung macht die erste Generation zu direkten Stichproben.</p>
+<pre>import numpy as np
+
+def cross_entropy(f, n, sigma=0.1, iters=30, pop=50, elite=10, seed=0):
+    rng = np.random.default_rng(seed)
+    mu, sd = np.zeros(n), sigma * np.ones(n)         # Start = Nominalverteilung
+    for _ in range(iters):
+        X = mu + sd * rng.standard_normal((pop, n))  # Population ziehen
+        vals = np.array([f(x) for x in X])           # f = Zielfunktion, z. B. Robustheit
+        best = X[np.argsort(vals)[:elite]]           # die Elite behalten
+        mu, sd = best.mean(0), best.std(0) + 1e-3    # Verteilung nachführen
+    return mu                                        # Kandidat für die Störfolge
+
+x_hat = cross_entropy(lambda x: robustness_objective(x, sys, spec), n=42)</pre>
+                <p>Jede Generation ist unabhängig auszuwerten, also parallel. Mit 50 Individuen und 30 Iterationen sind das 1500 Rollouts; L-BFGS mit Gradienten braucht beim Pendel eine Handvoll. Der Preis des Gradienten ist der Zugriff auf das Innere des Simulators.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Nichts gefunden heißt nichts bewiesen</b><p>Weder Stichprobe noch Optimierer sagen, wann man aufhören darf. Die Dozentin verweist auf Schranken aus fehlerfreien Läufen, Abdeckungsmaße und formale Methoden, und darauf, dass es oft eine Ermessensfrage bleibt.</p></div>
+    <div class="note limit"><b class="h">Fehler nur innerhalb der Störverteilung</b><p>Gesucht wird über die Störungen, die man modelliert hat. Eine Fehlerursache, für die es keine Störung gibt (ein Sensorausfall, ein unbekannter Gegenstand), kann kein Optimierer finden. Die Zerlegung braucht Fachwissen, sagt die Vorlesung auf Nachfrage.</p></div>
+    <div class="note limit"><b class="h">Wahrscheinlich nur unter dem Modell</b><p>Der wahrscheinlichste Fehler ist der wahrscheinlichste unter der Nominalverteilung. Ist sie falsch kalibriert (Kapitel 2), ist die Rangfolge der Fehler falsch, ohne dass man es merkt.</p></div>
+    <div class="note limit"><b class="h">Lokale Minima und ein Fehlermodus</b><p>Das globale Minimum von (4.7) ist der wahrscheinlichste Fehler, aber Optimierer garantieren nur lokale Minima. Dass das Buch für die Praxis „andere Zielfunktionen“ empfiehlt, ist ein Eingeständnis.</p></div>
+    <div class="note limit"><b class="h">Hohe Dimension</b><p>Eine Störung pro Zeitschritt über lange Horizonte ergibt Hunderte Dimensionen; mit Bildern als Beobachtung Millionen. Populationsverfahren brauchen dann sehr viele Rollouts, Gradienten gibt es meist nicht.</p></div>
+    <div class="note limit"><b class="h">Unstetige Ziele</b><p>Die Fallunterscheidung (4.7) springt an der Fehlergrenze, die Likelihood wird über lange Trajektorien numerisch null. Gradientenverfahren brauchen Glättung, und jede Glättung verschiebt das Optimum.</p></div>
+    <div class="note limit"><b class="h">Ein Fehler ist keine Wahrscheinlichkeit</b><p>Die Optimierung liefert Trajektorien, keine Zahl für <span class="m">p<sub>fail</sub></span>. Dafür braucht es die Verfahren aus Kapitel 6 und 7; die hier gefundenen Fehler sind dort der Einstieg.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, ergänzt um die Übersichtsarbeit von Hsu, Hu und Fisac (arXiv 2309.05837). Die Zuordnung ist eine eigene Einordnung.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 4</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wie wird ein Fehler gefunden?</b></td><td>Gesucht: Optimierer über Startzustand und Störfolge, Ziel ist die Nähe zum Fehler</td><td>Gar nicht gesucht, sondern ausgeschlossen: Der Regler hält eine sichere Menge invariant</td><td>Der schlimmste Fall wird berechnet: Erreichbarkeitsanalyse als Spiel zwischen Regler und Störung</td></tr>
+        <tr><td><b>Rolle der Störung</b></td><td>Zufallsvariable mit Verteilung <span class="m">D</span>; Fehler sind mehr oder weniger wahrscheinlich</td><td>Beschränkte Menge; Garantien gelten für jede Störung darin</td><td>Gegenspieler mit beschränkter Menge; die Wertfunktion kennt seine beste Strategie</td></tr>
+        <tr><td><b>Ergebnis</b></td><td>Fehlertrajektorien, geordnet nach Likelihood</td><td>Eine Garantie, solange das Modell stimmt</td><td>Eine Menge sicherer Zustände plus die Filterregel</td></tr>
+        <tr><td><b>Wenn nichts gefunden wird</b></td><td>Keine Aussage; nur Schranken aus Kapitel 7</td><td>Entfällt: Die Invarianz ist bewiesen, nicht gesucht</td><td>Entfällt, aber die Berechnung ist in hoher Dimension unmöglich oder gelernt (Lektion 9)</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Die Störung als Gegenspieler</b><p>Die Hamilton-Jacobi-Erreichbarkeit bei Bajcsy und Fisac löst dasselbe Problem wie dieses Kapitel, nur erschöpfend: Sie berechnet für jeden Zustand die beste Störfolge des Gegners und die beste Antwort des Reglers. Das Optimierungsproblem über <span class="m">x</span> steckt in der Wertfunktion. Der Preis ist die Dimension: Das geht für vier bis sechs Zustandsgrößen, dieses Kapitel skaliert, weil es nur sucht statt zu berechnen.</p></div>
+        <div class="note robot"><b class="h">Der Filter ist selbst eine Policy</b><p>Baut man einen Sicherheitsfilter ein, ist das Gesamtsystem aus Policy und Filter wieder ein Agent <span class="m">π(a | o)</span>. Seine Fehler kann man genau so suchen wie hier: Störungen sind Modellfehler, Abtastzeit und Drehmomentgrenzen, die Zielfunktion ist der Sicherheitsindex <span class="m">φ</span> selbst, denn die Robustheit von „immer <span class="m">φ ≤ 0</span>“ ist <span class="m">min<sub>t</sub>(−φ(t))</span>. Lektion 3 baut den Filter, dieses Kapitel prüft ihn.</p></div>
+        <div class="note robot"><b class="h">Kein Gradient durch den Simulator</b><p>MuJoCo, Isaac und Co. sind für die Falsifikation Black Boxes, Kontakte machen die Dynamik unstetig. Übrig bleiben direkte und Populationsverfahren; dafür lassen sich tausende Rollouts parallel auf der GPU rechnen. Differenzierbare Simulatoren sind ein Forschungsthema, kein Werkzeug.</p></div>
+        <div class="note robot"><b class="h">Falsifikation gelernter Policies</b><p>Die Übersicht „No Free Checker“ ordnet Prüfer für Roboter-Policies danach, wie billig und wie glaubwürdig ihr Urteil ist. Für dieses Kapitel heißt das: Die Zielfunktion <span class="m">f(τ)</span> muss selbst glaubwürdig sein. Ein gelernter Prüfer als Ziel lädt den Optimierer ein, den Prüfer statt der Policy zu täuschen. Manganaris et al. sehen Falsifikation gelernter Policies als Brücke zwischen formalen Methoden und Lernen.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Störung <span class="m">x</span></b></td><td>Reibung, Kistengewicht, Objektlage, Latenz, Bewegung des Menschen, Kamerarauschen</td><td>Die Zerlegung braucht Fachwissen; eine Störung, die man nicht modelliert, findet niemand</td></tr>
+            <tr><td><b>Nominalverteilung <span class="m">D</span></b></td><td>Die Verteilungen der Domänen-Randomisierung aus dem Training sind ein Kandidat</td><td>Sie wurden fürs Lernen gewählt, nicht gemessen; die Likelihood eines Fehlers ist nur so gut wie sie</td></tr>
+            <tr><td><b>Deterministischer Rollout</b></td><td>Simulator mit festem Seed, Störung als Eingabe</td><td>Kontaktlöser sind nicht immer reproduzierbar; dann ist Rollout<span class="m">(s, x)</span> keine Funktion</td></tr>
+            <tr><td><b>Zielfunktion <span class="m">f</span></b></td><td>Kleinster Abstand zum Menschen, Reserve des Schwerpunkts, Reibungsreserve im Griff</td><td>Ein binäres „gefallen / nicht gefallen“ hat keinen Gradienten und kein Nähe-Signal</td></tr>
+            <tr><td><b>Optimierer</b></td><td>Populationsverfahren auf tausenden parallelen Simulationen</td><td>Hunderte Dimensionen pro Sekunde Horizont; Bilder als Beobachtung sprengen jede Population</td></tr>
+            <tr><td><b>Wahrscheinlichster Fehler</b></td><td>Welche Kiste rutscht am ehesten? Welche Bewegung des Menschen ist riskant und alltäglich?</td><td>Lokale Minima liefern einen Modus; die seltene zweite Fehlerart bleibt unsichtbar</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p>Lektion 3 · Sicherheitsfilter: Der Filter lässt die Policy vorschlagen und greift ein, wenn der Sicherheitsindex steigt. Policy plus Filter ist wieder eine Policy, deren Fehler man mit den Verfahren dieses Kapitels sucht: Störung = Modellfehler, Abtastzeit, Drehmomentgrenzen; Zielfunktion = der Index <span class="m">φ</span>. Findet der Optimierer einen Fehler, ist er nach Lektion 3 ein Fall von nicht realisierbarer Vorgabe oder falschem Modell.</p></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Falsifikation gelernter Manipulations-Policies</b><p>Nimm eine frei verfügbare VLA-Policy im Simulator, definiere Störungen (Objektlage, Licht, Reibung) und eine stetige Zielfunktion (Griffreserve statt „geschafft“). Vergleiche Zufallssuche, Fuzzing und ein Populationsverfahren nach Rollouts bis zum ersten Fehler und nach Likelihood der Fehler. „No Free Checker“ liefert die Liste der Prüfer, die als Ziel taugen.</p></div>
+    <div class="note idea"><b class="h">Nominalverteilung aus Flottendaten</b><p>Der wahrscheinlichste Fehler setzt eine kalibrierte Störverteilung voraus. Für einen Humanoiden in einer Fabrik ließe sie sich aus aufgezeichneten Läufen lernen (Kapitel 2) und fachweise prüfen. Offen ist, welche Störquellen man überhaupt aufnimmt und wie man ihre Abhängigkeiten modelliert.</p></div>
+    <div class="note idea"><b class="h">Filter und Policy gemeinsam falsifizieren</b><p>Lektion 3 baut Sicherheitsfilter, die unter Modellfehlern versagen können. Die Suche über Störungen des Modells, der Abtastzeit und der Stellgrenzen mit <span class="m">φ</span> als Ziel wäre eine systematische Prüfung von Filterentwürfen, mit Likelihood-Gewichtung, damit die gefundenen Modellfehler realistisch bleiben.</p></div>
+    <div class="note idea"><b class="h">Störungen im latenten Raum</b><p>Für Kamerabilder ist die Störung pro Pixel hoffnungslos hochdimensional und ohne Dichte. Ein generatives Modell mit niedrigdimensionalem latenten Raum als Störverteilung würde beides lösen: Suche in wenigen Dimensionen, Likelihood im latenten Raum. Zu klären ist, welche Fehlerarten diese Parametrisierung ausschließt.</p></div>
+    <div class="note idea"><b class="h">Verschiedenheit der Fehler messen</b><p>Übung 4.8 fragt nach mehr als einem Fehlermodus, misst Verschiedenheit aber nicht. Ein Maß für die Abdeckung des Fehlerraums (Kapitel 5 führt Abdeckung ein) als zweites Ziel neben der Likelihood würde aus „einen Fehler finden“ ein „die Fehlerarten kartieren“ machen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Störung herausziehen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Greifer hebt eine Kiste. Die Masse ist nicht genau bekannt: <span class="m">T(s′ | s, a)</span> rechnet mit einer Masse in Kilogramm, <span class="m">m ~ N(2, 0,1²)</span>, und der Griff rutscht mit Wahrscheinlichkeit 0,05 unabhängig von allem. (a) Schreibe das Übergangsmodell als deterministische Funktion plus Störung und gib die Störverteilung an. (b) Welche Komponente der Störung <span class="m">x = (x<sub>a</sub>, x<sub>s</sub>, x<sub>o</sub>)</span> ist leer, wenn Sensor und Policy deterministisch sind? (c) Wie sieht eine Fuzzing-Verteilung dafür aus? Die Aufgabe entspricht den Übungen 4.2 bis 4.4 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m">x<sub>s</sub> = (δm, r)</span> mit <span class="m">δm ~ N(0, 0,1²)</span> und <span class="m">r</span> aus einer Bernoulli-Verteilung mit 0,05; die Funktion <span class="m">T(s, a, x<sub>s</sub>)</span> rechnet mit der Masse <span class="m">2 + δm</span> und lässt die Kiste fallen, wenn <span class="m">r = 1</span>. (b) <span class="m">x<sub>a</sub></span> und <span class="m">x<sub>o</sub></span> sind leer. (c) Etwa <span class="m">δm ~ N(0, 0,3²)</span> und <span class="m">r</span> aus einer Bernoulli-Verteilung mit 0,2; die Likelihood gefundener Fehler aber mit 0,1 und 0,05 rechnen.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Drei Suchverfahren am Pendel (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue das Pendel aus Kapitel 1 in Python nach (Regler <span class="m">a = −15 θ̂ − 8 ω̂</span>, Sensorrauschen <span class="m">σ = 0,1</span>, 21 Schritte) mit deterministischem Rollout über eine Störfolge <span class="m">x ∈ ℝ⁴²</span>. (1) Direkte Stichprobe mit 1000 Rollouts: Wie viele Fehler? (2) Kreuzentropie-Methode mit Robustheitsziel: Rollouts bis zum ersten Fehler und Log-Likelihood des besten Fehlers. (3) Dasselbe mit Zielfunktion (4.8) für <span class="m">λ ∈ {0,1, 1, 10}</span>: Was passiert mit Robustheit und Likelihood? (4) Starte Nelder-Mead aus <span class="m">x = 0</span> und aus fünf Zufallspunkten: Wie oft findest du dieselbe Kipprichtung?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <span class="m">λ = 10</span> sollte kein Fehler mehr kommen: Senke <span class="m">λ</span>, bis der beste Punkt gerade ein Fehler ist (Übung 4.6). Nelder-Mead aus <span class="m">x = 0</span> landet meist immer auf derselben Seite; die Zufallsstarts zeigen die zweite. Zähle Rollouts, nicht Iterationen, sonst vergleicht man Äpfel mit Birnen.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Falsifikationsplan für einen Humanoiden (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid trägt Kisten durch eine Halle mit Menschen. Lege fest: (a) fünf Störungen mit Nominalverteilung und woher die Verteilung käme, (b) eine Spezifikation in Signal-Temporallogik und die daraus folgende Robustheit als Zielfunktion, (c) welches Optimierungsverfahren du wählst und warum, (d) wie du verhinderst, dass der Optimierer nur absurde Fehler findet, und (e) was du nach 10 000 Rollouts ohne Fehler sagen darfst.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Zu (b) etwa <span class="m">ψ</span> = □<span class="m">(d<sub>Mensch</sub> ≥ 0,5 m)</span> ∧ □(|ZMP| ≤ <span class="m">r</span>), Robustheit als Minimum beider Reserven. Zu (c) Populationsverfahren, weil der Simulator keine Gradienten liefert und die Rollouts parallel laufen. Zu (d) Zielfunktion (4.8) mit kleinem <span class="m">λ</span>, Likelihood aus den Nominalverteilungen. Zu (e) nur eine obere Schranke, etwa 3/10 000 mit 95 %, und auch die nur unter dem Störmodell.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Falsifikation</td><td>falsification</td><td>Trajektorien finden, die die Spezifikation verletzen</td></tr>
+        <tr><td>der Fehler (Gegenbeispiel)</td><td>failure, counterexample</td><td>eine Trajektorie <span class="m">τ ∉ ψ</span></td></tr>
+        <tr><td>die direkte Stichprobe</td><td>direct sampling, Monte Carlo falsification</td><td>m Rollouts machen und die Fehler herausfiltern</td></tr>
+        <tr><td>die geometrische Verteilung</td><td>geometric distribution</td><td>Zahl der Rollouts bis zum ersten Fehler, Erwartungswert <span class="m">1/p<sub>fail</sub></span></td></tr>
+        <tr><td>die Störung</td><td>disturbance</td><td>der herausgezogene Zufall einer Komponente, <span class="m">x = (x<sub>a</sub>, x<sub>s</sub>, x<sub>o</sub>)</span></td></tr>
+        <tr><td>die Störverteilung</td><td>disturbance distribution</td><td><span class="m">D</span>, bedingt auf Zustand, Beobachtung oder Aktion</td></tr>
+        <tr><td>die Trajektorienverteilung</td><td>trajectory distribution</td><td>Startverteilung, Störverteilung je Zeitschritt und Tiefe</td></tr>
+        <tr><td>die Nominalverteilung</td><td>nominal trajectory distribution</td><td>das, was man im Einsatz erwartet; Maßstab für jede Likelihood</td></tr>
+        <tr><td>das Fuzzing</td><td>fuzzing</td><td>aus einer Verteilung ziehen, die das System stresst</td></tr>
+        <tr><td>die Störfolge</td><td>disturbance trajectory</td><td><span class="m">x = (x₁, …, x<sub>d</sub>)</span>, macht den Rollout deterministisch</td></tr>
+        <tr><td>die Zielfunktion</td><td>objective function</td><td><span class="m">f(τ)</span>, klein nahe am Fehler</td></tr>
+        <tr><td>die geglättete Robustheit</td><td>smoothed robustness</td><td>differenzierbare Fassung von <span class="m">ρ(τ, ψ)</span> für Gradientenverfahren</td></tr>
+        <tr><td>der wahrscheinlichste Fehler</td><td>most likely failure</td><td>Fehler mit größter Dichte <span class="m">p(τ)</span> unter der Nominalverteilung</td></tr>
+        <tr><td>das lokale Abstiegsverfahren</td><td>local descent method</td><td>von einem Punkt aus schrittweise verbessern, erste oder zweite Ordnung</td></tr>
+        <tr><td>das direkte Verfahren</td><td>direct method</td><td>lokaler Abstieg nur mit Funktionswerten, etwa Nelder-Mead</td></tr>
+        <tr><td>das Populationsverfahren</td><td>population method</td><td>viele Individuen zugleich nachführen; findet verschiedene Fehler</td></tr>
+        <tr><td>der Black-Box-Simulator</td><td>black-box simulator</td><td>Simulator ohne Zugriff auf das Innere, keine Gradienten</td></tr>
+        <tr><td>das Red Teaming</td><td>red teaming</td><td>gezielte Fehlersuche durch ein Angreiferteam, Begriff aus der IT-Sicherheit</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 4 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-03.html">← Kapitel 3</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 5 · Falsifikation durch Planung</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 4 · Vorlesung 5 „Falsification through Optimization“ (Transkript gelesen) · Folien Lecture 06 · Kursseiten CMU 16-883 und 16-886 · Hsu, Hu, Fisac „The Safety Filter“ · „No Free Checker“ 2026 · Manganaris et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Dein Team hat 10 000 Simulationen eines Greifroboters laufen lassen, ohne eine Kollision. Ein Kollege trägt in den Bericht ein: Kollisionswahrscheinlichkeit 0. Was folgt?', opts: ['Die Zahl stimmt: 10 000 fehlerfreie Läufe belegen p = 0 für dieses Szenario', 'Nichts belegt p = 0; bei p = 10⁻⁶ wären 10 000 fehlerfreie Läufe mit 99 % zu erwarten', 'Die Zahl ist zu optimistisch: Ohne Fehler muss p unter 1/10 000 liegen, aber nicht bei null', 'Die Simulation ist falsch aufgesetzt, denn in 10 000 Läufen muss jedes System einmal fehlen'], a: 1, why: 'Direkte Stichproben brauchen im Mittel 1/p Läufe bis zum ersten Fehler. Übung 4.1: (1 − 10⁻⁶)^10000 ≈ 0,99. Kein gefundener Fehler ist ein Befund über die Suche, nicht über das System; die Dreierregel liefert höchstens eine obere Schranke, keine Null.' },
+  { q: 'Für ein Kollisionsvermeidungssystem wird p_fail ≈ 10⁻⁹ erwartet. Ein Kollege schlägt vor, den Simulator zehnmal schneller zu machen, dann reiche direkte Stichprobe. Was folgt?', opts: ['Mit zehnfacher Geschwindigkeit sinkt die nötige Zahl auf 10⁸ Läufe, das ist machbar', 'Direkte Stichproben finden den Fehler nie, weil 10⁻⁹ unter der Rechengenauigkeit liegt', 'Die nötige Zahl hängt von der Tiefe d ab, nicht von p; kürzere Rollouts lösen das Problem sofort', 'Im Mittel bleiben es 10⁹ Läufe; schneller rechnen ändert 1/p nicht, man braucht gezielte Suche'], a: 3, why: 'Die Zahl der Läufe bis zum ersten Fehler ist geometrisch verteilt mit Erwartungswert 1/p. Schnellere Simulation verkürzt die Wartezeit, nicht die Zahl. Der Ausweg des Kapitels: Zufall als Störung herausziehen und darüber optimieren.' },
+  { q: 'Ein Kollege sagt: „Unser Greifer und die Physik sind deterministisch, nur der Sensor rauscht. Agent und Umgebung muss ich für die Störungs-Schreibweise nicht anfassen.“ Was folgt?', opts: ['Richtig für dieses System: deterministische Teile bekommen eine leere Störung, nur D_o trägt Zufall', 'Falsch: Jede Komponente braucht eine echte Störverteilung, sonst ist die Likelihood der Trajektorie null', 'Falsch: Ohne Störung im Agenten kann der Optimierer die Policy nicht verändern und findet nichts', 'Richtig, aber dann ist der Rollout nicht mehr deterministisch und die Optimierung nicht anwendbar'], a: 0, why: 'Beim Pendel sind π und T deterministisch; das Buch gibt ihnen die Verteilung Deterministic(), ihre Störung hat keine Wirkung. Die Störung ersetzt vorhandenen Zufall, sie fügt keinen hinzu. Der Rollout wird dadurch deterministisch, das ist gewollt.' },
+  { q: 'Mit Fuzzing (σ_fuzz = 0,5 statt nominal 0,1) findet eine Kollegin viele Fehler und rechnet deren Likelihood mit der Fuzzing-Verteilung: „alles sehr wahrscheinliche Fehler“. Was folgt?', opts: ['Das Vorgehen passt: Die Fuzzing-Verteilung ist das Modell, unter dem die Fehler gefunden worden sind', 'Fuzzing liefert keine Likelihood, weil die Störverteilung dabei nicht mehr normierbar ist', 'Likelihood unter der Nominalverteilung rechnen; mit σ = 0,1 sind diese Fehler sehr unwahrscheinlich', 'Die Fehler sind wahrscheinlich, denn fünffaches Rauschen tritt bei Kameras in der Praxis oft auf'], a: 2, why: 'Fuzzing ist nur ein Werkzeug zum Finden. Die Nominalverteilung ist das Modell der Welt aus Kapitel 2; nur unter ihr sagt eine Likelihood, wie realistisch ein Fehler ist. Die Dozentin in der Fragerunde: Finde mit Fuzzing, bewerte mit nominal.' },
+  { q: 'Ein Kollege lässt L-BFGS laufen, nimmt als Zielfunktion aber „1, wenn Fehler, sonst 0“. Der Optimierer bewegt sich nicht vom Startpunkt x₀ = 0 weg. Was folgt?', opts: ['L-BFGS ist zweiter Ordnung und braucht die Hesse-Matrix; mit Gradientenabstieg liefe es', 'Das Ziel ist flach: 0/1 hat keinen Gradienten; die geglättete Robustheit misst den Abstand zum Fehler', 'Der Startpunkt x₀ = 0 ist ein Fixpunkt des Reglers; ein zufälliger Startpunkt löst das Problem', 'Der Rollout ist stochastisch, deshalb schwankt das Ziel; erst eine feste Störfolge macht es glatt'], a: 1, why: 'Ein Optimierer braucht ein Signal, das „näher am Fehler“ auch ohne Fehler unterscheidet. Die Robustheit ρ(τ, ψ) liefert genau das; für Gradientenverfahren nimmt man die geglättete Fassung, damit max und min differenzierbar sind. Ein Flag ist überall null.' },
+  { q: 'Die Zielfunktion ρ − λ·log p mit λ = 5 liefert als Minimum eine Trajektorie ohne Fehler. Ein Kollege will λ erhöhen, „damit der Fehler wahrscheinlicher wird“. Was folgt?', opts: ['λ senken: Der Likelihood-Term dominiert und hält die Suche an der Nominalbahn, bevor ein Fehler kommt', 'λ erhöhen: Mehr Gewicht auf der Likelihood zieht die Suche zu wahrscheinlichen Fehlern', 'λ ist egal; wenn kein Fehler kommt, fehlt dem Optimierer nur das Budget an Auswertungen', 'Auf Zielfunktion 4.7 wechseln; eine Summe aus zwei Termen kann ihr Minimum nie an der Fehlergrenze haben'], a: 0, why: 'Übung 4.6: λ multipliziert die negative Log-Likelihood. Kleineres λ senkt die Strafe für unwahrscheinliche Störungen und erhöht relativ das Gewicht der Robustheit, also den Drang zum Fehler. Reihenfolge: erst ein Fehler, dann so wahrscheinlich wie möglich.' },
+  { q: 'Mit reinem Robustheitsziel findet der Optimierer nach 25 Rollouts einen Fehler, aber mit Sensorrauschen von 20σ in jedem Schritt. Ein Kollege sagt: Fehler gefunden, fertig. Was folgt?', opts: ['Der Fehler zählt; wie wahrscheinlich eine Störung ist, spielt bei der Falsifikation keine Rolle', 'Der Optimierer hat versagt; 25 Auswertungen sind zu wenige für ein verlässliches Ergebnis', 'Die Robustheit war falsch definiert, sonst hätte die Suche eine kleine Störung gefunden', 'Unrealistisch; Likelihood ins Ziel nehmen, damit die Störung nahe der Nominalverteilung bleibt'], a: 3, why: 'Robustheit allein belohnt auch das Überschießen weit hinter die Fehlergrenze. Fehlerfolgen aus 20σ-Rauschen sagen nichts über den Einsatz. Die Zielfunktionen 4.7 und 4.8 bringen p(τ) ins Spiel: wahrscheinlichster statt gröbster Fehler.' },
+  { q: 'Gradientenabstieg aus zehn Startpunkten findet beim Pendel zehnmal das Umkippen nach rechts. Ein Kollege folgert: nach links kann es nicht umkippen. Was folgt?', opts: ['Die Folgerung stimmt: Zehn Starts decken den Suchraum eines 40-dimensionalen Problems ab', 'Die Robustheit ist asymmetrisch definiert; mit |θ| statt θ fände die Suche auch die linke Seite', 'Lokale Suche hängt in einem Fehlermodus; Startpunkte streuen oder Population, bevor man ausschließt', 'Gradientenverfahren finden nur das globale Minimum; wenn links nichts ist, gibt es dort nichts'], a: 2, why: 'Übung 4.8: Lokale Verfahren konvergieren zum nächsten Minimum und liefern immer wieder denselben Fehlermodus. Abhilfe: andere Startpunkte, ein Populationsverfahren (Abbildung 4.5 findet beide Richtungen) oder eine Strafe für schon gefundene Lösungen.' },
+  { q: 'Dein Humanoid läuft in MuJoCo; durch die Kontakte gibt es keine Gradienten. Ein Kollege will trotzdem L-BFGS mit automatischer Differentiation aufsetzen. Was folgt?', opts: ['Gradienten per Differenzenquotient kosten dasselbe wie Autodiff; L-BFGS bleibt die beste Wahl', 'Ohne Gradienten ist Optimierung unmöglich; es bleiben nur direkte Stichprobe oder Fuzzing', 'Direkte Verfahren (Nelder-Mead, Hooke-Jeeves) oder Populationen: Sie brauchen nur Funktionswerte', 'Die Robustheit glätten; dann liefert der Simulator die Ableitungen durch die Kontakte von selbst'], a: 2, why: 'Übung 4.7: Zu den lokalen Verfahren gehören direkte Verfahren, die nur Auswertungen vergleichen. Black-Box-Simulatoren sind in der Robotik der Normalfall; Populationsverfahren sind zudem leicht zu parallelisieren. Glätten hilft dem Ziel, nicht dem Simulator.' },
+  { q: 'Für die Fehlersuche an einer Greif-Policy schlägt ein Kollege als Zielfunktion vor: „1, wenn die Kiste fällt, sonst 0“. Was folgt?', opts: ['Der Vorschlag passt, denn Falsifikation sucht genau diese binäre Information über das Fallen', 'Eine stetige Nähe zum Fehler nehmen, etwa die Reibungsreserve oder den Abstand zum Kipppunkt', 'Die Likelihood der Störung als Ziel nehmen; sie ersetzt das Maß für die Nähe zum Fehler', 'Den Abstand des Griffs zur Trainingsverteilung messen; dort liegen alle Fehler der Policy'], a: 1, why: 'Eine gute Zielfunktion gibt kleinere Werte, je näher die Trajektorie am Fehler ist (Übung 4.5: Rendite statt „Verlust ja/nein“). Erst ein solches Maß macht aus der Suche eine Optimierung. Die Likelihood kommt als zweiter Term dazu, nicht als Ersatz.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Labor 1: geometrische Verteilung, Rollouts bis zum ersten Fehler --- */
+  const geo = $('#geo');
+  if (geo) {
+    const svg = $('#geo-svg'), W = 640, H = 300, L = 44, R = 300, T = 22, B = 40;
+    const draw = () => {
+      const p = +$('#geo-p').value, m = +$('#geo-m').value;
+      $('#geo-p-out').textContent = de(p, 3).replace(/0$/, ''); $('#geo-m-out').textContent = m;
+      const K = clip(Math.ceil(4 / p), 8, 30), ek = 1 / p, none = Math.pow(1 - p, m), m95 = Math.ceil(Math.log(0.05) / Math.log(1 - p));
+      svg.replaceChildren();
+      const ymax = p * 1.15, X = k => L + (R - L) * (k - 0.5) / K, Y = v => T + (H - T - B) * (1 - v / ymax), bw = (R - L) / K;
+      for (let k = 1; k <= K; k++) { const v = Math.pow(1 - p, k - 1) * p; svg.append(el('rect', { x: X(k) - bw * 0.4, y: Y(v), width: bw * 0.8, height: Y(0) - Y(v), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 })); }
+      svg.append(el('line', { x1: L, x2: R, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [1, Math.round(K / 2), K].forEach(k => svg.append(el('text', { x: X(k), y: H - 22, 'text-anchor': 'middle', class: 't-sm s-muted' }, k)));
+      svg.append(el('text', { x: (L + R) / 2, y: H - 6, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'k: Rollout, in dem der erste Fehler kommt'), el('text', { x: L, y: T - 8, class: 't-sm s-muted' }, 'P(k)'));
+      if (ek <= K) svg.append(el('line', { x1: X(ek), x2: X(ek), y1: T, y2: Y(0), stroke: 'var(--muted)', 'stroke-dasharray': '4 4' }), el('text', { x: X(ek) + 4, y: T + 10, class: 't-sm s-muted' }, 'E[k] = ' + de(ek, 1)));
+      else svg.append(el('text', { x: R - 4, y: T + 10, 'text-anchor': 'end', class: 't-sm s-muted' }, 'E[k] = ' + de(ek, 0) + ' liegt rechts außerhalb'));
+      // rechts: Balken für P(kein Fehler in m)
+      const bx = 360, bwid = 240, by = 60, bh = 26;
+      svg.append(el('text', { x: bx, y: by - 12, class: 't-sm t-b' }, 'Wahrscheinlichkeit, in m = ' + m + ' Rollouts keinen Fehler zu sehen'));
+      svg.append(el('rect', { x: bx, y: by, width: bwid, height: bh, class: 's-box' }), el('rect', { x: bx, y: by, width: bwid * none, height: bh, fill: 'var(--fail-soft)', stroke: 'var(--fail)', 'stroke-width': 1 }));
+      svg.append(el('text', { x: bx + bwid * none + (none > 0.75 ? -6 : 6), y: by + 18, 'text-anchor': none > 0.75 ? 'end' : 'start', class: 't-sm t-b' }, de(none * 100, 1) + ' %'));
+      svg.append(el('text', { x: bx, y: by + 56, class: 't-sm' }, '(1 − p)^m mit p = ' + de(p, 3)), el('text', { x: bx, y: by + 76, class: 't-sm' }, 'Für 95 % Chance auf einen Fehler: m ≈ 3/p = ' + m95));
+      svg.append(el('text', { x: bx, y: by + 106, class: 't-sm s-muted' }, 'Fehlerfreie Läufe sind bei kleinem p'), el('text', { x: bx, y: by + 122, class: 't-sm s-muted' }, 'der Normalfall, nicht der Beweis.'));
+      $('#geo-ek').textContent = de(ek, 1); $('#geo-none').textContent = de(none, 2); $('#geo-m95').textContent = m95;
+      $('#geo-msg').textContent = none > 0.5 ? 'Mit diesem m ist es wahrscheinlicher, keinen Fehler zu sehen als einen. Ein leeres Ergebnis sagt hier fast nichts.'
+        : none > 0.05 ? 'Ein Fehler ist wahrscheinlich, aber ' + de(none * 100, 0) + ' % der Testläufe dieser Länge bleiben leer, obwohl das System Fehler hat.'
+          : 'Erst ab m ≈ 3/p ist ein leerer Testlauf ein Hinweis: Dann läge p mit 95 % unter 3/m = ' + (3 / m).toExponential(1).replace('.', ',').replace('e-', '·10⁻') + '.';
+    };
+    ['p', 'm'].forEach(i => $('#geo-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 2: Fehlersuche am Pendel mit drei Strategien, gleiches Budget --- */
+  const opt = $('#opt');
+  if (opt) {
+    const svg = $('#opt-svg'), W = 640, H = 300, STEPS = 20, DT = 0.05, LIM = Math.PI / 4, YMAX = 1.2, N = 2 * STEPS;
+    let seed = 7;
+    function rollout(x) { let th = 0, w = 0, rho = Infinity; const pts = [0]; for (let t = 0; t < STEPS; t++) { const a = -(8 * (th + x[2 * t]) + 1 * (w + x[2 * t + 1])); w += (15 * Math.sin(th) + 3 * a) * DT; th += w * DT; pts.push(th); rho = Math.min(rho, LIM - Math.abs(th)); } return { pts, rho }; }
+    const norm = x => Math.hypot(...x);
+    function search(sigma, budget, eta, r) {
+      const out = {};
+      { let first = null, best = null, samples = []; for (let i = 1; i <= budget; i++) { const x = Array.from({ length: N }, () => sigma * r.g()); const ro = rollout(x); if (i <= 12) samples.push(ro.pts); if (!best || ro.rho < best.rho) best = { ...ro, x }; if (first === null && ro.rho < 0) first = i; } out.rand = { first, best, samples }; }
+      { let x = new Array(N).fill(0), cur = rollout(x), first = cur.rho < 0 ? 1 : null, samples = []; for (let i = 2; i <= budget; i++) { const y = x.map(v => v + eta * sigma * r.g()); const ro = rollout(y); if (ro.rho < cur.rho) { x = y; cur = ro; if (samples.length < 12) samples.push(ro.pts); } if (first === null && cur.rho < 0) first = i; } out.local = { first, best: { ...cur, x }, samples }; }
+      { const P = 20, E = 5; let mu = new Array(N).fill(0), sd = new Array(N).fill(sigma), first = null, best = null, ev = 0, last = []; while (ev < budget) { const pop = []; for (let k = 0; k < P && ev < budget; k++) { const x = mu.map((m, j) => m + sd[j] * r.g()); const ro = rollout(x); ev++; pop.push({ ...ro, x }); if (!best || ro.rho < best.rho) best = { ...ro, x }; if (first === null && ro.rho < 0) first = ev; } pop.sort((a, b) => a.rho - b.rho); last = pop.slice(0, 12).map(p => p.pts); const elite = pop.slice(0, E); mu = mu.map((_, j) => elite.reduce((s, p) => s + p.x[j], 0) / elite.length); sd = sd.map((_, j) => Math.max(0.5 * sigma, Math.sqrt(elite.reduce((s, p) => s + (p.x[j] - mu[j]) ** 2, 0) / elite.length))); } out.pop = { first, best, samples: last }; }
+      return out;
+    }
+    const draw = () => {
+      const sigma = +$('#opt-sigma').value, budget = +$('#opt-budget').value, eta = +$('#opt-step').value;
+      $('#opt-sigma-out').textContent = de(sigma, 2); $('#opt-budget-out').textContent = budget; $('#opt-step-out').textContent = de(eta, 1);
+      const res = search(sigma, budget, eta, mkRng(seed));
+      svg.replaceChildren();
+      const panels = [['Zufallssuche', res.rand], ['lokale Suche', res.local], ['Population', res.pop]];
+      panels.forEach(([name, r], i) => {
+        const x0 = 10 + i * 212, pw = 196, top = 34, bot = H - 36;
+        const X = t => x0 + 26 + (pw - 30) * t / STEPS, Y = v => top + (bot - top) * (1 - (clip(v, -YMAX, YMAX) + YMAX) / (2 * YMAX));
+        svg.append(el('rect', { x: x0 + 26, y: top, width: pw - 30, height: Y(LIM) - top, class: 's-fail' }), el('rect', { x: x0 + 26, y: Y(-LIM), width: pw - 30, height: bot - Y(-LIM), class: 's-fail' }));
+        svg.append(el('line', { x1: x0 + 26, x2: x0 + pw - 4, y1: Y(0), y2: Y(0), class: 'axis' }), el('text', { x: x0 + 22, y: Y(LIM) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'π/4'), el('text', { x: x0 + 22, y: Y(-LIM) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '−π/4'));
+        svg.append(el('text', { x: x0 + 26, y: 16, class: 't-sm t-b' }, name), el('text', { x: x0 + pw - 4, y: H - 20, 'text-anchor': 'end', class: 't-sm s-muted' }, '1 s'));
+        r.samples.forEach(p => svg.append(el('polyline', { points: p.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.35 })));
+        svg.append(el('polyline', { points: r.best.pts.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), class: 'traj ' + (r.best.rho < 0 ? 'bad' : 'ok'), opacity: 1 }));
+        svg.append(el('text', { x: x0 + 26, y: H - 6, class: 't-sm s-muted' }, 'ρ = ' + de(r.best.rho, 2) + ', ‖x‖ = ' + de(norm(r.best.x), 2) + (r.first ? ', Fehler nach ' + r.first : ', kein Fehler')));
+      });
+      const f = r => r.first ? String(r.first) : '–';
+      $('#opt-rand').textContent = f(res.rand); $('#opt-local').textContent = f(res.local); $('#opt-pop').textContent = f(res.pop);
+      const nominalNorm = sigma * Math.sqrt(N);
+      let msg;
+      if (!res.rand.first && res.local.first && res.pop.first) msg = 'Zufall findet in ' + budget + ' Rollouts nichts, die beiden Suchen schon. Die lokale Suche ist schneller, ihr bester Fehler hat aber ‖x‖ = ' + de(norm(res.local.best.x), 1) + ' statt der typischen ' + de(nominalNorm, 2) + ' unter σ: ein absurder Fehler. Die Population bleibt bei ‖x‖ = ' + de(norm(res.pop.best.x), 2) + '.';
+      else if (res.rand.first) msg = 'Bei diesem σ sind Fehler häufig genug, dass auch Würfeln sie findet (nach ' + res.rand.first + ' Rollouts). Senke σ, und die Zufallssuche geht leer aus.';
+      else if (!res.pop.first) msg = 'Die Population hat das Budget aufgebraucht, ohne einen Fehler zu finden (beste Robustheit ' + de(res.pop.best.rho, 2) + '). Mehr Budget oder größeres σ; die lokale Suche braucht nur Funktionswerte und ' + (res.local.first || 'mehr als ' + budget) + ' Rollouts.';
+      else msg = 'Alle Strategien finden einen Fehler. Vergleiche ‖x‖: Je kleiner die Störung, desto wahrscheinlicher der Fehler unter der Nominalverteilung.';
+      $('#opt-msg').textContent = msg;
+    };
+    ['sigma', 'budget', 'step'].forEach(i => $('#opt-' + i).addEventListener('input', draw));
+    $('#opt-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 3: Zielfunktion mischen, zweidimensionale Störung mit Fehlerhalbebene --- */
+  const mix = $('#mix');
+  if (mix) {
+    const svg = $('#mix-svg'), BOX = 4, S = 250, PX = 30, PY = 20;
+    const X = v => PX + S * (v + BOX) / (2 * BOX), Y = v => PY + S * (1 - (v + BOX) / (2 * BOX));
+    const draw = () => {
+      const lam = +$('#mix-lambda').value, c = +$('#mix-c').value, ang = +$('#mix-ang').value * Math.PI / 180;
+      $('#mix-lambda-out').textContent = de(lam, 2); $('#mix-c-out').textContent = de(c, 1); $('#mix-ang-out').textContent = $('#mix-ang').value;
+      const a = [Math.cos(ang), Math.sin(ang)];
+      const f = x => (c - (a[0] * x[0] + a[1] * x[1])) + lam * (x[0] * x[0] + x[1] * x[1]) / 2;
+      // projizierter Gradientenabstieg im Kasten
+      let x = [0, 0];
+      for (let i = 0; i < 400; i++) { const g = [-a[0] + lam * x[0], -a[1] + lam * x[1]]; x = [clip(x[0] - 0.05 * g[0], -BOX, BOX), clip(x[1] - 0.05 * g[1], -BOX, BOX)]; }
+      const rho = c - (a[0] * x[0] + a[1] * x[1]), nx = Math.hypot(x[0], x[1]), ll = -nx * nx / 2, ml = [c * a[0], c * a[1]], fail = rho <= 1e-9;
+      svg.replaceChildren();
+      const cp = el('clipPath', { id: 'mix-clip' }); cp.append(el('rect', { x: X(-BOX), y: Y(BOX), width: S, height: S })); svg.append(el('defs', {})); svg.firstChild.append(cp);
+      svg.append(el('rect', { x: X(-BOX), y: Y(BOX), width: S, height: S, class: 's-box' }));
+      // Fehlerhalbebene a·x >= c: Rechteck entlang der Grenze, gedreht
+      const g = el('g', { 'clip-path': 'url(#mix-clip)' });
+      const deg = -ang * 180 / Math.PI, cx = X(ml[0]), cy = Y(ml[1]);
+      g.append(el('rect', { x: cx, y: cy - 400, width: 400, height: 800, class: 's-fail', transform: 'rotate(' + deg + ' ' + cx + ' ' + cy + ')' }));
+      g.append(el('line', { x1: cx, y1: cy - 400, x2: cx, y2: cy + 400, stroke: 'var(--fail)', 'stroke-width': 1.5, transform: 'rotate(' + deg + ' ' + cx + ' ' + cy + ')' }));
+      [1, 2, 3].forEach(k => g.append(el('circle', { cx: X(0), cy: Y(0), r: S * k / (2 * BOX), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 0.8, 'stroke-dasharray': '3 3' })));
+      g.append(el('line', { x1: X(0), y1: Y(0), x2: X(BOX * a[0]), y2: Y(BOX * a[1]), stroke: 'var(--muted)', 'stroke-width': 0.8 }));
+      svg.append(g);
+      svg.append(el('text', { x: X(0) + 4, y: Y(0) - 4, class: 't-sm s-muted' }, '0'), el('text', { x: X(-BOX) + 4, y: Y(-BOX) - 6, class: 't-sm s-muted' }, 'Kreise: 1σ, 2σ, 3σ'), el('text', { x: X(BOX) - 4, y: Y(BOX) + 14, 'text-anchor': 'end', class: 't-sm', fill: 'var(--fail)' }, 'Fehler'));
+      svg.append(el('circle', { cx: X(ml[0]), cy: Y(ml[1]), r: 5, fill: 'var(--safe)' }), el('circle', { cx: X(x[0]), cy: Y(x[1]), r: 5, fill: fail ? 'var(--fail)' : 'var(--accent)' }));
+      svg.append(el('text', { x: X(ml[0]) + 8, y: Y(ml[1]) + 4, class: 't-sm', fill: 'var(--safe)' }, 'c·a'), el('text', { x: X(x[0]) + 8, y: Y(x[1]) - 6, class: 't-sm t-b' }, 'x̂'));
+      // rechts: Zielfunktion entlang t·a
+      const rx = 320, rw = 300, ry = 30, rh = 200, TMAX = BOX;
+      const vals = [], rob = []; let fmin = Infinity, fmax = -Infinity;
+      for (let t = 0; t <= TMAX; t += 0.05) { const v = (c - t) + lam * t * t / 2; vals.push([t, v]); rob.push([t, c - t]); fmin = Math.min(fmin, v, c - t); fmax = Math.max(fmax, v, c - t); }
+      const RX = t => rx + rw * t / TMAX, RY = v => ry + rh * (1 - (v - fmin) / (fmax - fmin || 1));
+      svg.append(el('rect', { x: RX(c), y: ry, width: rx + rw - RX(c), height: rh, class: 's-fail' }));
+      svg.append(el('line', { x1: rx, x2: rx + rw, y1: RY(0), y2: RY(0), class: 'axis' }), el('line', { x1: rx, x2: rx, y1: ry, y2: ry + rh, class: 'axis' }));
+      svg.append(el('polyline', { points: rob.map(p => RX(p[0]).toFixed(1) + ',' + RY(p[1]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }));
+      svg.append(el('polyline', { points: vals.map(p => RX(p[0]).toFixed(1) + ',' + RY(p[1]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      const tmin = lam > 0 ? Math.min(1 / lam, TMAX) : TMAX;
+      svg.append(el('circle', { cx: RX(tmin), cy: RY((c - tmin) + lam * tmin * tmin / 2), r: 4, fill: fail ? 'var(--fail)' : 'var(--accent)' }));
+      svg.append(el('text', { x: rx, y: ry - 8, class: 't-sm t-b' }, 'f entlang der Richtung a: ρ (gestrichelt) und ρ + λ‖x‖²/2'));
+      svg.append(el('text', { x: RX(c), y: ry + rh + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'c = ' + de(c, 1)), el('text', { x: rx + rw, y: ry + rh + 16, 'text-anchor': 'end', class: 't-sm s-muted' }, '‖x‖ = 4'), el('text', { x: rx, y: ry + rh + 16, class: 't-sm s-muted' }, '0'));
+      svg.append(el('text', { x: rx, y: ry + rh + 34, class: 't-sm s-muted' }, 'Minimum bei ‖x‖ = 1/λ' + (lam > 0 ? ' = ' + de(1 / lam, 2) : ' (unendlich)') + ', Fehlergrenze bei c'));
+      $('#mix-norm').textContent = de(nx, 2); $('#mix-fail').textContent = fail ? 'Fehler' : 'kein Fehler'; $('#mix-ll').textContent = de(ll, 1); $('#mix-th').textContent = 'λ ≤ ' + de(1 / c, 2);
+      $('#mix-msg').textContent = lam === 0 ? 'Ohne Likelihood-Term läuft der Optimierer bis an den Rand des Suchkastens: Robustheit allein belohnt jeden noch tieferen Fehler, egal wie unwahrscheinlich.'
+        : !fail ? 'Das Minimum liegt vor der Fehlergrenze: λ ist größer als 1/c = ' + de(1 / c, 2) + '. Der Likelihood-Term hält die Störung klein, bevor ein Fehler erreicht ist. Übung 4.6: λ senken.'
+          : Math.abs(lam * c - 1) < 0.08 ? 'λ ≈ 1/c: Das Minimum der gewichteten Summe trifft den wahrscheinlichsten Fehler c·a. Das ist die eine Einstellung, bei der 4.8 und 4.7 dasselbe liefern.'
+            : 'Fehler gefunden, aber tiefer als nötig: ‖x̂‖ = ' + de(nx, 2) + ' statt c = ' + de(c, 1) + '. Die Log-Likelihood ist ' + de(ll, 1) + ' statt ' + de(-c * c / 2, 1) + ' beim wahrscheinlichsten Fehler. Größeres λ rückt das Minimum zur Grenze.';
+    };
+    ['lambda', 'c', 'ang'].forEach(i => $('#mix-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

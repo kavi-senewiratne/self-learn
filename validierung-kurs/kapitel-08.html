@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 8 · Erreichbarkeit, linear</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="8">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-07.html">← Kapitel 7</a> · <span class="eyebrow">Kapitel 8 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Formale Methoden</span>
+    <h1>Erreichbarkeit für lineare Systeme</h1>
+    <p class="lead">Bis hierher hat der Kurs Fehler gesucht und ihre Wahrscheinlichkeit geschätzt. Jetzt kommt der Beweis: Statt endlich vieler Rollouts betrachtet man alle Trajektorien auf einmal, als Menge, und schiebt diese Menge Schritt für Schritt durch die Dynamik. Für lineare Systeme geht das exakt.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Stichproben finden Fehler, beweisen aber keine Abwesenheit. <b>Erreichbarkeit</b> <span class="en">(reachability)</span> rechnet mit der ganzen Menge möglicher Zustände und liefert eine Garantie, allerdings nur unter Annahmen: Startzustände und Störungen kommen aus <b>beschränkten Mengen</b>.</span></li>
+      <li><span class="n">2</span><span>Für ein lineares System ist der nächste Zustand eine Matrix mal der aktuelle Zustand plus Matrizen mal Störungen. Dieselbe Rechnung auf Mengen heißt <b>Mengenfortpflanzung</b>: lineare Abbildung und Minkowski-Summe.</span></li>
+      <li><span class="n">3</span><span>Erreichbare Mengen <span class="m">R<sub>1</sub></span>, …, <span class="m">R<sub>h</sub></span> werden rekursiv gebaut. Schneidet ihre Vereinigung die <b>Vermeidungsmenge</b> nicht, ist das System bis zum Horizont <span class="m">h</span> sicher. Schrumpft eine Menge in ihre Vorgängerin, gilt die Garantie für immer.</span></li>
+      <li><span class="n">4</span><span>Die Darstellung entscheidet über die Rechenzeit: Bei <b>Polytopen</b> wächst die Zahl der Ecken exponentiell mit der Tiefe, bei <b>Zonotopen</b> nur linear. Hyperrechtecke sind am einfachsten, aber nicht abgeschlossen unter Drehungen.</span></li>
+      <li><span class="n">5</span><span>Wird die Menge zu komplex, hilft <b>Überapproximation</b>: eine größere, einfachere Menge, gewonnen aus der Stützfunktion oder direkt per linearem Programm. Konservativ, aber sicher: Kein Schnitt heißt weiter „sicher“, ein Schnitt heißt nur noch „unentschieden“.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="Ablauf der Erreichbarkeitsanalyse: Annahmen, ein Schritt, Vereinigung, Schnitt mit der Vermeidungsmenge">
+        <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="150" height="84" rx="8" class="s-box"/><text x="85" y="66" text-anchor="middle" class="t-sm s-muted">ANNAHMEN</text><text x="85" y="88" text-anchor="middle" class="t-b">S und X beschränkt</text><text x="85" y="108" text-anchor="middle" class="t-sm">Abschnitt 8.1</text>
+        <rect x="200" y="40" width="190" height="84" rx="8" class="s-acc"/><text x="295" y="66" text-anchor="middle" class="t-sm s-muted">EIN SCHRITT</text><text x="295" y="88" text-anchor="middle" class="t-b">R(d) = A·R(d−1) ⊕ B·X</text><text x="295" y="108" text-anchor="middle" class="t-sm">Abschnitt 8.2, d = 2 … h</text>
+        <rect x="430" y="40" width="140" height="84" rx="8" class="s-acc"/><text x="500" y="66" text-anchor="middle" class="t-sm s-muted">VEREINIGUNG</text><text x="500" y="88" text-anchor="middle" class="t-b">R(1:h)</text><text x="500" y="108" text-anchor="middle" class="t-sm">alle Tiefen zusammen</text>
+        <rect x="610" y="40" width="180" height="84" rx="8" class="s-safe"/><text x="700" y="66" text-anchor="middle" class="t-sm s-muted">PRÜFUNG</text><text x="700" y="88" text-anchor="middle" class="t-b">Schnitt mit verboten?</text><text x="700" y="108" text-anchor="middle" class="t-sm">leer: sicher bis h</text>
+        <path d="M160 82 L198 82" class="s-line" marker-end="url(#a8)"/><path d="M390 82 L428 82" class="s-line" marker-end="url(#a8)"/><path d="M570 82 L608 82" class="s-line" marker-end="url(#a8)"/>
+        <path d="M340 40 C340 10 250 10 250 38" class="s-line" marker-end="url(#a8)"/><text x="295" y="22" text-anchor="middle" class="t-sm s-muted">wiederholen</text>
+        <path d="M295 124 L295 150 L500 150 L500 164" class="s-line" marker-end="url(#a8)"/>
+        <rect x="380" y="166" width="240" height="36" rx="8" class="s-rob"/><text x="500" y="181" text-anchor="middle" class="t-sm t-b">zu viele Ecken?</text><text x="500" y="196" text-anchor="middle" class="t-sm">überapproximieren (8.4) oder LP (8.5)</text>
+        <text x="700" y="140" text-anchor="middle" class="t-sm s-muted">nicht leer: Gegenbeispiel (exakt)</text><text x="700" y="156" text-anchor="middle" class="t-sm s-muted">oder unentschieden (überapproximiert)</text>
+      </svg>
+      </div>
+      <figcaption>Der Ablauf des Kapitels. Die Schleife in der Mitte ist Algorithmus 8.3; die lila Abzweigung hält die Mengen klein, kostet aber Schärfe im Urteil.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel gehört zu <a href="https://www.youtube.com/watch?v=jwR2excDAJo&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 10 auf YouTube</b></a> (im Foliensatz „Lecture 11“ genannt). Sie endet bei der Überapproximation; Stützfunktionen und lineare Programmierung verschiebt die Dozentin auf die nächste Vorlesung. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="jwR2excDAJo"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 10 im Überblick<span class="oneline">„Reachability for Linear Systems“, 17 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=5s" data-v="jwR2excDAJo" data-t="5"><span class="t">0:05</span></a><span><b>Von der Fehleranalyse zu formalen Methoden.</b> Drei Wochen lang ging es um Falsifikation, Fehlerverteilung und Fehlerwahrscheinlichkeit. Jetzt soll unter Annahmen bewiesen werden, dass ein System nie versagt, und zwar über Erreichbarkeit. Die Dozentin warnt vor, dass ihr die Witze ausgehen, und liefert gleich einen Wortwitz zu „reaching“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=286s" data-v="jwR2excDAJo" data-t="286"><span class="t">4:46</span></a><span><b>Das Beispielsystem.</b> Eine Masse an Feder und Dämpfer, ein Regler, der die Schwingung dämpft, und ein Sensor mit additivem Rauschen. Mit wenig Rauschen bleibt die Masse in der Mitte, mit viel Rauschen fliegt sie in die roten Zonen. Die Frage: Wie viel Rauschen ist zu viel, und lässt sich für eine Schranke beweisen, dass nichts passiert?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=327s" data-v="jwR2excDAJo" data-t="327"><span class="t">5:27</span></a><span><b>Kein kostenloses Mittagessen.</b> Garantien gibt es nur gegen Annahmen: Die Masse startet zwischen −0,2 und 0,2 ohne Geschwindigkeit, das Beobachtungsrauschen ist betragsmäßig höchstens 1. Allgemein: eine beschränkte Startmenge und eine beschränkte Störmenge. Auf Nachfrage: Das Modell selbst gilt als bekannt, Rauschen sitzt hier nur im Sensor.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=536s" data-v="jwR2excDAJo" data-t="536"><span class="t">8:56</span></a><span><b>Stichproben beweisen nichts.</b> Viele Rollouts der Tiefe 4 landen nicht im roten Bereich, aber das ist wieder nur Falsifikation ohne Fund. Gesucht ist die volle erreichbare Menge: <span class="m">R<sub>1</sub></span> ist die Startlinie, <span class="m">R<sub>2</sub></span> die erste verzerrte Fläche und so weiter. Aus dem Hörsaal: Muss die Menge konvex sein? Nicht zwingend, aber nichtkonvexe Mengen sind unhandlich, etwa beim Volumen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=802s" data-v="jwR2excDAJo" data-t="802"><span class="t">13:22</span></a><span><b>Von der Verteilung zur Menge.</b> Frühere Kapitel hatten Verteilungen über Start und Störung. Man nimmt ihren Träger als Menge; bei einer Gaußverteilung schneidet man bei drei, vier, fünf Standardabweichungen ab. Das ist eine Annahme, die man treffen muss. Die „Nullmenge“ ist nur ein Platzhalter für „keine Störung an Agent und Umgebung“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=937s" data-v="jwR2excDAJo" data-t="937"><span class="t">15:37</span></a><span><b>Definition von <span class="m">R<sub>d</sub></span> und <span class="m">R<sub>1:h</sub></span>.</b> Alle Zustände, in denen ein Rollout der Tiefe <span class="m">d</span> enden kann, wenn Start und Störungen aus den Mengen stammen. Naiv müsste man unendlich viele Rollouts rechnen. Meist interessiert nicht ein einzelner Zeitschritt, sondern die Vereinigung aller Tiefen bis zum Horizont, die man sich als übereinandergelegte Mengen vorstellt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=1289s" data-v="jwR2excDAJo" data-t="1289"><span class="t">21:29</span></a><span><b>Und jetzt?</b> Schneidet die Menge keine schlechten Zustände, ist das System sicher. Die schlechten Zustände heißen Vermeidungsmenge; die Spezifikation muss sich also als Menge schreiben lassen. Ein Zielgebiet prüft man umgekehrt: Liegt die erreichbare Menge ganz darin?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=1545s" data-v="jwR2excDAJo" data-t="1545"><span class="t">25:45</span></a><span><b>Lineare Systeme und ein Zeitschritt.</b> Sensor, Agent und Umgebung sind Matrizen mal Vektoren. Man setzt Policy und Beobachtung ineinander ein und fasst zusammen: Der nächste Zustand ist eine große Matrix mal Zustand plus Matrizen mal Störungen. Mehr als Multiplizieren und Addieren passiert nicht, und genau diese zwei Operationen braucht man jetzt für Mengen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=1747s" data-v="jwR2excDAJo" data-t="1747"><span class="t">29:07</span></a><span><b>Matrix mal Menge, Menge plus Menge.</b> Jeden Punkt der Menge mit <span class="m">A</span> multiplizieren ergibt die abgebildete Menge; jeden Punkt von <span class="m">P</span> zu jedem Punkt von <span class="m">Q</span> addieren ergibt die Minkowski-Summe. Für unendlich viele Punkte unmöglich, aber für Rechtecke und Co gibt es effiziente Wege, die später kommen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=1999s" data-v="jwR2excDAJo" data-t="1999"><span class="t">33:19</span></a><span><b>Die Fortpflanzungsgleichung und LazySets.jl.</b> Operationen ersetzen, Minkowski-Summen einsetzen, fertig ist die Gleichung für die Menge der nächsten Zustände. Im Julia-Code sieht sie genauso aus wie auf der Folie, Werbung für das Paket inklusive. Für mehrere Schritte wird die neue Menge einfach zur Startmenge des nächsten Schritts.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=2231s" data-v="jwR2excDAJo" data-t="2231"><span class="t">37:11</span></a><span><b>Demo im Notebook.</b> Mit Regler für die Rauschstärke: Bis Zeitschritt 21 bleibt alles sicher, mit mehr Rauschen schneidet die Menge die Vermeidungsmenge. Keine der Stichproben zeigt das, die Mengenrechnung schon. Aus dem Hörsaal: Das ist die exakte Menge, keine Überapproximation, und kein Konvexhüllen-Trick um die Stichproben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=2542s" data-v="jwR2excDAJo" data-t="2542"><span class="t">42:22</span></a><span><b>Welche Garantie?</b> Kein Schnitt mit <span class="m">R<sub>1:h</sub></span> heißt sicher von Schritt 1 bis <span class="m">h</span>, danach nichts. Liegt aber einmal <span class="m">R<sub>d</sub></span> ganz in <span class="m">R<sub>d−1</sub></span>, bleibt das System für immer in <span class="m">R<sub>d</sub></span>: eine invariante Menge. Die lockerere Bedingung mit der Vereinigung wäre erlaubt, ist aber bei nichtkonvexen Mengen kaum prüfbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=2861s" data-v="jwR2excDAJo" data-t="2861"><span class="t">47:41</span></a><span><b>Die Stuhl-Geschichte.</b> Im März 2020 bestellte die Dozentin einen hot pink Bürostuhl, geliefert wurde ein Stuhlbezug. Moral: Annahmen stehen im Kleingedruckten, manchmal in sehr großen Buchstaben. Jede Garantie dieses Kapitels gilt nur relativ zu den Annahmen über Start- und Störmenge.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=3283s" data-v="jwR2excDAJo" data-t="3283"><span class="t">54:43</span></a><span><b>Polytope bauen.</b> Erst die Wunschliste: endliche Darstellung, effiziente Operationen, Abgeschlossenheit (Rechtecke sind unter Schnitt abgeschlossen, unter Vereinigung nicht). Konvexe Mengen erfüllen sie, besonders Polytope: Halbraum, Schnitt mehrerer Halbräume, beschränkt. H-Polytop als gestapelte Ungleichungen, V-Polytop als konvexe Hülle der Ecken.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=3554s" data-v="jwR2excDAJo" data-t="3554"><span class="t">59:14</span></a><span><b>Rechnen mit Ecken.</b> Lineare Abbildung: jede Ecke abbilden, Hülle bilden. Minkowski-Summe: das eine Polytop auf jede Ecke des anderen setzen, Hülle über alle Eckensummen. Ein Fehler auf der Folie wird aus dem Hörsaal gefunden. Dann die Zählung: Abbildung behält die Eckenzahl, die Summe multipliziert sie, über die Tiefe wird das exponentiell.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=3912s" data-v="jwR2excDAJo" data-t="3912"><span class="t">1:05:12</span></a><span><b>Zonotope.</b> Mittelpunkt plus Generatoren, aufgebaut als Minkowski-Summe von Strecken; die Reihenfolge der Generatoren ist egal. Lineare Abbildung trifft Mittelpunkt und Generatoren, die Minkowski-Summe hängt Generatorlisten aneinander: lineares statt exponentielles Wachstum. Zonotope sind punktsymmetrisch, deshalb ist nicht jedes Polytop eines. Hyperrechtecke sind Zonotope mit achsenparallelen Generatoren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=jwR2excDAJo&t=4334s" data-v="jwR2excDAJo" data-t="4334"><span class="t">1:12:14</span></a><span><b>Überapproximation.</b> Eine Obermenge mit weniger Ecken. Schneidet sie die Vermeidungsmenge nicht, bleibt das System bewiesen sicher. Schneidet sie, lässt sich weder Sicherheit noch Verletzung folgern. In der Praxis überapproximiert man alle paar Schritte; LazySets liefert eine <span class="m">ε</span>-genaue Obermenge. Wie das geht, vertagt die Dozentin auf die nächste Vorlesung.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 8, Seiten 203 bis 230. Die Abschnitte 8.4.1 bis 8.5 (Stützfunktionen, iterative Verfeinerung, lineare Programmierung) kommen in dieser Vorlesung nicht mehr vor.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/13-linear-reachability/index.html"><a href="folien/lectures/13-linear-reachability/index.html">Lecture 11 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 11 „Reachability for Linear Systems“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/13-linear-reachability/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Von Stichproben zu Garantien: Vorwärts-Erreichbarkeit<span class="oneline">Welche Zustände kann das System bis Schritt h überhaupt erreichen, und berührt diese Menge den verbotenen Bereich?</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Kapitel 4 bis 7 haben Trajektorien gezogen. Formale Methoden betrachten stattdessen <b>alle</b> möglichen Trajektorien. Die <b>Vorwärts-Erreichbarkeit</b> <span class="en">(forward reachability)</span> beginnt bei einer Menge von Startzuständen und rechnet aus, wo das System nach <span class="m">d</span> Schritten sein kann. Dafür braucht es zwei Annahmen: Der Startzustand liegt in einer beschränkten Menge <span class="m">S</span>, und die Störung jedes Zeitschritts liegt in einer beschränkten Menge <span class="m">X</span>, zusammengesetzt aus Störungen für Agent, Umgebung und Sensor.</p>
+        <span class="eq">R<sub>d</sub> = { s<sub>d</sub> | s<sub>d</sub> = Reach(s, x<sub>1:d</sub>), s ∈ S, x<sub>t</sub> ∈ X<sub>t</sub>, t ∈ 1 : d }</span>
+        <p>Reach ist ein Rollout, der den Endzustand zurückgibt. Meist will man nicht einen einzelnen Zeitschritt, sondern alles bis zum Horizont <span class="m">h</span>:</p>
+        <span class="eq">R<sub>1:h</sub> = R<sub>1</sub> ∪ R<sub>2</sub> ∪ … ∪ R<sub>h</sub></span>
+        <div class="cols">
+          <div class="tile"><h4>Startmenge <span class="m">S</span></h4><p>Beim Masse-Feder-Dämpfer: Position zwischen −0,2 und 0,2, Geschwindigkeit null. Eine Strecke im Zustandsraum.</p></div>
+          <div class="tile"><h4>Störmenge <span class="m">X</span></h4><p>Beobachtungsrauschen zwischen −1 und 1; Agent und Umgebung stören nicht (Nullmenge).</p></div>
+          <div class="tile"><h4>Vermeidungsmenge</h4><p>Position betragsmäßig ab 0,3: Die Masse ist zu nah an der Wand oder zu weit gedehnt.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-8-4.svg" alt="Zwei Zeilen mit je drei Diagrammen über Position und Geschwindigkeit; oben Punktwolken aus Rollouts, unten blaue erreichbare Mengen, rechts bei Rauschen ±2,5 füllen sie die roten Randstreifen" loading="lazy" style="max-width:648px"><figcaption><b>Abbildung 8.4</b> aus dem Buch: dasselbe System mit drei Rauschschranken. Oben Stichproben aus endlich vielen Rollouts, unten die erreichbaren Mengen. Ganz rechts schneidet die Menge den roten Bereich, obwohl keine Stichprobe dort landet. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Von der Verteilung zur Menge: der Träger als Schranke</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die früheren Kapitel modellierten Störungen als Verteilungen, oft mit Träger auf der ganzen Zahlengeraden. Für Erreichbarkeit braucht man Schranken. Zwei Wege:</p>
+            <ul>
+              <li><b>Träger nehmen.</b> Eine Gleichverteilung auf [−1, 1] wird zur Menge [−1, 1]. Nichts geht verloren.</li>
+              <li><b>Masse abschneiden.</b> Eine Gaußverteilung hat keinen beschränkten Träger. Man wählt einen Bereich mit fast der ganzen Wahrscheinlichkeitsmasse, etwa drei bis fünf Standardabweichungen, und nimmt den Rest als Annahme in Kauf.</li>
+            </ul>
+            <div class="note def"><b class="h">Was die Garantie dann heißt</b><p>„Das System ist sicher“ bedeutet: sicher für jede Störfolge innerhalb der Schranke. Für eine Störung von 3,1 Standardabweichungen sagt der Beweis nichts. Die Restwahrscheinlichkeit, mit der die Annahme verletzt wird, gehört in den Sicherheitsnachweis dazu (Kapitel 7 liefert die Werkzeuge, sie zu schätzen).</p></div>
+            <figure class="book"><img src="bilder/buch/bsp-8-3.svg" alt="Diagramm über Position und Geschwindigkeit mit zwanzig immer dunkler werdenden blauen Flächen, die sich spiralförmig zur Mitte drehen; rote Streifen am Rand" loading="lazy" style="max-width:254px"><figcaption><b>Beispiel 8.3</b> aus dem Buch: <span class="m">R<sub>1:20</sub></span> für den Masse-Feder-Dämpfer mit Rauschen in [−0,2, 0,2], von hellblau zu dunkelblau über die Zeit. Die Mengen drehen sich und schrumpfen: Der Regler dämpft, aber das Rauschen hält sie offen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vermeidungsmenge, Horizont und invariante Menge</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Spezifikation wird als <b>Vermeidungsmenge</b> <span class="en">(avoid set)</span> geschrieben, das Komplement der Spezifikation <span class="m">ψ</span>. Das System erfüllt sie bis zum Horizont, wenn</p>
+            <span class="eq">R<sub>1:h</sub> ∩ ¬ψ = ∅</span>
+            <ul>
+              <li><b>Endlicher Horizont.</b> Die Aussage gilt für die Schritte 1 bis <span class="m">h</span>. Über Schritt <span class="m">h + 1</span> sagt sie nichts.</li>
+              <li><b>Invariante Menge.</b> Findet man beim Rechnen ein <span class="m">d</span> mit <span class="m">R<sub>d</sub> ⊆ R<sub>d−1</sub></span>, dann bleibt das System für alle Zeit in <span class="m">R<sub>d</sub></span>: Alles in <span class="m">R<sub>d−1</sub></span> landet in <span class="m">R<sub>d</sub></span>, und <span class="m">R<sub>d</sub></span> liegt selbst in <span class="m">R<sub>d−1</sub></span>. Schneidet <span class="m">R<sub>1:d</sub></span> die Vermeidungsmenge nicht, ist das ein Zertifikat für unendliche Zeit.</li>
+              <li><b>Zielgebiet statt Verbot.</b> Soll das System ein Ziel erreichen, prüft man, ob die erreichbare Menge ganz im Zielgebiet liegt. Das Buch behandelt vor allem den Vermeidungsfall.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-8-5.svg" alt="Ein großes hellblaues Rechteck R(d−1), darin ein kleineres Rechteck R(d)" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 8.5</b> aus dem Buch: eine invariante Menge. Liegt <span class="m">R<sub>d</sub></span> in <span class="m">R<sub>d−1</sub></span>, kommt das System aus <span class="m">R<sub>d</sub></span> nicht mehr heraus. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p class="en">Die Vorlesung ergänzt: Auch <span class="m">R<sub>d</sub> ⊆ R<sub>1:d−1</sub></span> würde reichen, aber die Vereinigung ist meist nicht konvex, und Teilmenge einer nichtkonvexen Menge ist schwer zu prüfen.</p>
+            <details>
+              <summary><span class="ttl">Code: Spezifikation als Vermeidungsmenge</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch definiert die Spezifikation als Struktur mit einer Menge; eine Trajektorie erfüllt sie, wenn kein Zustand in der Menge liegt. Dieselbe Idee in Python, mit einer Hilfsfunktion für achsenparallele Boxen:</p>
+<pre>import numpy as np
+
+class AvoidSet:
+    def __init__(self, low, high):           # verbotene Box, z. B. low=[0.3, -inf], high=[inf, inf]
+        self.low, self.high = np.asarray(low), np.asarray(high)
+    def contains(self, s):
+        return np.all(s &gt;= self.low) and np.all(s &lt;= self.high)
+
+def satisfies(traj, avoid):                  # Algorithmus 8.1: kein Zustand in der Vermeidungsmenge
+    return all(not avoid.contains(step.s) for step in traj)
+
+def satisfies_reach(R, avoid):               # Algorithmus 8.4: erreichbare Mengen statt einer Trajektorie
+    return all(not intersects(Rd, avoid) for Rd in R)   # intersects: Box gegen Zonotop, siehe Thema 3</pre>
+                <p>Der Unterschied zwischen beiden Funktionen ist das ganze Kapitel: Die erste prüft eine Trajektorie, die zweite alle auf einmal.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Lineare Systeme und Mengenfortpflanzung<span class="oneline">Ein Zeitschritt ist Matrix mal Vektor plus Störung. Dieselbe Rechnung auf Mengen: lineare Abbildung und Minkowski-Summe.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>lineares System</b> ist eines, in dem Sensor, Agent und Umgebung lineare Funktionen von Zustand, Beobachtung, Aktion und Störung sind:</p>
+        <span class="eq">O(s, x<sub>o</sub>) = O<sub>s</sub>·s + x<sub>o</sub></span>
+        <span class="eq">π(o, x<sub>a</sub>) = Π<sub>o</sub>·o + x<sub>a</sub></span>
+        <span class="eq">T(s, a, x<sub>s</sub>) = T<sub>s</sub>·s + T<sub>a</sub>·a + x<sub>s</sub></span>
+        <p>Setzt man Beobachtung und Aktion ineinander ein und fasst zusammen, bleibt für den nächsten Zustand eine Gleichung mit vier Matrizen übrig:</p>
+        <span class="eq">s′ = (T<sub>s</sub> + T<sub>a</sub>Π<sub>o</sub>O<sub>s</sub>)·s + T<sub>a</sub>Π<sub>o</sub>·x<sub>o</sub> + T<sub>a</sub>·x<sub>a</sub> + x<sub>s</sub></span>
+        <p>Mehr als Multiplizieren und Addieren passiert nicht. Genau diese zwei Operationen definiert man jetzt für Mengen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Lineare Abbildung</h4><span class="eq">A·P = { A·p | p ∈ P }</span><p>Jeden Punkt der Menge mit der Matrix multiplizieren. Dreht, streckt, schert die Menge.</p></div>
+          <div class="tile"><h4>Minkowski-Summe</h4><span class="eq">P ⊕ Q = { p + q | p ∈ P, q ∈ Q }</span><p>Jeden Punkt der einen Menge zu jedem Punkt der anderen addieren. Die Menge wird dicker.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-8-3.svg" alt="Oben: eine Matrix mal ein blaues Rechteck ergibt ein lila Parallelogramm; unten: ein blaues Dreieck plus ein rotes Dreieck ergibt ein lila Sechseck" loading="lazy" style="max-width:528px"><figcaption><b>Abbildung 8.3</b> aus dem Buch: die zwei Mengenoperationen. Oben die lineare Abbildung mit <span class="m">A = [1 2; 0,5 −1]</span>, unten die Minkowski-Summe zweier Dreiecke. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <p>Damit wird aus der Gleichung für einen Zustand die Gleichung für eine Menge:</p>
+        <span class="eq">S′ = (T<sub>s</sub> + T<sub>a</sub>Π<sub>o</sub>O<sub>s</sub>)·S ⊕ T<sub>a</sub>Π<sub>o</sub>·X<sub>o</sub> ⊕ T<sub>a</sub>·X<sub>a</sub> ⊕ X<sub>s</sub></span>
+        <p>Über mehrere Schritte nimmt man <span class="m">S′</span> als Startmenge des nächsten Schritts: <span class="m">R<sub>d</sub></span> entsteht aus <span class="m">R<sub>d−1</sub></span>. Das ist Algorithmus 8.3, die Schleife aus der Übersicht.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-08/folie-048.webp" alt="Folie 48: Definition der zwei Mengenoperationen und darunter der Ersatz der Punktgleichung durch die Mengengleichung mit Minkowski-Summen" loading="lazy"><figcaption><b>Folie 48</b>: Matrixmultiplikation und Addition als Mengenoperationen, dann die Fortpflanzungsgleichung für einen Zeitschritt. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Das Beispielsystem: Masse, Feder, Dämpfer</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/bsp-8-1.svg" alt="Eine Masse m an einer Wand, verbunden über eine Feder k und einen Dämpfer c, eine Kraft β zieht nach rechts" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 8.1</b> aus dem Buch: das Masse-Feder-Dämpfer-System. Modell für Autofederungen oder Brücken. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <div class="stack">
+                <p>Zustand <span class="m">s = [p, v]</span> (Auslenkung, Geschwindigkeit), Aktion die Kraft <span class="m">β</span>, Beobachtung der Zustand plus Rauschen. Die Bewegungsgleichungen mit Zeitschritt <span class="m">Δt</span>:</p>
+                <span class="eq">p′ = p + v·Δt</span>
+                <span class="eq">v′ = v + (−(k/m)·p − (c/m)·v + β/m)·Δt</span>
+              </div>
+            </div>
+            <p>In Matrixform:</p><span class="eq">T<sub>s</sub> = [1 Δt; −(k/m)Δt 1 − (c/m)Δt], T<sub>a</sub> = [0; Δt/m]</span><p>Der Regler ist proportional, <span class="m">Π<sub>o</sub></span> ist seine Verstärkungsmatrix; der Sensor ist die Einheitsmatrix plus gleichverteiltes Rauschen in festen Schranken. Ohne Rauschen schwingt die Masse aus und kommt zur Ruhe. Mit genug Rauschen wird das System instabil.</p>
+            <p class="en">Woher die Matrizen kommen, muss man für den Kurs nicht herleiten; die Dozentin verweist auf Regelungstechnik-Vorlesungen. Wichtig ist nur, dass alles linear ist.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Herleitung des einen Schritts und der Abhängigkeitseffekt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Man beginnt beim Übergangsmodell und ersetzt nacheinander Aktion und Beobachtung:</p>
+            <span class="eq">s′ = T(s, π(O(s, x<sub>o</sub>), x<sub>a</sub>), x<sub>s</sub>)</span>
+            <span class="eq">s′ = T<sub>s</sub>·s + T<sub>a</sub>·(Π<sub>o</sub>·(O<sub>s</sub>·s + x<sub>o</sub>) + x<sub>a</sub>) + x<sub>s</sub></span>
+            <span class="eq">s′ = (T<sub>s</sub> + T<sub>a</sub>Π<sub>o</sub>O<sub>s</sub>)·s + T<sub>a</sub>Π<sub>o</sub>·x<sub>o</sub> + T<sub>a</sub>·x<sub>a</sub> + x<sub>s</sub></span>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/folie-035.webp" alt="Folie 35: die Herleitung in fünf Zeilen vom Übergangsmodell bis zur zusammengefassten Gleichung, darunter der Hinweis, die Operationen auf ganze Mengen anzuwenden" loading="lazy"><figcaption><b>Folie 35</b>: dieselbe Herleitung Zeile für Zeile. Am Ende steht die Hauptidee der mengenbasierten Erreichbarkeit: die Operationen auf Mengen statt auf einen Punkt anwenden. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+            <div class="note limit"><b class="h">Erst vereinfachen, dann auf Mengen wechseln</b><p>Wendet man Sensor-, Agenten- und Umgebungsmodell einzeln auf Mengen an, taucht der Zustand zweimal auf, einmal direkt und einmal über die Beobachtung. Mengenoperationen wissen nicht, dass es derselbe Zustand ist, und rechnen mit dem schlimmsten Fall. Das heißt <b>Abhängigkeitseffekt</b> <span class="en">(dependency effect)</span> und macht die Menge unnötig groß.</p></div>
+            <figure class="book"><img src="bilder/buch/bsp-8-2.svg" alt="Drei Koordinatensysteme: links ein kleines Quadrat S, in der Mitte ein doppelt so großes Quadrat S′ ohne Vereinfachung, rechts nur ein Punkt im Ursprung als wahres S′" loading="lazy" style="max-width:617px"><figcaption><b>Beispiel 8.2</b> aus dem Buch: Sensor <span class="m">O = s</span>, Agent <span class="m">π = −o</span>, Umgebung <span class="m">T = s + a</span>. Ohne Vereinfachung ergibt die Minkowski-Summe von <span class="m">S</span> und seinem Spiegelbild ein Quadrat der Seitenlänge 2. Vereinfacht ist <span class="m">s′ = s − s = 0</span>: Die wahre Menge ist ein einziger Punkt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Für lineare Systeme lässt sich immer vereinfachen. Für die nichtlinearen Systeme in Kapitel 9 nicht, und dort wird der Abhängigkeitseffekt zu einem echten Problem.</p>
+            <details>
+              <summary><span class="ttl">Code: Mengenfortpflanzung mit Zonotopen in Python</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch nutzt LazySets.jl, wo <code>A * S ⊕ X</code> wörtlich im Code steht. In Python mit NumPy schreibt man die Mengen als Zonotope (Thema 3): Mittelpunkt plus Generatoren.</p>
+<pre>import numpy as np
+
+class Zonotope:
+    def __init__(self, c, G): self.c, self.G = np.asarray(c, float), np.asarray(G, float)   # G: Spalten = Generatoren
+    def map(self, A):        return Zonotope(A @ self.c, A @ self.G)                     # lineare Abbildung
+    def __add__(self, o):    return Zonotope(self.c + o.c, np.hstack([self.G, o.G]))      # Minkowski-Summe
+    def max_along(self, d):  return d @ self.c + np.abs(d @ self.G).sum()                 # Stützfunktion ρ(d)
+
+def step(sys, S, X):                          # Algorithmus 8.2: ein Zeitschritt für Mengen
+    Ts, Ta, Pi, Os = sys.matrices()
+    return S.map(Ts + Ta @ Pi @ Os) + X.o.map(Ta @ Pi) + X.a.map(Ta) + X.s
+
+def reachable(sys, S1, X, h):                 # Algorithmus 8.3: R_1 bis R_h
+    R = [S1]
+    for _ in range(1, h): R.append(step(sys, R[-1], X))
+    return R</pre>
+                <p>Die Stützfunktion <span class="m">max<sub>along</sub></span> braucht man für den Schnitt mit der Vermeidungsmenge: Für <span class="m">|p| ≥ 0,3</span> prüft man, ob <span class="m">ρ([1, 0]) ≥ 0,3</span> oder <span class="m">ρ([−1, 0]) ≥ 0,3</span>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Mengenfortpflanzung am Masse-Feder-Dämpfer<span class="oneline">Schiebe die Störschranke und den Horizont. Wann trifft die erreichbare Menge den verbotenen Bereich?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigenes, vereinfachtes Modell:</b> <span class="m">m = 1</span>, <span class="m">k = 2</span>, <span class="m">c = 0,4</span>, <span class="m">Δt = 0,1</span>, Regler <span class="m">β = −0,5·o<sub>p</sub> − 0,3·o<sub>v</sub></span> auf der verrauschten Beobachtung, Startmenge <span class="m">p ∈ [−0,2, 0,2]</span>, <span class="m">v = 0</span>. Das Rauschen auf beiden Messgrößen liegt in <span class="m">[−w, w]</span>. Die Mengen sind Zonotope und damit exakt.</p>
+            <div class="lab" id="prop">
+              <label class="toggle" for="prop-box"><input type="checkbox" id="prop-box"> Hyperrechteck-Hülle des letzten Schritts einblenden</label>
+              <div class="controls">
+                <label for="prop-k">Horizont <span class="m">h</span> = <output id="prop-k-out">20</output> Schritte<input id="prop-k" type="range" min="1" max="40" step="1" value="20"></label>
+                <label for="prop-w">Störschranke <span class="m">w</span> = <output id="prop-w-out">0,30</output><input id="prop-w" type="range" min="0" max="1.5" step="0.05" value="0.3"></label>
+              </div>
+              <div class="fig"><svg id="prop-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zustandsraum mit Position waagerecht und Geschwindigkeit senkrecht, roten Randstreifen und blauen erreichbaren Mengen je Zeitschritt"></svg></div>
+              <div class="readout"><div><b id="prop-urteil">–</b><span>Urteil bis Horizont <span class="m">h</span></span></div><div><b id="prop-pmax">0</b><span>größte erreichbare Auslenkung <span class="m">|p|</span></span></div><div><b id="prop-gen">0</b><span>Generatoren von <span class="m">R<sub>h</sub></span></span></div><div><b id="prop-boxp">–</b><span>halbe Breite des Hyperrechtecks in <span class="m">p</span></span></div></div>
+              <p id="prop-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Mengen drehen sich um den Ursprung und werden mit jedem Schritt dicker, weil jeder Schritt zwei neue Generatoren anhängt. Mit <span class="m">w = 0,2</span> bleibt alles bis Schritt 40 sicher, mit <span class="m">w = 0,5</span> erreicht <span class="m">R<sub>16</sub></span> die Grenze, und weil die Mengen exakt sind, gibt es dann wirklich eine Störfolge, die dort landet. Das Hyperrechteck dagegen explodiert nach wenigen Schritten: Es umschließt eine gedrehte Menge mit einer achsenparallelen Box, und im nächsten Schritt wird die Box selbst gedreht und wieder umschlossen. Das ist der Wrapping-Effekt <span class="en">(wrapping effect)</span> aus Thema 3.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Mengendarstellungen: Polytope, Zonotope, Hyperrechtecke<span class="oneline">Welche Mengen lassen sich endlich beschreiben, effizient abbilden und addieren, und bleiben dabei, was sie sind?</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Damit die Algorithmen laufen, braucht die Menge drei Eigenschaften: eine <b>endliche Darstellung</b> (Ecken statt aller Punkte), <b>effiziente Operationen</b> (Abbildung, Summe, Schnitt ohne alle Punkte anzufassen) und <b>Abgeschlossenheit</b> (nach der Operation wieder derselbe Mengentyp). Konvexe Mengen bringen das mit. Eine Menge <span class="m">P</span> ist konvex, wenn die Verbindungsstrecke zweier Punkte in der Menge bleibt:</p>
+        <span class="eq">α·p + (1 − α)·q ∈ P   für alle p, q ∈ P und α ∈ [0, 1]</span>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/fig-8-6.svg" alt="Links eine graue Bohnenform, in der eine Strecke zwischen zwei Punkten ganz innen liegt; rechts eine graue Hufeisenform, in der die Strecke außerhalb verläuft" loading="lazy" style="max-width:300px"><figcaption><b>Abbildung 8.6</b> aus dem Buch: konvex (links) und nicht konvex (rechts). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/fig-8-11.svg" alt="Drei ineinander geschachtelte Rechtecke mit den Beschriftungen Polytopes, Zonotopes, Hyperrectangles" loading="lazy" style="max-width:200px"><figcaption><b>Abbildung 8.11</b> aus dem Buch: Jedes Hyperrechteck ist ein Zonotop, jedes Zonotop ein Polytop; umgekehrt nicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <div class="tbl"><table>
+          <thead><tr><th>Darstellung</th><th>Beschrieben durch</th><th>Lineare Abbildung</th><th>Minkowski-Summe</th><th>Wachstum über <span class="m">d</span> Schritte</th></tr></thead>
+          <tbody>
+            <tr><td><b>H-Polytop</b></td><td>Ungleichungen <span class="m">A·x ≤ b</span></td><td>aufwendig</td><td>aufwendig</td><td>–</td></tr>
+            <tr><td><b>V-Polytop</b></td><td>Ecken, konvexe Hülle</td><td>jede Ecke abbilden</td><td>alle Eckensummen, dann Hülle</td><td>Ecken: exponentiell</td></tr>
+            <tr><td><b>Zonotop</b></td><td>Mittelpunkt, Generatoren</td><td>Mittelpunkt und Generatoren abbilden</td><td>Mittelpunkte addieren, Generatoren anhängen</td><td>Generatoren: linear</td></tr>
+            <tr><td><b>Hyperrechteck</b></td><td>Mittelpunkt, halbe Breiten</td><td>nicht abgeschlossen</td><td>nicht abgeschlossen</td><td>als Hülle: Wrapping-Effekt</td></tr>
+          </tbody>
+        </table></div>
+        <p class="en">Die Spalte „Wachstum“ fasst die Abschnitte 8.3.1 und 8.3.2 zusammen; die Zeile zum Hyperrechteck ist eigene Einordnung, das Buch sagt nur, dass es nicht abgeschlossen ist.</p>
+
+        <details>
+          <summary><span class="ttl">Polytope: Halbräume oder Ecken</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine lineare Ungleichung <span class="m">a<sup>T</sup>·x ≤ b</span> beschreibt einen <b>Halbraum</b> <span class="en">(half space)</span>. Der Schnitt endlich vieler Halbräume ist ein <b>Polyeder</b>; ist er beschränkt, heißt er <b>Polytop</b>.</p>
+            <figure class="book"><img src="bilder/buch/fig-8-7.svg" alt="Drei Diagramme: ein Halbraum mit Normalenvektor a1, ein unbeschränkter Schnitt zweier Halbräume, ein beschränktes Dreieck aus drei Halbräumen mit Ax ≤ b" loading="lazy" style="max-width:628px"><figcaption><b>Abbildung 8.7</b> aus dem Buch: Halbraum, Polyeder, Polytop. Die Pfeile sind die Normalenvektoren <span class="m">a<sub>i</sub></span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <ul>
+              <li><b>H-Polytop:</b> die gestapelten Ungleichungen <span class="m">A·x ≤ b</span>. Gut, um zu prüfen, ob ein Punkt drin liegt: alle Ungleichungen testen.</li>
+              <li><b>V-Polytop:</b> die konvexe Hülle conv(V) einer Eckenmenge, also alle Konvexkombinationen <span class="m">λ<sub>1</sub>·v<sub>1</sub> + … + λ<sub>n</sub>·v<sub>n</sub></span> mit <span class="m">Σλ<sub>i</sub> = 1</span>, <span class="m">λ<sub>i</sub> ≥ 0</span>. Gut für lineare Abbildungen: nur die Ecken abbilden.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-8-8.svg" alt="Eine blaue Punktwolke, um die ein hellblaues Polygon als konvexe Hülle gelegt ist" loading="lazy" style="max-width:200px"><figcaption><b>Abbildung 8.8</b> aus dem Buch: die konvexe Hülle einer Punktmenge, die kleinste konvexe Menge, die alle Punkte enthält. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Beide Darstellungen lassen sich ineinander umrechnen, aber das ist nicht billig. Die Minkowski-Summe zweier V-Polytope nimmt alle Eckensummen als Kandidaten:</p>
+            <span class="eq">P<sub>1</sub> ⊕ P<sub>2</sub> = conv({ v<sub>1</sub> + v<sub>2</sub> | v<sub>1</sub> ∈ V<sub>1</sub>, v<sub>2</sub> ∈ V<sub>2</sub> })</span>
+            <figure class="book"><img src="bilder/buch/fig-8-9.svg" alt="Ein blaues Polygon P1 wird auf jede Ecke eines roten Dreiecks P2 gesetzt; die äußere Hülle aller Kopien ist die lila Summe P1 ⊕ P2" loading="lazy" style="max-width:641px"><figcaption><b>Abbildung 8.9</b> aus dem Buch: Minkowski-Summe zweier V-Polytope. Man setzt <span class="m">P<sub>1</sub></span> auf jede Ecke von <span class="m">P<sub>2</sub></span> und nimmt die Hülle. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Die Zählung:</b> Eine lineare Abbildung ändert die Eckenzahl nicht. Eine Minkowski-Summe multipliziert die Kandidaten. Pro Zeitschritt stehen in der Fortpflanzungsgleichung drei Summen, also</p>
+            <span class="eq">|R<sub>d</sub>| ≤ |S<sub>1</sub>| · (|X<sub>o</sub>|·|X<sub>a</sub>|·|X<sub>s</sub>|)<sup>d</sup></span>
+            <ul>
+              <li>Übung 8.4 im Buch: <span class="m">R<sub>d−1</sub></span> mit 12 Ecken, Störmengen mit 4, 3 und 2 Ecken. Kandidaten für <span class="m">R<sub>d</sub></span>: 12 · 4 · 3 · 2 = 288.</li>
+              <li>Die konvexe Hülle wirft die inneren Kandidaten wieder raus, kostet aber selbst Zeit. Bei hohen Dimensionen und langen Horizonten wird das untragbar.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/folie-072.webp" alt="Folie 72: Komplexität der Operationen in Ecken, die Fortpflanzungsgleichung mit drei Abbildungen und drei Summen, und die Schranke mit der Tiefe d im Exponenten" loading="lazy"><figcaption><b>Folie 72</b>: die exponentielle Schranke für die Eckenzahl mit der Tiefe im Exponenten, und der Ausblick, dass Zonotope helfen. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/ue-8-5.svg" alt="Vier blaue Polytope A bis D mit unterschiedlich vielen Ecken" loading="lazy" style="max-width:534px"><figcaption><b>Übung 8.5</b> aus dem Buch: <span class="m">X<sub>1</sub></span> hat 3, <span class="m">X<sub>2</sub></span> hat 4 Ecken. Aus dem Bild <span class="m">M·X<sub>1</sub></span> plus <span class="m">X<sub>2</sub></span> können höchstens 12 Ecken entstehen; die Formen <span class="m">A</span>, <span class="m">B</span> und <span class="m">D</span> kommen infrage, <span class="m">C</span> hat zu viele. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Zonotope: Mittelpunkt plus Generatoren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein <b>Zonotop</b> <span class="en">(zonotope)</span> ist die Minkowski-Summe von Strecken um einen Mittelpunkt <span class="m">c</span>. Die Strecken heißen <b>Generatoren</b> <span class="m">g<sub>1:m</sub></span>:</p>
+            <span class="eq">Z = { c + Σ<sub>i</sub> α<sub>i</sub>·g<sub>i</sub> | α<sub>i</sub> ∈ [−1, 1] }   geschrieben als Z = (c, ⟨g<sub>1:m</sub>⟩)</span>
+            <figure class="book"><img src="bilder/buch/fig-8-10.svg" alt="Vier Bilder: ein Punkt c, eine Strecke durch c, ein Parallelogramm, ein Sechseck; jeweils ein Generator mehr" loading="lazy" style="max-width:528px"><figcaption><b>Abbildung 8.10</b> aus dem Buch: Aufbau eines Zonotops mit drei Generatoren, Strecke für Strecke. Die Reihenfolge spielt keine Rolle. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Die zwei Operationen werden trivial:</p>
+            <span class="eq">A·Z = (A·c, ⟨A·g<sub>1:m</sub>⟩)</span>
+            <span class="eq">Z ⊕ Z′ = (c + c′, ⟨g<sub>1:m</sub>, g′<sub>1:m′</sub>⟩)</span>
+            <ul>
+              <li>Abbildung: Mittelpunkt und jeden Generator abbilden. Die Zahl der Generatoren bleibt.</li>
+              <li>Summe: Mittelpunkte addieren, Generatorlisten aneinanderhängen. Die Zahl wächst additiv.</li>
+              <li>Nach <span class="m">d</span> Schritten hat <span class="m">R<sub>d</sub></span> also <span class="m m-wrap">|S<sub>1</sub>| + d·(|X<sub>o</sub>| + |X<sub>a</sub>| + |X<sub>s</sub>|)</span> Generatoren. Übung 8.7: 12 + 4 + 3 + 2 = 21 statt 288 Kandidaten.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/folie-082.webp" alt="Folie 82: ein graues Zonotop mit drei Generatoren, daneben die Formeln für lineare Abbildung und Minkowski-Summe mit dem Hinweis auf lineares statt exponentielles Wachstum" loading="lazy"><figcaption><b>Folie 82</b>: die Zonotop-Operationen und die Pointe des Abschnitts: Die Generatorzahl wächst linear, nicht exponentiell. Darunter das Hyperrechteck als Sonderfall. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Zwei Haken</b><p>Zonotope sind punktsymmetrisch zu <span class="m">c</span>; ein Dreieck ist keins. Und <b>Hyperrechtecke</b> <span class="en">(hyperrectangles)</span>, Zonotope mit achsenparallelen Generatoren, sind weder unter linearen Abbildungen noch unter Minkowski-Summen abgeschlossen (Übung 8.2: Abbildung 8.3 oben ist das Gegenbeispiel). Wer trotzdem bei Boxen bleibt, muss nach jedem Schritt neu umschließen und zahlt mit dem Wrapping-Effekt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Darstellungen vergleichen<span class="oneline">Dieselbe Menge nach n Schritten als exaktes Zonotop, als Zonotop mit begrenzter Ordnung und als Hyperrechteck.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigenes, abstraktes System:</b> <span class="m">A</span> dreht um den Winkel <span class="m">θ</span> und staucht um 0,95; die Störung jedes Schritts ist ein Quadrat mit halber Breite <span class="m">u</span>; Startmenge das Quadrat mit halber Breite 0,5. Alle Eingangsmengen sind Zonotope, also ist das exakte Polytop selbst ein Zonotop. Die <b>Ordnungsreduktion</b> <span class="en">(order reduction)</span> hält die Generatorzahl fest: Die kleinsten Generatoren werden zu einer Box zusammengefasst (eigene, verbreitete Variante, nicht aus dem Buch).</p>
+            <div class="lab" id="reps">
+              <div class="controls">
+                <label for="reps-n">Schritte <span class="m">n</span> = <output id="reps-n-out">8</output><input id="reps-n" type="range" min="1" max="20" step="1" value="8"></label>
+                <label for="reps-ang">Drehung pro Schritt <span class="m">θ</span> = <output id="reps-ang-out">30</output>°<input id="reps-ang" type="range" min="0" max="90" step="5" value="30"></label>
+                <label for="reps-u">Störung <span class="m">u</span> = <output id="reps-u-out">0,15</output><input id="reps-u" type="range" min="0" max="0.4" step="0.05" value="0.15"></label>
+                <label for="reps-ord">höchstens <output id="reps-ord-out">4</output> Generatoren<input id="reps-ord" type="range" min="2" max="12" step="1" value="4"></label>
+              </div>
+              <div class="fig"><svg id="reps-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Drei übereinandergelegte Mengen: exaktes Zonotop, reduziertes Zonotop und Hyperrechteck"></svg></div>
+              <div class="readout"><div><b id="reps-aex">0</b><span>Fläche exakt</span></div><div><b id="reps-ared">0</b><span>Fläche reduziert (Faktor)</span></div><div><b id="reps-abox">0</b><span>Fläche Hyperrechteck (Faktor)</span></div><div><b id="reps-gen">0</b><span>Generatoren exakt / reduziert</span></div><div><b id="reps-vert">0</b><span>Kandidaten-Ecken als V-Polytop</span></div></div>
+              <p id="reps-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Bei <span class="m">θ = 0</span> sind alle drei Mengen gleich, denn ohne Drehung bleibt eine Box eine Box. Sobald gedreht wird, läuft die Hyperrechteck-Hülle davon: Ihre Fläche wächst mit jedem Schritt um einen festen Faktor, obwohl das exakte Zonotop fast gleich groß bleibt. Die Ordnungsreduktion liegt dazwischen; mit 12 Generatoren ist sie fast exakt, mit 2 wird sie zur Box. Die Kandidaten-Ecken eines allgemeinen V-Polytops wären 4·4ⁿ, die Generatorzahl nur <span class="m">2 + 2n</span>.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Rechenaufwand senken: Überapproximation<span class="oneline">Eine größere Menge mit weniger Ecken. Was sie an Rechenzeit spart und was sie am Urteil kostet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Wird die Eckenzahl zu groß, ersetzt man die erreichbare Menge durch eine <b>Überapproximation</b> <span class="en">(overapproximation)</span>: eine Menge <span class="m">P̃</span> mit <span class="m">P ⊆ P̃</span>, die einfacher darzustellen ist, und rechnet mit ihr weiter.</p>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/fig-8-12.svg" alt="Ein blaues Polytop mit vielen Ecken, darum ein lila Polytop mit fünf Ecken" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 8.12</b> aus dem Buch: das blaue Polytop wird vom lila mit weniger Ecken umschlossen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          <div class="note def"><b class="h">Konservativ, aber sicher</b><p>Schneidet die Überapproximation die Vermeidungsmenge nicht, dann die wahre Menge erst recht nicht: Das System ist <b>sicher</b>. Schneidet sie, ist das Ergebnis <b>unentschieden</b>: Die Verletzung kann echt sein oder nur an der Hülle liegen. Dann hilft eine engere Hülle oder ein anderes Verfahren.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-08/folie-093.webp" alt="Folie 93: zwei Sätze über die Garantien, kein Schnitt bedeutet sicher, Schnitt bedeutet keine Aussage" loading="lazy"><figcaption><b>Folie 93</b>: die zwei Sätze, auf die das ganze Thema hinausläuft. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+        <p>Algorithmus 8.5 überapproximiert nicht in jedem Schritt, sondern mit einer <b>Frequenz</b> (etwa alle 5 Schritte) und einer <b>Toleranz</b> <span class="m">ε</span>, die den Hausdorff-Abstand zwischen Hülle und Menge beschränkt. Häufiger und gröber heißt schneller, aber konservativer.</p>
+        <figure class="book"><img src="bilder/buch/fig-8-13.svg" alt="Vier Diagramme R1 bis R4; in R3 liegt ein lila Viereck um die blaue Menge, R4 ist dadurch größer als nötig" loading="lazy" style="max-width:668px"><figcaption><b>Abbildung 8.13</b> aus dem Buch: <span class="m">R<sub>3</sub></span> wird durch das lila Polytop überapproximiert; <span class="m">R<sub>4</sub></span> hat dadurch weniger Ecken, ist aber konservativ. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/bsp-8-4a.svg" alt="Drei Diagramme der erreichbaren Mengen über 40 Schritte für ε = 0, 0,001 und 1; bei ε = 1 füllt die Menge fast das ganze Bild bis in die roten Streifen" loading="lazy" style="max-width:648px"><figcaption><b>Beispiel 8.4</b> aus dem Buch: <span class="m">R<sub>1:40</sub></span> mit Überapproximation alle 5 Schritte. <span class="m">ε = 0</span> ist exakt, <span class="m">ε = 1</span> so grob, dass die Hülle in den verbotenen Bereich ragt: unentschieden. <span class="m">ε = 0,001</span> beweist Sicherheit mit weniger Rechenzeit. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/bsp-8-4b.svg" alt="Liniendiagramm der Eckenzahl über der Tiefe bis 40: eine Linie wächst steil, eine bleibt als Sägezahn klein, eine bleibt fast konstant" loading="lazy" style="max-width:242px"><figcaption><b>Beispiel 8.4</b>, rechts: die Eckenzahl je Tiefe. Ohne Überapproximation wächst sie steil; mit ihr fällt sie alle 5 Schritte als Sägezahn zurück. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Stützfunktion und Richtungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>Stützfunktion</b> <span class="en">(support function)</span> einer Menge gibt an, wie weit sie in eine Richtung <span class="m">d</span> reicht; der Punkt, der das Maximum erreicht, ist der <b>Stützvektor</b>:</p>
+            <span class="eq">ρ(d) = max<sub>p ∈ P</sub> d<sup>T</sup>p</span>
+            <span class="eq">σ(d) = arg max<sub>p ∈ P</sub> d<sup>T</sup>p</span>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/fig-8-14.svg" alt="Ein blaues Polytop, ein Pfeil d und eine gestrichelte Linie senkrecht dazu durch die äußerste Ecke σ(d)" loading="lazy" style="max-width:200px"><figcaption><b>Abbildung 8.14</b> aus dem Buch: Bei einem Polytop ist der Stützvektor eine Ecke. Für V-Polytope rechnet man <span class="m">d<sup>T</sup>·v</span> für jede Ecke und nimmt das Maximum. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/ue-8-9.svg" alt="Ein Polytop, dessen eine Kante senkrecht zur Richtung d steht; die ganze Kante ist als Stützvektor markiert" loading="lazy" style="max-width:200px"><figcaption><b>Übung 8.9</b> aus dem Buch: Steht <span class="m">d</span> senkrecht auf einer Kante, ist der Stützvektor nicht eindeutig; jeder Punkt der Kante taugt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p>Jede Auswertung liefert einen Halbraum, der die Menge enthält. Der Schnitt über eine Richtungsmenge <span class="m">D</span> ist eine polyedrische Hülle:</p>
+            <span class="eq">P̃ = ∩<sub>d ∈ D</sub> { p | d<sup>T</sup>p ≤ ρ(d) }</span>
+            <figure class="book"><img src="bilder/buch/fig-8-15.svg" alt="Drei Diagramme: ein Halbraum um ein lila Polytop, ein unbeschränkter Keil aus zwei Richtungen, ein beschränktes Dreieck aus drei Richtungen" loading="lazy" style="max-width:641px"><figcaption><b>Abbildung 8.15</b> aus dem Buch: eine Richtung gibt einen Halbraum, zwei einen offenen Keil, erst drei Richtungen, die den Raum positiv aufspannen, ein beschränktes Polytop. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <ul>
+              <li><b>Positiv aufspannend</b> <span class="en">(positive spanning set)</span>: Jeder Punkt muss sich als Konvexkombination der Richtungen schreiben lassen, sonst bleibt die Hülle offen.</li>
+              <li><b>Mehr Richtungen, engere Hülle.</b> Im Grenzfall aller Richtungen kommt die Menge selbst heraus, aber jede Richtung kostet eine Auswertung und eine Ungleichung mehr.</li>
+              <li><b>Standardwahl:</b> plus und minus jede Achse. Das ergibt ein Hyperrechteck. Andere Richtungen können enger sein.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-8-16.svg" alt="Zweimal dasselbe blaue Polytop, einmal in einem achsenparallelen lila Rechteck, einmal in einem um 45 Grad gedrehten Rechteck, das enger anliegt" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 8.16</b> aus dem Buch: zwei Hüllen mit je vier Auswertungen. Links die Achsenrichtungen, rechts die Diagonalen des Einheitsquadrats. Die Wahl der Richtungen entscheidet über die Enge. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p class="en">Für Zonotope hat die Stützfunktion eine geschlossene Form: <span class="m">ρ(d) = d<sup>T</sup>·c + Σ<sub>i</sub> |d<sup>T</sup>·g<sub>i</sub>|</span>, genau die Zeile <span class="m">max<sub>along</sub></span> im Code von Thema 2. Für H-Polytope braucht man ein lineares Programm.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Iterative Verfeinerung: Richtungen dort hinzufügen, wo die Hülle am weitesten absteht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ol>
+              <li>Mit einer positiv aufspannenden Richtungsmenge starten (meist die Achsen) und die äußere Hülle aus den Halbräumen bilden.</li>
+              <li>Die innere Näherung bilden: die konvexe Hülle der Stützvektoren.</li>
+              <li>Für jede Facette der inneren Näherung den Abstand zur nächsten Ecke der äußeren messen.</li>
+              <li>Die Richtung der Facette mit dem größten Abstand zur Richtungsmenge hinzufügen und zurück zu Schritt 1.</li>
+            </ol>
+            <p>Abbruch, wenn der größte Abstand zwischen innen und außen unter der Toleranz <span class="m">ε</span> liegt. So entsteht die Funktion <code>overapproximate(S, ε)</code>, die Algorithmus 8.5 aufruft.</p>
+            <figure class="book"><img src="bilder/buch/fig-8-17.svg" alt="Vier Bilder Step 1 bis 4: ein blaues Polytop im lila Rechteck, dann die innere Hülle der Stützvektoren, dann Abstandslinien, dann ein lila Pfeil als neue Richtung" loading="lazy" style="max-width:699px"><figcaption><b>Abbildung 8.17</b> aus dem Buch: eine Runde der iterativen Verfeinerung, von der Hyperrechteck-Hülle bis zur neuen Richtung (lila Pfeil). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-8-18.svg" alt="Vier Bilder Iteration 1 bis 3 und Converged: die lila Hülle legt sich mit jeder Runde enger um das blaue Polytop" loading="lazy" style="max-width:698px"><figcaption><b>Abbildung 8.18</b> aus dem Buch: mehrere Runden bis zur Toleranz <span class="m">ε = 0,7</span>. Jede Runde senkt den Hausdorff-Abstand. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: Algorithmus 8.5 mit Frequenz und Toleranz</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>def reachable_overapprox(sys, S1, X, h, freq=5, eps=1e-3):
+    S, R = S1, [S1]
+    for t in range(1, h):
+        S = step(sys, S, X)                   # Algorithmus 8.2
+        R.append(S)                           # die exakte Menge dieses Schritts kommt in die Vereinigung
+        if t % freq == 0:
+            S = overapproximate(S, eps)       # nur die Startmenge des nächsten Schritts wird vereinfacht
+    return R</pre>
+                <p>Die Hülle ersetzt nur die Menge, mit der weitergerechnet wird. Ab dem nächsten Schritt sind trotzdem alle Mengen konservativ, weil sie aus der Hülle entstehen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Lineare Programmierung: die Stützfunktion direkt<span class="oneline">Ohne Mengen fortzupflanzen: Wie weit reicht R(d) in Richtung d? Ein Optimierer über alle Störfolgen antwortet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Statt Mengen Schritt für Schritt zu schieben, kann man die Stützfunktion der erreichbaren Menge an der Tiefe <span class="m">d</span> direkt ausrechnen:</p>
+        <span class="eq">ρ<sub>d</sub>(d) = max<sub>s ∈ R<sub>d</sub></sub> d<sup>T</sup>s</span>
+        <p>Die Entscheidungsvariablen sind der Startzustand und die Störungen aller Zeitschritte; die Nebenbedingungen sagen, dass sie in ihren Mengen liegen und die Dynamik einhalten:</p>
+        <span class="eq">maximiere   d<sup>T</sup>s<sub>d</sub>   über s<sub>1:d</sub>, x<sub>1:d</sub></span>
+        <span class="eq">so dass   s<sub>1</sub> ∈ S,   x<sub>t</sub> ∈ X<sub>t</sub>,   s<sub>t+1</sub> = Step(s<sub>t</sub>, x<sub>t</sub>)   für t ∈ 1 : d − 1</span>
+        <span class="eq">Step(s, x) = (T<sub>s</sub> + T<sub>a</sub>Π<sub>o</sub>O<sub>s</sub>)·s + T<sub>a</sub>Π<sub>o</sub>·x<sub>o</sub> + T<sub>a</sub>·x<sub>a</sub> + x<sub>s</sub></span>
+        <p>Sind <span class="m">S</span> und <span class="m">X<sub>t</sub></span> Polytope in H-Darstellung, ist alles linear: ein <b>lineares Programm</b> <span class="en">(linear program, LP)</span>, das moderne Löser mit tausenden Variablen schnell lösen. Für jede Richtung in <span class="m">D</span> und jede Tiefe ein LP, dann die Halbräume schneiden: eine Überapproximation von <span class="m">R<sub>1:h</sub></span> (Algorithmus 8.7).</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-08/folie-107.webp" alt="Folie 107: das Optimierungsproblem mit Zielfunktion, drei Nebenbedingungen und der Step-Funktion, Hinweis: ein lineares Programm" loading="lazy"><figcaption><b>Folie 107</b>: das lineare Programm für den Stützvektor der erreichbaren Menge, mit Erklärung jeder Nebenbedingung. <span class="src">Quelle: Lecture 11 (S. Katz).</span></figcaption></figure>
+        <p><b>Welche Richtungen?</b> Achsen, viele zufällige Richtungen (LPs sind billig), iterative Verfeinerung, oder Richtungen aus Stichproben: Eine Hauptkomponentenanalyse <span class="en">(PCA)</span> der Rollout-Endpunkte zeigt, wie die Menge liegt.</p>
+        <figure class="book"><img src="bilder/buch/fig-8-19.svg" alt="Vier Zeilen mit je vier Diagrammen R2 bis R5: achsenparallele Boxen, 10 zufällige Richtungen mit zu großer Hülle, 50 zufällige Richtungen, PCA-Richtungen als enge gedrehte Rechtecke" loading="lazy" style="max-width:618px"><figcaption><b>Abbildung 8.19</b> aus dem Buch: Überapproximationen per LP für vier Richtungsstrategien. Mit nur 10 zufälligen Richtungen ragt die Hülle in den verbotenen Bereich: unentschieden. Mit 50 oder mit PCA-Richtungen lässt sich Sicherheit zeigen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Abstand zur Vermeidungsmenge als konvexes Programm</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Will man nur wissen, ob eine konvexe Vermeidungsmenge <span class="m">U</span> getroffen wird, braucht es keine Hülle. Man minimiert den Abstand zwischen einem erreichbaren Zustand und einem Punkt in <span class="m">U</span>:</p>
+            <span class="eq">minimiere   ‖s<sub>d</sub> − u‖   über s<sub>1:d</sub>, x<sub>1:d</sub>, u</span>
+            <span class="eq">so dass   u ∈ U,   s<sub>1</sub> ∈ S,   x<sub>t</sub> ∈ X<sub>t</sub>,   s<sub>t+1</sub> = Step(s<sub>t</sub>, x<sub>t</sub>)</span>
+            <ul>
+              <li>Abstand größer als null: <span class="m">R<sub>d</sub></span> schneidet <span class="m">U</span> nicht. Abstand null: Schnitt, und zwar exakt, nicht konservativ.</li>
+              <li>Die Norm macht aus dem LP ein <b>konvexes Programm</b>; mit konvexem <span class="m">U</span> ist es weiter effizient lösbar.</li>
+              <li>Beispiel 8.5: <span class="m">|p| &lt; 0,3</span> hat die Vermeidungsmenge <span class="m">p ≤ −0,3</span> oder <span class="m">p ≥ 0,3</span>, zwei konvexe Teile. Man prüft jeden einzeln; schlägt einer fehl, ist die Spezifikation verletzt.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Stützfunktion per LP mit SciPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch baut das Modell mit JuMP.jl. In Python stapelt man die Variablen <span class="m">[s<sub>1</sub>, …, s<sub>d</sub>, x<sub>1</sub>, …, x<sub>d</sub>]</span> in einen Vektor und übergibt Gleichungen und Ungleichungen an <code>linprog</code>:</p>
+<pre>from scipy.optimize import linprog
+import numpy as np
+
+def support_lp(A, B, S_box, X_box, d, direction):
+    n, m = A.shape[0], B.shape[1]                   # s_{t+1} = A s_t + B x_t
+    nv = d * n + d * m                              # Variablen: d Zustände, d Störungen
+    s = lambda t: slice(t * n, (t + 1) * n); x = lambda t: slice(d * n + t * m, d * n + (t + 1) * m)
+    Aeq, beq = [], []
+    for t in range(d - 1):                          # Dynamik als Gleichungen
+        row = np.zeros((n, nv)); row[:, s(t)] = A; row[:, x(t)] = B; row[:, s(t + 1)] = -np.eye(n)
+        Aeq.append(row); beq.append(np.zeros(n))
+    bounds = [S_box[i] for i in range(n)] + [(None, None)] * (d - 1) * n + [X_box[j] for j in range(m)] * d
+    c = np.zeros(nv); c[s(d - 1)] = -np.asarray(direction)   # linprog minimiert, also −dᵀs_d
+    res = linprog(c, A_eq=np.vstack(Aeq), b_eq=np.hstack(beq), bounds=bounds)
+    return -res.fun                                 # ρ_d(direction)</pre>
+                <p>Für Boxen gehen Start- und Störmenge direkt als Schranken der Variablen ein. Für allgemeine H-Polytope kämen Ungleichungen <span class="m">A<sub>s</sub>·s<sub>1</sub> ≤ b<sub>s</sub></span> dazu. Übung 8.10 im Buch zeigt, wie ein Zonotop als Startmenge zu linearen Nebenbedingungen wird: <span class="m">s<sub>1</sub> = c + α<sub>1</sub>·g<sub>1</sub> + α<sub>2</sub>·g<sub>2</sub></span> mit <span class="m">|α<sub>i</sub>| ≤ 1</span>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wann welches Verfahren?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Verfahren</th><th>Ergebnis</th><th>Kosten wachsen mit</th><th>Passt, wenn</th></tr></thead>
+              <tbody>
+                <tr><td><b>Mengenfortpflanzung, V-Polytope</b></td><td>exakt</td><td>Ecken exponentiell in der Tiefe</td><td>kurze Horizonte, kleine Dimension, beliebige Polytope als Eingang</td></tr>
+                <tr><td><b>Mengenfortpflanzung, Zonotope</b></td><td>exakt</td><td>Generatoren linear in der Tiefe</td><td>Start- und Störmengen sind Zonotope (Boxen, Strecken)</td></tr>
+                <tr><td><b>Überapproximation (Alg. 8.5)</b></td><td>konservativ</td><td>Toleranz <span class="m">ε</span> und Frequenz</td><td>lange Horizonte; Schnitt mit Vermeidungsmenge bleibt leer</td></tr>
+                <tr><td><b>Lineare Programmierung</b></td><td>konservativ (Hülle) oder exakt (Abstand)</td><td>Richtungen × Tiefen LPs</td><td>man will nur den Schnitt prüfen oder hat gute Richtungen</td></tr>
+              </tbody>
+            </table></div>
+            <p class="en">Eigene Einordnung aus den Abschnitten 8.2 bis 8.5; das Buch gibt keine Entscheidungstabelle vor.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Die Garantie trägt die Annahmen</b><p>Beschränkte Startmenge, beschränkte Störung, bekanntes lineares Modell. Jede Gaußverteilung wird irgendwo abgeschnitten, und über die Störung von 3,1 Standardabweichungen sagt der Beweis nichts. Die Stuhl-Geschichte der Vorlesung ist genau dieser Punkt.</p></div>
+    <div class="note limit"><b class="h">Nur lineare Systeme</b><p>Ein Humanoid, ein Pendel über kleine Winkel hinaus, ein neuronales Netz als Policy: alles nichtlinear. Die Vereinfachung in eine Gleichung, die den Abhängigkeitseffekt vermeidet, ist dann nicht mehr möglich. Kapitel 9 übernimmt.</p></div>
+    <div class="note limit"><b class="h">Endlicher Horizont</b><p>Ohne die Invarianzbedingung <span class="m">R<sub>d</sub> ⊆ R<sub>d−1</sub></span> endet die Aussage bei Schritt <span class="m">h</span>. Ob die Bedingung je eintritt, ist nicht garantiert, und mit Störungen schrumpfen die Mengen oft nicht genug.</p></div>
+    <div class="note limit"><b class="h">Unentschieden ist kein Ergebnis</b><p>Jede Überapproximation kann die Vermeidungsmenge nur wegen ihrer Hülle schneiden. Dann weiß man nichts, und wie viel enger die Hülle sein müsste, verrät das Verfahren nicht direkt.</p></div>
+    <div class="note limit"><b class="h">Kein Gegenbeispiel aus der Menge</b><p>Die Dozentin räumt auf Nachfrage ein: Aus der mengenbasierten Rechnung ist nicht offensichtlich, welche Störfolge zur Verletzung führt. Das konvexe Programm aus Abschnitt 8.5 liefert den Zustand, aber die Kapitel 4 und 5 bleiben für die Suche nach dem Weg dorthin zuständig.</p></div>
+    <div class="note limit"><b class="h">Die Spezifikation muss eine Menge sein</b><p>„Nie im roten Bereich“ passt. Zeitliche Eigenschaften aus Kapitel 3 wie „innerhalb von 5 Schritten zurück in der Mitte“ brauchen erst eine Übersetzung in Zustandsmengen über die Zeit.</p></div>
+    <div class="note limit"><b class="h">Hohe Dimensionen</b><p>Zonotope wachsen linear, aber jeder Generator lebt im vollen Zustandsraum, und die Ordnungsreduktion macht sie konservativ. Eine Ganzkörperdynamik mit dutzenden Zuständen bleibt auch mit Zonotopen eine Herausforderung.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, als Rahmen die Übersichtsarbeit <a href="https://arxiv.org/abs/2309.05837">„The Safety Filter“</a> von Hsu, Hu und Fisac.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 8</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Richtung der Rechnung</b></td><td>Vorwärts: Wo kann das System hin, gegeben Start und Störung?</td><td>Vorwärtsinvarianz einer Menge <span class="m">{φ ≤ 0}</span>, geprüft über eine Ableitungsbedingung am Rand</td><td>Rückwärts: Von welchen Zuständen aus ist das Versagen trotz bester Regelung nicht mehr zu verhindern (Rückwärts-Erreichbarkeitsröhre)?</td></tr>
+        <tr><td><b>Wer ist der Gegenspieler?</b></td><td>Die Störung nimmt jeden Wert in der Schranke; der Regler steht fest</td><td>Der Regler wird entworfen, die Störung über Schranken mitgedacht</td><td>Ein Spiel: Regler gegen Störung, gelöst über eine Wertfunktion (Hamilton-Jacobi)</td></tr>
+        <tr><td><b>Ergebnis</b></td><td>Erreichbare Mengen und ein Urteil sicher / verletzt / unentschieden</td><td>Ein Sicherheitsindex und ein Regler, der ihn hält</td><td>Die größte sichere Menge und die zugehörige Sicherheitspolicy auf einmal</td></tr>
+        <tr><td><b>Wo es skaliert</b></td><td>Linear, beliebig viele Zustände mit Zonotopen</td><td>Analytisch, auch nichtlinear, wenn sich <span class="m">φ</span> von Hand bauen lässt</td><td>Nichtlinear und robust, aber auf einem Gitter: Fluch der Dimension ab etwa fünf Zuständen</td></tr>
+        <tr><td><b>Vorwärts-Erreichbarkeit im Filter</b></td><td>Ist das Thema des Kapitels</td><td>Nicht als eigener Baustein</td><td>Abschnitt 3.3.2 der Übersicht: Vorwärts-Mengen unter der Rückfallpolicy prüfen, ob sie die sichere Zielmenge erreichen, ohne das Verbot zu berühren</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Die Zuordnung der Spalten ist eigene Einordnung; die Rückwärts-Erreichbarkeit kommt in Teil II, Lektion 5.</p>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Dieselbe Rechnung, andere Richtung</b><p>Dieses Kapitel fragt vorwärts: Startmenge, Störmenge, wohin kann es gehen? Hamilton-Jacobi-Erreichbarkeit fragt rückwärts von der Verbotsmenge: Welche Zustände sind verloren, selbst wenn der Regler alles richtig macht und die Störung alles falsch? Beide nutzen Schranken statt Verteilungen und beide liefern Mengen; die Rückwärtsrechnung liefert zusätzlich den Regler. Für ein lineares System mit festem Regler ist die Vorwärtsmenge der Beweis, die Rückwärtsmenge der Entwurf.</p></div>
+        <div class="note robot"><b class="h">Mengen statt Gitter</b><p>Hamilton-Jacobi rechnet die Wertfunktion auf einem Gitter über dem Zustandsraum und stößt bei vier, fünf Dimensionen an die Grenze. Zonotope kennen kein Gitter; der Preis ist die Linearität. Die Übersichtsarbeit nennt Vorwärts-Mengen deshalb als Werkzeug für die Laufzeitprüfung, etwa bei der erreichbarkeitsbasierten Trajektorienplanung: Vorab die Menge der Folgefehler um jede Solltrajektorie berechnen, zur Laufzeit nur noch schneiden.</p></div>
+        <div class="note robot"><b class="h">Was AA228V mitbringt</b><p>Die saubere Trennung von Sensor-, Agenten- und Umgebungsstörung, den Abhängigkeitseffekt als benanntes Problem und die Antwort „unentschieden“ als ehrliches drittes Urteil. Lius Kurs prüft die Invarianz einer entworfenen Menge über Ableitungen; dieses Kapitel prüft dieselbe Menge über Erreichbarkeit, ohne die Ableitung von Hand bilden zu müssen.</p></div>
+        <div class="note robot"><b class="h">Gelernte Policies</b><p>Die Übersicht von Manganaris und Kollegen (TMLR 2026) ordnet Erreichbarkeit als Hauptwerkzeug ein, um neuronale Policies zu verifizieren: Die Policy wird zur Menge, die man durch die Dynamik schiebt. Mit <span class="m">Π<sub>o</sub></span> als Matrix ist das dieses Kapitel; mit einem Netz ist es Kapitel 9.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Lineares System</b></td><td>Balancemodell um den aufrechten Stand linearisiert (Schwerpunkt über dem Fuß, invertiertes Pendel): Zustand Lage und Geschwindigkeit des Schwerpunkts, Aktion die Lage des Druckpunkts</td><td>Gilt nur für kleine Winkel und ohne Kontaktwechsel. Jeder Schritt ist eine neue Dynamik</td></tr>
+            <tr><td><b>Störmenge</b></td><td>IMU-Rauschen und Schätzfehler des Schwerpunkts als Box; äußere Schubkräfte als Box auf der Umgebungsstörung</td><td>Ein Stoß hat keine saubere Schranke. Wer sie zu klein wählt, beweist Falsches</td></tr>
+            <tr><td><b>Vermeidungsmenge</b></td><td>Druckpunkt verlässt die Stützfläche, Schwerpunkt zu weit vorn: Sturz unvermeidbar</td><td>Die Stützfläche ändert sich mit der Fußstellung; die Menge ist zeitabhängig</td></tr>
+            <tr><td><b>Horizont</b></td><td>Eine Schrittdauer, etwa 0,5 s bei 100 Hz = 50 Schritte</td><td>Für „nie fallen“ braucht man die Invarianz oder die Rückwärtsmenge aus Lektion 5</td></tr>
+            <tr><td><b>Zonotope</b></td><td>Für 2 bis 4 Zustände des Balancemodells in Echtzeit rechenbar, auch als Laufzeitmonitor</td><td>Die Ganzkörperdynamik hat über 30 Zustände; dort braucht es Ordnungsreduktion und Linearisierungsfehler als Zusatzstörung</td></tr>
+            <tr><td><b>Policy</b></td><td>Ein linearer Balanceregler passt direkt als <span class="m">Π<sub>o</sub></span></td><td>Eine gelernte Policy ist nichtlinear: Kapitel 9 oder eine lineare Hülle um das Netz</td></tr>
+          </tbody>
+        </table></div>
+        <p class="en">Eigene Übertragung; keine der Quellen rechnet das Beispiel am Humanoiden durch.</p>
+      </div>
+    </details>
+
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p>Lektion 5 · Robuste Sicherheit und Hamilton-Jacobi (<a href="teil2-lektion-05.html">teil2-lektion-05.html</a>): dieselbe Rechnung mit Störung als Gegenspieler, rückwärts von der Verbotsmenge, einmal als Beweis (hier), einmal als Entwurf (dort). Lektion 2 · Sichere Menge, Sicherheitsindex (<a href="teil2-lektion-02.html">teil2-lektion-02.html</a>): Die Vermeidungsmenge dieses Kapitels ist das Komplement der sicheren Menge <span class="m">X<sub>S</sub></span>, und die Invarianzbedingung <span class="m">R<sub>d</sub> ⊆ R<sub>d−1</sub></span> ist die Vorwärtsinvarianz, dort geprüft über <span class="m">φ̇ ≤ 0</span>, hier über die Menge selbst.</p></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Linearisierungsfehler als Störmenge, aus Daten</b><p>Das Balancemodell ist nur nahe am Stand linear. Der Rest ließe sich als zusätzliche Störbox modellieren, deren Größe man aus Simulations- oder Flottendaten schätzt, mit einer Abdeckungsgarantie wie bei konformer Vorhersage. Dann bleibt die Rechnung linear und die Garantie trägt eine benannte Restwahrscheinlichkeit.</p></div>
+    <div class="note idea"><b class="h">Zonotope als Laufzeitmonitor</b><p>Ein Zonotop mit 20 Generatoren in vier Dimensionen kostet Mikrosekunden. Ein Monitor könnte in jedem Regeltakt die Vorwärtsmenge über die nächste halbe Sekunde rechnen und einen Schritt oder einen Stopp auslösen, sobald sie die Stützfläche verlässt. Das verbindet dieses Kapitel mit Kapitel 12 und mit Abschnitt 3.3.2 der Übersichtsarbeit.</p></div>
+    <div class="note idea"><b class="h">Vorwärts gegen rückwärts am selben Modell</b><p>Für ein lineares Balancemodell mit festem Regler lässt sich die Vorwärtsmenge (dieses Kapitel) und die Rückwärts-Erreichbarkeitsröhre (Lektion 5) exakt vergleichen. Wo sich beide widersprechen, liegt der Fehler in der Störschranke oder in der Linearisierung. Ein kleines, sauberes Papier über die Kalibrierung formaler Werkzeuge gegeneinander.</p></div>
+    <div class="note idea"><b class="h">Gegenbeispiel aus der Menge</b><p>Das konvexe Programm aus Abschnitt 8.5 liefert den erreichbaren Zustand mit Abstand null, die Lösungsvariablen die Störfolge dazu. Daraus wird ein Falsifikationsverfahren (Kapitel 4) mit Garantie: Findet es nichts, gibt es nichts. Für lineare Humanoidmodelle wäre das ein direkter Ersatz für Suchläufe.</p></div>
+    <div class="note idea"><b class="h">Ordnungsreduktion sicherheitsgerichtet</b><p>Die übliche Reduktion wirft die kleinsten Generatoren in eine Box. Für eine feste Vermeidungsmenge wäre es besser, nur in Richtungen zu verlieren, die von der Verbotsmenge wegzeigen. Eine Reduktion, die die Stützfunktion in Richtung der Vermeidungsmenge exakt hält, würde das Urteil „unentschieden“ seltener machen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Ein Zonotop von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Zonotop hat den Mittelpunkt <span class="m">c = [1, 2]</span> und die Generatoren <span class="m">g<sub>1</sub> = [0, 1]</span>, <span class="m">g<sub>2</sub> = [1, 1]</span>. (a) Bestimme die vier Ecken. (b) Wende die lineare Abbildung <span class="m">A = [2 0; 0 1]</span> an und bestimme die Ecken des Bildes. (c) Wie viele Generatoren hat die Minkowski-Summe des Bildes mit dem Quadrat [−1, 1]²? Teil (a) entspricht Übung 8.6 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) Alle Vorzeichenkombinationen <span class="m">c ± g<sub>1</sub> ± g<sub>2</sub></span>: (2, 4), (0, 2), (2, 2), (0, 0). (b) Mittelpunkt und Generatoren abbilden: <span class="m">c′ = [2, 2]</span>, <span class="m">g<sub>1</sub>′ = [0, 1]</span>, <span class="m">g<sub>2</sub>′ = [2, 1]</span>, Ecken (4, 4), (0, 2), (4, 2), (0, 0). (c) Das Quadrat hat zwei Generatoren, also 2 + 2 = 4 Generatoren; als V-Polytop wären es 4 · 4 = 16 Kandidaten-Ecken.</p>
+        <figure class="book"><img src="bilder/buch/ue-8-6.svg" alt="Ein rosa Parallelogramm mit den Ecken (0,0), (0,2), (2,2), (2,4) und dem Mittelpunkt (1,2), gestrichelte Hilfslinien zu den Generatoren" loading="lazy" style="max-width:216px"><figcaption><b>Lösungsbild zu Übung 8.6</b> aus dem Buch: das Zonotop aus Teil (a) mit Mittelpunkt (1, 2). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Die größte zulässige Störschranke (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue die Zonotop-Klasse aus Thema 2 in NumPy nach und rechne <span class="m">R<sub>1:40</sub></span> für das Labor-Modell (Masse-Feder-Dämpfer mit <span class="m">m = 1</span>, <span class="m">k = 2</span>, <span class="m">c = 0,4</span>, <span class="m">Δt = 0,1</span>, Regler [−0,5, −0,3]). (1) Finde per Intervallhalbierung die größte Rauschschranke <span class="m">w</span>, für die keine Menge <span class="m">|p| ≥ 0,3</span> erreicht. (2) Ziehe für dieses <span class="m">w</span> 10 000 zufällige Rollouts mit gleichverteiltem Rauschen und vergleiche das größte beobachtete <span class="m">|p|</span> mit dem Wert der Stützfunktion. (3) Wiederhole (2) mit Rauschen am oberen oder unteren Rand der Schranke <span class="m">w</span> statt gleichverteilt.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Stützfunktion in Richtung [1, 0] ist <span class="m">c<sub>p</sub> + Σ|g<sub>i,p</sub>|</span>; sie wird erreicht, wenn jede Störung das zu ihrem Generator passende Vorzeichen hat. Zufällige Rollouts treffen diese Vorzeichenfolge praktisch nie, deshalb liegt ihr Maximum deutlich darunter, und der Abstand wächst mit der Tiefe. Randrauschen kommt näher, aber erst die gezielte Wahl der Vorzeichen (die Lösung des LP aus Thema 5) erreicht den Wert. Das ist der Satz aus Abbildung 8.4: Stichproben verfehlen die Ecke.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Balancemodell eines Humanoiden (45 Minuten, schriftlich und Code)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Das lineare invertierte Pendel beschreibt den Schwerpunkt <span class="m">x</span> über dem Druckpunkt <span class="m">u</span> bei konstanter Höhe <span class="m">h<sub>c</sub></span>: Beschleunigung <span class="m">a = ω²·(x − u)</span> mit <span class="m">ω² = g/h<sub>c</sub></span>. Nimm <span class="m">h<sub>c</sub> = 0,9</span> m, also <span class="m">ω² ≈ 10,9 s⁻²</span>, <span class="m">Δt = 10</span> ms, und einen Regler <span class="m">u = k<sub>p</sub>·o<sub>x</sub> + k<sub>d</sub>·o<sub>v</sub></span> auf der verrauschten Beobachtung. (1) Schreibe das System in der Form der drei Gleichungen aus Thema 2 und nenne <span class="m">T<sub>s</sub></span>, <span class="m">T<sub>a</sub></span>, <span class="m">Π<sub>o</sub></span>, <span class="m">O<sub>s</sub></span>. (2) Wähle Schranken für Schätzfehler der Lage (etwa 1 cm) und der Geschwindigkeit (etwa 5 cm je Sekunde) und rechne <span class="m">R<sub>1:50</sub></span> mit Zonotopen; Vermeidungsmenge <span class="m">|u| &gt; 10</span> cm (halbe Fußlänge). (3) Nenne drei Dinge, die das lineare Modell ignoriert, und für jedes, ob es sich als zusätzliche Störbox fassen lässt.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(1) Die vier Matrizen:</p><span class="eq">T<sub>s</sub> = [1 Δt; ω²Δt 1], T<sub>a</sub> = [0; −ω²Δt]</span><span class="eq">Π<sub>o</sub> = [k<sub>p</sub> k<sub>d</sub>], O<sub>s</sub> = I</span><p>Die Vermeidungsmenge liegt hier im Aktionsraum; da <span class="m">u</span> linear in der Beobachtung ist, wird sie zur Menge über <span class="m">s</span> und <span class="m">x<sub>o</sub></span>. (2) Mit <span class="m">k<sub>p</sub> ≈ 1,2</span>, <span class="m">k<sub>d</sub> ≈ 0,3</span> und einer Startmenge von ±2 cm bleibt die Menge bei den genannten Schranken innerhalb; verdoppelte Geschwindigkeitsfehler reichen bis an die Grenze. Die Zahlen sind eigene Rechnung, keine Buchwerte. (3) Momentenbegrenzung im Sprunggelenk (Sättigung, nicht linear: entweder <span class="m">S</span> so klein wählen, dass sie nie greift, oder Kapitel 9), Drehimpuls um den Schwerpunkt (als Störbox auf <span class="m">x<sub>s</sub></span> fassbar, wenn man ihn beschränkt), Schrittwechsel (neue Dynamik, neue Stützfläche: nicht als Box, sondern als Folge von Systemen).</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Vorwärts-Erreichbarkeit</td><td>forward reachability</td><td>aus Start- und Störmenge berechnen, wo das System hinkommt</td></tr>
+        <tr><td>die erreichbare Menge</td><td>reachable set</td><td><span class="m">R<sub>d</sub></span>: alle Zustände nach <span class="m">d</span> Schritten; <span class="m">R<sub>1:h</sub></span> die Vereinigung</td></tr>
+        <tr><td>die Vermeidungsmenge</td><td>avoid set</td><td>verbotene Zustände; Spezifikation als Menge</td></tr>
+        <tr><td>die Mengenfortpflanzung</td><td>set propagation</td><td>die Dynamikgleichung auf Mengen statt Punkte anwenden</td></tr>
+        <tr><td>die Minkowski-Summe</td><td>Minkowski sum</td><td><code>P ⊕ Q</code>: jeder Punkt plus jeder Punkt</td></tr>
+        <tr><td>der Abhängigkeitseffekt</td><td>dependency effect</td><td>derselbe Zustand zweimal in der Formel macht die Menge zu groß</td></tr>
+        <tr><td>die konvexe Menge</td><td>convex set</td><td>Verbindungsstrecke zweier Punkte bleibt in der Menge</td></tr>
+        <tr><td>das Polytop (H-, V-)</td><td>polytope (H-, V-)</td><td>beschränkter Schnitt von Halbräumen; als Ungleichungen oder Ecken</td></tr>
+        <tr><td>die konvexe Hülle</td><td>convex hull</td><td>kleinste konvexe Menge um gegebene Punkte</td></tr>
+        <tr><td>das Zonotop</td><td>zonotope</td><td>Mittelpunkt plus Generatoren; Minkowski-Summe von Strecken</td></tr>
+        <tr><td>der Generator</td><td>generator</td><td>Vektor, der ein Zonotop in eine Richtung aufspannt</td></tr>
+        <tr><td>das Hyperrechteck</td><td>hyperrectangle</td><td>Box; Zonotop mit achsenparallelen Generatoren</td></tr>
+        <tr><td>der Wrapping-Effekt</td><td>wrapping effect</td><td>gedrehte Box wird neu umschlossen; Hülle wächst Schritt für Schritt</td></tr>
+        <tr><td>die Überapproximation</td><td>overapproximation</td><td>Obermenge, einfacher darzustellen; konservativ, aber sicher</td></tr>
+        <tr><td>die Stützfunktion / der Stützvektor</td><td>support function / vector</td><td>wie weit die Menge in Richtung <span class="m">d</span> reicht, und wo</td></tr>
+        <tr><td>die positiv aufspannende Menge</td><td>positive spanning set</td><td>Richtungen, deren Konvexkombinationen den ganzen Raum ergeben</td></tr>
+        <tr><td>die iterative Verfeinerung</td><td>iterative refinement</td><td>Richtungen dort ergänzen, wo innere und äußere Hülle am weitesten auseinander liegen</td></tr>
+        <tr><td>die invariante Menge</td><td>invariant set</td><td>Menge, die das System nie mehr verlässt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 8 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-07.html">← Kapitel 7</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 9 · Erreichbarkeit, nichtlinear</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 8 · Vorlesung 10 „Reachability for Linear Systems“ (Transkript gelesen) · Folien Lecture 11 · Kursseiten CMU 16-883 und CMU 16-886 · Hsu, Hu, Fisac „The Safety Filter“ (arXiv 2309.05837) · Manganaris et al., TMLR 2026 (arXiv 2602.06971). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Dein überapproximiertes R(1:30) für das Balancemodell berührt die Vermeidungsmenge nicht. Ein Kollege winkt ab: „Das ist nur eine Hülle, damit kann man nichts beweisen.“ Was folgt?', opts: ['Das System ist bis Schritt 30 sicher, weil die wahre Menge in der Hülle liegt', 'Er hat recht; erst die exakte Menge erlaubt ein Urteil, die Hülle ist ein Zwischenschritt', 'Die Hülle muss erst mit kleinerem ε neu gerechnet werden, bevor sie ein Urteil trägt', 'Das Urteil gilt nur für die Schritte, in denen nicht überapproximiert wurde'], a: 0, why: 'Überapproximation ist konservativ, aber sicher: P liegt in P̃. Schneidet P̃ die Vermeidungsmenge nicht, kann P es erst recht nicht. Nur der umgekehrte Fall, ein Schnitt der Hülle, bleibt unentschieden.' },
+  { q: 'Mit Toleranz ε = 1 ragt die Hülle in den verbotenen Bereich. Dein Kollege schreibt in den Bericht: „System unsicher, Regler muss neu.“ Was folgt?', opts: ['Richtig; jeder Schnitt der erreichbaren Menge mit der Vermeidungsmenge ist eine Verletzung', 'Richtig, aber erst ab dem Schritt, in dem die Hülle zum ersten Mal überapproximiert wurde', 'Voreilig; mit ε = 1 ist das Ergebnis unentschieden, erst enger oder exakt rechnen', 'Falsch; eine Hülle kann die Vermeidungsmenge gar nicht schneiden, sonst wäre sie keine'], a: 2, why: 'Schneidet die Überapproximation, kann die Ursache die Hülle selbst sein. Beispiel 8.4: ε = 1 schneidet, ε = 0,001 beweist Sicherheit für dasselbe System. Erst ein Schnitt der exakten Menge oder Abstand null im konvexen Programm ist eine Verletzung.' },
+  { q: 'Du pflanzt Hyperrechtecke fort. Nach 10 Schritten ist die Box 25-mal so groß wie das Zonotop aus derselben Rechnung. Dein Kollege will deshalb den Regler aggressiver einstellen. Was folgt?', opts: ['Gute Idee; ein stärkerer Regler zieht die Menge zusammen und die Box wird kleiner', 'Die Box ist das ehrlichere Maß, weil sie alle Zustände enthält, die das Zonotop ausschließt', 'Die Differenz zeigt einen Fehler in der Zonotop-Rechnung, denn beide müssten gleich sein', 'Der Regler ist nicht das Problem, sondern die Darstellung: Die Box umschließt jede Drehung neu'], a: 3, why: 'Hyperrechtecke sind unter linearen Abbildungen nicht abgeschlossen. Nach jeder Drehung wird die Box neu umschlossen und wächst um einen festen Faktor: der Wrapping-Effekt. Das Zonotop ist exakt; die 25 sind Darstellung, nicht Dynamik.' },
+  { q: 'R(d−1) ist ein Zonotop mit 12 Generatoren, die Störmengen für Agent, Umgebung und Sensor haben 4, 3 und 2 Generatoren. Dein Kollege reserviert Speicher für 288 Generatoren. Was folgt?', opts: ['Er hat richtig gerechnet: 12 · 4 · 3 · 2 = 288 wie bei den Ecken eines V-Polytops', 'Er verschwendet Speicher: Minkowski-Summen hängen Generatoren an, 12 + 4 + 3 + 2 = 21', 'Zu wenig: Drei Abbildungen und drei Summen ergeben 288 · 3 = 864 Generatoren', 'Nicht bestimmbar, weil Zonotope nach einer linearen Abbildung keine Zonotope mehr sind'], a: 1, why: 'Zonotope sind abgeschlossen unter linearer Abbildung (Generatoren abbilden, Zahl bleibt) und Minkowski-Summe (Listen anhängen, Zahl addiert sich). Übung 8.7: 21 Generatoren. Die 288 wären die Kandidaten-Ecken eines V-Polytops, Übung 8.4.' },
+  { q: 'R(1:50) schneidet die Vermeidungsmenge nicht. Dein Kollege sagt: „Also fällt der Roboter nie.“ Was folgt?', opts: ['Stimmt; 50 Schritte reichen, weil lineare Systeme danach periodisch werden', 'Stimmt nur, wenn der Regler stabil ist; dann zieht sich die Menge von selbst zusammen', 'Stimmt nicht; die Aussage gilt bis Schritt 50, für immer erst mit R(d) ⊆ R(d−1)', 'Stimmt nicht; ohne Störung gäbe es gar keine erreichbare Menge zu prüfen'], a: 2, why: 'Die Garantie aus R(1:h) ∩ ¬ψ = ∅ endet beim Horizont h. Erst wenn eine erreichbare Menge ganz in ihrer Vorgängerin liegt, ist sie invariant und die Garantie reicht ins Unendliche. Ob das je eintritt, ist nicht garantiert.' },
+  { q: 'Das IMU-Rauschen ist gaußsch mit σ = 0,1. Du nimmst als Störmenge [−0,3, 0,3] und beweist Sicherheit für 100 Schritte. Was hast du bewiesen?', opts: ['Dass der Roboter mit Wahrscheinlichkeit 1 sicher ist, denn Erreichbarkeit ist ein formaler Beweis', 'Sicherheit für jede Störfolge innerhalb von 3σ; die Annahme bricht pro Schritt mit etwa 0,27 %', 'Nichts; Gaußrauschen hat unbeschränkten Träger und erlaubt keine Erreichbarkeitsanalyse', 'Sicherheit für 99,73 % aller Rollouts, weil 3σ genau diesen Anteil abdeckt'], a: 1, why: 'Erreichbarkeit braucht Schranken; bei unbeschränktem Träger schneidet man Masse ab. Die Garantie gilt dann relativ zur Annahme. Pro Schritt liegt eine Gaußstörung mit etwa 0,27 % außerhalb von 3σ; über 100 Schritte und zwei Messgrößen ist das kein Randfall mehr und gehört in den Nachweis.' },
+  { q: 'Dein Kollege linearisiert das Balancemodell um den Stand, rechnet R(1:50) mit Zonotopen und meldet: „Sicher für Schwerpunktabweichungen bis 0,3 rad.“ Was folgt?', opts: ['Das Ergebnis trägt, solange die Störschranke aus echten IMU-Daten stammt', 'Das Ergebnis trägt nur, solange die Linearisierung stimmt; der Modellfehler fehlt als Störung', 'Das Ergebnis trägt nicht, weil Zonotope für Robotermodelle keine exakten Mengen liefern', 'Das Ergebnis trägt, weil die Mengenrechnung alle Nichtlinearitäten automatisch einschließt'], a: 1, why: 'Kapitel 8 gilt für lineare Systeme. Bei 0,3 rad weicht ein invertiertes Pendel spürbar von der Linearisierung ab. Entweder man beschränkt die Startmenge auf den Gültigkeitsbereich, fasst den Fehler als zusätzliche Störbox, oder wechselt zu Kapitel 9.' },
+  { q: 'Beim Prototyp wendet dein Kollege Sensor-, Agenten- und Umgebungsmodell nacheinander auf die Mengen an. Seine R(2) ist doppelt so groß wie deine aus der zusammengefassten Gleichung. Wer hat recht?', opts: ['Er; die stufenweise Rechnung ist die allgemeinere und enthält alle Fälle', 'Beide; die Mengen unterscheiden sich nur in der Darstellung, nicht im Inhalt', 'Du; seine Rechnung zählt den Zustand doppelt, der Abhängigkeitseffekt bläht die Menge auf', 'Keiner; bei linearen Systemen muss man die Mengen mit dem LP aus Abschnitt 8.5 prüfen'], a: 2, why: 'Beispiel 8.2: Der Zustand taucht direkt und über die Beobachtung auf. Mengenoperationen kennen die Abhängigkeit nicht und rechnen den schlimmsten Fall. Erst in die Form s′ = A·s + B·x bringen, dann auf Mengen wechseln. Für lineare Systeme geht das immer.' },
+  { q: '1000 Rollouts mit zufälligem Rauschen bleiben alle im erlaubten Bereich. Die Zonotop-Rechnung zeigt einen Schnitt bei Schritt 23. Dein Kollege traut den Rollouts. Was folgt?', opts: ['Die Rollouts haben recht; 1000 Stichproben ohne Fehler sind ein starker Beleg gegen eine Verletzung', 'Die Zonotop-Rechnung ist konservativ; ihr Schnitt ist nur ein Hinweis und kein Gegenbeispiel', 'Die Zonotop-Rechnung hat recht: Sie ist exakt, und Zufall trifft die nötige Vorzeichenfolge fast nie', 'Beide haben recht, weil Stichproben und Mengen verschiedene Fragen beantworten'], a: 2, why: 'Abbildung 8.4 und die Demo der Vorlesung: Zonotope aus Box-Eingängen sind exakt, jeder Punkt ist erreichbar. Die Ecke wird nur erreicht, wenn jede Störung das passende Vorzeichen hat; zufällige Rollouts treffen das praktisch nie. Dreierregel aus Kapitel 7: 0 von 1000 heißt p unter etwa 0,3 %, nicht null.' },
+  { q: 'Per LP mit 10 zufälligen Richtungen schneidet die Hülle die Vermeidungsmenge, mit 50 Richtungen nicht. Dein Kollege nennt das widersprüchlich. Was folgt?', opts: ['Es ist widersprüchlich; mehr Richtungen dürfen das Urteil nicht umkehren, einer der Läufe ist fehlerhaft', 'Mit 50 Richtungen ist die Hülle enger; „sicher“ gilt, und das Ergebnis mit 10 war nur unentschieden', 'Mit 10 Richtungen ist die Hülle enger, weil weniger Ungleichungen weniger Fläche bedeuten', 'Beide Läufe sind ungültig, weil zufällige Richtungen keine positiv aufspannende Menge bilden'], a: 1, why: 'Jede Richtung fügt einen Halbraum hinzu, der Schnitt wird enger. Abbildung 8.19: 10 Richtungen sind zu grob, 50 reichen. Ein Schnitt der Hülle war nie „unsicher“, sondern unentschieden; das engere Ergebnis löst es auf. Die Richtungen müssen nur positiv aufspannen, und 50 zufällige tun das fast sicher.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mm = (A, v) => [A[0][0] * v[0] + A[0][1] * v[1], A[1][0] * v[0] + A[1][1] * v[1]];
+  const absA = A => A.map(r => r.map(Math.abs));
+  // Ecken eines 2-D-Zonotops: Generatoren in die obere Halbebene klappen, nach Winkel sortieren, Rand entlanglaufen
+  const zonoVerts = (c, G) => {
+    const g = G.map(v => (v[1] < 0 || (v[1] === 0 && v[0] < 0)) ? [-v[0], -v[1]] : v).filter(v => Math.hypot(v[0], v[1]) > 1e-12);
+    g.sort((a, b) => Math.atan2(a[1], a[0]) - Math.atan2(b[1], b[0]));
+    let x = c[0] - g.reduce((s, v) => s + v[0], 0), y = c[1] - g.reduce((s, v) => s + v[1], 0);
+    const pts = [[x, y]];
+    for (const v of g) { x += 2 * v[0]; y += 2 * v[1]; pts.push([x, y]); }
+    for (const v of g) { x -= 2 * v[0]; y -= 2 * v[1]; pts.push([x, y]); }
+    return pts;
+  };
+  const area = p => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return Math.abs(a) / 2; };
+  const poly = (pts, X, Y, attrs) => el('polygon', Object.assign({ points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join(' ') }, attrs));
+
+  /* --- Labor 1: Mengenfortpflanzung am Masse-Feder-Dämpfer, Mengen als Zonotope (exakt) --- */
+  if ($('#prop')) {
+    const svg = $('#prop-svg'), W = 640, H = 300, P = 44, PR = 0.6, VR = 0.6, LIM = 0.3;
+    const DT = 0.1, M = 1, K = 2, C = 0.4, KP = 0.5, KD = 0.3;
+    const A = [[1, DT], [-(K + KP) / M * DT, 1 - (C + KD) / M * DT]];   // T_s + T_a·Π_o·O_s
+    const BP = [0, -DT * KP / M], BD = [0, -DT * KD / M];               // Spalten von T_a·Π_o: Rauschen auf p- und v-Messung
+    const X = p => P + (W - P - 10) * (p + PR) / (2 * PR), Y = v => H - 30 - (H - 50) * (v + VR) / (2 * VR);
+    const draw = () => {
+      const h = +$('#prop-k').value, w = +$('#prop-w').value, showBox = $('#prop-box').checked;
+      $('#prop-k-out').textContent = h; $('#prop-w-out').textContent = de(w, 2);
+      let c = [0, 0], G = [[0.2, 0]], hw = [0.2, 0]; const sets = [{ c, G }]; let hit = 0, boxHit = 0, pmax = 0.2;
+      for (let d = 2; d <= h; d++) {
+        c = mm(A, c); G = G.map(g => mm(A, g)).concat([[BP[0] * w, BP[1] * w], [BD[0] * w, BD[1] * w]]);
+        hw = mm(absA(A), hw); hw = [hw[0] + Math.abs(BP[0] * w) + Math.abs(BD[0] * w), hw[1] + Math.abs(BP[1] * w) + Math.abs(BD[1] * w)];
+        sets.push({ c, G });
+        const pm = Math.abs(c[0]) + G.reduce((s, g) => s + Math.abs(g[0]), 0);   // Stützfunktion in ±p-Richtung
+        pmax = Math.max(pmax, pm);
+        if (!hit && pm >= LIM) hit = d;
+        if (!boxHit && hw[0] >= LIM) boxHit = d;
+      }
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(-PR), y: Y(VR), width: X(-LIM) - X(-PR), height: Y(-VR) - Y(VR), class: 's-fail' }),
+        el('rect', { x: X(LIM), y: Y(VR), width: X(PR) - X(LIM), height: Y(-VR) - Y(VR), class: 's-fail' }),
+        el('text', { x: X(0.45), y: Y(VR) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'),
+        el('text', { x: X(-0.45), y: Y(VR) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'),
+        el('line', { x1: X(-PR), y1: Y(0), x2: X(PR), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(-VR), x2: X(0), y2: Y(VR), class: 'axis' }),
+        el('text', { x: X(PR), y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Auslenkung p'), el('text', { x: X(0) + 6, y: Y(VR) + 4, class: 't-sm s-muted' }, 'Geschwindigkeit v'));
+      [-0.3, 0, 0.3].forEach(p => svg.append(el('text', { x: X(p), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(p, 1))));
+      [-0.4, 0.4].forEach(v => svg.append(el('text', { x: X(0) - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 1))));
+      sets.forEach((s, i) => {
+        const last = i === sets.length - 1, pts = zonoVerts(s.c, s.G);
+        svg.append(poly(pts, X, Y, { fill: 'var(--accent)', 'fill-opacity': (0.08 + 0.5 * i / Math.max(1, sets.length - 1)).toFixed(2), stroke: last ? 'var(--accent)' : 'none', 'stroke-width': 2 }));
+      });
+      const s0 = zonoVerts(sets[0].c, sets[0].G);
+      svg.append(el('line', { x1: X(s0[0][0]), y1: Y(s0[0][1]), x2: X(s0[1][0]), y2: Y(s0[1][1]), stroke: 'var(--ink)', 'stroke-width': 3 }));
+      if (showBox) {
+        const bx0 = Math.max(-PR, c[0] - hw[0]), bx1 = Math.min(PR, c[0] + hw[0]), by0 = Math.max(-VR, c[1] - hw[1]), by1 = Math.min(VR, c[1] + hw[1]);
+        svg.append(el('rect', { x: X(bx0), y: Y(by1), width: X(bx1) - X(bx0), height: Y(by0) - Y(by1), fill: 'none', stroke: 'var(--robot)', 'stroke-width': 2, 'stroke-dasharray': '6 4' }),
+          el('text', { x: X(bx0) + 4, y: Y(by1) + 14, class: 't-sm', fill: 'var(--robot)' }, 'Hyperrechteck-Hülle' + (hw[0] > PR ? ' (ragt über den Rand)' : '')));
+      }
+      $('#prop-urteil').textContent = hit ? 'Verletzung ab Schritt ' + hit : 'Sicher bis Schritt ' + h;
+      $('#prop-pmax').textContent = de(pmax, 3); $('#prop-gen').textContent = String(G.length);
+      $('#prop-boxp').textContent = showBox ? de(hw[0], 2) : '–';
+      let msg;
+      if (hit) msg = 'R(' + hit + ') erreicht |p| ≥ 0,3. Die Mengen sind exakt: Es gibt wirklich einen Startpunkt und eine Störfolge innerhalb von ±' + de(w, 2) + ', die dort landen. Ein Gegenbeispiel, kein Hinweis.';
+      else msg = 'Bis Schritt ' + h + ' berührt keine erreichbare Menge den verbotenen Bereich: sicher für alle Startzustände in S und alle Störfolgen mit |x| ≤ ' + de(w, 2) + ', aber nur bis zu diesem Horizont.';
+      if (showBox && boxHit && !hit) msg += ' Die Hyperrechteck-Hülle schneidet den Bereich schon ab Schritt ' + boxHit + ': Mit ihr wäre das Urteil nur „unentschieden“.';
+      else if (showBox && !boxHit) msg += ' Auch die Hülle bleibt noch innerhalb; schiebe h weiter, dann läuft sie davon.';
+      $('#prop-msg').textContent = msg;
+    };
+    ['k', 'w'].forEach(i => $('#prop-' + i).addEventListener('input', draw));
+    $('#prop-box').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 2: Darstellungen vergleichen (Drehsystem): exaktes Zonotop, Zonotop mit Ordnungsreduktion, Hyperrechteck --- */
+  if ($('#reps')) {
+    const svg = $('#reps-svg'), W = 640, H = 300, R = 2.0, S = (H - 24) / (2 * R);
+    const X = x => W / 2 + S * x, Y = y => H / 2 - S * y;
+    const reduce = (G, ord) => {   // kleinste Generatoren (nach ‖g‖₁ − ‖g‖∞) zu einer Box zusammenfassen
+      if (G.length <= ord) return G;
+      const srt = G.slice().sort((a, b) => (Math.abs(a[0]) + Math.abs(a[1]) - Math.max(Math.abs(a[0]), Math.abs(a[1]))) - (Math.abs(b[0]) + Math.abs(b[1]) - Math.max(Math.abs(b[0]), Math.abs(b[1]))));
+      const nSmall = G.length - ord + 2, small = srt.slice(0, nSmall), keep = srt.slice(nSmall);
+      return keep.concat([[small.reduce((s, g) => s + Math.abs(g[0]), 0), 0], [0, small.reduce((s, g) => s + Math.abs(g[1]), 0)]]);
+    };
+    const fmtBig = v => v < 1e6 ? v.toLocaleString('de-DE') : de(v / 10 ** Math.floor(Math.log10(v)), 1) + '·10<sup>' + Math.floor(Math.log10(v)) + '</sup>';
+    const draw = () => {
+      const n = +$('#reps-n').value, ang = +$('#reps-ang').value, u = +$('#reps-u').value, ord = +$('#reps-ord').value;
+      $('#reps-n-out').textContent = n; $('#reps-ang-out').textContent = ang; $('#reps-u-out').textContent = de(u, 2); $('#reps-ord-out').textContent = ord;
+      const t = ang * Math.PI / 180, A = [[0.95 * Math.cos(t), -0.95 * Math.sin(t)], [0.95 * Math.sin(t), 0.95 * Math.cos(t)]];
+      let G = [[0.5, 0], [0, 0.5]], Gr = G.slice(), hw = [0.5, 0.5];
+      for (let i = 0; i < n; i++) {
+        G = G.map(g => mm(A, g)).concat([[u, 0], [0, u]]);
+        Gr = reduce(Gr.map(g => mm(A, g)).concat([[u, 0], [0, u]]), ord);
+        hw = mm(absA(A), hw); hw = [hw[0] + u, hw[1] + u];
+      }
+      const ex = zonoVerts([0, 0], G), rd = zonoVerts([0, 0], Gr), aEx = area(ex), aRd = area(rd), aBox = 4 * hw[0] * hw[1];
+      svg.replaceChildren();
+      svg.append(el('line', { x1: X(-R), y1: Y(0), x2: X(R), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(-R), x2: X(0), y2: Y(R), class: 'axis' }));
+      const bx = Math.min(hw[0], R), by = Math.min(hw[1], R);
+      svg.append(el('rect', { x: X(-bx), y: Y(by), width: X(bx) - X(-bx), height: Y(-by) - Y(by), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.8, 'stroke-dasharray': '6 4' }));
+      svg.append(poly(rd, X, Y, { fill: 'var(--robot)', 'fill-opacity': '0.25', stroke: 'var(--robot)', 'stroke-width': 1.8 }));
+      svg.append(poly(ex, X, Y, { fill: 'var(--accent)', 'fill-opacity': '0.45', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      const lg = [['exakt', 'var(--accent)'], ['reduziert', 'var(--robot)'], ['Hyperrechteck', 'var(--muted)']];
+      lg.forEach(([t2, col], i) => { svg.append(el('rect', { x: 14, y: 14 + i * 20, width: 14, height: 10, fill: col, 'fill-opacity': i === 2 ? '0' : '0.5', stroke: col, 'stroke-width': 1.5, 'stroke-dasharray': i === 2 ? '4 3' : 'none' }), el('text', { x: 34, y: 24 + i * 20, class: 't-sm' }, t2)); });
+      if (hw[0] > R || hw[1] > R) svg.append(el('text', { x: W - 10, y: 24, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Hyperrechteck ragt über das Bild hinaus'));
+      $('#reps-aex').textContent = de(aEx, 3); $('#reps-ared').textContent = de(aRd, 3) + ' (×' + de(aRd / aEx, 2) + ')';
+      $('#reps-abox').textContent = de(aBox, 2) + ' (×' + de(aBox / aEx, 1) + ')';
+      $('#reps-gen').textContent = G.length + ' / ' + Gr.length; $('#reps-vert').innerHTML = fmtBig(4 * 4 ** n);
+      let msg;
+      if (ang === 0) msg = 'Ohne Drehung bleibt eine Box eine Box: Alle drei Darstellungen fallen zusammen. Das Hyperrechteck ist hier exakt.';
+      else if (aBox / aEx > 10) msg = 'Wrapping-Effekt: Nach ' + n + ' Drehungen um ' + ang + '° ist die Hyperrechteck-Hülle ' + de(aBox / aEx, 0) + '-mal so groß wie die exakte Menge, obwohl das System sogar staucht. Jede Hülle wird im nächsten Schritt mitgedreht und wieder umschlossen.';
+      else if (Gr.length >= G.length) msg = 'Die Hülle wächst mit jedem Schritt um einen festen Faktor; die exakte Menge nicht. Die erlaubte Ordnung reicht für alle ' + G.length + ' Generatoren, die Reduktion ändert nichts; das Hyperrechteck verliert ' + de(100 * (aBox / aEx - 1), 0) + ' % Fläche.';
+      else msg = 'Die Hülle wächst mit jedem Schritt um einen festen Faktor; die exakte Menge nicht. Mit ' + Gr.length + ' statt ' + G.length + ' Generatoren verliert die Reduktion ' + de(100 * (aRd / aEx - 1), 0) + ' % Fläche, das Hyperrechteck ' + de(100 * (aBox / aEx - 1), 0) + ' %.';
+      $('#reps-msg').textContent = msg;
+    };
+    ['n', 'ang', 'u', 'ord'].forEach(i => $('#reps-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

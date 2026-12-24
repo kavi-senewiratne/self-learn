@@ -46,4 +46,17 @@ DECKS = {
             109: dict(cap="Expertentest: Paare aus echtem und simuliertem Rollout; kann die Fachperson sie nicht unterscheiden, besteht das Modell."),
         },
     },
+
+    # Kapitel 3 bis 12 (2026-12-15): Die Seiten betten ihre Folien selbst als <figure class="slide"> ein
+    # (Bild aus bilder/folien/kapitel-NN/, Bildunterschrift im HTML); hier stehen nur Deck-Ordner und Titel
+    # für tools/render_folien.py (Aufruf mit expliziten Foliennummern). Kapitel 11 hat kein Deck im Klon.
+    "03": {"dir": "04-property-specification", "title": "Lecture 04/05 „Property Specification“", "slides": {}},
+    "04": {"dir": "05-falsification-optimization", "title": "Lecture 06 „Falsification through Optimization“", "slides": {}},
+    "05": {"dir": "06-falsification-planning", "title": "Lecture 07 „Falsification through Planning“", "slides": {}},
+    "06": {"dir": "09-failure-distribution", "title": "Lecture 08 „Failure Distribution“", "slides": {}},
+    "07": {"dir": "10-failure-probability", "title": "Lecture 09/10 „Failure Probability“", "slides": {}},
+    "08": {"dir": "13-linear-reachability", "title": "Lecture 11 „Reachability for Linear Systems“", "slides": {}},
+    "09": {"dir": "14-nonlinear-reachability", "title": "Lecture 12 „Reachability for Nonlinear Systems“", "slides": {}},
+    "10": {"dir": "16-discrete-reachability", "title": "Lecture 13 „Discrete Reachability“", "slides": {}},
+    "12": {"dir": "18-runtime-monitoring", "title": "Lecture 16 „Runtime Monitoring“", "slides": {}},
 }

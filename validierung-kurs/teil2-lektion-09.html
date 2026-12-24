@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 9 · Verifikation neuronaler Netze und gelernte Zertifikate</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-9">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-08.html">← Lektion 8</a> · <span class="eyebrow">Teil II · Lektion 9 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil G · Gelernte Zertifikate und Humanoide</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Verifikation neuronaler Netze und gelernte Zertifikate</h1>
+    <p class="lead">Wenn Regler und Barriere selbst Netze sind: Schranken, Zertifikate, Gegenbeispiele. Lektion 7 und 8 haben gelernte Policies mit Stichproben geprüft. Diese Lektion fragt, was sich an einem Netz beweisen lässt: für welche Eingangsmenge, mit welcher Schranke, und warum ein gelerntes Zertifikat bis zur Prüfung nur eine Vermutung ist.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 9 · Erreichbarkeit, nichtlinear: Dort wird ein Netz als große Formel behandelt und seine Ausgabemenge mit Intervallen, Aktivierungsmustern und MILP eingeschlossen; diese Lektion nimmt dieselben Schranken und setzt sie in den Regelkreis und auf gelernte Barrieren an. Kapitel 4 · Falsifikation durch Optimierung: Die Suche nach einem Gegenbeispiel ist hier dieselbe Optimierung, nur über die Eingänge eines Netzes.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Das <b>Verifikationsproblem</b> hat drei Teile: ein Netz <span class="m">f</span>, eine Eingangsmenge <span class="m">X</span> und eine erlaubte Ausgabemenge <span class="m">Y</span>; zu zeigen ist <span class="m">f(x) ∈ Y</span> für alle <span class="m">x ∈ X</span>. Ein <b>korrekter</b> Verifizierer sagt „gilt“ nur, wenn es gilt; ein <b>vollständiger</b> sagt es immer, wenn es gilt. Für ReLU-Netze ist beides zusammen NP-hart, also sagt ein praktischer Verifizierer oft „unbekannt“.</span></li>
+      <li><span class="n">2</span><span><b>Schranken durch ReLU</b>: Intervalle, lineare Relaxation (Dreieck) und Zonotope schließen die Ausgabe Schicht für Schicht ein. Jedes unentschiedene Neuron (Vorzeichen offen) kostet Spielraum, und der Spielraum <b>stapelt sich mit der Tiefe</b>.</span></li>
+      <li><span class="n">3</span><span><b>Suche und Optimierung</b>: Ein Gegenbeispiel ist die Lösung eines Optimierungsproblems mit <span class="m">x ∈ X</span>, <span class="m">y ∉ Y</span>, <span class="m">y = f(x)</span>; ReLU wird mit einem Bit pro Neuron zum MILP. <b>Branch-and-Bound</b> teilt die Eingangsmenge, bis jede Teilbox bewiesen oder ein Punkt gefunden ist.</span></li>
+      <li><span class="n">4</span><span>Im <b>geschlossenen Kreis</b> wechseln sich Netzschranke und Dynamikschranke Zeitschritt für Zeitschritt ab. Beide addieren Spielraum, der Wrapping-Effekt aus Kapitel 9 kommt dazu. Taylor-Modelle machen aus dem Netz ein Polynom plus Störung, also ein robustes Regelungsproblem aus Lektion 5.</span></li>
+      <li><span class="n">5</span><span><b>Gelernte Zertifikate</b> (neuronale Wertfunktion, Barriere, Lyapunov-Funktion) sind nach dem Training nur Vermutungen: Die Verlustfunktion prüft Stichproben, die Bedingung muss auf der ganzen Menge gelten. Also prüfen (mit den Schranken aus Punkt 2 und 3), Gegenbeispiele sammeln, nachtrainieren. Eine Garantie gilt dann nur für die geprüfte Eingangsmenge und das verwendete Modell.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 290" width="800" height="290" role="img" aria-label="Links das Verifikationsproblem aus Netz, Eingangsmenge und Eigenschaft, in der Mitte der Verifizierer mit drei Antworten gilt, verletzt, unbekannt; unten die Schleife für gelernte Zertifikate: lernen, prüfen, Gegenbeispiel, nachtrainieren">
+        <defs><marker id="l9a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="20" width="190" height="130" rx="8" class="s-box"/>
+        <text x="105" y="44" text-anchor="middle" class="t-b">Verifikationsproblem</text>
+        <text x="105" y="68" text-anchor="middle" class="t-sm">Netz f (Gewichte bekannt)</text>
+        <text x="105" y="88" text-anchor="middle" class="t-sm">Eingangsmenge X (Box)</text>
+        <text x="105" y="108" text-anchor="middle" class="t-sm">f(x) ∈ Y für alle x ∈ X</text>
+        <text x="105" y="134" text-anchor="middle" class="t-sm s-muted">X Zustände, Y Stellgrößen</text>
+        <path d="M200 85 L228 85" class="s-line" marker-end="url(#l9a)"/>
+        <rect x="230" y="20" width="250" height="130" rx="8" class="s-acc"/>
+        <text x="355" y="44" text-anchor="middle" class="t-b">Verifizierer</text>
+        <text x="355" y="68" text-anchor="middle" class="t-sm">Schranken: Intervall, Dreieck, Zonotop</text>
+        <text x="355" y="88" text-anchor="middle" class="t-sm">Optimierung: MILP, Gegenbeispiel</text>
+        <text x="355" y="108" text-anchor="middle" class="t-sm">Suche: Branch-and-Bound</text>
+        <text x="355" y="134" text-anchor="middle" class="t-sm s-muted">korrekt: nie ein falsches „gilt“</text>
+        <path d="M480 60 L508 42" class="s-line" marker-end="url(#l9a)"/>
+        <path d="M480 85 L508 85" class="s-line" marker-end="url(#l9a)"/>
+        <path d="M480 110 L508 128" class="s-line" marker-end="url(#l9a)"/>
+        <rect x="510" y="22" width="280" height="36" rx="8" class="s-safe"/>
+        <text x="650" y="45" text-anchor="middle" class="t-sm t-b">gilt: Beweis für ganz X</text>
+        <rect x="510" y="67" width="280" height="36" rx="8" class="s-fail"/>
+        <text x="650" y="90" text-anchor="middle" class="t-sm t-b">verletzt: Punkt x* ∈ X mit f(x*) ∉ Y</text>
+        <rect x="510" y="112" width="280" height="36" rx="8" class="s-box"/>
+        <text x="650" y="135" text-anchor="middle" class="t-sm t-b">unbekannt: Schranke zu weit, Budget aus</text>
+        <text x="400" y="188" text-anchor="middle" class="t-b">Gelerntes Zertifikat (Barriere, Wertfunktion, Lyapunov)</text>
+        <rect x="10" y="204" width="180" height="40" rx="8" class="s-box"/><text x="100" y="229" text-anchor="middle" class="t-sm">Verlust auf Stichproben</text>
+        <path d="M190 224 L208 224" class="s-line" marker-end="url(#l9a)"/>
+        <rect x="210" y="204" width="180" height="40" rx="8" class="s-acc"/><text x="300" y="229" text-anchor="middle" class="t-sm">Bedingung auf ganz X prüfen</text>
+        <path d="M390 224 L408 224" class="s-line" marker-end="url(#l9a)"/>
+        <rect x="410" y="204" width="180" height="40" rx="8" class="s-fail"/><text x="500" y="229" text-anchor="middle" class="t-sm">Gegenbeispiel x*</text>
+        <path d="M590 224 L608 224" class="s-line" marker-end="url(#l9a)"/>
+        <rect x="610" y="204" width="180" height="40" rx="8" class="s-box"/><text x="700" y="229" text-anchor="middle" class="t-sm">x* zu den Daten, neu lernen</text>
+        <path d="M700 244 L700 262 L100 262 L100 246" class="s-line" marker-end="url(#l9a)"/>
+        <text x="400" y="284" text-anchor="middle" class="t-sm s-muted">kein Gegenbeispiel mehr und Beweis für ganz X: Zertifikat gilt (für dieses Modell, diese Menge)</text>
+      </svg>
+      </div>
+      <figcaption>Das Verifikationsproblem und seine drei Antworten (oben), die Schleife für gelernte Zertifikate (unten, eigene Zeichnung nach Liu, Lektion 17, und Manganaris et al.). „Unbekannt“ ist keine Schwäche des Netzes, sondern der Preis für ein korrektes, aber unvollständiges Verfahren.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Das Verifikationsproblem für Netze<span class="oneline">Eingangsmenge, Ausgabemenge, drei Arten zu scheitern, und warum korrekt und vollständig selten zusammen zu haben sind.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Liu unterscheidet zwei Fragen an ein Netz. Die <b>Verifikation im offenen Kreis</b> <span class="en">(open-loop verification)</span> behandelt das Netz als statische Funktion: Für eine Messung <span class="m">y</span> aus einer Menge muss die Stellgröße <span class="m">u</span> in einem erlaubten Bereich liegen. Die <b>Verifikation im geschlossenen Kreis</b> <span class="en">(closed-loop verification)</span> fragt nach Zeitreihen: Bleibt der Zustand über alle Schritte in der sicheren Menge? Abschnitt 1 bis 3 behandeln den offenen Kreis, Abschnitt 4 den geschlossenen. Die Schablone für den offenen Kreis lautet:</p>
+<span class="eq">∀x ∈ X: y = f(x) ∈ Y</span>
+<p>Dabei ist <span class="m">f</span> das Netz mit bekannten Gewichten, <span class="m">X</span> die Eingangsmenge (meist eine Box oder ein Polytop) und <span class="m">Y</span> die Menge erlaubter Ausgaben. Zwei Beispiele aus der Vorlesung: <b>Robustheit</b>, wenn <span class="m">X</span> ein kleiner Ball um ein Bild ist und <span class="m">Y</span> alle Ausgaben mit derselben Klasse; <b>Sicherheit</b>, wenn <span class="m">X</span> eine Zustandsbox ist und <span class="m">Y</span> der Bereich zulässiger Stellgrößen, der aus einer Analyse des Regelkreises stammt (etwa aus der Bedingung <span class="m">φ̇ ≤ −η</span> aus Lektion 2).</p>
+        <div class="cols">
+          <div class="tile"><h4>Fehlerart 1 · Gegenbeispiel</h4><p>Ein Punkt <span class="m">x* ∈ X</span> mit <span class="m">f(x*) ∉ Y</span>. Das ist dasselbe Objekt wie ein Fehler in Teil I: ein konkreter Eingang, den jeder nachrechnen kann.</p></div>
+          <div class="tile"><h4>Fehlerart 2 · adversarialer Radius</h4><p>Der kleinste Abstand <span class="m">ε</span> von einem Referenzpunkt <span class="m">x₀</span> zu einem Eingang, der die Eigenschaft verletzt. Ist <span class="m">ε</span> kleiner als der Radius von <span class="m">X</span>, ist die Eigenschaft verletzt.</p></div>
+          <div class="tile"><h4>Fehlerart 3 · erreichbare Ausgabemenge</h4><p>Die Menge <span class="m">R(X, f) = {f(x) : x ∈ X}</span> liegt nicht ganz in <span class="m">Y</span>; Erreichbarkeitsverfahren schätzen <span class="m">R</span> von außen ab; schneidet die Abschätzung <span class="m">Y</span> nicht, ist die Eigenschaft bewiesen.</p></div>
+        </div>
+        <div class="note def"><b class="h">Korrekt und vollständig</b><p>Ein Verifizierer ist <b>korrekt</b> <span class="en">(sound)</span>, wenn aus „gilt“ folgt, dass die Eigenschaft gilt. Er ist <b>vollständig</b> <span class="en">(complete)</span>, wenn er „gilt“ sagt, sobald die Eigenschaft gilt. Ein korrekter, unvollständiger Verifizierer hat drei Antworten: gilt, verletzt (mit Gegenbeispiel), unbekannt. Die Prüfung an Stichproben ist das Gegenteil: vollständig, aber nicht korrekt, denn zwischen zwei Stichproben kann das Netz alles tun.</p></div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l13/folie-016.webp" alt="Folie 16 der Vorlesung 13: Warum herkömmliche Verfahren scheitern; eine stark schwankende Funktion f über X, rote Stichproben liegen alle in Y, die Funktion verlässt Y dazwischen; Beschriftung punktweise Prüfung, vollständig, aber nicht korrekt" loading="lazy"><figcaption><b>Folie 16</b>: Stichproben liegen alle in <span class="m">Y</span>, die Funktion dazwischen nicht. Punktweise Prüfung ist vollständig, aber nicht korrekt. <span class="src">Quelle: Liu, 16-883 L13 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Zwei Prüfalgorithmen für y = x + 1</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lius kleinstes Beispiel, mit eigenen Zahlen: <span class="m">f(x) = x + 1</span>, die Eingangsmenge sei die Vereinigung <span class="m">X = [0, 1] ∪ [3, 4]</span>. Beide Algorithmen rechnen nur mit dem kleinsten und größten Element von <span class="m">X</span>, also mit dem Intervall</p>
+<span class="eq">[min X + 1, max X + 1] = [1, 5]</span>
+<ul><li><b>Algorithmus 1</b> sagt „gilt“, wenn <span class="m">[1, 5] ⊆ Y</span>. Mit <span class="m">Y = [1, 2] ∪ [4, 5]</span> gilt die Eigenschaft (jedes <span class="m">x ∈ X</span> landet in <span class="m">Y</span>), aber [1, 5] liegt nicht in <span class="m">Y</span>: Algorithmus 1 sagt „verletzt“. Er ist korrekt, aber nicht vollständig.</li><li><b>Algorithmus 2</b> sagt „gilt“, wenn der Schnitt von [1, 5] mit <span class="m">Y</span> nicht leer ist. Mit <span class="m">Y = [4,5; 6]</span> ist der Schnitt nicht leer, aber <span class="m">x = 0</span> liefert <span class="m">1 ∉ Y</span>: Algorithmus 2 sagt „gilt“ und irrt. Er ist vollständig, aber nicht korrekt.</li></ul>
+<p>Das Muster bleibt bei jedem Netz dasselbe: Wer die wahre Bildmenge durch etwas Größeres ersetzt, bleibt korrekt und verliert Vollständigkeit; wer sie durch Stichproben ersetzt, verliert Korrektheit.</p>
+            <details>
+              <summary><span class="ttl">NP-hart in Kürze</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ein ReLU-Neuron hat zwei Zustände: aktiv <span class="m">(z = ẑ)</span> oder inaktiv <span class="m">(z = 0)</span>. Ein Netz mit <span class="m">n</span> Neuronen hat bis zu 2ⁿ Aktivierungsmuster, und auf jedem Muster ist das Netz affin. Ein vollständiger und korrekter Verifizierer muss im schlimmsten Fall alle Muster betrachten, die von <span class="m">X</span> aus erreichbar sind. Katz und Kollegen haben 2017 (Reluplex) gezeigt, dass das Verifikationsproblem für ReLU-Netze NP-vollständig ist. Liu nennt Reluplex das erste korrekte und vollständige Verfahren; seither liegt der Kompromiss zwischen Vollständigkeit und Konservativität bei jedem Verfahren woanders.</p>
+                <p><b>Eigene Einordnung:</b> Für ein Reglernetz eines Humanoiden mit drei Schichten zu je 256 Neuronen sind das 768 Bits. Nur wenige davon sind für eine kleine Zustandsbox offen; genau diese Zahl, die Zahl der <b>unentschiedenen Neuronen</b>, bestimmt die Rechenzeit, nicht die Gesamtgröße des Netzes. Das Labor in Abschnitt 2 zählt sie mit.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Was Teil I schon kann, und was hier dazukommt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kapitel 9 von Teil I führt dasselbe Netz als Formel ein und zeigt drei Werkzeuge: die natürliche Inklusionsfunktion (Intervalle durch jede Schicht), die exakte Erreichbarkeit über Aktivierungsmuster und die MILP-Formulierung mit vier Ungleichungen und einem Bit pro Neuron. Das wird hier nicht wiederholt. Neu sind: die Dreiecksrelaxation und das Zonotop als Zwischenstufen zwischen Intervall und exakt (Abschnitt 2), Branch-and-Bound als Suche (Abschnitt 3), der geschlossene Kreis (Abschnitt 4) und die Frage, wie man ein gelerntes Zertifikat prüft (Abschnitt 5). Wer Kapitel 9 noch nicht gelesen hat, braucht nur den Abschnitt 6 dort.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Schranken durch ReLU: Intervall, Dreieck, Zonotop<span class="oneline">Schicht für Schicht eine Menge durch das Netz schieben; drei Fälle pro Neuron; der Spielraum stapelt sich mit der Tiefe.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Erreichbarkeitsbasierte Verifikation arbeitet <b>Schicht für Schicht</b>: Die Eingangsmenge wird durch die affine Abbildung geschoben, dann durch das ReLU, dann weiter. Am Ende prüft man, ob die Ausgabemenge in <span class="m">Y</span> liegt. Die Frage ist nur, mit welcher Art von Menge man rechnet. Liu nennt sie die <b>abstrakte Domäne</b> <span class="en">(abstract domain)</span>, eine geometrische Schablone: Polytop (genau, teuer), Zonotop (dazwischen), Hyperrechteck (billig, grob).</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l13/folie-031.webp" alt="Folie 31 der Vorlesung 13: abstrakte Domäne als geometrische Schablone; Polytop, Zonotop und Hyperrechteck nebeneinander, Pfeil von genau zu skalierbar" loading="lazy"><figcaption><b>Folie 31</b>: Die abstrakte Domäne entscheidet zwischen Genauigkeit und Skalierbarkeit. <span class="src">Quelle: Liu, 16-883 L13 (2024).</span></figcaption></figure>
+        <p>Für das Hyperrechteck ist die affine Abbildung eine Zeile Code. Mit <span class="m">W⁺ = max(W, 0)</span> und <span class="m">W⁻ = min(W, 0)</span> elementweise gilt für die Schranken vor dem ReLU:</p>
+<span class="eq">l′ = W⁺·l + W⁻·u + b</span>
+<span class="eq">u′ = W⁺·u + W⁻·l + b</span>
+<p>Das ReLU schneidet dann beide Schranken bei null ab. Für jedes Neuron gibt es drei Fälle, die alle Verfahren teilen:</p>
+        <div class="cols">
+          <div class="tile"><h4>Aktiv</h4><p><span class="m">l′ ≥ 0</span>: Das Neuron ist auf der ganzen Menge linear, <span class="m">z = ẑ</span>. Kein Verlust.</p></div>
+          <div class="tile"><h4>Inaktiv</h4><p><span class="m">u′ ≤ 0</span>: Das Neuron gibt überall null aus. Kein Verlust, die Menge verliert eine Dimension.</p></div>
+          <div class="tile"><h4>Unentschieden</h4><p><span class="m">l′ &lt; 0 &lt; u′</span>: Das Neuron knickt mitten in der Menge. Hier entscheidet die Domäne, wie viel Spielraum man verschenkt.</p></div>
+        </div>
+        <p>Beim Intervall ist der Verlust im dritten Fall doppelt: Das Rechteck um die geknickte Menge ist größer als sie, und die Abhängigkeit zwischen den Neuronen (alle hängen von denselben Eingängen ab) geht verloren. Liu zeigt auf der Vergleichsfolie, was das über viele Schichten bedeutet: Für Verfahren, die jedes Neuron einzeln behandeln (Intervallarithmetik, symbolische Intervalle, symbolische lineare Relaxation), wächst die Schranke relativ zur wahren Menge <b>exponentiell mit der Schichttiefe</b>; das Zonotop (Ai2z) bleibt stabil, weil es die Neuronen gemeinsam behandelt, und die Optimierung (Planet) ist am engsten, aber am teuersten.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l15/folie-049.webp" alt="Folie 49 der Vorlesung 15: Schranken relativ zur wahren Menge auf einem zufälligen Netz mit zehn verborgenen Schichten, logarithmische Achse; Intervallarithmetik und symbolische Verfahren steigen bis 10 hoch 6, Zonotop und Optimierung bleiben nahe 1" loading="lazy"><figcaption><b>Folie 49</b>: Zufälliges Netz, 10 Schichten mit je 20 Neuronen, Eingangsbox mit Radius 0,1. Die Schranken der neuronenweisen Verfahren wachsen mit der Tiefe um sechs Größenordnungen; Zonotop (Ai2z) und Optimierung (Planet) bleiben nahe an der Wahrheit. <span class="src">Quelle: Liu, 16-883 L15 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Intervall gegen Dreiecksrelaxation durch ein kleines ReLU-Netz<span class="oneline">Zwei Eingänge, bis zu drei verborgene Schichten mit je drei Neuronen, feste Gewichte. Wie viel Luft lässt jede Schranke, und wie wächst sie mit der Tiefe?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Netz hat feste Gewichte mit gemischten Vorzeichen, damit sich Beiträge aufheben können (das ist der Fall, in dem Intervalle am meisten verschenken). Die Eingangsbox hat die Mitte <span class="m">(c₁, 0,2)</span> und die halbe Breite <span class="m">r</span>. Drei Schranken für den Ausgang <span class="m">y</span>:</p>
+<ul><li><b>Intervall</b>: die Formel oben, Schicht für Schicht.</li><li><b>Dreieck (symbolisch)</b>: Jedes Neuron trägt eine untere und obere lineare Funktion der Eingänge; ein unentschiedenes Neuron mit Schranken <span class="m">[l, u]</span> wird durch die Geraden <span class="m">z ≥ s·ẑ</span> und <span class="m">z ≤ s·(ẑ − l)</span> mit <span class="m">s = u/(u − l)</span> ersetzt (symbolische lineare Relaxation nach Wang und Kollegen, 2018, die Liu auf Folie 18 der Vorlesung 14 zeigt).</li><li><b>Wahr</b>: 41 × 41 Stichproben plus die vier Ecken. Das ist eine Untergrenze der wahren Breite, keine Schranke.</li></ul>
+<p><b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="relax">
+              <div class="controls">
+                <label for="relax-r">halbe Breite <span class="m">r</span> = <output id="relax-r-out">0,50</output><input id="relax-r" type="range" min="0.1" max="1.5" step="0.05" value="0.5"></label>
+                <label for="relax-c">Mitte <span class="m">c₁</span> = <output id="relax-c-out">0,30</output><input id="relax-c" type="range" min="-1" max="1" step="0.05" value="0.3"></label>
+                <label for="relax-d">Tiefe (verborgene Schichten) = <output id="relax-d-out">1</output><input id="relax-d" type="range" min="1" max="3" step="1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="relax-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Eingangsbox mit den Knicklinien der ersten Schicht und den Stichproben mit kleinstem und größtem Ausgang; rechts drei Balken: Intervall, Dreiecksrelaxation und wahres Ausgangsintervall"></svg></div>
+              <div class="readout"><div><b id="relax-iv">0</b><span>Intervall: Breite von <span class="m">[l, u]</span></span></div><div><b id="relax-sym">0</b><span>Dreieck: Breite</span></div><div><b id="relax-true">0</b><span>wahr (Stichproben): Breite</span></div><div><b id="relax-fac">0</b><span>Überschätzung Intervall / Dreieck (Faktor)</span></div><div><b id="relax-unst">0</b><span>unentschiedene Neuronen</span></div></div>
+              <p id="relax-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit einer Schicht liegen beide Schranken nah an der Wahrheit, solange die Box klein ist und wenige Neuronen unentschieden sind. Vergrößert man <span class="m">r</span>, knicken mehr Neuronen in der Box, und die Intervallbreite wächst schneller als die wahre Breite. Mit jeder zusätzlichen Schicht wächst der Faktor weiter, auch bei fester Box: Der Spielraum aus Schicht 1 wird in Schicht 2 wie echte Unsicherheit behandelt. Die Dreiecksrelaxation hält die Abhängigkeit von den Eingängen fest und bleibt deshalb enger, aber auch sie stapelt sich.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Symbolisch rechnen: Lius Beispiel nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die naive Intervallrechnung vergisst nach jeder Schicht, woher die Zahlen kommen. Symbolische Fortpflanzung behält die Eingänge als Symbole. Lius Beispiel: <span class="m">x₁ ∈ [1, 10]</span>, <span class="m">x₂ ∈ [1, 2]</span>, erste Schicht</p>
+<span class="eq">a = x₁ + 2x₂ ∈ [3, 14], b = 2x₁ + x₂ ∈ [3, 22]</span>
+<p>Beide sind sicher aktiv, das ReLU ändert nichts. Die zweite Schicht bildet <span class="m">a − b</span>. Naiv:</p>
+<span class="eq">[3, 14] − [3, 22] = [−19, 11]</span>
+<p>Symbolisch, mit den Eingängen als Symbolen:</p>
+<span class="eq">a − b = x₂ − x₁ ∈ [1 − 10, 2 − 1] = [−9, 1]</span>
+<p>Dasselbe Netz, dieselbe Box, halb so breite Schranke, weil <span class="m">x₁</span> in <span class="m">a</span> und <span class="m">b</span> dieselbe Zahl ist. Das ist der Abhängigkeitseffekt aus Kapitel 9, nur zwischen Neuronen statt zwischen Termen einer Formel.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l14/folie-013.webp" alt="Folie 13 der Vorlesung 14: naive symbolische Fortpflanzung; links Intervalle an jedem Knoten mit Ergebnis minus 19 bis 11, rechts die Knoten tragen Ausdrücke in x1 und x2 mit Ergebnis minus 9 bis 1" loading="lazy"><figcaption><b>Folie 13</b>: Links die Intervalle, rechts die Ausdrücke in <span class="m">x₁</span>, <span class="m">x₂</span>. Die Eingangsknoten bleiben Symbole, die Domäne bleibt fest. <span class="src">Quelle: Liu, 16-883 L14 (2024).</span></figcaption></figure>
+            <p>Sobald ein Neuron unentschieden ist, muss auch die symbolische Rechnung relaxieren. Liu zeigt zwei Wege: naive Konkretisierung (das Symbol wird durch sein Intervall ersetzt, ReluVal) und die symbolische lineare Relaxation (zwei Geraden, Neurify), die im Mittel über die Hälfte des Überschätzungsfehlers spart.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l14/folie-018.webp" alt="Folie 18 der Vorlesung 14: ReLU auf einem unentschiedenen Intervall; links naive Konkretisierung als Rechteck, rechts symbolische lineare Relaxation als zwei Geraden um den Knick" loading="lazy"><figcaption><b>Folie 18</b>: Fall 3, unentschieden. Links wird das Symbol zu einem Intervall (ReluVal), rechts bleibt es als lineare Funktion zwischen zwei Geraden (Neurify). <span class="src">Quelle: Liu, 16-883 L14 (2024).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Die Dreiecksrelaxation und das Zonotop, an einem Neuron</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für ein Neuron mit Schranken <span class="m">ẑ ∈ [l, u]</span>, <span class="m">l &lt; 0 &lt; u</span>, ist die kleinste konvexe Menge um den Knick das Dreieck</p>
+<span class="eq">z ≥ 0, z ≥ ẑ, z ≤ u·(ẑ − l)/(u − l)</span>
+<p>Das sind drei lineare Ungleichungen, also bleibt ein Polytop ein Polytop und ein lineares Programm linear. Das Zonotop kann kein Dreieck darstellen; es ersetzt das ReLU durch die Gerade mit Steigung <span class="m">s = u/(u − l)</span> und fügt einen neuen Erzeuger für den Fehler hinzu.</p>
+<p>Nachgerechnet für <span class="m">[l, u] = [−1, 3]</span>: <span class="m">s = 3/4</span>. Die Zonotop-Näherung ist</p>
+<span class="eq">z = 0,75·ẑ + 0,375 ± 0,375</span>
+<ul><li>Bei <span class="m">ẑ = −1</span>: <span class="m">z ∈ [−0,75; 0]</span>, enthält den wahren Wert 0.</li><li>Bei <span class="m">ẑ = 3</span>: <span class="m">z ∈ [2,25; 3]</span>, enthält den wahren Wert 3.</li><li>Bei <span class="m">ẑ = 0</span>: <span class="m">z ∈ [0; 0,75]</span>, wahr ist 0.</li></ul>
+<p>Pro unentschiedenem Neuron kommt ein Erzeuger dazu; die Zahl der Erzeuger wächst linear, nicht exponentiell. Lius Bemerkung aus Vorlesung 15: Das Zonotop (Ai2z) liefert dieselben Schranken wie die duale Relaxation (ConvDual), und beide bleiben über die Tiefe stabil, weil die Erzeuger die Abhängigkeit zwischen allen Neuronen tragen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Partition statt besserer Domäne: MaxSens</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Intervalle sind korrekt, aber nicht vollständig, und ihre Überschätzung ist bei kleinerer Eingangsmenge kleiner. MaxSens (Xiang, Tran, Johnson, 2018) nutzt genau das: Eingangsmenge in Teilboxen zerlegen, jede mit Intervallen durch das Netz, Ergebnisse vereinigen. Lius Beispiel zeigt die Vereinigung bei Auflösung 0,6 bis 0,1: Je feiner, desto näher an der wahren (grünen) Menge, desto mehr Boxen. Das ist die Partitionierung aus Kapitel 9, Abschnitt 5, und zugleich der Kern von Branch-and-Bound in Abschnitt 3.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l13/folie-037.webp" alt="Folie 37 der Vorlesung 13: Ergebnisse von MaxSens bei sechs Auflösungen von 0,6 bis 0,1; grüne wahre Menge, darum immer kleinere rote Kästchen" loading="lazy"><figcaption><b>Folie 37</b>: Intervallarithmetik mit Eingangspartition. Von Auflösung 0,6 bis 0,1 rückt die Vereinigung der roten Kästchen an die grüne wahre Bildmenge heran. <span class="src">Quelle: Liu, 16-883 L13 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Suche und Optimierung: Gegenbeispiel oder Beweis<span class="oneline">Das Gegenbeispiel als Lösung eines MILP, Branch-and-Bound über Teilboxen, Suche über Aktivierungsmuster, und was ein Verifizierer schuldig bleibt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die zweite Familie dreht die Frage um. Statt die Ausgabemenge einzuschließen, sucht sie direkt einen Eingang, der die Eigenschaft verletzt:</p>
+<span class="eq">min<sub>x,y</sub> J(x, y) unter x ∈ X, y ∉ Y, y = f(x)</span>
+<p>Jede zulässige Lösung ist ein <b>Gegenbeispiel</b>. Gibt es keine zulässige Lösung, gilt die Eigenschaft. Das Zielfunktional <span class="m">J</span> darf null sein (reine Zulässigkeitsfrage) oder die Suche lenken, etwa zum nächstgelegenen Gegenbeispiel. Die Schwierigkeit steckt in <span class="m">y = f(x)</span>: Das ReLU ist nicht linear. Liu zeigt vier Wege, es zu behandeln: das exakte ReLU, die Dreiecksrelaxation, die parallele Relaxation und die gemischt-ganzzahlige Kodierung.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l15/folie-008.webp" alt="Folie 8 der Vorlesung 15: Relaxationsverfahren; das Optimierungsproblem mit x in X, y nicht in Y, y gleich f(x); darunter vier Bilder: ReLU, Dreiecksrelaxation, parallele Relaxation, gemischt-ganzzahlige Kodierung mit Bit δ" loading="lazy"><figcaption><b>Folie 8</b>: Vier Arten, die Nebenbedingung <span class="m">y = f(x)</span> zu behandeln. Die Relaxationen geben ein lineares Programm (schnell, korrekt, unvollständig), die Kodierung mit Bit <span class="m">δ ∈ {0, 1}</span> ein MILP (exakt, teuer). <span class="src">Quelle: Liu, 16-883 L15 (2024).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Primale Optimierung</h4><p>NSVerify: Zulässigkeitsproblem mit naiver Big-M-Kodierung, liefert Gegenbeispiele. MIPVerify: minimiert den Abstand zu einem Referenzpunkt, liefert den adversarialen Radius. Beide brauchen <span class="m">Y</span> als Komplement eines Polytops.</p></div>
+          <div class="tile"><h4>Suche im Eingangsraum</h4><p>Branch-and-Bound und Sherlock: Teilboxen mit einer relaxierten oberen und einer konkreten unteren Schranke; zu große Lücke heißt teilen. Sherlock kombiniert lokale Suche (LP auf einem Muster) mit globaler (MILP).</p></div>
+          <div class="tile"><h4>Suche im Aktivierungsmuster</h4><p>Reluplex und Planet fixieren Neuronen nacheinander auf aktiv oder inaktiv, prüfen den Rest als lineares Programm und schließen Widersprüche früh aus.</p></div>
+        </div>
+        <p><b>Branch-and-Bound</b> <span class="en">(BaB)</span> ist das Verfahren, das die Verifikationswettbewerbe gewonnen hat: Liu berichtet, dass 2021 die besten zwei und 2022 alle besten drei Werkzeuge darauf beruhen, zusammen mit GPU-Implementierung und Relaxationen über mehrere Neuronen. Die Idee ist dieselbe wie bei MaxSens, nur mit Gedächtnis: Für jede Teilbox berechnet man eine <b>Näherungsschranke</b> (relaxiert, von außen) und eine <b>konkrete Schranke</b> (Stichproben, von innen). Liegt die Näherungsschranke in <span class="m">Y</span>, ist die Teilbox bewiesen. Liefert eine Stichprobe <span class="m">f(x) ∉ Y</span>, ist die Eigenschaft verletzt, fertig. Sonst wird die Teilbox geteilt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l15/folie-029.webp" alt="Folie 29 der Vorlesung 15: Branch-and-Bound; drei Schritte, in denen eine Funktion über einem Intervall mit Näherungsschranke und konkreter Schranke eingeschlossen und das Intervall geteilt wird" loading="lazy"><figcaption><b>Folie 29</b>: Näherungsschranke von außen, konkrete Schranke von innen; ist die Lücke zu groß, wird das Intervall geteilt und verfeinert. <span class="src">Quelle: Liu, 16-883 L15 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Gegenbeispiel heißt Fehler, Beweis heißt Menge</b><p>Ein Gegenbeispiel ist ein einziger Punkt, den jeder mit einem Vorwärtsdurchlauf nachrechnen kann. Im Wettbewerb VNN-COMP muss ein Werkzeug, das „verletzt“ meldet, den Punkt mitliefern; ein falsches Ergebnis kostet 100 Punkte, ein richtiges bringt 10. Ein Beweis dagegen ist eine Aussage über die ganze Menge <span class="m">X</span>, und er ist nur so viel wert wie die Schranken, auf denen er steht. Ein unvollständiger Verifizierer, der kein Gegenbeispiel findet und keine Schranke schließen kann, sagt „unbekannt“. Das ist kein „unsicher“.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Branch-and-Bound über die Eingangsbox<span class="oneline">Die Eigenschaft y ≤ ȳ für das Netz aus Abschnitt 2 (zwei Schichten). Wie viele Teilboxen, bis Beweis oder Gegenbeispiel?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eingangsbox <span class="m">[−r, r]²</span>, Netz mit zwei verborgenen Schichten, Eigenschaft <span class="m">y ≤ ȳ</span>. Näherungsschranke: Intervallarithmetik. Konkrete Schranke: Mitte und vier Ecken der Teilbox. Die Teilbox mit der größten Näherungsschranke wird zuerst bearbeitet und entlang der längeren Seite halbiert. Das Budget begrenzt die Zahl der Teilboxen. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="bab">
+              <div class="controls">
+                <label for="bab-th">Grenze <span class="m">ȳ</span> = <output id="bab-th-out">3,0</output><input id="bab-th" type="range" min="1.5" max="4.5" step="0.1" value="3"></label>
+                <label for="bab-r">halbe Breite <span class="m">r</span> = <output id="bab-r-out">1,0</output><input id="bab-r" type="range" min="0.3" max="1.5" step="0.1" value="1"></label>
+                <label for="bab-max">Budget Teilboxen = <output id="bab-max-out">64</output><input id="bab-max" type="range" min="4" max="512" step="4" value="64"></label>
+              </div>
+              <div class="fig"><svg id="bab-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Eingangsbox, zerlegt in bewiesene grüne, offene graue Teilboxen und gegebenenfalls ein rotes Gegenbeispiel; rechts der Verlauf der größten offenen Näherungsschranke gegen die Zahl der Teilboxen"></svg></div>
+              <div class="readout"><div><b id="bab-urteil">–</b><span>Ergebnis</span></div><div><b id="bab-n">0</b><span>Teilboxen untersucht</span></div><div><b id="bab-open">0</b><span>offene Teilboxen</span></div><div><b id="bab-ub">0</b><span>größte offene Näherungsschranke</span></div><div><b id="bab-best">0</b><span>größter gefundener Wert <span class="m">y</span></span></div></div>
+              <p id="bab-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit großer Grenze <span class="m">ȳ</span> ist die ganze Box auf einmal bewiesen, ohne Teilung. Senkt man <span class="m">ȳ</span> Richtung wahres Maximum, wächst die Zahl der Teilboxen, weil die Intervallschranke erst bei kleinen Boxen eng genug wird; in den Ecken bleiben die letzten offenen Kästchen. Liegt <span class="m">ȳ</span> unter dem wahren Maximum, findet eine Stichprobe irgendwann einen Punkt darüber: Gegenbeispiel, Abbruch. Ist das Budget vorher erschöpft, lautet die Antwort „unbekannt“, und sie bleibt es, egal wie viele Teilboxen schon bewiesen sind.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die gemischt-ganzzahlige Kodierung mit Schranken</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Mit bekannten Schranken <span class="m">[l, u]</span> für <span class="m">ẑ</span> (aus Abschnitt 2) und einem Bit <span class="m">δ ∈ {0, 1}</span> wird <span class="m">z = max(ẑ, 0)</span> zu vier linearen Ungleichungen:</p>
+<span class="eq">z ≥ ẑ, z ≥ 0</span>
+<span class="eq">z ≤ u·δ, z ≤ ẑ − l·(1 − δ)</span>
+<ul><li><span class="m">δ = 1</span>: <span class="m">z ≤ u</span> und <span class="m">z ≤ ẑ</span>, zusammen mit <span class="m">z ≥ ẑ</span> also <span class="m">z = ẑ</span>. Aktiv.</li><li><span class="m">δ = 0</span>: <span class="m">z ≤ 0</span> und <span class="m">z ≤ ẑ − l</span>, zusammen mit <span class="m">z ≥ 0</span> also <span class="m">z = 0</span>, und <span class="m">ẑ ≥ l</span> ist dann keine Einschränkung. Inaktiv.</li></ul>
+<p>Die naive Fassung (NSVerify) nimmt statt <span class="m">l</span> und <span class="m">u</span> eine große Zahl <span class="m">M</span>; das ist korrekt, aber der Löser kann die Relaxation schlechter nutzen. Je enger die Schranken, desto schneller das MILP: Deshalb hängen Optimierung und Erreichbarkeit zusammen, und deshalb ist die Berechnung knotenweiser Schranken bei Liu ein eigenes Thema. Die Ungleichungen stehen auch in Kapitel 9, Abschnitt 3.</p>
+            <p><b>Eine Einschränkung:</b> Als MILP lässt sich nur <span class="m">y ∉ Y</span> mit <span class="m">Y</span> als Polytop kodieren. Für einen Klassifikator mit Zielklasse <span class="m">i</span> ist die Menge der Ausgaben, deren Eintrag <span class="m">i</span> alle anderen übertrifft, kein Polytopkomplement; man prüft stattdessen für jede andere Klasse <span class="m">j</span> einzeln, ob <span class="m">y<sub>j</sub> ≥ y<sub>i</sub></span> erreichbar ist. Für einen Regler mit fünf diskreten Aktionen (ACAS Xu) ist das dieselbe Rechnung.</p>
+            <details>
+              <summary><span class="ttl">Branch-and-Bound als Algorithmus</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Eigene Fassung von Lius <code>output_bound</code>, für die Frage „ist <span class="m">max y ≤ ȳ</span>?“:</p>
+<pre>def bab(net, box, ybar, budget):
+    offen, n = [box], 1
+    while offen and n &lt;= budget:
+        b = max(offen, key=lambda b: approx_max(net, b))     # größte Näherungsschranke zuerst
+        offen.remove(b)
+        if approx_max(net, b) &lt;= ybar: continue                # Teilbox bewiesen
+        x, y = concrete_max(net, b)                           # Stichproben: Mitte und Ecken
+        if y &gt; ybar: return "verletzt", x                      # Gegenbeispiel
+        offen += split(b); n += 2                              # längste Seite halbieren
+    return ("gilt", None) if not offen else ("unbekannt", None)</pre>
+<p>Zwei Stellschrauben entscheiden über die Laufzeit: <code>approx_max</code> (je enger, desto weniger Teilungen; die Wettbewerbssieger nehmen lineare Relaxationen über mehrere Neuronen, auf der GPU gestapelt) und die Reihenfolge der Teilungen (welche Box, welche Achse). Im Labor oben teilt der Algorithmus entlang der längeren Seite; bessere Werkzeuge teilen entlang des Neurons, das am meisten Spielraum kostet.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Geschlossener Kreis: Netzregler plus Dynamik<span class="oneline">Zustandsmenge, Stellgrößenmenge, nächste Zustandsmenge: Zeitschritt für Zeitschritt, mit zwei Quellen von Spielraum und dem Wrapping-Effekt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Im Regelkreis steht das Netz zwischen Wahrnehmung und Aktion: <span class="m">u = π(x)</span>, dann <span class="m">x′ = f(x, u)</span>. Liu entrollt den Kreis über die Zeit: Aus der Zustandsmenge <span class="m">X<sub>k</sub></span> berechnet die <b>Netz-Erreichbarkeit</b> eine Menge <span class="m">U<sub>k</sub></span>, die alle Stellgrößen <span class="m">π(X<sub>k</sub>)</span> enthält, dann die <b>Dynamik-Erreichbarkeit</b> eine Menge <span class="m">X<sub>k+1</sub></span>, die alle nächsten Zustände <span class="m">f(X<sub>k</sub>, U<sub>k</sub>)</span> enthält, und so weiter. Das Werkzeug für die zweite Hälfte ist Kapitel 9 (Intervalle, Taylor-Modelle, Zonotope); die erste Hälfte ist Abschnitt 2 dieser Lektion.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l17/folie-032.webp" alt="Folie 32 der Vorlesung 17: Erreichbarkeit in endlicher Zeit; links der Regelkreis aus Netzregler und ODE-Dynamik, rechts entrollt über die Zeit als Kette aus Netz-Erreichbarkeit und ODE-Erreichbarkeit" loading="lazy"><figcaption><b>Folie 32</b>: Der Kreis wird zur Kette: Netz-Erreichbarkeit, Dynamik-Erreichbarkeit, Netz-Erreichbarkeit, und so fort (nach Xiang und Johnson, 2018). <span class="src">Quelle: Liu, 16-883 L17 (2024).</span></figcaption></figure>
+        <p>Zwei Dinge gehen dabei verloren. Erstens behandelt die Dynamik-Erreichbarkeit <span class="m">U<sub>k</sub></span> wie eine unabhängige Störmenge, obwohl <span class="m">u</span> eine Funktion von <span class="m">x</span> ist: Die Kopplung zwischen Zustand und Stellgröße ist weg. Zweitens wird nach jedem Schritt die Menge auf die Domäne zurückgeschnitten (Box, Zonotop): der <b>Wrapping-Effekt</b> aus Kapitel 9, Abschnitt 4. Beides lässt die Menge wachsen, auch wenn der wahre Regelkreis stabil ist und die wahre Menge schrumpft.</p>
+        <div class="cols">
+          <div class="tile"><h4>Taylor-Modell</h4><p>Das Netz wird auf der Zustandsbox durch ein Polynom plus Fehlerintervall ersetzt (Dutta und Kollegen, 2019). Der Kreis wird ein <b>robustes Regelungsproblem</b>: nominale Regelung = Polynom, Störung = Fehlerintervall. Das ist Lektion 5 mit dem Netzfehler als Gegenspieler.</p></div>
+          <div class="tile"><h4>Lyapunov-Funktion</h4><p>Statt Mengen fortzuschreiben, sucht man eine Funktion <span class="m">V</span>, die entlang jeder Bahn des geschlossenen Kreises fällt, und liest Stabilität und Erreichbarkeit daraus ab. Schwierigkeit: Die Dynamik des Kreises ist mit dem Netz drin zu kompliziert für eine Rechnung von Hand.</p></div>
+          <div class="tile"><h4>Gegenbeispielgeführte Synthese</h4><p>Tuncali und Kollegen (2018): <span class="m">V</span> nur auf simulierten Bahnen erzwingen (lineares Programm), dann mit einem SMT-Löser prüfen, ob <span class="m">V̇ ≤ −c·V</span> überall gilt. Jedes Gegenbeispiel kommt zu den Bahnen, dann wird <span class="m">V</span> neu bestimmt.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l17/folie-036.webp" alt="Folie 36 der Vorlesung 17: gegenbeispielgeführte Synthese; die Bedingung V-Punkt kleiner gleich minus c2 V nur auf simulierten Bahnen, daneben das Flussdiagramm mit Simulation, LP, SMT-Prüfung, Gegenbeispiel zurück in die Bahnen und Halt mit System ist sicher" loading="lazy"><figcaption><b>Folie 36</b>: Die Schleife aus Simulation, Lösen, Prüfen, Gegenbeispiel. Sie endet entweder mit einem Beweis oder mit einem Gegenbeispiel, das der Simulator nicht gesehen hatte. <span class="src">Quelle: Liu, 16-883 L17 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Nachgerechnet: drei Schritte Doppelintegrator mit Intervallen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das kleinste Beispiel, eigene Rechnung. Doppelintegrator mit Abtastzeit 0,1 und einem Regler, der hier zufällig linear ist (ein ReLU-Netz ohne unentschiedenes Neuron verhält sich genau so):</p>
+<span class="eq">x′ = x + 0,1·v, v′ = v + 0,1·u, u = −2x − v</span>
+<p>Startbox <span class="m">x ∈ [−0,1; 0,1]</span>, <span class="m">v ∈ [−0,1; 0,1]</span>. Intervallrechnung, Schritt für Schritt:</p>
+<ul><li>Schritt 1: <span class="m">u ∈ [−0,3; 0,3]</span>, also <span class="m">x ∈ [−0,11; 0,11]</span>, <span class="m">v ∈ [−0,13; 0,13]</span>.</li><li>Schritt 2: <span class="m">u ∈ [−0,35; 0,35]</span>, <span class="m">x ∈ [−0,123; 0,123]</span>, <span class="m">v ∈ [−0,165; 0,165]</span>.</li><li>Schritt 3: <span class="m">u ∈ [−0,411; 0,411]</span>, <span class="m">x ∈ [−0,140; 0,140]</span>, <span class="m">v ∈ [−0,206; 0,206]</span>.</li></ul>
+<p>Die wahre Menge ist ein Parallelogramm (lineare Abbildung der Box), und ihre Ausdehnung in <span class="m">v</span> ist nach Schritt 1 nur 0,11, nicht 0,13: In <span class="m">v′ = 0,9v − 0,2x</span> kommt <span class="m">v</span> einmal vor, in der Intervallrechnung über <span class="m">u</span> aber zweimal. Nach drei Schritten reicht die wahre Menge bis 0,121 in beiden Richtungen, die Box bis 0,140 und 0,206. Der Regelkreis ist stabil (Eigenwerte vom Betrag 0,96), die Boxen wachsen trotzdem um 10 bis 25 Prozent pro Schritt. Mit einem Zonotop wäre die Rechnung hier exakt; mit einem echten Netz und unentschiedenen Neuronen käme der Spielraum aus Abschnitt 2 obendrauf.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Gelernte Zertifikate: lernen, prüfen, nachtrainieren<span class="oneline">Neuronale Wertfunktion, Barriere, Lyapunov-Funktion: warum der Verlust nichts beweist, welche Bedingungen zu prüfen sind, und wie die Schleife mit Gegenbeispielen schließt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lektion 5 hat die Wertfunktion <span class="m">V</span> auf einem Gitter berechnet, und das Gitter wächst exponentiell mit der Zahl der Zustandsgrößen. Bajcsys Vorlesung 7 nennt drei Wege, <span class="m">V</span> trotzdem zu bekommen: Gitter (genau, skaliert nicht), <b>selbstüberwachtes Lernen</b> (DeepReach) und <b>Reinforcement Learning</b>. Die naive Idee, <span class="m">V<sub>θ</sub></span> überwacht an die wahre <span class="m">V</span> anzupassen, scheitert daran, dass man die wahre <span class="m">V</span> nicht hat. Was man hat, sind die Bedingungen, die <span class="m">V</span> erfüllen muss: am Endzeitpunkt stimmt <span class="m">V</span> mit ℓ überein, und davor die Hamilton-Jacobi-Variationsungleichung aus Lektion 5. DeepReach (Bansal und Tomlin, 2020) macht beide zu Verlusttermen:</p>
+<span class="eq">L₁ = ‖V<sub>θ</sub>(x, T) − ℓ(x)‖</span>
+<span class="eq">L₂ = ‖min{ℓ(x) − V<sub>θ</sub>(x, t), ∂V<sub>θ</sub>/∂t + max<sub>u</sub> (∂V<sub>θ</sub>/∂x)·f(x, u)}‖</span>
+<p>Die Stichproben <span class="m">(x, t)</span> werden rückwärts in der Zeit gezogen: erst bei <span class="m">T</span> vortrainieren, dann das Zeitfenster nach vorn öffnen. Das ist dieselbe Rechnung wie auf dem Gitter, nur mit einem Netz statt Gitterknoten und einem Verlust statt der Rekursion.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l78/folie-008.webp" alt="Notizseite 8 der Vorlesung 7 von Bajcsy: DeepReach mit den beiden Verlusttermen Endbedingung und HJ-Variationsungleichung, Ziel als Erwartungswert über Zustände und Zeiten, Frage nach der Stichprobenverteilung, Antwort rückwärts in der Zeit" loading="lazy"><figcaption><b>Notizseite 8</b>: DeepReach: <span class="m">L₁</span> für die Endbedingung, <span class="m">L₂</span> als Rest der Variationsungleichung, Stichproben rückwärts in der Zeit. „Konzeptionell dasselbe wie das Gitter.“ <span class="src">Quelle: Bajcsy, 16-886 L7 (Nakamura).</span></figcaption></figure>
+        <p>Was dabei herauskommt, ist eine Funktion, die die Bedingungen <b>im Mittel über die Stichproben</b> erfüllt. Bajcsys Praxisnotizen: skaliert auf mehr als 100 Zustandsgrößen, braucht besondere Architekturen (Sinus-Aktivierungen, kein ReLU), braucht weiterhin die innere Maximierung über <span class="m">u</span>, und die Supervision ist schwach, bei großem Horizont <span class="m">T</span> kämpft das Training. Die Tabelle am Ende der Vorlesung stellt Gitter, DeepReach und RL gegenüber: Gitter skaliert nicht, hat aber starke Supervision; DeepReach skaliert, mit schwacher Supervision; RL skaliert und hat starke Supervision, braucht aber einen Simulator und arbeitet in diskreter Zeit. Hsu, Hu und Fisac sagen es direkt: Sicherheitsfilter mit gelerntem Kritiker <b>kommen ohne Garantie</b>; probabilistische Garantien gibt es nur, wenn Training und Einsatz aus derselben Verteilung stammen.</p>
+        <div class="cols">
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l78/folie-009.webp" alt="Notizseite 9 der Vorlesung 7 von Bajcsy: in der Praxis skaliert DeepReach auf über 100 Dimensionen, braucht besondere Architekturen mit Sinus-Aktivierung, weiterhin innere Optimierung, schwache implizite Supervision, Probleme mit großem Horizont" loading="lazy"><figcaption><b>Notizseite 9</b>: Was DeepReach in der Praxis braucht und wo es kämpft. <span class="src">Quelle: Bajcsy, 16-886 L7 (Nakamura).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l78/folie-013.webp" alt="Notizseite 13 der Vorlesung 7 von Bajcsy: Tabelle Gitter, DeepReach, RL mit den Spalten skaliert, Stärke der Supervision, Dynamik, Genauigkeit" loading="lazy"><figcaption><b>Notizseite 13</b>: Lernen ist kein Allheilmittel: jedes Verfahren hat seinen Preis. <span class="src">Quelle: Bajcsy, 16-886 L7 (Nakamura).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Ein gelerntes Zertifikat ist eine Vermutung</b><p>Manganaris und Kollegen nennen zwei Gründe, warum ein gelerntes Zertifikat seine Bedingung verletzen kann: Die Netzfamilie enthält vielleicht gar kein gültiges Zertifikat, und der Verlust auf endlich vielen Stichproben erzwingt die Bedingung nicht auf dem ganzen Zustandsraum. Die Antwort beider Quellen ist dieselbe Schleife: <b>gegenbeispielgeführte Synthese</b> <span class="en">(counterexample-guided inductive synthesis, CEGIS)</span>. Lernen, mit einem Verifizierer (SMT-Löser, Schranken aus Abschnitt 2, MILP aus Abschnitt 3) auf der ganzen Menge prüfen, Gegenbeispiele in die Trainingsdaten aufnehmen, nachtrainieren, bis der Verifizierer „gilt“ sagt. Liu zeigt dafür die Arbeit von Chen, Molu und Fazlyab (2024): Netzbarriere trainieren, verifizieren, bei Verletzung nur die letzte Schicht nachjustieren, mit Abbruchgarantie.</p></div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l17/folie-037.webp" alt="Folie 37 der Vorlesung 17: Verifikation eines Kontrollzertifikats; Rahmen aus Trainieren, Verifizieren, Gegenbeispiele berechnen, Datensatz aktualisieren, Feinjustieren der letzten Schicht, mit Haken für Erfolg und Kreuz für Fehlschlag" loading="lazy"><figcaption><b>Folie 37</b>: Verifikationsgestütztes Lernen einer Netzbarriere: trainieren, prüfen, Gegenbeispiele in den Datensatz, nur die letzte Schicht nachstellen (Chen, Molu, Fazlyab, arXiv 2403.07308). <span class="src">Quelle: Liu, 16-883 L17 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Was genau zu prüfen ist: die Bedingungen einer Netzbarriere</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für eine gelernte Barriere <span class="m">h<sub>θ</sub></span> in Bajcsys und Fisacs Vorzeichen (sicher heißt <span class="m">h ≥ 0</span>, Lektion 2) mit kontroll-affiner Dynamik <span class="m">ẋ = f(x) + g(x)·u</span> und Stellgrößenbox <span class="m">|u| ≤ u<sub>max</sub></span> sind drei Bedingungen zu prüfen, jede als Verifikationsproblem der Form aus Abschnitt 1:</p>
+<span class="eq">(1) h<sub>θ</sub>(x) &lt; 0 für alle x in der verbotenen Menge</span>
+<span class="eq">(2) h<sub>θ</sub>(x) ≥ 0 für alle x in der Startmenge</span>
+<span class="eq">(3) ∇h<sub>θ</sub>·f(x) + |∇h<sub>θ</sub>·g(x)|·u<sub>max</sub> + α·h<sub>θ</sub>(x) ≥ 0 für alle x mit h<sub>θ</sub>(x) ≥ 0</span>
+<p>Bedingung (1) und (2) sind Aussagen über die Ausgabe des Netzes auf einer Eingangsmenge, genau die Schablone <span class="m">f(X) ⊆ Y</span>. Bedingung (3) enthält den Gradienten des Netzes; für ein ReLU-Netz ist <span class="m">∇h<sub>θ</sub></span> auf jedem Aktivierungsmuster konstant, also lässt sich auch (3) stückweise linear kodieren. Der Betrag kommt daher, dass die beste Stellgröße bei einer Box immer eine Ecke ist: <span class="m">u = u<sub>max</sub>·sign(∇h·g)</span>. In Lius Vorzeichen <span class="m">(φ = −h)</span> ist (3) die Konvergenzbedingung <span class="m">φ̇ ≤ −η</span> aus Lektion 2 mit <span class="m">η = αφ</span>.</p>
+            <p>Die <b>Gitterprüfung</b> ist der billige Ersatz: (3) an Gitterpunkten auswerten. Sie findet Verletzungen, beweist aber nichts, es sei denn, man kennt eine Lipschitz-Konstante <span class="m">L</span> der linken Seite und verlangt an jedem Gitterpunkt eine Marge von mindestens <span class="m">L·δ</span> mit <span class="m">δ</span> als halber Zelldiagonale. Dann ist die Gitterprüfung ein Beweis, allerdings ein konservativer: Nahe am Rand, wo die Marge klein ist, bleibt sie oft unentschieden. Das Labor zeigt beides.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Gelerntes Zertifikat prüfen<span class="oneline">Eine Barriere mit Parametern für den Doppelintegrator; Gitterprüfung der Bedingung, Verletzungszellen rot, dazu eine Zufallssuche nach dem schlimmsten Punkt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Doppelintegrator <span class="m">ẋ₁ = x₂</span>, <span class="m">ẋ₂ = u</span>, <span class="m">|u| ≤ 1</span>, Spezifikation <span class="m">|x₁| ≤ 1</span> (gestrichelt). Die Kandidatin ist keine echte gelernte Funktion, sondern eine Familie mit vier Reglern, die ein Training hätte liefern können:</p>
+<span class="eq">h(x) = c − x₁² − k·x₁·x₂ − w·x₂²</span>
+<p>Geprüft wird auf einem Gitter von 36 × 36 Zellen über [−1,5; 1,5]²: In jeder Zelle mit <span class="m">h ≥ 0</span> (Zellmitte) muss die Bedingung (3) mit <span class="m">u<sub>max</sub> = 1</span> gelten, und die Zelle darf die Spezifikation nicht verlassen. Der Knopf zieht 3000 Zufallspunkte in <span class="m">{h ≥ 0}</span> und zeigt den mit der kleinsten Marge. Der Schalter verlangt zusätzlich die Lipschitz-Marge <span class="m">L·δ</span> (L aus Differenzen auf dem Gitter geschätzt); Zellen, die sie nicht erreichen, bleiben unentschieden. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="cert">
+              <label class="toggle" for="cert-lip"><input type="checkbox" id="cert-lip"> Lipschitz-Marge <span class="m">L·δ</span> verlangen (Gitter als Beweis)</label>
+              <div class="controls">
+                <label for="cert-c">Niveau <span class="m">c</span> = <output id="cert-c-out">0,90</output><input id="cert-c" type="range" min="0.5" max="1.2" step="0.05" value="0.9"></label>
+                <label for="cert-k">Kopplung <span class="m">k</span> = <output id="cert-k-out">0,00</output><input id="cert-k" type="range" min="0" max="1" step="0.05" value="0"></label>
+                <label for="cert-w">Gewicht <span class="m">w</span> der Geschwindigkeit = <output id="cert-w-out">0,80</output><input id="cert-w" type="range" min="0.3" max="1.5" step="0.05" value="0.8"></label>
+                <label for="cert-al">Rate <span class="m">α</span> = <output id="cert-al-out">1,00</output><input id="cert-al" type="range" min="0.25" max="4" step="0.25" value="1"></label>
+              </div>
+              <div class="row"><button type="button" id="cert-again">Gegenbeispiel suchen</button></div>
+              <div class="fig"><svg id="cert-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zustandsebene mit Gitterzellen: grün erfüllt die Barrierebedingung, rot verletzt sie oder verlässt die Spezifikation, gelb unentschieden; dazu die Nullniveaulinie der Barriere, die Spezifikationsgrenzen und der schlimmste Zufallspunkt"></svg></div>
+              <div class="readout"><div><b id="cert-urteil">–</b><span>Ergebnis</span></div><div><b id="cert-viol">0</b><span>Zellen: Bedingung verletzt</span></div><div><b id="cert-spec">0</b><span>Zellen außerhalb der Spezifikation</span></div><div><b id="cert-open">0</b><span>Zellen unentschieden</span></div><div><b id="cert-worst">0</b><span>kleinste Marge unter 3000 Zufallspunkten</span></div></div>
+              <p id="cert-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">k = 0</span> ist die Barriere eine Ellipse ohne Rücksicht auf die Bewegungsrichtung; am rechten Rand mit positiver Geschwindigkeit reicht <span class="m">u<sub>max</sub></span> nicht, rote Zellen. Dreht man <span class="m">k</span> auf etwa 0,4, kippt die Ellipse (schnell nach rechts heißt früher bremsen, Lektion 2, Entwurf 2), und die Verletzungen verschwinden. Hebt man <span class="m">c</span> über 1, ragt <span class="m">{h ≥ 0}</span> über die Spezifikation hinaus: ein Zertifikat, das Unsicheres für sicher erklärt. Die Zufallssuche findet manchmal einen Punkt mit negativer Marge, obwohl das Gitter null Verletzungen zeigt; mit der Lipschitz-Marge werden solche Zellen gelb statt grün.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Reinforcement Learning als dritter Weg: Reachability RL und ISAACS</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wenn weder <span class="m">f</span> noch die Maximierung über <span class="m">u</span> zur Hand sind, sondern nur Erfahrung (Simulator oder Roboter), lernt man <span class="m">V</span> aus Übergängen. Fisac und Kollegen (2019) schreiben die Sicherheits-Bellman-Gleichung mit einem Abzinsungsfaktor <span class="m">γ</span>:</p>
+<span class="eq">V(x) = (1 − γ)·ℓ(x) + γ·min{ℓ(x), max<sub>u</sub> V(f(x, u))}</span>
+<p>Mit Wahrscheinlichkeit <span class="m">1 − γ</span> endet die Episode jetzt; das macht den Operator zur Kontraktion und das Lernen konvergent. Der Preis: Für <span class="m">γ &lt; 1</span> ist das nicht die wahre Wertfunktion, deshalb lässt man <span class="m">γ</span> während des Trainings gegen 1 wachsen. Mit einer Zustands-Aktions-Funktion <span class="m">Q(x, u)</span> und einem Gegenspieler <span class="m">d</span> wird daraus ISAACS (Hsu und Kollegen, 2022): Sicherheitspolicy, Störpolicy und Kritiker <span class="m">Q(x, u, d)</span> werden gemeinsam trainiert, die Störpolicy schneller, damit sie einen Informationsvorsprung hat. Bajcsys Beobachtung: Der Replay-Puffer füllt sich vor allem mit sicherheitserhaltenden Aktionen, und <span class="m">Q</span> an einer anderen Policy ausgewertet kann unzuverlässig sein (außerhalb der Verteilung).</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8-isaacs/folie-007.webp" alt="Notizseite 7 der Vorlesung 8 von Bajcsy: die robuste Fassung ISAACS mit Sicherheitspolicy, Störpolicy und Kritiker Q von s, a, d; Verluste der drei Netze; Beobachtung, dass der Replay-Puffer vor allem sicherheitserhaltende Aktionen enthält" loading="lazy"><figcaption><b>Notizseite 7</b>: ISAACS: drei Netze, drei Verluste, die Störpolicy wird schneller aktualisiert. Unten die Beobachtung zum Replay-Puffer. <span class="src">Quelle: Bajcsy, 16-886 L8 (Nakamura).</span></figcaption></figure>
+            <p>Hsu, Hu und Fisac ziehen daraus die Konsequenz für die Praxis (Abschnitt 4.2 der Übersichtsarbeit): Die gelernte Sicherheitspolicy wird als <b>nicht vertrauenswürdiges Orakel</b> behandelt, das den Rückfallplan vorschlägt; zertifiziert wird zur Laufzeit durch Rollouts mit robusten Vorwärtsmengen (Lektion 3 und 5). Das ist der pragmatische Gegenentwurf zur Verifikation des Netzes selbst: nicht das Netz beweisen, sondern seinen Vorschlag in jedem Schritt nachprüfen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Was eine Garantie heißt, und was noch fehlt<span class="oneline">Gebunden an Eingangsmenge, Modell und Spezifikation; Lius Ausblick auf zertifiziertes Training und Posenschätzung; der Verifizierer als Prüfer von Policies.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Jede Antwort „gilt“ aus dieser Lektion hat vier Anhängsel, und wer sie weglässt, behauptet mehr, als bewiesen ist:</p>
+        <div class="cols">
+          <div class="tile"><h4>Nur für <span class="m">X</span></h4><p>Lius Beispiel aus der Wahrnehmung: Verifiziert wird, dass ein Klassifikator in einem Ball um jedes von 100 Testbildern bei seiner Klasse bleibt. Über Bilder mit anderem Hintergrund, anderer Beleuchtung oder einer Verschiebung sagt das nichts; die Verteilung der Bilder lässt sich mit Stichproben kaum beschreiben.</p></div>
+          <div class="tile"><h4>Nur für <span class="m">f</span></h4><p>Verifiziert ist das Netz mit genau diesen Gewichten in genau dieser Arithmetik. Quantisierung, ein anderes Laufzeitsystem oder ein Nachtraining machen den Beweis ungültig. Im geschlossenen Kreis kommt die Dynamik dazu: Der Beweis gilt für das Modell <span class="m">f(x, u)</span>, nicht für den Roboter.</p></div>
+          <div class="tile"><h4>Nur für <span class="m">Y</span></h4><p>Die Spezifikation muss in die Form des Werkzeugs passen: Polytope und ihre Komplemente, Schranken an eine Ausgabe. „Die Klasse bleibt gleich“ wird zu neun Einzelprüfungen; „bleibt für immer sicher“ wird zu „bleibt <span class="m">N</span> Schritte sicher“ oder braucht ein Zertifikat.</p></div>
+          <div class="tile"><h4>Nur so gut wie der Verifizierer</h4><p>Auch Verifizierer haben Fehler. Der Wettbewerb bestraft ein falsches Ergebnis zehnmal so stark wie ein richtiges belohnt wird und verlangt für „verletzt“ den Punkt. Für „gilt“ gibt es keinen solchen Beleg; man vertraut dem Werkzeug.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Ausblick: Lius Lektionen 17 bis 20 (2025) und der Vergleichskurs an der ETH</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Kursplan 2025 von 16-883 nennt vier Vorlesungen, die hier nur als Einordnung stehen, weil die Folien nicht vorliegen: <b>Neural Certificates</b>, <b>Certification of Neural Certificates</b>, <b>Certification of Pose Estimation</b> und <b>Certified Training</b>. Die ersten beiden sind der Inhalt von Abschnitt 5. Zu den anderen beiden eine <b>eigene Einordnung</b>, ohne Anspruch, Lius Fassung zu treffen:</p>
+<ul><li><b>Zertifiziertes Training</b> heißt, die Schranke aus Abschnitt 2 schon beim Training in den Verlust zu nehmen: Man trainiert nicht nur auf richtige Ausgaben, sondern darauf, dass das Intervall (oder die Relaxation) um jeden Trainingspunkt in <span class="m">Y</span> bleibt. Das Netz wird so gebaut, dass es sich leicht verifizieren lässt, und die Konservativität aus dem Labor sinkt, weil weniger Neuronen unentschieden sind. Der Vergleichskurs an der ETH Zürich (Vechev, „Reliable and Trustworthy AI“) behandelt genau diese Verbindung von Zertifizierung und Training.</li><li><b>Zertifizierung der Posenschätzung</b> meint, soweit ich es einordne, Verfahren, die zu ihrer Schätzung ein Optimalitätszertifikat liefern (etwa über eine konvexe Relaxation, deren Lücke null ist). Das ist eine andere Art Garantie: nicht „das Netz tut auf <span class="m">X</span> das Richtige“, sondern „diese eine Schätzung ist beweisbar die beste“. Für einen Humanoiden, der seine Fußposition aus Bildern schätzt, wäre das ein Baustein, der den Verifizierer des Reglers mit einer geprüften Eingangsmenge versorgt.</li></ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Verifizierer für Policies: „No Free Checker“</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit von Wan und Kollegen (2026) nennt alles „Verifizierer“, was eine Roboterpolicy bewertet: menschliche Urteile, regelbasierte und formale Prüfer, gelernte Belohnungsmodelle, modellinterne Selbstprüfung. Sie misst jede Familie an zwei Größen: <b>Verfügbarkeit</b> (wie billig, wie früh, wie oft ein Urteil zu haben ist) und <b>Glaubwürdigkeit</b> (wie viel ein hoher Wert über die Aufgabe sagt). Der Befund: Je verfügbarer, desto weniger glaubwürdig. Die Verfahren dieser Lektion stehen am glaubwürdigen Ende: Erreichbarkeitsprüfung pro Bahn und Barriere-Zertifikat für alle Bahnen, teuer, aber nicht zu täuschen. Ein gelernter Verifizierer ist das Gegenteil, und er lässt sich durch die Policy, die er trainiert, austricksen (Reward Hacking). <b>Eigene Einordnung:</b> Für einen Humanoiden braucht man beide Enden, den billigen Prüfer in jedem Schritt und den teuren Beweis einmal für die Teile, die ihn tragen können; Lektion 11 sortiert das.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Unbekannt ist die häufigste Antwort</b><p>Korrekt und vollständig zusammen ist NP-hart. Jedes praktische Verfahren ist entweder im schlimmsten Fall exponentiell oder gibt „unbekannt“ zurück. „Unbekannt“ heißt nicht „unsicher“, und mehr Rechenzeit verspricht keinen Ausgang.</p></div>
+    <div class="note limit"><b class="h">Konservativität wächst mit der Tiefe</b><p>Neuronenweise Schranken wachsen exponentiell mit der Schichtzahl; auf Lius Zufallsnetz um sechs Größenordnungen. Zonotope und Optimierung bleiben eng, kosten aber mehr. Für große Reglernetze ist die offene Frage, wo die Grenze liegt.</p></div>
+    <div class="note limit"><b class="h">Spezifikationen in Polytopform</b><p>MILP und Relaxationen verlangen <span class="m">Y</span> als Polytop oder Polytopkomplement. Klassen, Zeitreihen, „immer sicher“ müssen zerlegt oder über Zertifikate ausgedrückt werden; dabei geht Ausdrucksstärke verloren.</p></div>
+    <div class="note limit"><b class="h">Der geschlossene Kreis verliert Kopplung</b><p>Netz-Erreichbarkeit und Dynamik-Erreichbarkeit abwechselnd zu rechnen, behandelt die Stellgröße wie eine unabhängige Störung und schneidet nach jedem Schritt auf die Domäne zurück. Die Menge wächst, auch wenn der Kreis stabil ist. Für Kontakt, Reibung und Sättigung, wo ein Humanoid lebt, gibt es noch keine enge Domäne.</p></div>
+    <div class="note limit"><b class="h">Gelernte Zertifikate ohne Abschluss</b><p>Die CEGIS-Schleife endet nur, wenn die Netzfamilie ein gültiges Zertifikat enthält und der Verifizierer es beweisen kann. Beides ist bei hoher Dimension offen. DeepReach und ISAACS liefern Funktionen ohne Garantie; die Laufzeitzertifizierung aus Lektion 3 ist der Ausweg, nicht die Lösung.</p></div>
+    <div class="note limit"><b class="h">Die Garantie endet an der Eingangsmenge</b><p>Für die Wahrnehmung heißt das: Robustheit um Stichprobenbilder, nicht über den Bildraum. Für den Regler: eine Zustandsbox, nicht der Betrieb. Was außerhalb passiert, muss die Laufzeitüberwachung (Kapitel 12, Lektion 8) abfangen.</p></div>
+    <div class="note limit"><b class="h">Folien zu Lius Lektionen 17 bis 20 fehlen</b><p>Zertifiziertes Training und Zertifizierung der Posenschätzung sind hier nur eigene Einordnung. Sobald die Folien vorliegen, gehört Abschnitt 6 neu geschrieben.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883, L13 bis L17)</th><th>Bajcsy (CMU 16-886, L7 und L8)</th><th>Hsu, Hu, Fisac (Übersichtsarbeit)</th><th>Manganaris et al. · Wan et al. („No Free Checker“)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Wer verifiziert was</b></td><td>Das Netz selbst: Eingangsmenge, Ausgabemenge, Schranken, MILP, Suche; dann Regler im Kreis und Zertifikate</td><td>Die Wertfunktion wird gelernt, nicht verifiziert; die Vorlesung fragt nach Skalierung und Supervision</td><td>Gelernte Kritiker ohne Garantie; Zertifizierung zur Laufzeit durch Rollouts mit Vorwärtsmengen</td><td>Manganaris: Katalog formaler Methoden für gelernte Policies, Zertifikate als eigene Klasse. Wan: Verifizierer als Bewerter von Policies, formale am glaubwürdigsten</td></tr>
+        <tr><td><b>Zertifikat lernen oder berechnen</b></td><td>Beides: Index per Optimierung (Lektion 2), Netzbarriere trainieren und verifizieren (L17)</td><td>Lernen: DeepReach (selbstüberwacht), Reachability RL, ISAACS; Gitter als Referenz</td><td>Berechnen (HJ, CBF-Synthese) und lernen (RL, aus Demonstrationen), mit Hinweis auf fehlende Garantie</td><td>Lernen mit Verlust auf Stichproben, dann CEGIS mit SMT-Löser; Wan: gelernte Verifizierer sind austricksbar</td></tr>
+        <tr><td><b>Garantieart</b></td><td>Beweis für die Eingangsmenge (korrekt, unvollständig) oder Gegenbeispiel; im Kreis für endlichen Horizont</td><td>Keine; Genauigkeit über Stichprobenverteilung, implizite Supervision ist schwach</td><td>Probabilistisch unter gleicher Verteilung; robust zur Laufzeit durch Monitoring</td><td>Formal nur nach CEGIS-Abschluss; Wan: Glaubwürdigkeit fällt mit Verfügbarkeit</td></tr>
+        <tr><td><b>Werkzeuge, die genannt werden</b></td><td>Reluplex, Planet, Ai2, MaxSens, ReluVal, Neurify, NSVerify, MIPVerify, BaB, Sherlock; VNN-COMP (alpha-beta-CROWN, MN-BaB, VeriNet)</td><td>DeepReach, Reachability RL, ISAACS, Gitter (hj_reachability)</td><td>DeepReach-artige Wertfunktionen, Robey et al. (CBF aus Demonstrationen), ISAACS, statistisches Shielding</td><td>NNV, CORA, SMT-basierte CEGIS, Dawson et al. als Übersicht; RTD, ARMOUR, PNCBF</td></tr>
+        <tr><td><b>Grenze, die die Quelle selbst nennt</b></td><td>Schranken wachsen mit der Tiefe; Spezifikation nur als Polytopkomplement; Wahrnehmung nur um Stichproben</td><td>Besondere Architekturen nötig, großer Horizont schwierig, RL außerhalb der Verteilung unzuverlässig</td><td>Gelernte Filter kommen ohne Garantie; Gitter bis etwa sechs Zustände</td><td>Mengenfortpflanzung nur für kleine Modelle gezeigt; Netzfamilie enthält vielleicht kein Zertifikat</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 13, 14, 15 und 17 (2024) vollständig, Vorlesung 11 (Model Checking, Luo) als Kontext; Bajcsys Notizen zu Vorlesung 7 und 8 (Nakamura) als Seitenbilder; der Vortrag „Scaling Robot Safety“; Hsu, Hu und Fisac Abschnitt 3.4 bis 4.2; Manganaris et al. Abschnitt 4.2 und 4.3; Wan et al. Abschnitt 1 und 3. Lius Kursplan 2025 nur als Titel.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Schranken durch ReLU</b> (Intervall, Dreieck, Zonotop)</td><td>Kapitel 9 · Erreichbarkeit nichtlinear, Abschnitt 6: Netz als Formel, natürliche Inklusion, Aktivierungsmuster, MILP</td><td>Schranken für neuronale Netze sind das Werkzeug beider Seiten: Teil I schließt die Ausgabemenge ein, Teil II prüft damit, ob ein Zertifikat seine Bedingung überall erfüllt</td></tr>
+        <tr><td><b>Gegenbeispiel</b> als Lösung eines Optimierungsproblems</td><td>Kapitel 4 · Falsifikation durch Optimierung</td><td>Dieselbe Suche: Teil I über Störungen eines Rollouts, hier über die Eingänge eines Netzes. Beides beweist nur „verletzt“</td></tr>
+        <tr><td><b>Zonotop, Wrapping-Effekt</b> im geschlossenen Kreis</td><td>Kapitel 8 · Erreichbarkeit linear (Zonotope); Kapitel 9, Abschnitt 4 (symbolisch gegen konkret)</td><td>Der Spielraum im Kreis hat zwei Quellen; Teil I erklärt die zweite</td></tr>
+        <tr><td><b>Korrekt und vollständig</b>, drei Antworten</td><td>Kapitel 1 · vier Ergebnisarten der Validierung; Kapitel 9: „sicher oder unentschieden“</td><td>„Unbekannt“ ist Teil I schon vertraut; hier bekommt es einen Namen und einen Grund (NP-Härte)</td></tr>
+        <tr><td><b>Gitterprüfung mit Lipschitz-Marge</b></td><td>Kapitel 7 · Fehlerwahrscheinlichkeit schätzen (Stichproben) gegen Kapitel 9 (Mengen)</td><td>Das Labor zeigt den Übergang: ohne Marge eine Stichprobe, mit Marge ein konservativer Beweis</td></tr>
+        <tr><td><b>Gelerntes Zertifikat</b>, Garantie nur für das Modell</td><td>Kapitel 2 · Modellvalidierung</td><td>Der Beweis gilt für <span class="m">f(x, u)</span>; ob das Modell stimmt, prüft Teil I</td></tr>
+        <tr><td><b>Humanoid</b>: gelernter Balanceregler</td><td>Kapitel 9 (Regelkreis mit Netz), Kapitel 12 · Laufzeitüberwachung</td><td>Eigene Einordnung: Die Stellgröße des Reglers auf Zustandsboxen beschränken ist machbar; „fällt nie“ braucht den Kreis, ein Zertifikat und die Überwachung außerhalb von <span class="m">X</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Unentschiedene Neuronen als Betriebsgröße</b><p>Das Labor zählt, wie viele Neuronen auf einer Zustandsbox den Knick treffen. Für einen Balanceregler könnte man diese Zahl im Betrieb mitlaufen lassen: Zustandsboxen um den gemessenen Zustand, Zählung pro Takt. Wo sie hoch ist, ist das Netz stark nichtlinear, dort lohnen Verifikation und Vorsicht.</p></div>
+    <div class="note idea"><b class="h">Zertifiziertes Training für einen Index</b><p>Lektion 2 parametrisiert den Sicherheitsindex mit <span class="m">c</span>, <span class="m">n</span>, <span class="m">k</span>; Abschnitt 5 lernt eine Netzbarriere. Dazwischen liegt ein Netz, das nur die Konstante <span class="m">c(x)</span> lernt (Lius neuronaler Index) und beim Training die Intervallschranke der Bedingung (3) mit in den Verlust nimmt. Wie viel Konservativität kostet das gegenüber freiem Training, und wie viel Verifikationszeit spart es?</p></div>
+    <div class="note idea"><b class="h">Gegenbeispiele aus dem Kreis statt aus dem Netz</b><p>CEGIS prüft das Zertifikat am Modell. Ein Humanoid liefert Gegenbeispiele kostenlos: jeder Eingriff des Sicherheitsfilters, jeder Beinahe-Sturz. Welche davon sind Gegenbeispiele der Barriere, welche Modellfehler, und wie trennt man das, bevor man nachtrainiert?</p></div>
+    <div class="note idea"><b class="h">Verfügbarkeit gegen Glaubwürdigkeit messen</b><p>Wan und Kollegen behaupten, dass kein Prüfer beides hat. Für einen Humanoiden ließe sich das quantifizieren: Rechenzeit pro Urteil und Fehlerrate gegen einen teuren Beweis, für die Prüfer aus Lektion 3, 8 und 9 auf demselben Balanceproblem.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Ein Neuron, drei Schranken (20 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Neuron <span class="m">ẑ = 2x₁ − x₂ + 0,5</span> mit <span class="m">x₁ ∈ [−1, 1]</span>, <span class="m">x₂ ∈ [0, 2]</span>, danach das ReLU: <span class="m">z = max(ẑ, 0)</span>. (1) Berechne <span class="m">[l, u]</span> für <span class="m">ẑ</span>. (2) Ist das Neuron aktiv, inaktiv oder unentschieden? (3) Gib die Dreiecksrelaxation als drei Ungleichungen an und die Zonotop-Näherung als Gerade plus Fehler. (4) Welche Ausgabe <span class="m">z</span> erlaubt jede der drei Schranken bei <span class="m">ẑ = 0</span>?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Zu (1): <span class="m">l = −2 − 2 + 0,5 = −3,5</span>, <span class="m">u = 2 − 0 + 0,5 = 2,5</span>. Zu (2): unentschieden. Zu (3), Dreieck: <span class="m">z ≥ 0</span>, <span class="m">z ≥ ẑ</span>, <span class="m">z ≤ 2,5·(ẑ + 3,5)/6</span>. Zonotop: <span class="m">s = 2,5/6 ≈ 0,417</span>,</p>
+<span class="eq">z = 0,417·ẑ + 0,729 ± 0,729</span>
+<p>Zu (4), Intervall: <span class="m">z ∈ [0; 2,5]</span>. Dreieck: <span class="m">z ∈ [0; 1,458]</span>. Zonotop: <span class="m">z ∈ [0; 1,458]</span>. Wahr: 0. Bei <span class="m">ẑ = 0</span> sind Dreieck und Zonotop gleich, an den Rändern nicht.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Branch-and-Bound selbst bauen (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Nimm das Netz aus dem Labor in Abschnitt 2 (Gewichte im Quelltext der Seite) oder ein eigenes kleines ReLU-Netz. (1) Implementiere Intervallarithmetik durch das Netz. (2) Implementiere den Algorithmus aus Abschnitt 3, Ebene 3, für die Eigenschaft <span class="m">y ≤ ȳ</span>. (3) Zähle die Teilboxen bis zum Beweis für <span class="m">ȳ</span> = wahres Maximum plus 0,5, plus 0,2, plus 0,05. (4) Ersetze die Intervallarithmetik durch die symbolische lineare Relaxation und zähle erneut. (5) Bonus: Teile statt entlang der längsten Seite entlang der Achse, die die Intervallbreite am stärksten verkleinert.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Zahl der Teilboxen wächst steil, wenn <span class="m">ȳ</span> an das wahre Maximum rückt, weil die Intervallschranke erst bei kleinen Boxen den Spielraum verliert. Die Relaxation braucht bei gleicher Grenze deutlich weniger Teilungen; die Teilungsregel ändert die Zahl um einen konstanten Faktor, nicht die Steilheit.</p>
+<pre>import numpy as np
+def iv(layers, wo, lo, hi):
+    for W, b in layers:
+        Wp, Wn = np.maximum(W, 0), np.minimum(W, 0)
+        l, u = Wp @ lo + Wn @ hi + b, Wp @ hi + Wn @ lo + b
+        lo, hi = np.maximum(l, 0), np.maximum(u, 0)
+    return np.minimum(wo, 0) @ hi + np.maximum(wo, 0) @ lo, np.maximum(wo, 0) @ hi + np.minimum(wo, 0) @ lo
+def bab(net, lo, hi, ybar, budget):
+    offen, n = [(lo, hi)], 1
+    while offen and n &lt;= budget:
+        offen.sort(key=lambda b: -iv(*net, *b)[1]); lo, hi = offen.pop(0)
+        if iv(*net, lo, hi)[1] &lt;= ybar: continue
+        pts = [(lo + hi) / 2] + [np.array(c) for c in [(lo[0], lo[1]), (lo[0], hi[1]), (hi[0], lo[1]), (hi[0], hi[1])]]
+        y = max(f(net, p) for p in pts)
+        if y &gt; ybar: return "verletzt", n
+        k = int(np.argmax(hi - lo)); m = (lo[k] + hi[k]) / 2
+        a, b = hi.copy(), lo.copy(); a[k] = m; b[k] = m
+        offen += [(lo, a), (b, hi)]; n += 2
+    return ("gilt" if not offen else "unbekannt"), n</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Eine Netzbarriere lernen und prüfen (90 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Doppelintegrator wie im Labor, <span class="m">|u| ≤ 1</span>, verbotene Menge <span class="m">|x₁| &gt; 1</span>. (1) Trainiere ein kleines Netz <span class="m">h<sub>θ</sub>(x)</span> (zwei Schichten, Tangens hyperbolicus) mit einem Verlust aus den drei Bedingungen aus Abschnitt 5 auf 2000 Zufallspunkten. (2) Prüfe die Bedingungen auf einem feinen Gitter (200 × 200) und zähle Verletzungen. (3) Baue die CEGIS-Schleife: Verletzungspunkte in den Datensatz, nachtrainieren, bis das Gitter null Verletzungen zeigt. Wie viele Runden? (4) Schätze die Lipschitz-Konstante der Bedingung (3) aus dem Gitter und prüfe, ob die Marge <span class="m">L·δ</span> überall reicht. (5) Vergleiche die gelernte Menge <span class="m">{h<sub>θ</sub> ≥ 0}</span> mit der Bremswegkurve <span class="m">|x₁| ≤ 1 − x₂²/2</span> aus Lektion 2. SPARK liefert Doppelintegrator und Filter als Startpunkt.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Typisch sind drei bis acht Runden; die Verletzungen sitzen am Rand von <span class="m">{h ≥ 0}</span> nahe der Spezifikationsgrenze mit hoher Geschwindigkeit, genau dort, wo das Labor rote Zellen zeigt. Die Lipschitz-Marge scheitert fast immer in einem schmalen Streifen am Rand; das ist kein Fehler des Netzes, sondern die Konservativität der Gitterprüfung. Die gelernte Menge liegt innerhalb der Bremswegkurve, oft deutlich: ein korrektes, aber konservatives Zertifikat.</p>
+<pre>import torch
+h = torch.nn.Sequential(torch.nn.Linear(2, 32), torch.nn.Tanh(), torch.nn.Linear(32, 32), torch.nn.Tanh(), torch.nn.Linear(32, 1))
+def marge(x, alpha=1.0, umax=1.0):
+    x = x.requires_grad_(True); hx = h(x).squeeze(-1)
+    g = torch.autograd.grad(hx.sum(), x, create_graph=True)[0]
+    return g[:, 0] * x[:, 1] + g[:, 1].abs() * umax + alpha * hx, hx
+def verlust(x):
+    m, hx = marge(x)
+    unsafe = x[:, 0].abs() &gt; 1
+    return torch.relu(hx[unsafe] + 0.05).mean() + torch.relu(-m[~unsafe & (hx &gt; 0)] + 0.05).mean() + torch.relu(0.2 - hx[(x.abs() &lt; 0.3).all(1)]).mean()</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Netzverifikation</td><td>neural network verification</td><td>Beweis, dass <span class="m">f(x) ∈ Y</span> für alle <span class="m">x ∈ X</span></td></tr>
+        <tr><td>die Eingangsmenge, die Ausgabemenge</td><td>input set, output set</td><td><span class="m">X</span> und <span class="m">Y</span>, meist Boxen oder Polytope</td></tr>
+        <tr><td>korrekt</td><td>sound</td><td>sagt „gilt“ nur, wenn es gilt</td></tr>
+        <tr><td>vollständig</td><td>complete</td><td>sagt „gilt“ immer, wenn es gilt</td></tr>
+        <tr><td>das Gegenbeispiel</td><td>counterexample</td><td>ein Punkt <span class="m">x* ∈ X</span> mit <span class="m">f(x*) ∉ Y</span></td></tr>
+        <tr><td>der adversariale Radius</td><td>adversarial bound</td><td>kleinster Abstand von <span class="m">x₀</span> zu einer Verletzung</td></tr>
+        <tr><td>die erreichbare Ausgabemenge</td><td>output reachable set</td><td><span class="m">R(X, f) = {f(x) : x ∈ X}</span></td></tr>
+        <tr><td>die abstrakte Domäne</td><td>abstract domain</td><td>geometrische Schablone: Box, Zonotop, Polytop</td></tr>
+        <tr><td>das unentschiedene Neuron</td><td>unstable (undetermined) neuron</td><td>Schranken <span class="m">l &lt; 0 &lt; u</span>, der Knick liegt in der Menge</td></tr>
+        <tr><td>die Dreiecksrelaxation</td><td>triangle relaxation</td><td>kleinste konvexe Menge um den ReLU-Knick, drei Ungleichungen</td></tr>
+        <tr><td>die symbolische Fortpflanzung</td><td>symbolic propagation</td><td>Eingänge bleiben Symbole, Abhängigkeiten bleiben erhalten</td></tr>
+        <tr><td>das Zonotop</td><td>zonotope</td><td>Mitte plus Erzeuger mit <span class="m">|α| ≤ 1</span>; ein Erzeuger je unentschiedenem Neuron</td></tr>
+        <tr><td>die gemischt-ganzzahlige Kodierung</td><td>mixed-integer encoding</td><td>ein Bit <span class="m">δ</span> pro Neuron, vier Ungleichungen</td></tr>
+        <tr><td>Branch-and-Bound</td><td>branch and bound (BaB)</td><td>Teilboxen mit Näherungsschranke außen und Stichprobe innen, teilen bei Lücke</td></tr>
+        <tr><td>das Aktivierungsmuster</td><td>activation pattern</td><td>welche Neuronen aktiv sind; pro Muster ist das Netz affin</td></tr>
+        <tr><td>der geschlossene Kreis</td><td>closed loop</td><td>Netzregler und Dynamik zusammen, entrollt über die Zeit</td></tr>
+        <tr><td>das Taylor-Modell</td><td>Taylor model</td><td>Polynom plus Fehlerintervall, hier als Ersatz für das Netz</td></tr>
+        <tr><td>das gelernte Zertifikat</td><td>learned (neural) certificate</td><td>Netz als Barriere, Lyapunov- oder Wertfunktion; gültig erst nach Prüfung</td></tr>
+        <tr><td>die gegenbeispielgeführte Synthese</td><td>counterexample-guided inductive synthesis (CEGIS)</td><td>lernen, prüfen, Gegenbeispiel in die Daten, nachtrainieren</td></tr>
+        <tr><td>das zertifizierte Training</td><td>certified training</td><td>Schranke schon im Verlust, damit das Netz verifizierbar bleibt</td></tr>
+        <tr><td>die Lipschitz-Marge</td><td>Lipschitz margin</td><td><span class="m">L·δ</span>, macht eine Gitterprüfung zum Beweis</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 9 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-08.html">← Lektion 8</a>
+    <span class="eyebrow">Als Nächstes: <a href="teil2-lektion-10.html">Lektion 10 · Sicherheit im latenten Raum</a></span>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 13, 14, 15 und 17 (Folien, C. Liu, 2024) und Vorlesung 11 (X. Luo) · Kursplan 16-883 (2025), Lektionen 17 bis 20 nur als Titel · CMU 16-886, Vorlesung 7 und 8 (Notizen, K. Nakamura für A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023) · Manganaris et al.: Formal Methods for Learned Policies (TMLR 2026) · Wan et al.: „No Free Checker“ (2026) · Chen, Molu, Fazlyab (arXiv 2403.07308), nur über Lius Folie. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Intervallarithmetik liefert für die Stellgröße eines Reglernetzes auf einer Zustandsbox das Intervall [−0,4; 1,4]; erlaubt ist höchstens 1,0. Ein Kollege trägt ein: „Netz unsicher auf dieser Box.“ Was folgt?', opts: ['Richtig; die Schranke ist korrekt, also ist 1,4 erreichbar', 'Falsch; Intervalle sind unvollständig, das Ergebnis heißt „unbekannt“', 'Richtig, sobald die Box in vier Teile zerlegt dasselbe liefert', 'Falsch; Intervalle unterschätzen, die wahre Ausgabe liegt noch höher'], a: 1, why: 'Korrekt heißt: „gilt“ ist verlässlich. Für „verletzt“ braucht man ein Gegenbeispiel, einen Punkt mit f(x) > 1,0. Eine zu weite Schranke beweist nichts; enger rechnen (Relaxation, Zonotop, Teilung) oder suchen.' },
+  { q: 'Auf einem Netz mit 2 Schichten überschätzt die Intervallschranke die wahre Breite um Faktor 1,5, auf dem gleichen Netz mit 8 Schichten um Faktor 40. Der Kollege will die Eingangsbox feiner zerlegen. Was folgt?', opts: ['Hilft bei 8 Schichten kaum; der Spielraum stapelt sich pro Schicht, nötig ist eine Domäne, die Neuronen gemeinsam fasst', 'Hilft linear: viermal so viele Teile, ein Viertel des Faktors, bei jeder Tiefe, auch bei 8 Schichten mit Faktor 40', 'Hilft nicht, weil Intervalle bei kleineren Boxen nicht enger werden; nur die Zahl der Boxen steigt, der Faktor bleibt', 'Hilft nur bei 8 Schichten, weil tiefe Netze mehr unentschiedene Neuronen pro Box haben als flache Netze'], a: 0, why: 'Lius Vergleich: neuronenweise Schranken wachsen exponentiell mit der Tiefe, weil der Spielraum einer Schicht in der nächsten wie echte Unsicherheit zählt. Zerlegen hilft, aber gegen exponentielles Wachstum nur mit exponentiell vielen Teilen; Zonotop oder Optimierung halten die Abhängigkeit fest.' },
+  { q: 'Branch-and-Bound findet nach drei Teilungen eine Stichprobe x* mit f(x*) = 1,07 bei Grenze 1,0, während 60 Teilboxen noch offen sind. Was folgt?', opts: ['Unbekannt, solange noch offene Teilboxen übrig sind', 'Verletzt; aber erst nach Abarbeiten der 60 offenen Boxen gesichert', 'Unbekannt; Stichproben sind unvollständig, nur Schranken beweisen', 'Verletzt; der eine Punkt genügt, wenn man f(x*) exakt nachrechnet'], a: 3, why: 'Ein Gegenbeispiel ist eine Aussage über einen Punkt, kein Beweis über eine Menge. Liegt x* in X und ergibt der Vorwärtsdurchlauf f(x*) ∉ Y, ist die Eigenschaft verletzt. Offene Boxen sind dann belanglos; im Wettbewerb muss genau dieser Punkt mitgeliefert werden.' },
+  { q: 'Eine neuronale Barriere erreicht nach dem Training auf 100 000 Zufallspunkten einen Verlust von 0,000. Der Kollege: „Zertifikat fertig, Bedingung erfüllt.“ Was folgt?', opts: ['Fertig; bei 100 000 Punkten ist die Lücke zwischen den Punkten vernachlässigbar', 'Fertig, wenn zusätzlich 100 000 neue Zufallspunkte den Verlust null halten', 'Nicht fertig; Verlust null auf Stichproben ist eine Vermutung über die Menge', 'Nicht fertig; der Verlust müsste negativ sein, damit eine Marge bleibt'], a: 2, why: 'Manganaris: Der empirische Verlust erzwingt die Bedingung nicht auf dem ganzen Zustandsraum, und vielleicht enthält die Netzfamilie kein gültiges Zertifikat. Erst die Prüfung auf der ganzen Menge (Schranken, MILP, SMT) oder die CEGIS-Schleife bis zum „gilt“ macht aus der Vermutung ein Zertifikat.' },
+  { q: 'Ein Wahrnehmungsnetz ist verifiziert: Innerhalb von 1 Pixel Störung um jedes von 100 Testbildern bleibt die Klasse gleich. Im Einsatz ändert sich die Beleuchtung. Was folgt?', opts: ['Die Garantie gilt weiter, weil Beleuchtung eine Störung unter 1 Pixel ist', 'Die Garantie gilt nicht; sie ist an die 100 Boxen um die Testbilder gebunden', 'Die Garantie gilt mit 100 von N Testbildern als Wahrscheinlichkeit weiter', 'Die Garantie gilt, wenn das Netz auf Beleuchtung nachtrainiert war'], a: 1, why: 'Lius Punkt zur Wahrnehmung: Verifiziert wird Robustheit um Stichproben, nicht über den Bildraum. Beleuchtung, Hintergrund, Verschiebung liegen außerhalb der Eingangsmenge X. Die Garantie endet an X; den Rest muss Laufzeitüberwachung abfangen.' },
+  { q: 'Ein Humanoid balanciert mit einem gelernten Regler (40 Zustandsgrößen, drei Schichten). Gefordert: „fällt nie um“. Der Kollege will das Netz allein mit Intervallen verifizieren. Was folgt?', opts: ['Reicht, wenn die Stellgrößen auf jeder Zustandsbox im Drehmomentlimit bleiben', 'Reicht, wenn man die Boxen fein genug zerlegt, Intervalle sind korrekt', 'Reicht nicht, weil Intervalle bei 40 Eingängen nicht definiert sind', 'Reicht nicht; „nie“ braucht den Kreis mit Dynamik, ein Zertifikat oder Invarianz'], a: 3, why: 'Der offene Kreis beweist nur Aussagen über Stellgrößen auf Zustandsboxen. „Fällt nie“ ist eine Aussage über Zeitreihen: Entrollen über endlich viele Schritte (mit Wrapping) oder eine invariante Menge mit geprüftem Zertifikat. Die Netzschranke ist ein Baustein davon, nicht das Ergebnis.' },
+  { q: 'Das MILP mit Bit pro Neuron und korrekten Schranken [l, u] meldet INFEASIBLE für x ∈ X, y ∉ Y. Was folgt?', opts: ['Die Eigenschaft gilt auf ganz X; die Kodierung ist exakt', 'Unbekannt; INFEASIBLE heißt nur, dass der Löser aufgegeben hat', 'Die Eigenschaft gilt für die Relaxation, nicht für das Netz', 'Unbekannt; erst OPTIMAL mit Zielwert null wäre ein Beweis'], a: 0, why: 'Die gemischt-ganzzahlige Kodierung ist exakt (jede Belegung der Bits ist ein Aktivierungsmuster), und ein korrekt gelöstes MILP ist vollständig. Kein zulässiger Punkt heißt: kein Gegenbeispiel existiert. Voraussetzung sind gültige Schranken l, u und ein Löser ohne Toleranzfehler.' },
+  { q: 'Gitterprüfung einer Netzbarriere: Zellbreite 0,05, kleinste Marge der Bedingung 0,01, Lipschitz-Konstante der Marge etwa 2. Der Kollege: „Null Verletzungen, bewiesen.“ Was folgt?', opts: ['Bewiesen; 0,01 ist positiv, und das Gitter deckt die Menge ab', 'Bewiesen, wenn man die Lipschitz-Konstante aus dem Gitter schätzt', 'Nicht bewiesen; nötig wäre eine Marge von 2 · 0,035 = 0,07 je Zelle', 'Nicht bewiesen; Gitter beweisen grundsätzlich nie, nur SMT-Löser'], a: 2, why: 'Zwischen Gitterpunkten kann die Marge um L·δ fallen; die halbe Zelldiagonale ist 0,05·√2/2 ≈ 0,035, also 0,07 nötig, vorhanden 0,01. Feineres Gitter oder eine Schranke pro Zelle; die Zufallssuche im Labor findet genau solche Punkte.' },
+  { q: 'Zwei Verifizierer für denselben Sicherheitsnachweis: A antwortet in 95 % der Fälle „unbekannt“ und war noch nie falsch; B antwortet immer, lag aber in 2 % der Fälle falsch. Was folgt?', opts: ['B, weil 98 % richtige Antworten mehr Nachweise liefern als 5 % und Nachweise zählen', 'B, wenn man seine 2 % Fehler hinterher mit Stichproben nachprüft und streicht', 'A und B gleichwertig, weil beide Nachweise erst im Betrieb zählen, nicht am Schreibtisch', 'A, weil ein falsches „gilt“ eine falsche Garantie ist und „unbekannt“ ehrlich bleibt'], a: 3, why: 'Korrektheit ist nicht verhandelbar: Ein Verifizierer, der „gilt“ sagt, wo es nicht gilt, ist als Nachweis wertlos, egal wie oft er recht hat. Der Wettbewerb bestraft deshalb ein falsches Ergebnis zehnmal so stark, wie er ein richtiges belohnt. Mit „unbekannt“ kann man arbeiten: enger rechnen, teilen, suchen.' },
+  { q: 'Im geschlossenen Kreis wächst die Intervallbox des Zustands in drei Schritten von 0,2 auf 0,41, obwohl der Regelkreis stabil ist und die wahre Menge auf 0,24 schrumpft. Was folgt?', opts: ['Das Wachstum ist das Verfahren: Kopplung und Wrapping gehen verloren', 'Das Modell ist instabil; die Eigenwerte müssen neu bestimmt werden', 'Die wahre Menge ist falsch berechnet; Boxen sind korrekt und eng', 'Das Netz ist zu konservativ trainiert und muss nachjustiert werden'], a: 0, why: 'Netz- und Dynamik-Erreichbarkeit abwechselnd behandeln die Stellgröße wie eine unabhängige Störung, und das Zurückschneiden auf die Box ist der Wrapping-Effekt aus Kapitel 9. Abhilfe: Zonotope oder symbolische Rechnung, Taylor-Modell, kürzerer Horizont mit Invarianzprüfung.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; };
+
+  /* Festes ReLU-Netz: 2 Eingänge, bis zu 3 verborgene Schichten mit je 3 Neuronen, 1 Ausgang. Gemischte Vorzeichen, damit sich Beiträge aufheben. */
+  const NET = [
+    [[[1, 0.8], [-0.7, 1], [0.5, -0.9]], [0.1, -0.2, 0.05]],
+    [[[0.9, -0.6, 0.4], [-0.5, 0.8, 0.7], [0.6, 0.5, -0.8]], [0.05, 0.1, -0.1]],
+    [[[0.7, 0.6, -0.5], [-0.8, 0.5, 0.6], [0.4, -0.7, 0.9]], [-0.05, 0.1, 0.05]]
+  ];
+  const WO = [1, -1, 0.8], BO = 0;
+  const relu = v => Math.max(0, v);
+  const layers = d => NET.slice(0, d);
+  const evalNet = (x, d) => { let z = x; for (const [W, b] of layers(d)) z = W.map((row, i) => relu(row.reduce((s, w, j) => s + w * z[j], 0) + b[i])); return WO.reduce((s, w, j) => s + w * z[j], 0) + BO; };
+  // Intervall durch eine affine Schicht: W⁺·l + W⁻·u + b, W⁺·u + W⁻·l + b
+  const ivAffine = (W, b, lo, hi) => W.map((row, i) => { let l = b[i], u = b[i]; row.forEach((w, j) => { if (w >= 0) { l += w * lo[j]; u += w * hi[j]; } else { l += w * hi[j]; u += w * lo[j]; } }); return [l, u]; });
+  const interval = (lo, hi, d) => {
+    let L = lo, U = hi, unstable = 0;
+    for (const [W, b] of layers(d)) { const iv = ivAffine(W, b, L, U); iv.forEach(v => { if (v[0] < 0 && v[1] > 0) unstable++; }); L = iv.map(v => relu(v[0])); U = iv.map(v => relu(v[1])); }
+    return [...ivAffine([WO], [BO], L, U)[0], unstable];
+  };
+  // Symbolische lineare Relaxation (Neurify-Art): jedes Neuron trägt untere und obere lineare Funktion [a1, a2, c] der Eingänge
+  const conc = (f, lo, hi) => { let l = f[2], u = f[2]; for (let j = 0; j < 2; j++) { if (f[j] >= 0) { l += f[j] * lo[j]; u += f[j] * hi[j]; } else { l += f[j] * hi[j]; u += f[j] * lo[j]; } } return [l, u]; };
+  const symbolic = (lo, hi, d) => {
+    let Lf = [[1, 0, 0], [0, 1, 0]], Uf = [[1, 0, 0], [0, 1, 0]], unstable = 0;
+    const affine = (W, b) => W.map((row, i) => { const lf = [0, 0, b[i]], uf = [0, 0, b[i]]; row.forEach((w, j) => { const src = w >= 0 ? [Lf[j], Uf[j]] : [Uf[j], Lf[j]]; for (let k = 0; k < 3; k++) { lf[k] += w * src[0][k]; uf[k] += w * src[1][k]; } }); return [lf, uf]; });
+    for (const [W, b] of layers(d)) {
+      const pre = affine(W, b), nl = [], nu = [];
+      pre.forEach(([lf, uf]) => {
+        const l = conc(lf, lo, hi)[0], u = conc(uf, lo, hi)[1];
+        if (l >= 0) { nl.push(lf); nu.push(uf); }
+        else if (u <= 0) { nl.push([0, 0, 0]); nu.push([0, 0, 0]); }
+        else { unstable++; const s = u / (u - l); nl.push(lf.map(v => s * v)); nu.push([s * uf[0], s * uf[1], s * (uf[2] - l)]); }
+      });
+      Lf = nl; Uf = nu;
+    }
+    const out = affine([WO], [BO])[0];
+    return [conc(out[0], lo, hi)[0], conc(out[1], lo, hi)[1], unstable];
+  };
+  const sampled = (lo, hi, d, n) => {
+    let mn = Infinity, mx = -Infinity, pmin = null, pmax = null;
+    const pts = [[lo[0], lo[1]], [lo[0], hi[1]], [hi[0], lo[1]], [hi[0], hi[1]]];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) pts.push([lo[0] + (hi[0] - lo[0]) * i / n, lo[1] + (hi[1] - lo[1]) * j / n]);
+    for (const p of pts) { const y = evalNet(p, d); if (y < mn) { mn = y; pmin = p; } if (y > mx) { mx = y; pmax = p; } }
+    return [mn, mx, pmin, pmax];
+  };
+
+  /* --- Labor 1: Intervall gegen Dreiecksrelaxation --- */
+  const relax = $('#relax');
+  if (relax) {
+    const svg = $('#relax-svg'), W = 640, H = 300;
+    const draw = () => {
+      const r = +$('#relax-r').value, c1 = +$('#relax-c').value, d = +$('#relax-d').value;
+      $('#relax-r-out').textContent = de(r, 2); $('#relax-c-out').textContent = de(c1, 2); $('#relax-d-out').textContent = String(d);
+      const lo = [c1 - r, 0.2 - r], hi = [c1 + r, 0.2 + r];
+      const [il, iu, unst] = interval(lo, hi, d), [sl, su] = symbolic(lo, hi, d), [tl, tu, pmin, pmax] = sampled(lo, hi, d, 40);
+      const wi = iu - il, ws = su - sl, wt = Math.max(tu - tl, 1e-9);
+      svg.replaceChildren();
+      // links: Eingangsraum [-2.6, 2.6]² auf 260×260
+      const R = 2.6, X = x => 30 + 260 * (x + R) / (2 * R), Y = y => 280 - 260 * (y + R) / (2 * R);
+      svg.append(el('rect', { x: X(-R), y: Y(R), width: 260, height: 260, class: 's-box' }),
+        el('line', { x1: X(-R), x2: X(R), y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), x2: X(0), y1: Y(-R), y2: Y(R), class: 'axis' }),
+        el('text', { x: X(R) - 4, y: Y(0) - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x₁'), el('text', { x: X(0) + 4, y: Y(R) + 12, class: 't-sm s-muted' }, 'x₂'));
+      // Knicklinien der ersten Schicht: w·x + b = 0
+      NET[0][0].forEach((w, i) => {
+        const b = NET[0][1][i]; let p;
+        if (Math.abs(w[1]) > 1e-9) p = [[-R, (-b - w[0] * -R) / w[1]], [R, (-b - w[0] * R) / w[1]]]; else p = [[-b / w[0], -R], [-b / w[0], R]];
+        svg.append(el('line', { x1: X(p[0][0]), y1: Y(p[0][1]), x2: X(p[1][0]), y2: Y(p[1][1]), stroke: 'var(--muted)', 'stroke-dasharray': '4 3', 'stroke-width': 1 }));
+      });
+      svg.append(el('rect', { x: X(lo[0]), y: Y(hi[1]), width: X(hi[0]) - X(lo[0]), height: Y(lo[1]) - Y(hi[1]), class: 's-acc' }),
+        el('circle', { cx: X(pmax[0]), cy: Y(pmax[1]), r: 4, fill: 'var(--fail)' }), el('circle', { cx: X(pmin[0]), cy: Y(pmin[1]), r: 4, fill: 'var(--safe)' }),
+        el('text', { x: X(-R), y: 14, class: 't-sm s-muted' }, 'Eingangsbox, Knicklinien der Schicht 1, Stichprobe max (rot), min (grün)'));
+      // rechts: Balken
+      const bx = 340, bw = 280, ymin = Math.min(il, sl, tl) - 0.2, ymax = Math.max(iu, su, tu) + 0.2;
+      const BX = v => bx + bw * (v - ymin) / (ymax - ymin);
+      const rows = [['Intervall', il, iu, 'var(--fail)'], ['Dreieck', sl, su, 'var(--accent)'], ['wahr (Stichproben)', tl, tu, 'var(--safe)']];
+      rows.forEach(([name, a, b, col], i) => {
+        const y = 60 + i * 70;
+        svg.append(el('text', { x: bx, y: y - 8, class: 't-sm' }, name + ': [' + de(a, 2) + '; ' + de(b, 2) + ']'),
+          el('rect', { x: BX(a), y, width: Math.max(2, BX(b) - BX(a)), height: 22, fill: col, opacity: 0.35, stroke: col, 'stroke-width': 1.5 }));
+      });
+      svg.append(el('line', { x1: bx, x2: bx + bw, y1: 262, y2: 262, class: 'axis' }));
+      [ymin, (ymin + ymax) / 2, ymax].forEach(v => svg.append(el('text', { x: BX(v), y: 278, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(v, 1))));
+      svg.append(el('text', { x: bx + bw / 2, y: 294, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Ausgang y'));
+      $('#relax-iv').textContent = de(wi, 2); $('#relax-sym').textContent = de(ws, 2); $('#relax-true').textContent = de(wt, 2);
+      $('#relax-fac').textContent = de(wi / wt, 2) + ' / ' + de(ws / wt, 2); $('#relax-unst').textContent = String(unst) + ' von ' + (3 * d);
+      $('#relax-msg').textContent = unst === 0 ? 'Kein Neuron knickt in der Box: Das Netz ist dort affin, alle drei Schranken sind gleich (die Dreiecksrelaxation sogar exakt). Vergrößere r oder verschiebe die Mitte.'
+        : wi / wt > 2.5 ? 'Das Intervall ist mehr als das Doppelte der wahren Breite. ' + unst + ' unentschiedene Neuronen auf ' + d + ' Schicht' + (d > 1 ? 'en' : '') + ': Jedes kostet Spielraum, und der Spielraum der ersten Schicht wird in der nächsten wie Unsicherheit behandelt.'
+          : 'Intervall und Dreieck liegen noch nahe an der Wahrheit. Erhöhe die Tiefe bei fester Box: Der Faktor wächst, obwohl die Eingangsmenge gleich bleibt.';
+    };
+    ['r', 'c', 'd'].forEach(i => $('#relax-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 2: Gelerntes Zertifikat prüfen (Doppelintegrator, Barriere mit Parametern) --- */
+  const cert = $('#cert');
+  if (cert) {
+    const svg = $('#cert-svg'), N = 36, R = 1.5, UMAX = 1, S = 260, X = x => 30 + S * (x + R) / (2 * R), Y = y => 280 - S * (y + R) / (2 * R);
+    let seed = 11;
+    const draw = () => {
+      const c = +$('#cert-c').value, k = +$('#cert-k').value, w = +$('#cert-w').value, al = +$('#cert-al').value, lip = $('#cert-lip').checked;
+      $('#cert-c-out').textContent = de(c, 2); $('#cert-k-out').textContent = de(k, 2); $('#cert-w-out').textContent = de(w, 2); $('#cert-al-out').textContent = de(al, 2);
+      const h = (x1, x2) => c - x1 * x1 - k * x1 * x2 - w * x2 * x2;
+      const margin = (x1, x2) => (-2 * x1 - k * x2) * x2 + Math.abs(k * x1 + 2 * w * x2) * UMAX + al * h(x1, x2);
+      const dx = 2 * R / N, delta = dx * Math.SQRT2 / 2;
+      // Lipschitz-Konstante der Marge aus Differenzen auf dem Gitter
+      let L = 0;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const x1 = -R + (i + 0.5) * dx, x2 = -R + (j + 0.5) * dx; const g1 = (margin(x1 + dx, x2) - margin(x1, x2)) / dx, g2 = (margin(x1, x2 + dx) - margin(x1, x2)) / dx; L = Math.max(L, Math.hypot(g1, g2)); }
+      svg.replaceChildren();
+      let viol = 0, spec = 0, open = 0, inside = 0;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x1 = -R + (i + 0.5) * dx, x2 = -R + (j + 0.5) * dx;
+        if (h(x1, x2) < 0) continue;
+        inside++;
+        const mg = margin(x1, x2); let fill;
+        if (Math.abs(x1) > 1) { spec++; fill = 'var(--fail)'; }
+        else if (mg < 0) { viol++; fill = 'var(--fail)'; }
+        else if (lip && mg < L * delta) { open++; fill = 'var(--warn)'; }
+        else fill = 'var(--safe)';
+        svg.append(el('rect', { x: X(x1 - dx / 2), y: Y(x2 + dx / 2), width: S / N, height: S / N, fill, opacity: 0.45 }));
+      }
+      svg.append(el('rect', { x: X(-R), y: Y(R), width: S, height: S, fill: 'none', stroke: 'var(--line)' }),
+        el('line', { x1: X(-1), x2: X(-1), y1: Y(-R), y2: Y(R), stroke: 'var(--fail)', 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }),
+        el('line', { x1: X(1), x2: X(1), y1: Y(-R), y2: Y(R), stroke: 'var(--fail)', 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }),
+        el('text', { x: X(R) - 4, y: Y(-R) - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x₁'), el('text', { x: X(-R) + 4, y: Y(R) + 12, class: 't-sm s-muted' }, 'x₂'),
+        el('text', { x: X(1) + 4, y: Y(R) + 12, class: 't-sm', fill: 'var(--fail)' }, '|x₁| = 1'));
+      // Nullniveaulinie h = 0 (Ellipse): Punkte über Winkel
+      let pl = '';
+      for (let t = 0; t <= 360; t += 3) {
+        const a = t * Math.PI / 180, cx = Math.cos(a), sy = Math.sin(a), q = cx * cx + k * cx * sy + w * sy * sy; if (q <= 0) continue;
+        const s = Math.sqrt(c / q); pl += X(s * cx).toFixed(1) + ',' + Y(s * sy).toFixed(1) + ' ';
+      }
+      svg.append(el('polyline', { points: pl, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+      // Zufallssuche nach dem schlimmsten Punkt
+      const rnd = mkRng(seed); let worst = Infinity, wp = null, specPt = false;
+      for (let n = 0; n < 3000; n++) {
+        const x1 = -R + 2 * R * rnd(), x2 = -R + 2 * R * rnd(); if (h(x1, x2) < 0) continue;
+        const mg = Math.abs(x1) > 1 ? -Infinity : margin(x1, x2);
+        if (mg < worst) { worst = mg; wp = [x1, x2]; specPt = Math.abs(x1) > 1; }
+      }
+      if (wp) svg.append(el('circle', { cx: X(wp[0]), cy: Y(wp[1]), r: 5, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }), el('text', { x: X(wp[0]) + 8, y: Y(wp[1]) + 4, class: 't-sm t-b' }, 'schlimmster Punkt'));
+      // Legende rechts
+      const lx = 330;
+      [['erfüllt', 'var(--safe)'], ['verletzt oder außerhalb |x₁| ≤ 1', 'var(--fail)'], ['unentschieden (Marge < L·δ)', 'var(--warn)']].forEach(([t, col], i) => {
+        svg.append(el('rect', { x: lx, y: 40 + i * 26, width: 14, height: 14, fill: col, opacity: 0.45 }), el('text', { x: lx + 20, y: 52 + i * 26, class: 't-sm' }, t));
+      });
+      svg.append(el('text', { x: lx, y: 140, class: 't-sm' }, 'h(x) = ' + de(c, 2) + ' − x₁² − ' + de(k, 2) + '·x₁x₂ − ' + de(w, 2) + '·x₂²'),
+        el('text', { x: lx, y: 160, class: 't-sm' }, 'Bedingung: ∇h·f + |∇h·g|·u_max + α·h ≥ 0'),
+        el('text', { x: lx, y: 180, class: 't-sm s-muted' }, 'Gitter ' + N + ' × ' + N + ', Zellen mit h ≥ 0: ' + inside),
+        el('text', { x: lx, y: 200, class: 't-sm s-muted' }, 'L ≈ ' + de(L, 2) + ', δ = ' + de(delta, 3) + ', L·δ = ' + de(L * delta, 3)),
+        el('text', { x: lx, y: 220, class: 't-sm s-muted' }, 'u_max = 1, Spezifikation |x₁| ≤ 1'));
+      $('#cert-viol').textContent = String(viol); $('#cert-spec').textContent = String(spec); $('#cert-open').textContent = lip ? String(open) : '–';
+      $('#cert-worst').textContent = wp ? (specPt ? 'außerhalb' : de(worst, 3)) : '–';
+      const bad = viol + spec > 0, found = wp && (specPt || worst < 0);
+      $('#cert-urteil').textContent = bad ? 'Gegenbeispiel' : found ? 'Gegenbeispiel (Zufall)' : lip ? (open ? 'unentschieden' : 'bewiesen (Gitter + Marge)') : 'keine Verletzung im Gitter';
+      let msg;
+      if (spec) msg = spec + ' Zellen mit h ≥ 0 liegen jenseits von |x₁| = 1: Das Zertifikat erklärt verbotene Zustände für sicher. Senke c oder erhöhe die Gewichte, bis {h ≥ 0} in der Spezifikation liegt.';
+      else if (viol) msg = 'In ' + viol + ' Zellen reicht u_max nicht, um h zu halten: rechter Rand mit positiver, linker mit negativer Geschwindigkeit. Mehr Kopplung k kippt die Ellipse (früher bremsen, wenn die Bewegung nach außen zeigt).';
+      else if (found) msg = 'Das Gitter zeigt null Verletzungen, aber ein Zufallspunkt hat Marge ' + de(worst, 3) + ' < 0: Die Zellmitten haben die Verletzung verfehlt. Ohne Lipschitz-Marge ist die Gitterprüfung eine Stichprobe, kein Beweis.';
+      else if (lip && open) msg = open + ' Zellen erfüllen die Bedingung, aber ohne die Marge L·δ = ' + de(L * delta, 3) + '. Dort könnte zwischen den Gitterpunkten eine Verletzung liegen: unentschieden, nicht verletzt. Feineres Gitter oder Schranke pro Zelle.';
+      else if (lip) msg = 'Jede Zelle hält die Marge L·δ: Mit der geschätzten Lipschitz-Konstante ist die Bedingung auf ganz {h ≥ 0} bewiesen. Beachte: L stammt selbst aus dem Gitter, ein echter Beweis bräuchte eine Schranke aus der Formel.';
+      else msg = 'Null Verletzungen an ' + inside + ' Zellmitten und kein Zufallspunkt darunter. Das ist eine Stichprobe, kein Beweis: Schalte die Lipschitz-Marge ein, um zu sehen, welche Zellen ein Beweis offenlassen müsste.';
+      $('#cert-msg').textContent = msg;
+    };
+    ['c', 'k', 'w', 'al'].forEach(i => $('#cert-' + i).addEventListener('input', draw));
+    $('#cert-lip').addEventListener('change', draw);
+    $('#cert-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 3: Branch-and-Bound über die Eingangsbox, Netz mit zwei Schichten, Eigenschaft y ≤ ȳ --- */
+  const bab = $('#bab');
+  if (bab) {
+    const svg = $('#bab-svg'), D = 2, S = 260;
+    const draw = () => {
+      const th = +$('#bab-th').value, r = +$('#bab-r').value, budget = +$('#bab-max').value;
+      $('#bab-th-out').textContent = de(th, 1); $('#bab-r-out').textContent = de(r, 1); $('#bab-max-out').textContent = String(budget);
+      const X = x => 30 + S * (x + r) / (2 * r), Y = y => 280 - S * (y + r) / (2 * r);
+      const ub = b => interval(b[0], b[1], D)[1];
+      let open = [[[-r, -r], [r, r]]], proven = [], n = 1, counter = null, best = -Infinity, trace = [];
+      for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) best = Math.max(best, evalNet([-r + 2 * r * i / 20, -r + 2 * r * j / 20], D));   // grobe Stichprobe der ganzen Box für den Vergleichswert
+      while (open.length && n <= budget) {
+        open.sort((a, b) => ub(b) - ub(a)); const box = open.shift(); const u = ub(box);
+        trace.push([n, u]);
+        if (u <= th) { proven.push(box); continue; }
+        const [lo, hi] = box, pts = [[(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2], [lo[0], lo[1]], [lo[0], hi[1]], [hi[0], lo[1]], [hi[0], hi[1]]];
+        let hit = null;
+        for (const p of pts) { const y = evalNet(p, D); if (y > best) best = y; if (y > th && !hit) hit = [p, y]; }
+        if (hit) { counter = hit; open.unshift(box); break; }
+        const k = hi[0] - lo[0] >= hi[1] - lo[1] ? 0 : 1, mid = (lo[k] + hi[k]) / 2;
+        const a = [lo.slice(), hi.slice()], b = [lo.slice(), hi.slice()]; a[1][k] = mid; b[0][k] = mid;
+        open.push(a, b); n += 2;
+      }
+      svg.replaceChildren();
+      const rect = (b, cls) => el('rect', { x: X(b[0][0]), y: Y(b[1][1]), width: X(b[1][0]) - X(b[0][0]), height: Y(b[0][1]) - Y(b[1][1]), class: cls });
+      proven.forEach(b => svg.append(rect(b, 's-safe'))); open.forEach(b => svg.append(rect(b, 's-box')));
+      svg.append(el('rect', { x: X(-r), y: Y(r), width: S, height: S, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1 }),
+        el('text', { x: X(r) - 4, y: Y(-r) + 14, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Eingangsbox [−' + de(r, 1) + '; ' + de(r, 1) + ']²'));
+      if (counter) svg.append(el('circle', { cx: X(counter[0][0]), cy: Y(counter[0][1]), r: 5, fill: 'var(--fail)' }), el('text', { x: Math.min(X(counter[0][0]) + 8, 220), y: Y(counter[0][1]) - 8, class: 't-sm t-b', fill: 'var(--fail)' }, 'x* mit y = ' + de(counter[1], 2)));
+      // rechts: größte offene Näherungsschranke gegen Zahl der Teilboxen
+      const gx = 340, gw = 280, gy0 = 240, gh = 190, tmax = Math.max(2, budget);
+      const vals = trace.map(t => t[1]), vmin = Math.min(th, ...vals) - 0.2, vmax = Math.max(th, ...vals) + 0.2;
+      const GX = v => gx + gw * (v - 1) / (tmax - 1), GY = v => gy0 - gh * (v - vmin) / (vmax - vmin);
+      svg.append(el('line', { x1: gx, x2: gx + gw, y1: gy0, y2: gy0, class: 'axis' }), el('line', { x1: gx, x2: gx, y1: gy0, y2: gy0 - gh, class: 'axis' }),
+        el('line', { x1: gx, x2: gx + gw, y1: GY(th), y2: GY(th), stroke: 'var(--fail)', 'stroke-dasharray': '5 4' }), el('text', { x: gx + gw, y: GY(th) - 4, 'text-anchor': 'end', class: 't-sm', fill: 'var(--fail)' }, 'Grenze ȳ = ' + de(th, 1)),
+        el('polyline', { points: trace.map(t => GX(t[0]).toFixed(1) + ',' + GY(t[1]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }),
+        el('text', { x: gx + gw / 2, y: 262, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Teilboxen (bearbeitet), Budget ' + budget), el('text', { x: gx, y: gy0 - gh - 8, class: 't-sm s-muted' }, 'Näherungsschranke der bearbeiteten Teilbox'),
+        el('text', { x: gx, y: 278, class: 't-sm s-muted' }, '1'), el('text', { x: gx + gw, y: 278, 'text-anchor': 'end', class: 't-sm s-muted' }, String(tmax)));
+      const verdict = counter ? 'verletzt' : open.length ? 'unbekannt (Budget)' : 'gilt';
+      $('#bab-urteil').textContent = verdict; $('#bab-n').textContent = String(trace.length); $('#bab-open').textContent = String(open.length);
+      $('#bab-ub').textContent = open.length ? de(Math.max(...open.map(ub)), 2) : '–'; $('#bab-best').textContent = de(best, 2);
+      $('#bab-msg').textContent = counter ? 'Eine Stichprobe in einer Teilbox liegt über ȳ: Gegenbeispiel x* = (' + de(counter[0][0], 2) + '; ' + de(counter[0][1], 2) + '), Abbruch nach ' + trace.length + ' Teilboxen. Ein Punkt genügt; die ' + proven.length + ' bewiesenen Boxen ändern daran nichts.'
+        : open.length ? 'Budget erschöpft: ' + proven.length + ' Teilboxen bewiesen, ' + open.length + ' offen, größte offene Schranke ' + de(Math.max(...open.map(ub)), 2) + ' > ȳ. Die Antwort ist „unbekannt“, nicht „verletzt“: Keine Stichprobe hat ȳ überschritten, größter gefundener Wert ' + de(best, 2) + '.'
+          : 'Jede Teilbox hat eine Näherungsschranke ≤ ȳ: Die Eigenschaft gilt auf der ganzen Box, bewiesen mit ' + trace.length + ' Teilboxen' + (trace.length === 1 ? ' (ohne Teilung)' : '') + '. Senke ȳ Richtung ' + de(best, 2) + ', um zu sehen, wie die Zahl wächst.';
+    };
+    ['th', 'r', 'max'].forEach(i => $('#bab-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

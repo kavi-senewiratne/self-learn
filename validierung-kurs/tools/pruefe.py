@@ -65,7 +65,7 @@ def check_page(pw, page):
         pg.evaluate("() => document.querySelectorAll('details').forEach(d => d.open = false)")
     pg.set_viewport_size({"width": 1200, "height": 900})
 
-    is_chapter = page.startswith("kapitel-")
+    is_chapter = page.startswith(("kapitel-", "teil2-lektion-", "zusatz"))
     if is_chapter:
         # Tiefenschalter
         pg.click("[data-depth='4']"); pg.wait_for_timeout(200)
@@ -128,50 +128,55 @@ def check_page(pw, page):
         else: ok("Gelernt-Haken gespeichert")
         pg.uncheck("#chapter-done")
 
-        # Video: Player im iframe ohne Fehlerkarte, oder Vorschaukarte bei gesperrtem Einbetten
-        pg.wait_for_selector("#player iframe, #player .player-card", timeout=5000)
-        pg.evaluate("() => document.querySelectorAll('details.overview').forEach(d => d.open = true)")   # Zeitmarken liegen in der Übersicht
-        n_ov = pg.evaluate("() => document.querySelectorAll('.ov li').length")
-        if n_ov < 10: fail(page, f"Vorlesung im Überblick hat nur {n_ov} Einträge")
-        else: ok(f"Vorlesung im Überblick: {n_ov} Zeitmarken")
-        bad_tab = pg.evaluate("() => [...document.querySelectorAll('a[href*=\"youtube.com/watch\"]')].filter(a => a.target !== 'aa228v-video' && !a.closest('.overview') ).map(a => a.href)")
-        if bad_tab: fail(page, f"YouTube-Links ohne gemeinsamen Tab: {bad_tab[:3]}")
-        fr, vid_ok, err_txt = None, False, ""
-        if pg.locator("#player .player-card").count():
-            href = pg.get_attribute("#player .player-card", "href")
-            chip = pg.locator("a.chip[data-t]").nth(1)
-            if "youtube.com/watch" in href and chip.get_attribute("target") == "aa228v-video" and "&t=" in chip.get_attribute("href"):
-                ok("Video-Karte (Einbetten vom Kanal gesperrt), Zeitmarken öffnen YouTube")
-            else: fail(page, f"Video-Karte unvollständig: {href} / {chip.get_attribute('href')}")
-            pg.locator("#video").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-video.png"))
-        for _ in range(0 if pg.locator("#player .player-card").count() else 40):
-            fr = next((f for f in pg.frames if "youtube-nocookie.com/embed" in f.url), None)
-            if fr:
-                try:
-                    txt = fr.evaluate("() => document.body.innerText") or ""
-                    vid_ok = fr.evaluate("() => !!document.querySelector('.html5-video-player')") and ("Watch on" in txt or "subscribers" in txt)
-                    err_txt = fr.evaluate("() => (document.querySelector('.ytp-error')||{}).innerText || ''") or ("unavailable" in txt.lower() and " ".join(txt.split())[:120])
-                    if vid_ok or err_txt: break
-                except Exception: pass
-            time.sleep(0.5)
-        if not pg.locator("#player .player-card").count():
-            if vid_ok and not err_txt: ok("Video-Player geladen, keine Fehlerkarte")
-            else: fail(page, f"Video: player={vid_ok} fehler={err_txt!r}")
-            # Zeitmarke springt
-            chip = pg.locator("a.chip[data-t]").nth(1)
-            t = chip.get_attribute("data-t"); chip.click(); pg.wait_for_timeout(300)
-            src = pg.evaluate("() => document.querySelector('#player iframe').src")
-            if f"start={t}" in src and "autoplay=1" in src: ok(f"Zeitmarke setzt start={t}")
-            else: fail(page, f"Zeitmarke wirkt nicht: {src}")
+        # Video: Player im iframe ohne Fehlerkarte, oder Vorschaukarte bei gesperrtem Einbetten (Lektionen ohne Video überspringen)
+        has_player = pg.locator("#player").count() > 0
+        if not has_player: ok("kein Video auf dieser Seite")
+        if has_player: pg.wait_for_selector("#player iframe, #player .player-card", timeout=5000)
+        if has_player:
+            pg.evaluate("() => document.querySelectorAll('details.overview').forEach(d => d.open = true)")   # Zeitmarken liegen in der Übersicht
+            n_ov = pg.evaluate("() => document.querySelectorAll('.ov li').length")
+            if n_ov < 10: fail(page, f"Vorlesung im Überblick hat nur {n_ov} Einträge")
+            else: ok(f"Vorlesung im Überblick: {n_ov} Zeitmarken")
+            bad_tab = pg.evaluate("() => [...document.querySelectorAll('a[href*=\"youtube.com/watch\"]')].filter(a => a.target !== 'aa228v-video' && !a.closest('.overview') ).map(a => a.href)")
+            if bad_tab: fail(page, f"YouTube-Links ohne gemeinsamen Tab: {bad_tab[:3]}")
+            fr, vid_ok, err_txt = None, False, ""
+            if pg.locator("#player .player-card").count():
+                href = pg.get_attribute("#player .player-card", "href")
+                chip = pg.locator("a.chip[data-t]").nth(1)
+                if "youtube.com/watch" in href and chip.get_attribute("target") == "aa228v-video" and "&t=" in chip.get_attribute("href"):
+                    ok("Video-Karte (Einbetten vom Kanal gesperrt), Zeitmarken öffnen YouTube")
+                else: fail(page, f"Video-Karte unvollständig: {href} / {chip.get_attribute('href')}")
+                pg.locator("#video").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-video.png"))
+            for _ in range(0 if pg.locator("#player .player-card").count() else 40):
+                fr = next((f for f in pg.frames if "youtube-nocookie.com/embed" in f.url), None)
+                if fr:
+                    try:
+                        txt = fr.evaluate("() => document.body.innerText") or ""
+                        vid_ok = fr.evaluate("() => !!document.querySelector('.html5-video-player')") and ("Watch on" in txt or "subscribers" in txt)
+                        err_txt = fr.evaluate("() => (document.querySelector('.ytp-error')||{}).innerText || ''") or ("unavailable" in txt.lower() and " ".join(txt.split())[:120])
+                        if vid_ok or err_txt: break
+                    except Exception: pass
+                time.sleep(0.5)
+            if not pg.locator("#player .player-card").count():
+                if vid_ok and not err_txt: ok("Video-Player geladen, keine Fehlerkarte")
+                else: fail(page, f"Video: player={vid_ok} fehler={err_txt!r}")
+                # Zeitmarke springt
+                chip = pg.locator("a.chip[data-t]").nth(1)
+                t = chip.get_attribute("data-t"); chip.click(); pg.wait_for_timeout(300)
+                src = pg.evaluate("() => document.querySelector('#player iframe').src")
+                if f"start={t}" in src and "autoplay=1" in src: ok(f"Zeitmarke setzt start={t}")
+                else: fail(page, f"Zeitmarke wirkt nicht: {src}")
 
         # Foliensatz: deck-stage im iframe, Pfeiltasten blättern
-        pg.locator(".deck").scroll_into_view_if_needed(); pg.wait_for_timeout(500)
         deck = None
-        for _ in range(40):
+        has_deck = pg.locator(".deck").count() > 0
+        if has_deck: pg.locator(".deck").scroll_into_view_if_needed(); pg.wait_for_timeout(500)
+        for _ in range(40 if has_deck else 0):
             deck = next((f for f in pg.frames if "/folien/lectures/" in f.url), None)
             if deck and deck.evaluate("() => !!customElements.get('deck-stage') && !!document.querySelector('deck-stage')"): break
             time.sleep(0.5)
-        if not deck: fail(page, "Folien-iframe nicht gefunden")
+        if not has_deck: ok("kein Foliensatz auf dieser Seite")
+        elif not deck: fail(page, "Folien-iframe nicht gefunden")
         else:
             pg.wait_for_timeout(2500)
             idx = lambda: deck.evaluate("() => { const d = document.querySelector('deck-stage'); return [d.index, d.length]; }")
@@ -184,9 +189,10 @@ def check_page(pw, page):
             else: fail(page, f"Folien: Pfeiltasten wirken nicht ({i0} -> {i1} -> {i2})")
 
         # Beleg-Screenshot: Video und Folien
-        pg.locator("#video").scroll_into_view_if_needed()
-        pg.locator("#video").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-video.png"))
-        pg.locator("#folien").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-folien.png"))
+        if has_player:
+            pg.locator("#video").scroll_into_view_if_needed()
+            pg.locator("#video").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-video.png"))
+        if has_deck: pg.locator("#folien").screenshot(path=os.path.join(BELEGE, page.replace(".html", "") + "-folien.png"))
 
         # Navigation vor/zurück
         for a in pg.evaluate("() => [...document.querySelectorAll('nav a')].map(a => a.getAttribute('href'))"):
@@ -214,7 +220,7 @@ def check_page(pw, page):
     else: ok("keine Konsolenfehler")
     b.close()
 
-pages = sys.argv[1:] or ["index.html"] + sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "kapitel-*.html")))
+pages = sys.argv[1:] or ["index.html"] + sorted(os.path.basename(p) for pat in ("kapitel-*.html", "teil2-lektion-*.html", "zusatz*.html") for p in glob.glob(os.path.join(ROOT, pat)))
 with sync_playwright() as pw:
     for p in pages: check_page(pw, p)
 print()

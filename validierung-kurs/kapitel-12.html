@@ -1,0 +1,688 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 12 · Laufzeitüberwachung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="12">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-11.html">← Kapitel 11</a> · <span class="eyebrow">Kapitel 12 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil D · Verstehen und im Betrieb überwachen</span>
+    <h1>Laufzeitüberwachung</h1>
+    <p class="lead">Kein Test vor dem Einsatz erfasst alle Situationen. Dieses Kapitel baut die letzte Verteidigungslinie: Das System prüft im Betrieb selbst, ob es noch in seiner Betriebsdomäne ist, wie unsicher sein Modell gerade ist und ob ein Fehler nahe liegt, und übergibt rechtzeitig an eine Rückfallstrategie.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Offline-Validierung hat eine Lücke: Niemand zählt alle Szenarien auf. <b>Laufzeitüberwachung</b> <span class="en">(runtime monitoring)</span> erkennt im Betrieb, dass das System in einer ungeprüften Lage ist, und löst eine <b>Rückfallstrategie</b> aus: bremsen, anhalten, übergeben.</span></li>
+      <li><span class="n">2</span><span><b>ODD-Überwachung</b> fragt, ob die Eingabe noch in der Betriebsdomäne liegt: Abstand zu den nächsten Trainingspunkten, eine Hülle um die Daten, eine Dichteschwelle oder ein Klassifikator. In hohen Dimensionen braucht es gelernte Merkmale, und die können Fremdes nach innen ziehen.</span></li>
+      <li><span class="n">3</span><span><b>Unsicherheit</b> hat zwei Quellen: <b>Ausgabe-Unsicherheit</b> steckt im Rauschen der Welt und wird vom Modell mitgelernt, <b>Modell-Unsicherheit</b> kommt von fehlenden Daten und braucht Bayes oder ein Ensemble. Beide müssen <b>kalibriert</b> sein, sonst ist „90 % sicher“ nur eine Zahl.</span></li>
+      <li><span class="n">4</span><span><b>Vorhersagemengen</b> ersetzen die Punktschätzung durch einen Bereich mit Abdeckung <span class="m">c</span>. <b>Konforme Vorhersage</b> liefert die Abdeckung mit Garantie aus <span class="m">n</span> Kalibrierdaten, aber nur im Mittel und nur, solange die Einsatzdaten wie die Kalibrierdaten verteilt sind.</span></li>
+      <li><span class="n">5</span><span><b>Fehlerüberwachung</b> schaut nach vorn: Regeln mit Warnpuffer, Erreichbarkeit im Betrieb oder die Fehlerwahrscheinlichkeit aus Rollouts. Teuer gerechnet wird offline, im Betrieb liest man eine Tabelle oder ein kleines Netz.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 210" width="800" height="210" role="img" aria-label="Drei Prüfungen im Betrieb, jede mit Weg zur Rückfallstrategie">
+        <defs><marker id="b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="110" height="64" rx="8" class="s-box"/><text x="65" y="68" text-anchor="middle" class="t-b">Eingabe</text><text x="65" y="87" text-anchor="middle" class="t-sm s-muted">Bild, Zustand</text>
+        <line x1="120" y1="72" x2="160" y2="72" class="s-line" marker-end="url(#b1)"/>
+        <rect x="162" y="40" width="150" height="64" rx="8" class="s-acc"/><text x="237" y="63" text-anchor="middle" class="t-b">In der ODD?</text><text x="237" y="82" text-anchor="middle" class="t-sm s-muted">Abstand, Hülle,</text><text x="237" y="96" text-anchor="middle" class="t-sm s-muted">Dichte, Klassifikator</text>
+        <line x1="312" y1="72" x2="352" y2="72" class="s-line" marker-end="url(#b1)"/>
+        <rect x="354" y="40" width="150" height="64" rx="8" class="s-acc"/><text x="429" y="63" text-anchor="middle" class="t-b">Unsicherheit klein?</text><text x="429" y="82" text-anchor="middle" class="t-sm s-muted">Varianz, Entropie,</text><text x="429" y="96" text-anchor="middle" class="t-sm s-muted">Vorhersagemenge</text>
+        <line x1="504" y1="72" x2="544" y2="72" class="s-line" marker-end="url(#b1)"/>
+        <rect x="546" y="40" width="150" height="64" rx="8" class="s-acc"/><text x="621" y="63" text-anchor="middle" class="t-b">Fehler fern?</text><text x="621" y="82" text-anchor="middle" class="t-sm s-muted">Regel, Erreichbarkeit,</text><text x="621" y="96" text-anchor="middle" class="t-sm s-muted">Fehlerwahrscheinlichkeit</text>
+        <line x1="696" y1="72" x2="736" y2="72" class="s-line" marker-end="url(#b1)"/>
+        <rect x="738" y="40" width="52" height="64" rx="8" class="s-safe"/><text x="764" y="76" text-anchor="middle" class="t-b">weiter</text>
+        <line x1="237" y1="104" x2="237" y2="150" class="s-line" marker-end="url(#b1)"/>
+        <line x1="429" y1="104" x2="429" y2="150" class="s-line" marker-end="url(#b1)"/>
+        <line x1="621" y1="104" x2="621" y2="150" class="s-line" marker-end="url(#b1)"/>
+        <text x="250" y="132" class="t-sm s-muted">nein</text><text x="442" y="132" class="t-sm s-muted">nein</text><text x="634" y="132" class="t-sm s-muted">nein</text>
+        <rect x="162" y="152" width="534" height="44" rx="8" class="s-box"/><text x="429" y="179" text-anchor="middle" class="t-b">Rückfallstrategie: langsamer, anhalten, an den Menschen übergeben</text>
+      </svg>
+      </div>
+      <figcaption>Drei Prüfungen im Betrieb, in der Reihenfolge der Vorlesung: Erst die Frage, ob das System überhaupt noch in seiner Betriebsdomäne ist, dann die Unsicherheit der Vorhersage, dann der Blick nach vorn. Jedes „nein“ führt zur Rückfallstrategie. Eigene Grafik.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel ist <a href="https://www.youtube.com/watch?v=uDaHF-rIXb0&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 15 auf YouTube</b></a>, zugleich die letzte Stoffvorlesung des Kurses. Dazu zwei Gastvorlesungen, die den Bogen in die Praxis schlagen: <a href="https://www.youtube.com/watch?v=v6edojW2vJI&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 16</b></a> mit Anthony Corso (Terra AI, Mitautor des Buchs) und <a href="https://www.youtube.com/watch?v=OU67A1tyfmc&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 17</b></a> mit Somil Bansal (Stanford), dessen Erreichbarkeitsanalyse die Brücke zu Teil II ist. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="uDaHF-rIXb0"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 15 im Überblick<span class="oneline">„Runtime Monitoring“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=65s" data-v="uDaHF-rIXb0" data-t="65"><span class="t">1:05</span></a><span><b>Zwei Fehlschläge aus der Praxis.</b> Ein Waymo fährt in einen Brunnen, ein Tesla hält einen Lastwagen voller Ampeln für eine Reihe echter Ampeln. Beides sind Situationen, die vor dem Einsatz niemand aufgeschrieben hat.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=210s" data-v="uDaHF-rIXb0" data-t="210"><span class="t">3:30</span></a><span><b>Die Antwort auf die Dauerfrage.</b> Seit der zweiten Vorlesung hieß es, man müsse alle Szenarien erfassen und könne es nicht. Die Antwort war immer dieselbe: Laufzeitüberwachung, also im Betrieb erkennen, dass man etwas Ungeprüftes erlebt, und dann eine Rückfallstrategie fahren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=323s" data-v="uDaHF-rIXb0" data-t="323"><span class="t">5:23</span></a><span><b>Was die ODD ist.</b> Die Betriebsdomäne ist die Menge der Bedingungen, für die das System entworfen und geprüft wurde. ODD-Überwachung wird in der Vorlesung mit der Erkennung von Verteilungsverschiebung gleichgesetzt: Sieht die Eingabe aus wie die Daten, die wir kannten?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=813s" data-v="uDaHF-rIXb0" data-t="813"><span class="t">13:33</span></a><span><b>Nächste Nachbarn.</b> Am Beispiel der kontinuierlichen Welt werden Zustände aus Rollouts gesammelt. Ein neuer Zustand ist drin, wenn sein nächster Nachbar näher als eine Schwelle liegt. In der Demo wird die Schwelle gesenkt und der Monitor vorsichtiger; mehrere Nachbarn <span class="m">k</span> entschärfen einzelne Ausreißer in den Daten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=989s" data-v="uDaHF-rIXb0" data-t="989"><span class="t">16:29</span></a><span><b>Nachteile.</b> Schwelle und <span class="m">k</span> muss man einstellen, der ganze Datensatz muss im Speicher bleiben, und in hohen Dimensionen wird die Suche langsam. Abhilfe sind Baumstrukturen; Clusterzentren statt aller Punkte sparen Speicher, kosten aber Genauigkeit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=1290s" data-v="uDaHF-rIXb0" data-t="1290"><span class="t">21:30</span></a><span><b>Hüllen und Dichteschwellen.</b> Eine konvexe Hülle um die Daten ist schnell zu prüfen, schließt aber Löcher ein; Hüllen um Cluster helfen. Alternativ passt man eine Verteilung an und zieht eine Dichteschwelle: Gaußverteilung oder Mischung, die Schwelle tauscht Abdeckung gegen Vorsicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=1637s" data-v="uDaHF-rIXb0" data-t="1637"><span class="t">27:17</span></a><span><b>Bilder und hohe Dimensionen.</b> Ein 64 × 64-Bild hat 4096 Dimensionen. Dort verliert der Abstand seine Bedeutung, Dichten lassen sich schlecht schätzen. Ein Autoencoder drückt das Bild auf zwei Merkmale, und ein überbelichtetes Bild landet erkennbar außerhalb.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=1891s" data-v="uDaHF-rIXb0" data-t="1891"><span class="t">31:31</span></a><span><b>Feature-Kollaps.</b> Dunkle Bilder fallen im Merkmalsraum mitten in die Daten, obwohl sie fremd sind: Das gelernte Merkmal hat weggeworfen, was sie unterscheidet. Ein ODD-Monitor im Merkmalsraum sieht sie nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=2569s" data-v="uDaHF-rIXb0" data-t="2569"><span class="t">42:49</span></a><span><b>Aleatorisch und epistemisch.</b> Nach drei Beispielen die Zusammenfassung: Ausgabe-Unsicherheit steckt im Prozess selbst und bleibt auch mit unendlich vielen Daten; Modell-Unsicherheit kommt von fehlenden Daten und lässt sich durch mehr Daten senken.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=2745s" data-v="uDaHF-rIXb0" data-t="2745"><span class="t">45:45</span></a><span><b>Herleitung mit variabler Varianz.</b> Wie in Kapitel 2, nur dass <span class="m">σ</span> jetzt vom Eingang abhängt. Der Verlust bekommt zwei Terme: Fehlerquadrat geteilt durch Varianz und der Logarithmus der Varianz, der verhindert, dass das Modell überall riesige Varianz ansetzt. Das trainierte Modell zeigt ein <span class="m">2σ</span>-Band, das in der Datenlücke falsch schmal bleibt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=3058s" data-v="uDaHF-rIXb0" data-t="3058"><span class="t">50:58</span></a><span><b>Kalibrierung.</b> Moderne Netze sind oft übermäßig sicher. Histogramm-Binning ersetzt die Modellwahrscheinlichkeit durch den beobachteten Anteil im Fach; Temperatur-Skalierung mit <span class="m">λ</span> staucht oder spreizt die Softmax-Verteilung. In der Demo wird <span class="m">λ</span> so gewählt, dass die Log-Likelihood auf einem Kalibrierdatensatz maximal ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=3376s" data-v="uDaHF-rIXb0" data-t="3376"><span class="t">56:16</span></a><span><b>Vorhersagemengen.</b> Statt „2 Meter zur Wand“ ein Bereich, der den wahren Wert mit Abdeckung <span class="m">c</span> enthält. Das setzt ein kalibriertes Modell voraus; konforme Vorhersage liefert die Garantie ohne diese Annahme, wird aus Zeitgründen aber nur angerissen und steht im Buch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=3765s" data-v="uDaHF-rIXb0" data-t="3765"><span class="t">1:02:45</span></a><span><b>Ensembles.</b> Die bayesianische Mittelung über alle Modelle ist unlösbar, MCMC zu teuer. Stattdessen trainiert man mehrere Netze mit verschiedenen Startwerten und mittelt. Wo Daten sind, stimmen sie überein; wo keine sind, streuen sie, und das ist die Modell-Unsicherheit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=4051s" data-v="uDaHF-rIXb0" data-t="4051"><span class="t">1:07:31</span></a><span><b>Die Ensemble-Falle.</b> Landen alle Mitglieder im selben Minimum, sind sie sich einig und gemeinsam falsch. Ein Ensemble misst nur Modell-Unsicherheit, wenn seine Mitglieder verschieden genug sind.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=4107s" data-v="uDaHF-rIXb0" data-t="4107"><span class="t">1:08:27</span></a><span><b>Reihenfolge im Einsatz.</b> Zuerst ODD-Prüfung, dann Unsicherheit, dann Fehlerüberwachung: Wer die Bedingungen für einen Fehler erkennt, kann vorher eingreifen. Beispiele sind Abstandsregeln, Erreichbarkeit online und Fehlerwahrscheinlichkeiten aus Rollouts.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=uDaHF-rIXb0&t=4177s" data-v="uDaHF-rIXb0" data-t="4177"><span class="t">1:09:37</span></a><span><b>Online-Validierung aus der Tabelle.</b> Rollouts im Betrieb sind zu langsam. Also rechnet man die Fehlerwahrscheinlichkeit offline für ein Gitter von Zuständen aus und schlägt im Betrieb nach, bei Bedarf in ein kleines Netz komprimiert. Danach die Kursbilanz: Schweizer Käse, kein Wundermittel.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 16 im Überblick<span class="oneline">Gastvorlesung Anthony Corso: adaptives Stresstesten in der Praxis, 8 Zeitmarken. Die ersten elf Minuten schließen Vorlesung 14 ab.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=702s" data-v="v6edojW2vJI" data-t="702"><span class="t">11:42</span></a><span><b>Der Gast.</b> Anthony Corso, Mitautor des Buchs und Gründer von Terra AI, übernimmt. Sein Thema ist, wie man Falsifikation vom Spielzeug auf echte Systeme bringt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=992s" data-v="v6edojW2vJI" data-t="992"><span class="t">16:32</span></a><span><b>Warum Validierung so hart ist.</b> Der Uber-Unfall 2018 und Teslas Ampel-Lastwagen als Mahnung, dazu die Größenordnung: Fehlerraten um 10⁻⁹ pro Begegnung und hundert Milliarden Simulationen für ACAS-X.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=1218s" data-v="v6edojW2vJI" data-t="1218"><span class="t">20:18</span></a><span><b>Adaptives Stresstesten.</b> Falsifikation als Suche nach dem wahrscheinlichsten Fehler: Die Störungen sind die Aktionen, ein Baumsuchverfahren wählt sie so, dass der Fehler möglichst plausibel bleibt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=1648s" data-v="v6edojW2vJI" data-t="1648"><span class="t">27:28</span></a><span><b>Wer trägt die Schuld?</b> Der Fußgänger, der in ein stehendes Auto rennt, ist ein gefundener Fehler, aber kein Fehler des Fahrzeugs. Das Ziel muss Verantwortung berücksichtigen, sonst findet die Suche nur Unvermeidbares.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=2394s" data-v="v6edojW2vJI" data-t="2394"><span class="t">39:54</span></a><span><b>TaxiNet und Pixelrauschen.</b> Für die Kamera-Rollsteuerung wird je Bild das schlimmste Rauschen per Netzverifikation bestimmt, die Suche kombiniert das über die Zeit. Bei 2 % Rauschen kein Fehler, bei 3 % Fehler.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=2910s" data-v="v6edojW2vJI" data-t="2910"><span class="t">48:30</span></a><span><b>Wann hört man auf zu suchen?</b> Es gibt kein Kriterium, nur wachsendes Vertrauen. ACAS-X brauchte sieben bis acht Jahre Prüfung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=3000s" data-v="v6edojW2vJI" data-t="3000"><span class="t">50:00</span></a><span><b>Was man mit dem Ergebnis macht.</b> Aus „bei 3 % Rauschen versagt es“ wird eine Anforderung an den Sensor und zugleich eine Bedingung, die ein Monitor im Betrieb prüfen kann.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=v6edojW2vJI&t=3549s" data-v="v6edojW2vJI" data-t="3549"><span class="t">59:09</span></a><span><b>Sicherheit ist ganzheitlich.</b> Stresstesten ist ein Baustein neben Design, Überwachung und Betrieb. Danach ein Ausblick auf Terra AI, wo dieselben Werkzeuge Entscheidungen unter der Erdoberfläche absichern.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 17 im Überblick<span class="oneline">Gastvorlesung Somil Bansal: Erreichbarkeit für gelernte, bildbasierte Regler, 8 Zeitmarken. Der direkte Anschluss an Teil II.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=174s" data-v="OU67A1tyfmc" data-t="174"><span class="t">2:54</span></a><span><b>Drei Stufen.</b> Sicherheit beim Training, Anpassung an Verteilungsverschiebung im Einsatz und Stresstests vor dem Einsatz. Die Vorlesung zeigt vor allem die dritte und die zweite.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=459s" data-v="OU67A1tyfmc" data-t="459"><span class="t">7:39</span></a><span><b>Erreichbarkeit in zehn Minuten.</b> Fehlermenge, rückwärts erreichbare Menge und Wertfunktion am Quadrokopter zwischen Decke und Boden. Die Schwerkraft macht die Menge unsymmetrisch; der sichere Regler folgt dem Gradienten der Wertfunktion.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=1132s" data-v="OU67A1tyfmc" data-t="1132"><span class="t">18:52</span></a><span><b>TaxiNet verwechselt Markierungen.</b> Steckt man den gelernten Regler in die Erreichbarkeitsrechnung, fallen Bilder heraus, bei denen eine Randmarkierung für die Mittellinie gehalten wird.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=1250s" data-v="OU67A1tyfmc" data-t="1250"><span class="t">20:50</span></a><span><b>Nicht jeder Wahrnehmungsfehler zählt.</b> Die Analyse arbeitet auf Systemebene: Ein Fehler der Kamera ist nur dann ein Fehler, wenn er das Flugzeug von der Bahn bringt. Komponentenweise Prüfung wäre zu streng.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=1466s" data-v="OU67A1tyfmc" data-t="1466"><span class="t">24:26</span></a><span><b>Die Fehlermenge wandert mit der Tageszeit.</b> Nachts verschwindet die Markierungsverwechslung, dafür kommen andere Fehler. Die ODD ist nicht ein Zustand, sondern Zustand plus Bedingung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=1772s" data-v="OU67A1tyfmc" data-t="1772"><span class="t">29:32</span></a><span><b>Vom Fehlerbild zum Monitor.</b> Aus den gefundenen Fehlerbildern wird ein Anomaliedetektor trainiert, der im Betrieb die Rückfallstrategie auslöst: langsamer werden. Gezieltes Nachtrainieren verkleinert die Fehlermenge.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=2188s" data-v="OU67A1tyfmc" data-t="2188"><span class="t">36:28</span></a><span><b>Keine monotone Verbesserung.</b> Nachtrainieren hat an anderer Stelle neue Fehler erzeugt. Jede neue Version braucht die ganze Prüfung erneut.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=OU67A1tyfmc&t=3472s" data-v="OU67A1tyfmc" data-t="3472"><span class="t">57:52</span></a><span><b>Anomalie ist nicht gleich außerhalb der ODD.</b> Auf Nachfrage: Ein Detektor für bekannte Fehlerbilder und ein Detektor für Fremdes sind zwei verschiedene Dinge, man braucht beide. Unsicherheit durch die ganze Kette zu tragen, bleibt wenig erforscht.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 12, Seiten 323 bis 356. Konforme Vorhersage (12.2.3) wird in der Vorlesung nur erwähnt und steht hier ausführlich; die Gastvorlesungen haben kein Buchkapitel.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/18-runtime-monitoring/index.html"><a href="folien/lectures/18-runtime-monitoring/index.html">Lecture 16 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 16 „Runtime Monitoring“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/18-runtime-monitoring/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum im Betrieb überwachen?<span class="oneline">Die Lücke jeder Offline-Validierung, und was ein Monitor leisten muss.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alles bisher im Kurs lief vor dem Einsatz: Modell bauen, Spezifikation schreiben, Fehler suchen, Wahrscheinlichkeiten schätzen, Erreichbarkeit rechnen. Jede dieser Aussagen gilt nur für die Situationen, die im Modell stecken. Ein Waymo, der in einen Brunnen fährt, oder ein Tesla, der einen Lastwagen voller Ampeln für eine Kreuzung hält, zeigt die Lücke: Die Welt liefert Fälle, die niemand aufgeschrieben hat. <b>Laufzeitüberwachung</b> <span class="en">(runtime monitoring)</span> schließt die Lücke nicht, sie macht sie sichtbar. Ein Monitor läuft neben dem System, erkennt eine gefährliche oder ungeprüfte Lage und übergibt an eine <b>Rückfallstrategie</b> <span class="en">(fallback strategy)</span>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Bin ich noch in der ODD?</h4><p>Sieht die Eingabe aus wie das, wofür das System gebaut und geprüft wurde? Abschnitt 2.</p></div>
+          <div class="tile"><h4>Wie sicher bin ich?</h4><p>Wie breit ist die Vorhersage, und darf man der Breite trauen? Abschnitte 3 bis 5.</p></div>
+          <div class="tile"><h4>Ist ein Fehler nah?</h4><p>Führt der aktuelle Zustand mit nennenswerter Wahrscheinlichkeit in die Fehlermenge? Abschnitt 6.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Was ein Monitor leisten muss</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Monitor ist ein Klassifikator mit zwei Fehlerarten, und beide kosten. Ein <b>Fehlalarm</b> <span class="en">(false alarm)</span> stoppt ein System, das gerade gut funktioniert; zu viele davon, und der Betreiber schaltet den Monitor ab. Ein <b>verpasster Fall</b> <span class="en">(missed detection)</span> lässt das System in der ungeprüften Lage weiterlaufen. Jede Schwelle im Kapitel, ob Abstand <span class="m">γ</span>, Dichte oder Varianz, verschiebt nur das Verhältnis der beiden.</p>
+            <p>Drei Dinge gehören deshalb zu jedem Monitor, nicht nur die Regel selbst:</p>
+            <ol>
+              <li><b>Eine Rückfallstrategie, die selbst sicher ist.</b> Anhalten ist auf dem Parkplatz sicher, auf der Autobahn nicht. Beim Humanoiden ist „einfrieren“ nur sicher, wenn er gerade stabil steht.</li>
+              <li><b>Ein Zeitbudget.</b> Zwischen Erkennen und Wirkung vergehen Messtakt, Rechenzeit und Bremsweg. Der Monitor muss so früh warnen, dass die Rückfallstrategie noch greift (Labor in Abschnitt 6).</li>
+              <li><b>Eine Fehlalarmrate, die der Betrieb aushält.</b> Sie wird vor dem Einsatz gemessen, auf Daten, die der Monitor nicht kennt.</li>
+            </ol>
+            <div class="note def"><b class="h">Die Reihenfolge der Vorlesung</b><p>Erst ODD-Prüfung, dann Unsicherheit, dann Fehlerüberwachung. Die Logik: Wer außerhalb der ODD ist, dessen Unsicherheitsschätzung taugt schon nichts mehr; wer innerhalb ist, kann seiner Unsicherheit trauen und nach vorn schauen.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · ODD-Überwachung<span class="oneline">Liegt die Eingabe noch in der Betriebsdomäne? Vier Monitore, und was in hohen Dimensionen schiefgeht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die <b>Betriebsdomäne</b> <span class="en">(operational design domain, ODD)</span> ist die Menge der Bedingungen, für die das System entworfen und validiert wurde. Der einfachste Monitor ist eine Liste von Hand: Tageslicht, kein Schnee, Geschwindigkeit unter 50 Kilometer pro Stunde. Das funktioniert nur, wenn man die Bedingungen benennen und messen kann. Der <b>datengetriebene</b> Weg nimmt stattdessen die Daten, mit denen das System gebaut und geprüft wurde, als Beschreibung der ODD: Ein neuer Punkt ist drin, wenn er aussieht wie diese Daten. Das Buch zeigt vier Varianten an Zuständen aus Rollouts der kontinuierlichen Welt.</p>
+        <figure class="book"><img src="bilder/buch/fig-12-1.svg" alt="Eine Checkliste mit vier Bedingungen, drei davon mit Haken, eine mit Kreuz" loading="lazy" style="max-width:250px"><figcaption><b>Abbildung 12.1</b> aus dem Buch: Die handgemachte ODD-Prüfung ist eine Checkliste. Sobald eine Bedingung nicht erfüllt ist, gilt das System als außerhalb seiner Domäne. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-12-2.svg" alt="Eine Punktwolke aus Zuständen der kontinuierlichen Welt, dicht in der Mitte, dünn am Rand" loading="lazy" style="max-width:200px"><figcaption><b>Abbildung 12.2</b> aus dem Buch: Zustände aus Rollouts, die das Nominalverhalten abdecken. Diese Wolke ist die datengetriebene ODD, alle folgenden Monitore bauen auf ihr auf. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Nächste Nachbarn: Abstand als Urteil</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Monitor speichert alle ODD-Punkte. Für eine neue Eingabe <span class="m">x</span> sucht er den k-ten nächsten Punkt und vergleicht den Abstand mit einer Schwelle <span class="m">γ</span>:</p>
+            <span class="eq">x in ODD ⇔ d<sub>k</sub>(x) ≤ γ</span>
+            <p>Ein kleines <span class="m">γ</span> macht den Monitor streng: Alles zwischen den Datenpunkten gilt als fremd, Fehlalarme häufen sich. Ein großes <span class="m">γ</span> macht ihn großzügig und lässt echte Ausreißer durch. <span class="m">k &gt; 1</span> entschärft einzelne verirrte Datenpunkte, denn ein Ausreißer in den Daten zieht sonst eine ganze Kugel von „drin“ um sich.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-3.svg" alt="Drei Punktwolken mit Flächen um die Daten, die mit wachsender Schwelle 0,1 über 0,3 bis 0,5 größer werden" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 12.3</b> aus dem Buch: Die Fläche, die der Nächster-Nachbar-Monitor als ODD akzeptiert, für <span class="m">γ = 0,1</span>, 0,3 und 0,5. Links ist die Fläche löchrig, rechts schluckt sie den Rand. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-12-4.svg" alt="Drei Punktwolken mit akzeptierter Fläche für k gleich 1, 2 und 5; mit größerem k verschwinden kleine Inseln um einzelne Punkte" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 12.4</b> aus dem Buch: Mehr Nachbarn, weniger Inseln. Mit <span class="m">k = 5</span> zählt ein Punkt nur als drin, wenn fünf Datenpunkte in Reichweite liegen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <pre>KNNMonitor(x; Daten D, k, γ):
+  d ← Abstände von x zu allen Punkten in D, aufsteigend sortiert
+  return d[k] ≤ γ</pre>
+            <p>Nachteile: zwei Stellgrößen, der ganze Datensatz im Speicher, und in hohen Dimensionen eine teure Suche. Baumstrukturen beschleunigen die Suche, <b>Clusterzentren</b> statt aller Punkte sparen Speicher, auf Kosten der Genauigkeit.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Hüllen, Dichten und Klassifikatoren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Konvexe Hülle.</b> Man legt das kleinste konvexe Polytop um die Daten und prüft, ob <span class="m">x</span> drin liegt. Das ist schnell und speicherarm, schließt aber jedes Loch in den Daten mit ein. Eine nicht konvexe ODD, etwa ein Ring, wird zur Scheibe. Abhilfe: erst clustern, dann eine Hülle pro Cluster, die ODD ist die Vereinigung.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-6.svg" alt="Die Punktwolke mit einem konvexen Vieleck darum, das auch leere Bereiche einschließt" loading="lazy" style="max-width:200px"><figcaption><b>Abbildung 12.6</b> aus dem Buch: Die konvexe Hülle der ODD-Daten. Innen liegende leere Flächen zählen als drin. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-12-7.svg" alt="Drei Bilder mit 2, 3 und 5 Clustern, jeder Cluster mit eigener konvexer Hülle" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 12.7</b> aus dem Buch: Hüllen um 2, 3 und 5 Cluster. Mit mehr Clustern folgt die Vereinigung der Form der Daten enger. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Dichteschwelle.</b> Man passt eine Verteilung <span class="m">p(x)</span> an die Daten an und akzeptiert die Superniveau-Menge:</p>
+            <span class="eq">x in ODD ⇔ p(x) ≥ γ</span>
+            <p>Eine einzelne Gaußverteilung ergibt eine Ellipse; eine Mischung folgt der Form besser. Die Schwelle <span class="m">γ</span> tauscht wieder Abdeckung gegen Vorsicht.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-8.svg" alt="Zwei Reihen: oben eine Gaußverteilung über den Daten mit elliptischer Akzeptanzfläche, unten eine Mischverteilung mit mehrteiliger Fläche" loading="lazy" style="max-width:540px"><figcaption><b>Abbildung 12.8</b> aus dem Buch: Dichteschwelle mit einer Gaußverteilung (oben) und einer Gauß-Mischung (unten). Die Mischung passt sich den Daten an, die einzelne Gaußverteilung nicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Klassifikator.</b> Hat man auch Beispiele von außerhalb, trainiert man einen Klassifikator „drin oder draußen“ und nimmt seine Superniveau-Menge. Das ist der stärkste Monitor, braucht aber genau das, was man meist nicht hat: Daten aus Situationen, die man nicht vorhergesehen hat.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-9.svg" alt="Drei Bilder: ODD-Daten und Fremddaten, die gelernte Klassifikatorfläche, die Akzeptanzfläche bei einer Schwelle" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 12.9</b> aus dem Buch: Ein Klassifikator, trainiert auf ODD-Daten und Daten von außerhalb, und seine Akzeptanzfläche. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Hohe Dimensionen und Feature-Kollaps</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Graubild mit 64 × 64 Pixeln ist ein Punkt in 4096 Dimensionen. Dort verlieren Abstände ihre Aussagekraft, weil fast alle Punkte ähnlich weit voneinander entfernt sind, und eine Dichte lässt sich aus endlich vielen Bildern nicht schätzen. Der Ausweg ist, die Eingabe erst auf wenige <b>Merkmale</b> <span class="en">(features)</span> zu drücken, etwa mit einem Autoencoder, und dort einen der vier Monitore zu betreiben.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-10.svg" alt="Bilder einer Landebahn werden auf zwei Merkmale projiziert und bilden eine Wolke; ein überbelichtetes Bild liegt weit außerhalb" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 12.10</b> aus dem Buch: Landebahnbilder, auf zwei gelernte Merkmale projiziert. Das überbelichtete Bild fällt im Merkmalsraum sichtbar heraus. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Die Falle heißt <b>Feature-Kollaps</b> <span class="en">(feature collapse)</span>: Das Merkmal wurde gelernt, um die Aufgabe zu lösen, nicht um Fremdes zu erkennen. Was für die Aufgabe egal ist, wirft es weg. Ein dunkles Bild, das das Netz nie gesehen hat, kann im Merkmalsraum mitten in den Daten landen. Der Monitor sieht dann nichts, obwohl die Eingabe fremd ist.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-11.svg" alt="Derselbe Merkmalsraum, jetzt landen dunkle Bilder mitten in der Wolke der normalen Bilder" loading="lazy" style="max-width:520px"><figcaption><b>Abbildung 12.11</b> aus dem Buch: Feature-Kollaps. Zu dunkle Bilder werden auf dieselben Merkmale abgebildet wie normale, der Monitor kann sie nicht unterscheiden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <h4>Labor: Nächste-Nachbarn-Monitor unter Verschiebung</h4>
+        <div class="lab" id="ood">
+          <div class="controls">
+            <label for="ood-shift">Verschiebung der Testdaten = <output id="ood-shift-out">2,0</output><input id="ood-shift" type="range" min="0" max="4" step="0.1" value="2"></label>
+            <label for="ood-gamma">Schwelle <span class="m">γ</span> = <output id="ood-gamma-out">0,8</output><input id="ood-gamma" type="range" min="0.2" max="2" step="0.1" value="0.8"></label>
+            <label for="ood-k">Nachbarn <span class="m">k</span> = <output id="ood-k-out">1</output><input id="ood-k" type="range" min="1" max="5" step="1" value="1"></label>
+            <button type="button" id="ood-again">Neu würfeln</button>
+          </div>
+          <div class="fig"><svg id="ood-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="ODD-Daten mit Akzeptanzfläche, dazu Testpunkte aus der ODD und verschobene Ausreißer"></svg></div>
+          <div class="readout">
+            <div><b id="ood-fa">0</b><span>Fehlalarme (von 30 ODD-Punkten)</span></div>
+            <div><b id="ood-miss">0</b><span>verpasste Ausreißer (von 30)</span></div>
+            <div><b id="ood-area">0 %</b><span>Fläche, die als ODD gilt</span></div>
+          </div>
+          <p id="ood-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Die graue Fläche ist, was der Monitor als drin akzeptiert; sie wächst mit <span class="m">γ</span> und schrumpft mit <span class="m">k</span>. Die Kreuze sind Testpunkte aus der ODD, die Rauten verschobene Ausreißer; rot sind die Fehlurteile. Bei kleiner Verschiebung lassen sich die beiden Fehler mit keiner Schwelle trennen, weil die Ausreißer in den Daten liegen. Bei großer Verschiebung gibt es ein Fenster für <span class="m">γ</span>, in dem beide Zahlen null sind, und „Neu würfeln“ zeigt, wie breit das Fenster wirklich ist.</p>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Ausgabe-Unsicherheit und Kalibrierung<span class="oneline">Das Modell sagt, wie sicher es ist. Ob man das glauben darf, ist eine zweite Frage.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Unsicherheit hat zwei Quellen, und ein Monitor muss sie auseinanderhalten. <b>Ausgabe-Unsicherheit</b> <span class="en">(output uncertainty, aleatoric)</span> steckt im Prozess: Ein verrauschter Sensor liefert bei gleichem Zustand verschiedene Werte, und auch mit unendlich vielen Daten bleibt das so. <b>Modell-Unsicherheit</b> <span class="en">(model uncertainty, epistemic)</span> kommt daher, dass das Modell dort raten muss, wo es keine Daten gab; mehr Daten verkleinern sie. Dieser Abschnitt behandelt die erste, Abschnitt 5 die zweite.</p>
+        <figure class="book"><img src="bilder/buch/fig-12-12.svg" alt="Zwei Diagramme: links breit streuende Daten um eine Kurve, rechts eine Datenlücke, in der mehrere mögliche Kurven auseinanderlaufen" loading="lazy" style="max-width:580px"><figcaption><b>Abbildung 12.12</b> aus dem Buch: Links Ausgabe-Unsicherheit, die Daten streuen um den Trend. Rechts Modell-Unsicherheit, in der Lücke passen viele Modelle zu den Daten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Regression: die Varianz mitlernen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>In Kapitel 2 hatte die bedingte Gaußverteilung eine feste Varianz. Jetzt hängt auch sie von der Eingabe ab: Das Netz gibt <span class="m">μ<sub>θ</sub>(x)</span> und <span class="m">σ<sub>θ</sub>(x)</span> aus. Maximum Likelihood liefert den Verlust</p>
+            <span class="eq">θ̂ = argmin<sub>θ</sub> Σ<sub>i</sub> [ (y<sub>i</sub> − μ<sub>θ</sub>(x<sub>i</sub>))² / σ<sub>θ</sub>²(x<sub>i</sub>) + log σ<sub>θ</sub>²(x<sub>i</sub>) ]</span>
+            <p>Der erste Term belohnt hohe Varianz dort, wo der Fehler groß ist. Der zweite verhindert, dass das Modell einfach überall riesige Varianz ansetzt. Mit konstantem <span class="m">σ</span> fällt der zweite Term weg und der erste wird zu den kleinsten Quadraten aus Kapitel 2.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-12/folie-048.webp" alt="Folie mit dem Verlust aus zwei Termen und den Anmerkungen: Varianz hoch, wo der Fehlerquadrat groß ist, und Varianz klein halten" loading="lazy"><figcaption><b>Folie 48</b>: Der Verlust mit variabler Varianz und die beiden Kräfte darin. <span class="src">Quelle: Lecture 16 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-12-13.svg" alt="Daten mit einem gelernten Mittelwert und einem Band, das in Bereichen mit starker Streuung breiter wird" loading="lazy" style="max-width:580px"><figcaption><b>Abbildung 12.13</b> aus dem Buch: Das gelernte Modell mit <span class="m">2σ</span>-Band. Wo die Daten streuen, wird das Band breit; in der Datenlücke bleibt es falsch schmal, denn Ausgabe-Unsicherheit misst keine fehlenden Daten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Klassifikation: Softmax und Entropie</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bei diskreten Ausgaben liefert das Netz Werte <span class="m">y<sub>i</sub></span> je Klasse, die Softmax-Funktion macht daraus Wahrscheinlichkeiten, und die Entropie misst, wie unentschieden die Verteilung ist:</p>
+            <span class="eq">p<sub>i</sub> = exp(y<sub>i</sub>) / Σ<sub>j</sub> exp(y<sub>j</sub>)</span>
+            <span class="eq">H(p) = − Σ<sub>i</sub> p<sub>i</sub> log p<sub>i</sub></span>
+            <p>Beispiel mit vier Aktionen, nachgerechnet:</p>
+            <ul>
+              <li><span class="m">p = (0,4, 0,3, 0,2, 0,1)</span> ergibt <span class="m m-wrap">H = 0,37 + 0,36 + 0,32 + 0,23 = 1,28</span> nat.</li>
+              <li>Das Maximum bei vier Klassen ist <span class="m">log(4) = 1,39</span> nat, das Modell ist also fast maximal unsicher.</li>
+              <li><span class="m">p = (0,97, 0,01, 0,01, 0,01)</span> ergibt <span class="m">H = 0,17</span> nat.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/fig-12-14.svg" alt="Entropie einer Zweiklassenverteilung als Bogen über der Wahrscheinlichkeit der ersten Klasse, Maximum bei 0,5" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 12.14</b> aus dem Buch: Entropie bei zwei Klassen. Bei <span class="m">p = 0,5</span> ist sie maximal, an den Rändern null. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Kalibrierung: darf man der Zahl trauen?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Modell ist <b>kalibriert</b> <span class="en">(calibrated)</span>, wenn von allen Vorhersagen mit „70 % sicher“ tatsächlich 70 % stimmen. Moderne Netze sind oft übermäßig sicher: Ihre 90 % treffen in 70 % der Fälle. Das Kalibrierungsdiagramm aus Kapitel 2 zeigt das als Kurve unter der Diagonale. Kalibrierung ist nicht Genauigkeit: Ein Modell, das bei jeder Eingabe 50 % sagt und in der Hälfte der Fälle richtig liegt, ist perfekt kalibriert und nutzlos.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-15.svg" alt="Kalibrierungsdiagramm mit Diagonale und einer Kurve, die darunter liegt" loading="lazy" style="max-width:270px"><figcaption><b>Abbildung 12.15</b> aus dem Buch: Kalibrierungsdiagramm eines übermäßig sicheren Modells. Die Kurve liegt unter der Diagonale: Die vorhergesagte Sicherheit ist höher als die beobachtete Trefferquote. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Zwei Reparaturen, beide mit einem <b>Kalibrierdatensatz</b> <span class="en">(calibration set)</span>, der nicht zum Training gehörte:</p>
+            <p><b>Histogramm-Binning.</b> Man teilt die Vorhersagen in Fächer und ersetzt jede Vorhersage durch die Trefferquote ihres Fachs. Beispiel 12.2 des Buchs:</p>
+            <ul>
+              <li>Im Fach 0,5 bis 0,6 liegen die Kalibrierfälle; davon waren 73 % richtig.</li>
+              <li>Eine neue Vorhersage mit <span class="m">p = 0,52</span> fällt in dieses Fach und wird zu <span class="m">p̂ = 0,73</span>.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/bsp-12-2.svg" alt="Kalibrierdaten in Fächern, pro Fach die beobachtete Trefferquote, daraus die korrigierte Wahrscheinlichkeit" loading="lazy" style="max-width:700px"><figcaption><b>Beispiel 12.2</b> aus dem Buch: Histogramm-Binning. Jedes Fach bekommt die Trefferquote seiner Kalibrierfälle als neue Wahrscheinlichkeit. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Temperatur-Skalierung.</b> Ein einziger Parameter <span class="m">λ</span> staucht oder spreizt die Softmax-Verteilung:</p>
+            <span class="eq">p<sub>i</sub> = exp(λ y<sub>i</sub>) / Σ<sub>j</sub> exp(λ y<sub>j</sub>)</span>
+            <p>Mit <span class="m">λ → 0</span> wird alles gleich wahrscheinlich, mit <span class="m">λ → ∞</span> bekommt die größte Klasse alles. Man wählt das <span class="m">λ</span>, das die Log-Likelihood auf dem Kalibrierdatensatz maximiert. Ein übermäßig sicheres Modell braucht <span class="m">λ &lt; 1</span>. Nachgerechnet an der Verteilung von oben:</p>
+            <ul>
+              <li><span class="m">λ = 1</span>: (0,40, 0,30, 0,20, 0,10).</li>
+              <li><span class="m">λ = 0,5</span>: (0,33, 0,28, 0,23, 0,16), flacher.</li>
+              <li><span class="m">λ = 2</span>: (0,53, 0,30, 0,13, 0,03), spitzer.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-12/folie-056.webp" alt="Folie mit der Softmax-Formel mit Präzision λ und drei Balkendiagrammen für λ gleich 0, 1 und unendlich" loading="lazy"><figcaption><b>Folie 56</b>: Softmax mit Präzision <span class="m">λ</span>. Links flach, rechts nur noch die größte Klasse; dazwischen sucht man das <span class="m">λ</span> mit der besten Log-Likelihood auf dem Kalibrierdatensatz. <span class="src">Quelle: Lecture 16 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-12-16.svg" alt="Links die negative Log-Likelihood über λ mit Minimum unter 1, rechts das Kalibrierungsdiagramm vor und nach der Skalierung" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 12.16</b> aus dem Buch: Die negative Log-Likelihood auf dem Kalibrierdatensatz über <span class="m">λ</span> und das Kalibrierungsdiagramm nach der Korrektur, jetzt nahe an der Diagonale. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Vorhersagemengen und konforme Vorhersage<span class="oneline">Ein Bereich statt einer Zahl, mit einer Garantie, die genau so weit reicht wie ihre Annahme.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Monitor will nicht „2 Meter zur Wand“, sondern „zwischen 1,6 und 2,4 Meter, mit 95 %“. Eine <b>Vorhersagemenge</b> <span class="en">(prediction set)</span> mit <b>Abdeckung</b> <span class="en">(coverage)</span> <span class="m">c</span> enthält den wahren Wert in einem Anteil <span class="m">c</span> der Fälle. Aus einer kalibrierten Verteilung kann man sie direkt ablesen: bei der Gaußverteilung <span class="m">μ ± 1,96σ</span> für 95 %, bei Klassen die wahrscheinlichsten Klassen, bis die Summe <span class="m">c</span> erreicht. Ist das Modell nicht kalibriert, ist die Menge zu schmal, und genau hier setzt die <b>konforme Vorhersage</b> <span class="en">(conformal prediction)</span> an: Sie bestimmt die Breite nicht aus dem Modell, sondern aus Kalibrierdaten.</p>
+        <figure class="book"><img src="bilder/buch/fig-12-17.svg" alt="Links eine Gaußkurve mit markiertem Mittelbereich, rechts ein Balkendiagramm über Klassen, bei dem die höchsten Balken hervorgehoben sind" loading="lazy" style="max-width:630px"><figcaption><b>Abbildung 12.17</b> aus dem Buch: Vorhersagemengen für eine kontinuierliche und eine diskrete Ausgabe. Beide Male werden die wahrscheinlichsten Werte gesammelt, bis die Abdeckung erreicht ist. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Das Rezept in drei Schritten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ol>
+              <li><b>Score festlegen.</b> Eine Funktion <span class="m">s(x, y)</span>, die groß ist, wenn <span class="m">y</span> zur Vorhersage des Modells schlecht passt. Bei der Gaußverteilung <span class="m">s = |y − μ(x)| / σ(x)</span>; bei Klassen die Summe der sortierten Wahrscheinlichkeiten bis einschließlich der wahren Klasse.</li>
+              <li><b>Quantil aus den Kalibrierdaten.</b> Für <span class="m">n</span> Kalibrierpaare berechnet man die Scores und nimmt das Quantil</li>
+            </ol>
+            <span class="eq">q = ⌈(n + 1) c⌉ / n -Quantil der Scores s<sub>1</sub>, …, s<sub>n</sub></span>
+            <ol start="3">
+              <li><b>Menge bilden.</b> Für eine neue Eingabe gehören alle <span class="m">y</span> mit <span class="m">s(x, y) ≤ q</span> zur Menge.</li>
+            </ol>
+            <p>Nachgerechnet:</p>
+            <ul>
+              <li><span class="m">n = 19</span>, <span class="m">c = 0,9</span>: ⌈20 · 0,9⌉ / 19 = 18/19, also der 18.-kleinste der 19 Scores.</li>
+              <li><span class="m">n = 9</span>, <span class="m">c = 0,9</span>: ⌈10 · 0,9⌉ / 9 = 9/9, also der größte Score. Mit wenigen Kalibrierdaten wird die Menge vorsichtshalber weit.</li>
+              <li>Gaußscher Score, kalibriertes Modell: <span class="m">q ≈ 1,96</span> für 95 %, die Menge ist <span class="m">μ ± 1,96σ</span>. Übermäßig sicheres Modell: <span class="m">q</span> deutlich über 2, die Menge wird breiter als das Modell meint.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-12/folie-068.webp" alt="Folie, Schritt 1: Softmax-Ausgaben 0,2, 0,4, 0,3, 0,1 für vier Richtungen; für 70 % Abdeckung werden unten und links gewählt" loading="lazy"><figcaption><b>Folie 68</b>: Der Score für Klassen. Sortiert nach Wahrscheinlichkeit (0,4 unten, 0,3 links, 0,2 oben, 0,1 rechts) ergibt die Summe bis zur wahren Klasse den Score; bei 0,7 ist die Menge {unten, links}. <span class="src">Quelle: Lecture 16 (S. Katz).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-12/folie-073.webp" alt="Folie mit den drei Schritten der konformen Vorhersage: Score, Quantil mit der Formel aufgerundet (n plus 1) mal c geteilt durch n, Menge" loading="lazy"><figcaption><b>Folie 73</b>: Alle drei Schritte auf einer Folie. Das Quantil bekommt den Faktor <span class="m">(n + 1)/n</span>, damit die Garantie auch bei endlich vielen Kalibrierdaten gilt. <span class="src">Quelle: Lecture 16 (S. Katz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-12-3.svg" alt="Gaußsches Modell über Daten, dazu das konforme Band, das breiter ist als das Modellband" loading="lazy" style="max-width:660px"><figcaption><b>Beispiel 12.3</b> aus dem Buch: Konformes Band für ein Regressionsmodell. Weil das Modell zu sicher war, liegt <span class="m">q</span> über 2 und das Band ist breiter als <span class="m">μ ± 2σ</span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-12-6.svg" alt="Verteilungen über Klassen für mehrere Eingaben, pro Eingabe die hervorgehobene Vorhersagemenge, mal eine Klasse, mal drei" loading="lazy" style="max-width:620px"><figcaption><b>Beispiel 12.6</b> aus dem Buch: Konforme Mengen bei Klassen. Ist das Modell sicher, hat die Menge eine Klasse; ist es unsicher, mehrere. Die Größe der Menge ist selbst ein Unsicherheitsmaß. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Was die Garantie sagt, und was nicht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Garantie lautet: Sind Kalibrierdaten und neue Eingabe <b>austauschbar</b> <span class="en">(exchangeable)</span>, also aus derselben Verteilung ohne bevorzugte Reihenfolge, dann enthält die Menge den wahren Wert mit Wahrscheinlichkeit mindestens <span class="m">c</span>. Zwei Haken:</p>
+            <p><b>Marginal, nicht bedingt.</b> Die Abdeckung gilt im Mittel über alle Eingaben, nicht für jede Teilgruppe. Beispiel 12.7 des Buchs: Der Kalibrierdatensatz hat 95 % Tagbilder und 5 % Nachtbilder. Eine Menge, die bei Tag immer trifft und bei Nacht nie, hat 95 % Abdeckung und erfüllt die Garantie für <span class="m">c = 0,95</span>. Für den Roboter, der nachts arbeitet, ist sie wertlos.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-18.svg" alt="Zwei Diagramme: links marginale Abdeckung, das Band trifft insgesamt 90 %, rechts bedingte Abdeckung je Bereich, in einem Bereich deutlich weniger" loading="lazy" style="max-width:680px"><figcaption><b>Abbildung 12.18</b> aus dem Buch: Marginale gegen bedingte Abdeckung. Das Band hält im Mittel, in einem Teilbereich aber nicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p><b>Nur unter Austauschbarkeit.</b> Verschiebt sich die Verteilung im Einsatz, neue Halle, neue Kamera, Winter statt Sommer, gilt die Garantie nicht mehr. Die konforme Menge bleibt gleich breit, die Trefferquote sinkt unbemerkt. Deshalb steht die ODD-Prüfung vor der Unsicherheitsschätzung: Sie ist die Wache für die Annahme, auf der die Garantie steht.</p>
+          </div>
+        </details>
+
+        <h4>Labor: Konforme Vorhersage mit Verschiebung</h4>
+        <div class="lab" id="conf">
+          <label class="toggle" for="conf-shift"><input type="checkbox" id="conf-shift"> Einsatzdaten verschoben (Rauschen 1,8-fach)</label>
+          <div class="controls">
+            <label for="conf-n">Kalibrierdaten <span class="m">n</span> = <output id="conf-n-out">20</output><input id="conf-n" type="range" min="5" max="200" step="5" value="20"></label>
+            <label for="conf-c">Ziel-Abdeckung <span class="m">c</span> = <output id="conf-c-out">0,90</output><input id="conf-c" type="range" min="0.5" max="0.99" step="0.01" value="0.9"></label>
+            <label for="conf-sig">Modell-<span class="m">σ</span> relativ zum wahren Rauschen = <output id="conf-sig-out">0,5</output><input id="conf-sig" type="range" min="0.3" max="2" step="0.1" value="0.5"></label>
+          </div>
+          <div class="fig"><svg id="conf-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Modellband, konformes Band und Testpunkte; Punkte außerhalb des konformen Bands sind markiert"></svg></div>
+          <div class="readout">
+            <div><b id="conf-q">0</b><span>Quantil <span class="m">q</span></span></div>
+            <div><b id="conf-cov">0 %</b><span>Abdeckung auf 400 Testpunkten</span></div>
+            <div><b id="conf-w">0</b><span>Breite konform / Breite Modell</span></div>
+          </div>
+          <p id="conf-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Das schmale Band ist, was das Modell für seine ±<span class="m">1,96σ</span> hält; das breite ist das konforme Band aus den Kalibrierdaten. Bei Modell-<span class="m">σ = 0,5</span> ist das Modell doppelt so sicher, wie es sein dürfte, und <span class="m">q</span> liegt bei etwa 4, bei Modell-<span class="m">σ = 1</span> nahe 2. Mit wenigen Kalibrierdaten springt <span class="m">q</span> und die Abdeckung liegt eher über dem Ziel. Mit dem Schalter wird das Rauschen im Einsatz größer als in der Kalibrierung: Das Band bleibt gleich, die Abdeckung fällt unter <span class="m">c</span>, und keine Zahl im Labor hätte das vorher gezeigt.</p>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Modell-Unsicherheit: Bayes und Ensembles<span class="oneline">Wo keine Daten waren, muss das Modell raten. Mehrere Modelle verraten, wo.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Modell mit gelernter Varianz ist in der Datenlücke genauso sicher wie überall sonst, denn nichts hat ihm dort widersprochen. Modell-Unsicherheit lässt sich nicht aus einem Modell ablesen. Man braucht viele Modelle, die alle zu den Daten passen, und schaut, wo sie sich widersprechen.</p>
+        <figure class="book"><img src="bilder/buch/fig-12-19.svg" alt="Daten links und rechts, in der Mitte eine Lücke, in der das gelernte Band schmal bleibt" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 12.19</b> aus dem Buch: In der Datenlücke bleibt das Band des einzelnen Modells schmal. Die gelernte Varianz sagt nichts über fehlende Daten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Bayesianische Modellmittelung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der saubere Weg ist der aus Kapitel 2: eine Posterior über die Parameter, und die Vorhersage als Mittel über alle Modelle, gewichtet mit ihrer Posterior:</p>
+            <span class="eq">p(y | x, D) = ∫ p(y | x, θ) p(θ | D) dθ</span>
+            <p>Für ein Netz mit Millionen Parametern ist das Integral nicht zu berechnen, und MCMC über die Gewichte ist zu langsam. Die Idee bleibt die Richtschnur: Wo die Posterior viele verschiedene Modelle zulässt, ist die Vorhersage breit.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-20.svg" alt="Viele Kurven, die durch dieselben Datenpunkte laufen und in der Lücke auseinanderfächern" loading="lazy" style="max-width:580px"><figcaption><b>Abbildung 12.20</b> aus dem Buch: Viele Modelle aus der Posterior. In den Daten liegen sie übereinander, in der Lücke fächern sie auf. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-12/folie-085.webp" alt="Folie mit dem Integral der bayesianischen Modellmittelung und darunter der Ensemble-Näherung als Mittel über M Modelle" loading="lazy"><figcaption><b>Folie 85</b>: Das Integral und seine Näherung durch ein Ensemble. <span class="src">Quelle: Lecture 16 (S. Katz).</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Ensembles und ihre Falle</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein <b>Ensemble</b> trainiert <span class="m">M</span> Netze mit verschiedenen Startwerten, manchmal auch verschiedenen Datenteilen, und mittelt:</p>
+            <span class="eq">p(y | x, D) ≈ (1/M) Σ<sub>m</sub> p(y | x, θ<sub>m</sub>)</span>
+            <p>Bei gaußschen Mitgliedern ist der Mittelwert des Ensembles der Mittelwert der Mittelwerte (Übung 12.8), die Varianz dagegen setzt sich aus der mittleren Varianz und der Streuung der Mittelwerte zusammen:</p>
+            <ul>
+              <li>Zwei Mitglieder mit <span class="m">μ = 1</span> und <span class="m">μ = 3</span>, beide <span class="m">σ = 0,5</span>: Ensemble-Mittel 2.</li>
+              <li>Varianz = 0,25 + 1 = 1,25, also <span class="m">σ ≈ 1,12</span>. Der zweite Summand ist die Modell-Unsicherheit.</li>
+            </ul>
+            <p>Die Falle: Landen alle Mitglieder im selben Minimum, sind sie sich einig und gemeinsam falsch. Das Ensemble misst Modell-Unsicherheit nur, wenn seine Mitglieder verschieden genug sind, und ob sie das sind, sieht man dem Ensemble nicht an.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-21.svg" alt="Links Ensemble-Mitglieder, die in der Lücke auseinanderlaufen; rechts Mitglieder, die auch in der Lücke übereinander liegen" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 12.21</b> aus dem Buch: Links ein vielfältiges Ensemble, das die Lücke als unsicher meldet. Rechts ein Ensemble im selben Minimum, das überall sicher ist. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-12-23.svg" alt="Eine Karte des Zustandsraums, in der die Streuung des Ensembles eingefärbt ist, hoch außerhalb der Daten" loading="lazy" style="max-width:680px"><figcaption><b>Abbildung 12.23</b> aus dem Buch: Die Streuung eines Ensembles als Karte über dem Zustandsraum. Hoch, wo keine Daten lagen. Ein brauchbarer ODD-Monitor, solange die Mitglieder verschieden sind. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Fehlerüberwachung<span class="oneline">Der Blick nach vorn: Regeln mit Puffer, Erreichbarkeit online, Fehlerwahrscheinlichkeit aus der Tabelle.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die dritte Prüfung fragt nicht, ob die Eingabe vertraut ist, sondern ob sie in einen Fehler führt. Drei Stufen, nach steigendem Aufwand:</p>
+        <div class="cols">
+          <div class="tile"><h4>Regel mit Puffer</h4><p>„Abstand zum Hindernis unter 1 m“ ist die Fehlermenge, „unter 2 m“ der Alarm. Der Puffer ist die Zeit, die die Rückfallstrategie braucht.</p></div>
+          <div class="tile"><h4>Erreichbarkeit online</h4><p>Die Methoden aus Kapitel 8 bis 10 im Betrieb: Erreicht die Menge der nächsten Zustände die Fehlermenge? Teuer, aber mit Garantie.</p></div>
+          <div class="tile"><h4>Fehlerwahrscheinlichkeit</h4><p>Rollouts aus dem aktuellen Zustand wie in Kapitel 7 schätzen die Fehlerwahrscheinlichkeit aus dem aktuellen Zustand. Alarm, wenn die Schätzung eine Schwelle überschreitet.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-12-24.svg" alt="Ein Roboter nähert sich einer Wand, davor eine Warnzone und dahinter die Fehlerzone" loading="lazy" style="max-width:420px"><figcaption><b>Abbildung 12.24</b> aus dem Buch: Warnzone vor der Fehlerzone. Der Alarm kommt mit Puffer, damit die Rückfallstrategie noch wirkt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Offline rechnen, online nachschlagen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Rollouts im Betrieb sind zu langsam: Für eine brauchbare Schätzung einer kleinen Wahrscheinlichkeit braucht man Tausende, der Monitor hat Millisekunden. Deshalb rechnet man die Fehlerwahrscheinlichkeit offline für ein Gitter von Zuständen und schlägt im Betrieb nach. Ist das Gitter zu groß, komprimiert ein kleines Netz die Tabelle. Dasselbe gilt für Erreichbarkeit: Die rückwärts erreichbare Menge wird offline berechnet, im Betrieb prüft man nur noch, ob der Zustand drin liegt. Das ist genau der Sicherheitsfilter aus Teil II, Lektion 3.</p>
+            <figure class="book"><img src="bilder/buch/fig-12-25.svg" alt="Vier Momente einer Fahrt mit je 50 Rollouts aus dem aktuellen Zustand; die geschätzte Fehlerwahrscheinlichkeit steigt von 0 auf 0,6" loading="lazy" style="max-width:700px"><figcaption><b>Abbildung 12.25</b> aus dem Buch: Online-Schätzung mit 50 Rollouts aus vier Zuständen. Nachgerechnet: 0 von 50, 4 von 50 = 0,08, 2 von 50 = 0,04 und 30 von 50 = 0,6. Der Alarm müsste spätestens beim dritten Bild kommen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <p>Die Stichprobenzahl begrenzt, was der Monitor sehen kann: Mit 50 Rollouts ist eine Fehlerwahrscheinlichkeit von 0,01 nicht von 0 zu unterscheiden. Eine Schwelle unter <span class="m">1/n</span> ist deshalb keine Schwelle.</p>
+          </div>
+        </details>
+
+        <h4>Labor: Warnschwelle gegen Reaktionszeit</h4>
+        <div class="lab" id="lat">
+          <div class="controls">
+            <label for="lat-v">Geschwindigkeit <span class="m">v</span> = <output id="lat-v-out">1,5</output> Meter pro Sekunde<input id="lat-v" type="range" min="0.3" max="3" step="0.1" value="1.5"></label>
+            <label for="lat-tau">Verzögerung <span class="m">τ</span> (Messtakt + Rechnen) = <output id="lat-tau-out">0,30</output> Sekunden<input id="lat-tau" type="range" min="0.05" max="1" step="0.05" value="0.3"></label>
+            <label for="lat-d">Warnschwelle <span class="m">d<sub>warn</sub></span> = <output id="lat-d-out">1,5</output> Meter<input id="lat-d" type="range" min="0.5" max="4" step="0.1" value="1.5"></label>
+          </div>
+          <div class="fig"><svg id="lat-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Abstand zum Hindernis über der Zeit: Annäherung, Alarm, Verzögerung, Bremsen"></svg></div>
+          <div class="readout">
+            <div><b id="lat-stop">0</b><span>Anhalteweg <span class="m">v τ + v² / 2a</span> in m</span></div>
+            <div><b id="lat-rest">0</b><span>Restabstand beim Stillstand in m</span></div>
+            <div><b id="lat-fa">0 %</b><span>Anteil normaler Fahrten mit Alarm</span></div>
+          </div>
+          <p id="lat-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Der Roboter fährt mit <span class="m">v</span> auf ein Hindernis zu und bremst mit 2 m/s², sobald der Alarm nach der Verzögerung <span class="m">τ</span> wirkt. Der Anhalteweg wächst mit <span class="m">v</span> quadratisch; ist er größer als die Warnschwelle, endet die Kurve unter null und das Hindernis wird getroffen. Eine hohe Schwelle rettet jede Fahrt, meldet aber auch Fahrten, die ohnehin vor dem Hindernis abgebogen wären: Die dritte Zahl zählt, wie viele von hundert normalen Fahrten, deren kleinster Abstand zwischen 0,5 und 4 m streut, den Alarm auslösen. Die Schwelle ist nie gratis.</p>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesungen und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Der Monitor kennt nur, was man ihm zeigt</b><p>Jeder datengetriebene ODD-Monitor beschreibt die ODD durch die vorhandenen Daten. Fehlt eine Situation in den Daten, fehlt sie auch im Monitor, und der Klassifikator-Ansatz braucht sogar Beispiele von außerhalb. Wie man Daten für das Unvorhergesehene sammelt, bleibt offen.</p></div>
+    <div class="note limit"><b class="h">Feature-Kollaps ist nicht zu sehen</b><p>Ob ein gelerntes Merkmal fremde Eingaben nach innen zieht, verrät weder das Merkmal noch der Monitor. Das Buch zeigt den Effekt an dunklen Bildern, bietet aber kein Verfahren, ihn vorab zu erkennen. Bansal nennt am Ende seiner Vorlesung, dass ein Anomaliedetektor für bekannte Fehler und ein Detektor für Fremdes zwei verschiedene Dinge sind.</p></div>
+    <div class="note limit"><b class="h">Garantien nur im Mittel und nur ohne Verschiebung</b><p>Konforme Vorhersage garantiert marginale Abdeckung unter Austauschbarkeit. Beides fehlt im Einsatz am ehesten: Der Roboter arbeitet in einer Teilgruppe, und die Welt verschiebt sich. Varianten mit Gewichtung oder bedingter Abdeckung existieren, kommen im Kapitel aber nicht vor.</p></div>
+    <div class="note limit"><b class="h">Ensembles ohne Vielfaltsmaß</b><p>Ein Ensemble misst Modell-Unsicherheit nur, wenn seine Mitglieder verschieden sind. Das Kapitel benennt die Falle, gibt aber kein Maß dafür an, wann ein Ensemble vielfältig genug ist. Dazu kommt der Preis: <span class="m">M</span> Netze im Betrieb kosten M-fache Rechenzeit.</p></div>
+    <div class="note limit"><b class="h">Die Fehlalarmrate hat keinen Platz im Buch</b><p>Alle Schwellen werden an Bildern erklärt, nicht an Kosten. Wie viele Fehlalarme ein Betrieb trägt, wie man eine Schwelle aus einem Kostenverhältnis ableitet und wie man die Rate vor dem Einsatz misst, fehlt. Die Übersicht „No Free Checker“ hält fest, dass ein Monitor im Betrieb außerdem ein Zeitbudget braucht.</p></div>
+    <div class="note limit"><b class="h">Die Rückfallstrategie bleibt eine Zeile</b><p>„Übergib an eine Rückfallstrategie“ setzt voraus, dass es eine sichere gibt. Für ein Auto auf der Autobahn und einen laufenden Humanoiden ist das die eigentliche Frage. Teil II behandelt sie unter dem Namen Sicherheitsfilter; das Buch verweist nur.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, dazu die Übersichtsarbeit <i>The Safety Filter</i> von Hsu, Hu und Fisac (arXiv 2309.05837), die den Monitor als eine Hälfte des Sicherheitsfilters beschreibt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 12</th><th>Liu, 16-883</th><th>Bajcsy, 16-886</th><th>Hsu, Hu, Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Was wird überwacht?</b></td><td>Die Eingabe (in der ODD?), die Vorhersage (wie unsicher?) und der Zustand (Fehler nah?)</td><td>Die Sicherheitsbedingung <span class="m">φ(x) ≤ 0</span> und ihre Ableitung, in jedem Takt</td><td>Die Wertfunktion der Erreichbarkeit: Ist der Zustand noch außerhalb der rückwärts erreichbaren Menge?</td><td>Zwei Arten: wertbasiert (Wertfunktion, Barriere) oder rolloutbasiert (Vorausrechnen mit der Rückfall-Policy)</td></tr>
+        <tr><td><b>Was passiert bei Alarm?</b></td><td>„Rückfallstrategie“, nicht weiter ausgeführt</td><td>Ein Optimierer korrigiert die Aktion minimal, sodass die Bedingung hält</td><td>Umschalten auf die sichere Policy oder Filtern der Aktion</td><td>Eingriff durch Umschalten oder durch Optimierung, immer mit einer Rückfall-Policy im Hintergrund</td></tr>
+        <tr><td><b>Woher kommt die Schwelle?</b></td><td>Aus Daten: <span class="m">γ</span>, Dichte, Quantil der Kalibrierscores</td><td>Aus der Dynamik: Puffer, damit die Korrektur noch greift</td><td>Aus der Rechnung: Nullniveau der Wertfunktion</td><td>Aus Modell und Störschranke; robuste Überwachung wird als offene Richtung genannt</td></tr>
+        <tr><td><b>Welche Garantie?</b></td><td>Statistisch: Abdeckung im Mittel, bei Austauschbarkeit</td><td>Deterministisch, solange Modell und Schranke stimmen</td><td>Deterministisch für die Dynamik; für gelernte Wahrnehmung Stresstests wie bei Bansal</td><td>Deterministisch unter Modellannahmen; Verlust der Garantie bei Modellfehlern als Hauptproblem</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Monitor und Eingriff sind ein Bauteil</b><p>Hsu, Hu und Fisac definieren den Sicherheitsfilter als Überwachung plus Eingriff, informiert von einer Rückfall-Policy. Was AA228V „Fehlerüberwachung mit Puffer“ nennt, ist dort die Überwachungshälfte; die andere Hälfte, der Eingriff, ist in Teil II ab Lektion 3 das Hauptthema. Das Buch stoppt genau an der Naht.</p></div>
+        <div class="note robot"><b class="h">Die Eingabe wird nicht überwacht</b><p>Lius und Bajcsys Filter arbeiten auf dem Zustand und nehmen an, dass er bekannt ist. Die Frage „ist die Kamera noch in ihrer ODD?“ stellen sie nicht. Bansals Vorlesung zeigt, was passiert, wenn man die gelernte Wahrnehmung in die Erreichbarkeitsrechnung steckt: Die Fehlermenge hängt von der Tageszeit ab. Der ODD-Monitor aus diesem Kapitel und der Sicherheitsfilter aus Teil II ergänzen sich, keiner ersetzt den anderen.</p></div>
+        <div class="note robot"><b class="h">Monitore für Lernpolicies</b><p>Die Übersicht „No Free Checker“ ordnet Laufzeitmonitore für Roboter-Policies ein: Erkenner, die aus den inneren Darstellungen eines Policy-Netzes einen Fehler vorhersagen und die Schwelle konform setzen, Erkenner aus der Streuung der Aktionen, Erkenner, die nur aus gelungenen Läufen lernen. Gemeinsame Befunde, eigene Einordnung: Die konforme Garantie bricht bei Aufgabenwechsel, ein einziger Bereich mit falschem Score macht den Monitor angreifbar, und jeder Monitor braucht ein Zeitbudget.</p></div>
+        <div class="note robot"><b class="h">Wo AA228V weiter ist</b><p>Die Unsicherheitsquantifizierung. Kein Roboterkurs des Vergleichs behandelt Kalibrierung, konforme Mengen oder Ensembles in dieser Tiefe. Wer einen Filter aus Teil II mit einer gelernten Wahrnehmung speist, braucht genau diese Werkzeuge, um die Störschranke des Filters mit Daten zu begründen.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>ODD-Monitor</b></td><td>Kamerabilder über ein gelerntes Merkmal, Gelenkzustände direkt über nächste Nachbarn oder Dichte</td><td>Feature-Kollaps bei neuem Licht oder neuer Halle; der Zustandsraum eines Humanoiden hat über 30 Dimensionen</td></tr>
+            <tr><td><b>Ausgabe-Unsicherheit</b></td><td>Varianz der Greifpose oder des Fußaufsetzpunkts mitlernen</td><td>Kontakt ist unstetig: Die Verteilung ist zweigipflig (Griff hält oder nicht), eine Gaußverteilung passt nicht</td></tr>
+            <tr><td><b>Konforme Mengen</b></td><td>Band um die vorhergesagte Position eines Menschen im Arbeitsraum, mit Garantie</td><td>Marginal: Das Band hält im Mittel, nicht für die seltene Person, die rennt</td></tr>
+            <tr><td><b>Ensemble</b></td><td>Mehrere Policy-Köpfe, Streuung der Aktionen als Alarm</td><td>Rechenzeit im Takt der Regelung; „No Free Checker“ nennt Aktionsstreuung als bestehenden Ansatz mit offener Kalibrierung</td></tr>
+            <tr><td><b>Fehlerüberwachung</b></td><td>Schwerpunkt über Stützfläche, Abstand zum Menschen, jeweils mit Warnpuffer</td><td>Die Rückfallstrategie „stehen bleiben“ ist beim Gehen selbst gefährlich; der sichere Zustand muss erst erreicht werden</td></tr>
+            <tr><td><b>Tabelle statt Rollouts</b></td><td>Fehlerwahrscheinlichkeit offline je Gangphase und Last berechnen</td><td>Das Gitter explodiert mit der Dimension; ein Netz als Kompression ist selbst wieder ein Modell ohne Garantie</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-08.html">Lektion 8 · Unsicherheit und Anomalien</a>: dieselbe Frage von der Regelungsseite, wann die Annahmen des Filters im Einsatz nicht mehr gelten und wie ein Filter darauf reagiert. <a href="teil2-lektion-11.html">Lektion 11 · Humanoide</a>: der Anwendungsfall, in dem alle Grenzen beider Teile zusammenkommen, von der Kamera-ODD bis zur Rückfallstrategie beim Gehen.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Monitor und Filter als ein Beleg</b><p>Der ODD-Monitor wacht über die Annahmen des Sicherheitsfilters: Nur in der ODD stimmt die Störschranke, mit der der Filter gerechnet wurde. Eine Arbeit könnte beides koppeln: Der Monitor liefert eine Unsicherheit, der Filter vergrößert seine Schranke entsprechend, und außerhalb der ODD übernimmt die Rückfall-Policy. Messgröße: Fehlalarme gegen vermiedene Eingriffe auf echten Humanoiden-Daten.</p></div>
+    <div class="note idea"><b class="h">Feature-Kollaps messen</b><p>Ein Test, der vor dem Einsatz sagt, ob ein gelerntes Merkmal fremde Eingaben nach innen zieht, fehlt. Ansatz: gezielte Verschiebungen (Licht, Unschärfe, neue Objekte) erzeugen und prüfen, ob der Abstand im Merkmalsraum mit der Verschiebung wächst. Ein Merkmal, bei dem er das nicht tut, ist als Monitor-Grundlage ungeeignet, egal wie gut die Aufgabe gelöst wird.</p></div>
+    <div class="note idea"><b class="h">Bedingte Abdeckung für die seltene Teilgruppe</b><p>Marginale Garantien versagen genau bei den Fällen, die in der Robotik zählen: die rennende Person, die nasse Halle. Gewichtete oder gruppenweise konforme Vorhersage existiert; offen ist, wie man die Gruppen für einen Roboter definiert, ohne sie vorher aufzählen zu müssen, und wie viel Breite das kostet.</p></div>
+    <div class="note idea"><b class="h">Schwellen aus Kosten statt aus Bildern</b><p>Alle Schwellen im Kapitel sind von Hand gewählt. Eine Arbeit könnte sie aus einem Kostenmodell ableiten: Preis eines Fehlalarms (Stillstand, Vertrauen), Preis eines verpassten Falls (Schaden), erwartete Häufigkeit aus den Verteilungen von Kapitel 7. Dann lässt sich auch die Fehlalarmrate vorab angeben, die „No Free Checker“ als Zeit- und Kostenbudget einfordert.</p></div>
+    <div class="note idea"><b class="h">Monotonie beim Nachtrainieren</b><p>Bansal zeigt, dass Nachtrainieren auf gefundenen Fehlern neue Fehler erzeugt. Ein Monitor, der die alte und die neue Fehlermenge vergleicht und nur Versionen freigibt, deren Fehlermenge in der alten enthalten ist, wäre eine Zulassungsregel für lernende Systeme.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Vorhersagemengen von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Klassifikator gibt über zehn Klassen die Wahrscheinlichkeiten 0,30, 0,03, 0,02, 0,05, 0,04, 0,20, 0,10, 0,15, 0,06, 0,05 für <span class="m">y = 1</span> bis 10 aus. (a) Nenne zwei verschiedene Vorhersagemengen mit mindestens 50 % Abdeckung. (b) Welche ist die kleinste? (c) Das Modell ist übermäßig sicher. Muss <span class="m">λ</span> bei der Temperatur-Skalierung größer oder kleiner als 1 sein? Die Aufgabe entspricht den Übungen 12.5 bis 12.7 im Buch.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) Zum Beispiel {1, 6} mit 0,30 + 0,20 = 0,50 und {6, 7, 8, 9} mit 0,20 + 0,10 + 0,15 + 0,06 = 0,51, nachgerechnet. (b) Sortieren nach Wahrscheinlichkeit und auffüllen, bis 0,5 erreicht ist: {1, 6}. (c) Kleiner als 1: <span class="m">λ &lt; 1</span> macht die Verteilung flacher und nimmt der größten Klasse Wahrscheinlichkeit weg.</p>
+        <figure class="book"><img src="bilder/buch/ue-12-6.svg" alt="Balkendiagramm der zehn Wahrscheinlichkeiten, die Balken bei 1 und 6 sind die höchsten" loading="lazy" style="max-width:550px"><figcaption><b>Lösungsbild zu Übung 12.6</b> aus dem Buch: Die Verteilung über die zehn Klassen. Die kleinste Menge mit 50 % Abdeckung sammelt die beiden höchsten Balken. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Konforme Vorhersage unter Verschiebung (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Erzeuge Daten <span class="m">y = sin(x) + ε</span> mit <span class="m">x</span> gleichverteilt auf [−3, 3] und <span class="m">ε ~ N(0, 0,3²)</span>. Dein Modell sagt <span class="m">μ(x) = sin(x)</span> und behauptet <span class="m">σ = 0,15</span>. (1) Berechne mit 200 Kalibrierpunkten und dem Score <span class="m">|y − μ| / σ</span> das Quantil <span class="m">q</span> für <span class="m">c = 0,9</span>. (2) Miss die Abdeckung auf 2000 Testpunkten. (3) Wiederhole (2) mit <span class="m">ε ~ N(0, 0,5²)</span> und danach mit <span class="m">x</span> nur aus [2, 3]. (4) Wiederhole (1) 100-mal mit je 10 Kalibrierpunkten und zeichne das Histogramm von <span class="m">q</span>.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(1) Ohne Verschiebung liegt <span class="m">q</span> nahe 2 · 1,64 ≈ 3,3, weil das Modell seine Varianz halbiert hat und das 90-%-Quantil der halben Normalverteilung bei 1,64 liegt. (2) Die Abdeckung liegt bei etwa 90 %. (3) Mit größerem Rauschen fällt sie auf etwa 68 %; mit <span class="m">x</span> aus [2, 3] bleibt sie bei 90 %, weil das Rauschen nicht von <span class="m">x</span> abhängt. Marginal und bedingt fallen hier zusammen, wären die Daten heteroskedastisch, nicht. (4) Mit <span class="m">n = 10</span> ist ⌈11 · 0,9⌉ / 10 = 10/10, also immer der größte Score: <span class="m">q</span> streut stark und liegt meist über dem Wert aus (1).</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Überwachungsplan für einen Humanoiden (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid mit Kamera-Policy soll von Halle Nord in Halle Süd umziehen: anderes Licht, andere Regale, dieselben Kisten. Entwirf die drei Prüfungen dieses Kapitels für ihn: Welche Eingaben überwacht der ODD-Monitor und in welchem Raum? Welche Unsicherheit misst du, womit, und wie kalibrierst du sie vor dem Umzug? Welche Fehlermenge bekommt welchen Warnpuffer? Gib für jede Prüfung die Rückfallstrategie an und schätze, womit du die Fehlalarmrate vor dem Einsatz misst.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: ODD-Monitor auf Gelenkzuständen und Lasten per Dichteschwelle, auf Bildern per Merkmal plus Nächste-Nachbarn, aber mit einem Test auf Feature-Kollaps mit Licht-Varianten aus Halle Süd vor dem Umzug. Unsicherheit als Ensemble-Streuung der Greifpose; Kalibrierung und konformes Band mit ein paar hundert Griffen aus Halle Süd, nicht aus Halle Nord, denn die Garantie gilt nur für die Verteilung der Kalibrierdaten. Fehlermengen: Schwerpunkt außerhalb der Stützfläche (Puffer aus Schrittdauer), Abstand zum Menschen unter 0,5 m (Puffer aus Geschwindigkeit und Reaktionszeit wie im Labor). Rückfall: Gang zu Ende führen und stehen, nicht einfrieren; Griff öffnen nur über dem Regal. Fehlalarmrate: eine Schicht in Halle Süd mit Monitor im Protokollmodus, bevor er eingreifen darf.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Laufzeitüberwachung</td><td>runtime monitoring</td><td>im Betrieb erkennen, dass das System in einer ungeprüften oder gefährlichen Lage ist</td></tr>
+        <tr><td>die Rückfallstrategie</td><td>fallback strategy</td><td>sichere Aktion nach einem Alarm: bremsen, anhalten, übergeben</td></tr>
+        <tr><td>die Betriebsdomäne</td><td>operational design domain (ODD)</td><td>Bedingungen, für die das System entworfen und geprüft wurde</td></tr>
+        <tr><td>die Verteilungsverschiebung</td><td>distribution shift</td><td>Einsatzdaten folgen einer anderen Verteilung als die Trainingsdaten</td></tr>
+        <tr><td>der Nächste-Nachbarn-Monitor</td><td>nearest-neighbor monitor</td><td>drin, wenn der k-te nächste Datenpunkt näher als <span class="m">γ</span> liegt</td></tr>
+        <tr><td>die konvexe Hülle</td><td>convex hull</td><td>kleinstes konvexes Polytop um die Daten</td></tr>
+        <tr><td>die Superniveau-Menge</td><td>superlevel set</td><td>alle <span class="m">x</span> mit <span class="m">f(x) ≥ γ</span>, etwa einer Dichte oder eines Klassifikators</td></tr>
+        <tr><td>der Feature-Kollaps</td><td>feature collapse</td><td>gelerntes Merkmal bildet fremde Eingaben auf vertraute ab</td></tr>
+        <tr><td>die Ausgabe-Unsicherheit</td><td>output (aleatoric) uncertainty</td><td>Streuung im Prozess selbst, bleibt auch mit unendlich vielen Daten</td></tr>
+        <tr><td>die Modell-Unsicherheit</td><td>model (epistemic) uncertainty</td><td>Unsicherheit durch fehlende Daten, sinkt mit mehr Daten</td></tr>
+        <tr><td>die Kalibrierung</td><td>calibration</td><td>vorhergesagte Sicherheit stimmt mit der Trefferquote überein</td></tr>
+        <tr><td>die Temperatur-Skalierung</td><td>temperature scaling</td><td>Softmax mit Präzision <span class="m">λ</span>, aus Kalibrierdaten gewählt</td></tr>
+        <tr><td>die Vorhersagemenge</td><td>prediction set</td><td>Menge möglicher Ausgaben mit Abdeckung <span class="m">c</span></td></tr>
+        <tr><td>die konforme Vorhersage</td><td>conformal prediction</td><td>Breite der Menge aus dem Quantil der Kalibrierscores, Garantie unter Austauschbarkeit</td></tr>
+        <tr><td>die Austauschbarkeit</td><td>exchangeability</td><td>Reihenfolge der Daten spielt keine Rolle; schwächer als unabhängig und gleich verteilt</td></tr>
+        <tr><td>das Ensemble</td><td>ensemble</td><td>mehrere Modelle mit verschiedenen Startwerten, Streuung als Modell-Unsicherheit</td></tr>
+        <tr><td>die Fehlerüberwachung</td><td>failure monitoring</td><td>vorausschauend prüfen, ob der Zustand in die Fehlermenge führt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 12 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-11.html">← Kapitel 11</a>
+    <span class="eyebrow">Als Nächstes: Zusatz · Was dem Buch für Robotik fehlt</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 12 · Vorlesung 15 „Runtime Monitoring“ sowie die Gastvorlesungen 16 (A. Corso) und 17 (S. Bansal) (Transkripte gelesen) · Folien Lecture 16 · Kursseiten CMU 16-883 und 16-886 · Hsu, Hu, Fisac „The Safety Filter“ 2023 · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege zeigt ein Kalibrierungsdiagramm, die Kurve liegt genau auf der Diagonale, und sagt: „Das Modell ist also gut.“ Was folgt?', opts: ['Nur, dass seine 70 % zu 70 % treffen; wie oft es richtig liegt, sagt das nicht','Dass das Modell in jedem Teilbereich der Eingaben gleich gut abschneidet','Dass es keine Modell-Unsicherheit mehr gibt und ein Ensemble überflüssig ist','Dass seine Vorhersagemengen damit auch bedingte Abdeckung haben'], a: 0, why: 'Denkmuster: Kalibrierung ist nicht Genauigkeit. Ein Modell, das immer 50 % sagt und halb richtig liegt, ist perfekt kalibriert und nutzlos; über Teilgruppen und Modell-Unsicherheit sagt die Kurve nichts.' },
+  { q: 'Das Netz mit gelernter Varianz meldet in der neuen Halle ein schmales Band. Dort gab es keine Trainingsdaten. Was folgt?', opts: ['Das Rauschen der Sensoren ist in der neuen Halle kleiner als im Training','Das Band ist dort bedeutungslos, die gelernte Varianz misst keine fehlenden Daten','Die neue Halle ist einfacher als die alte, das Modell darf dort schneller fahren','Mehr Rollouts im Betrieb würden das Band an dieser Stelle verbreitern'], a: 1, why: 'Denkmuster: Ausgabe-Unsicherheit und Modell-Unsicherheit auseinanderhalten. Die gelernte Varianz beschreibt Rauschen in den Daten; wo keine Daten waren, hat ihr nichts widersprochen. Für die Lücke braucht es Bayes oder ein Ensemble.' },
+  { q: 'Konforme Mengen mit c = 0,9 wurden auf Sommerdaten kalibriert. Im Winter zählt das Team nur 71 % Treffer. Was folgt?', opts: ['Ein Rechenfehler im Quantil, denn 90 % sind durch die Formel mathematisch garantiert','Die Mengen waren zu breit, deshalb muss das Ziel c gesenkt werden','Die Garantie galt nur bei gleicher Verteilung; neu kalibrieren, ODD-Monitor prüfen','Mehr Kalibrierdaten aus dem Sommer würden die Lücke im Winter schließen'], a: 2, why: 'Denkmuster: Die Abdeckungsgarantie gilt nur unter Austauschbarkeit. Winterdaten sind anders verteilt, also ist die Garantie weg, und zwar ohne dass die Menge sich ändert. Deshalb steht die ODD-Prüfung vor der Unsicherheit.' },
+  { q: 'Der ODD-Monitor hält den Roboter 40-mal pro Schicht an, jedes Mal war die Lage harmlos. Der Betreiber will ihn abschalten. Was folgt?', opts: ['Der Monitor arbeitet wie gewünscht, 40 Alarme pro Schicht sind der Preis der Sicherheit','Die Rückfallstrategie ist zu langsam und muss früher ausgelöst werden','Die Halle liegt außerhalb der ODD, der Roboter darf dort nicht mehr fahren','Fehlalarme kosten; γ und k auf harmlosen Daten nachstellen, nicht den Monitor streichen'], a: 3, why: 'Denkmuster: Die Fehlalarmrate ist ein Kostenfaktor, kein Nebeneffekt. Ein Monitor, der abgeschaltet wird, schützt niemanden. Schwelle und k werden auf Daten eingestellt, die der Monitor nicht kennt, und die Rate wird vor dem Einsatz gemessen.' },
+  { q: 'Vorschlag: Der Monitor schreibt bei Alarm nur einen Protokolleintrag, der Roboter fährt weiter, abends wird ausgewertet. Was folgt?', opts: ['Ohne Rückfallstrategie ist es kein Monitor, nur ein Protokoll; der Alarm braucht eine Aktion','Das reicht, solange die Alarme seltener kommen als ein echter Fehler pro Schicht','Das ist richtig, weil Laufzeitüberwachung vor allem Daten für das spätere Nachtraining sammelt','Das reicht, wenn der Monitor eine Erreichbarkeitsanalyse statt einer Regel nutzt'], a: 0, why: 'Denkmuster: Ein Monitor ist nur so gut wie seine Rückfallstrategie. Erkennen ohne Eingriff ändert am Risiko nichts. Der Protokollmodus ist nützlich, um die Fehlalarmrate zu messen, nicht als Dauerzustand.' },
+  { q: 'Ein Humanoid mit Kamera-Policy zieht in eine Halle mit anderem Licht. Der Monitor im Merkmalsraum des Autoencoders meldet nichts. Was folgt?', opts: ['Die Halle liegt in der ODD, der Autoencoder hat das Licht als unwichtig erkannt','Kein Alarm heißt nicht drin: Feature-Kollaps kann fremde Bilder nach innen ziehen','Der Monitor braucht eine kleinere Schwelle γ, dann meldet er das andere Licht','Die Modell-Unsicherheit ist null, weil die Policy in der Halle keine Lücke zeigt'], a: 1, why: 'Denkmuster: Ein gelerntes Merkmal wirft weg, was für die Aufgabe egal war, auch das Licht. Fremde Bilder landen dann mitten in den Daten. Vor dem Umzug prüft man mit Licht-Varianten, ob der Abstand im Merkmalsraum überhaupt wächst.' },
+  { q: 'Der Online-Monitor schätzt P(Fehler) aus 50 Rollouts und soll bei 0,005 Alarm geben. Was folgt?', opts: ['Das geht, wenn die Rollouts deutlich länger laufen, dann sehen sie auch seltene Fehler','Das geht, wenn man die Schwelle auf den Mittelwert der Rollouts bezieht','Mit 50 Rollouts ist 0,005 nicht von 0 zu unterscheiden; Tabelle offline mit mehr Läufen','Das geht, weil 50 Rollouts bei Schwellen unter 0,02 besonders genau sind'], a: 2, why: 'Denkmuster: Die Stichprobenzahl begrenzt die kleinste Wahrscheinlichkeit, die ein Monitor sehen kann. Unter 1/n ist jede Schwelle Rauschen. Deshalb rechnet man offline mit vielen Rollouts und schlägt im Betrieb nach.' },
+  { q: 'Fünf Netze mit verschiedenen Startwerten geben in der Datenlücke dieselbe Vorhersage, Streuung null. Ein Kollege: „Dort ist das Modell also sicher.“ Was folgt?', opts: ['Richtig, Streuung null ist der Beweis für kleine Modell-Unsicherheit in der Lücke','Richtig, denn fünf verschiedene Startwerte decken die Posterior ausreichend ab','Falsch, Ensembles messen nur die Ausgabe-Unsicherheit, nicht die Lücke','Einigkeit kann ein gemeinsames Minimum sein; sind die Mitglieder verschieden?'], a: 3, why: 'Denkmuster: Ein Ensemble misst Modell-Unsicherheit nur, wenn seine Mitglieder verschieden sind. Landen alle im selben Minimum, sind sie sich einig und gemeinsam falsch, und das sieht man dem Ensemble nicht an.' },
+  { q: 'Die konforme Menge hält 95 % über alle Bilder. Nachtbilder sind 5 % der Kalibrierdaten, und der Roboter arbeitet nachts. Was folgt?', opts: ['95 % marginal kann nachts 0 % heißen; Abdeckung getrennt nach Tag und Nacht prüfen','Nachts gilt dieselbe Abdeckung, denn die Garantie gilt für jede einzelne Eingabe','Die Nachtbilder verwässern die Garantie und gehören aus der Kalibrierung heraus','c auf 0,99 erhöhen, dann sind die Nachtbilder rechnerisch mit abgedeckt'], a: 0, why: 'Denkmuster: Konforme Garantien sind marginal, nicht bedingt. Eine Menge, die bei Tag immer und bei Nacht nie trifft, erfüllt 95 %. Für die Teilgruppe, in der der Roboter arbeitet, muss man getrennt kalibrieren oder prüfen.' },
+  { q: 'Der Roboter fährt 2 m/s, bremst mit 2 m/s², Messtakt plus Rechnen dauern 0,4 s. Die Warnschwelle steht bei 1,5 m. Was folgt?', opts: ['Anhalteweg 1,0 m, die Schwelle reicht mit 0,5 m Reserve','Anhalteweg 1,8 m, Schwelle 1,5 m zu klein; Schwelle hoch oder langsamer fahren','Anhalteweg 1,4 m, die Schwelle reicht knapp, aber sie reicht','Die Schwelle ist egal, weil die Verzögerung nur die Messung betrifft, nicht die Fahrt'], a: 1, why: 'Denkmuster: Der Puffer muss das Zeitbudget decken. Anhalteweg = v·τ + v²/(2a) = 0,8 + 1,0 = 1,8 m, mehr als 1,5 m. Entweder die Schwelle über 1,8 m legen, die Verzögerung senken oder langsamer fahren.' }
+];
+</script>
+<script src="course.js"></script>
+<script>/* Labs of chapter 12: OOD monitor, conformal prediction, warning threshold vs latency */
+(function(){
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const rng = seed => { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const gauss = r => { const u = Math.max(r(), 1e-12), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const axes = (svg, W, H, xl, yl) => {
+    svg.append(el('line', { x1: 40, y1: H - 30, x2: W - 10, y2: H - 30, stroke: 'var(--muted)', 'stroke-width': 1 }));
+    svg.append(el('line', { x1: 40, y1: 10, x2: 40, y2: H - 30, stroke: 'var(--muted)', 'stroke-width': 1 }));
+    svg.append(el('text', { x: W - 12, y: H - 12, 'text-anchor': 'end', class: 't-sm s-muted' }, xl));
+    svg.append(el('text', { x: 44, y: 20, class: 't-sm s-muted' }, yl));
+  };
+
+  /* Lab 1: nearest-neighbour ODD monitor under distribution shift */
+  if ($('#ood')) {
+    const svg = $('#ood-svg');
+    let seed = 7;
+    const X0 = -3.5, S = 60, px = x => (x - X0) * S, py = y => 150 - y * S;
+    const sample = (r, n, dx) => { const o = []; for (let i = 0; i < n; i++) { const a = gauss(r), b = gauss(r); o.push([0.6 * a + dx, 0.45 * b]); } return o; };
+    const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const draw = () => {
+      const shift = +$('#ood-shift').value, g = +$('#ood-gamma').value, k = +$('#ood-k').value;
+      $('#ood-shift-out').value = de(shift, 1); $('#ood-gamma-out').value = de(g, 1); $('#ood-k-out').value = k;
+      const r = rng(seed);
+      const train = sample(r, 80, 0), tIn = sample(r, 30, 0), tOut = sample(r, 30, shift);
+      const kd = p => { const d = train.map(q => dist(p, q)).sort((a, b) => a - b); return d[k - 1]; };
+      svg.replaceChildren();
+      let inside = 0, cells = 0;
+      for (let cx = 5; cx < 640; cx += 10) for (let cy = 5; cy < 300; cy += 10) {
+        cells++;
+        const p = [cx / S + X0, (150 - cy) / S];
+        if (kd(p) <= g) { inside++; svg.append(el('rect', { x: cx - 5, y: cy - 5, width: 10, height: 10, fill: 'var(--accent)', opacity: 0.14 })); }
+      }
+      train.forEach(p => svg.append(el('circle', { cx: px(p[0]), cy: py(p[1]), r: 2.2, fill: 'var(--muted)' })));
+      let fa = 0, miss = 0;
+      tIn.forEach(p => { const bad = kd(p) > g; if (bad) fa++; const x = px(p[0]), y = py(p[1]);
+        svg.append(el('path', { d: `M${x - 4} ${y - 4}L${x + 4} ${y + 4}M${x - 4} ${y + 4}L${x + 4} ${y - 4}`, stroke: bad ? 'var(--fail)' : 'var(--safe)', 'stroke-width': 2, fill: 'none' })); });
+      tOut.forEach(p => { const bad = kd(p) <= g; if (bad) miss++; const x = px(p[0]), y = py(p[1]);
+        svg.append(el('path', { d: `M${x} ${y - 5}L${x + 5} ${y}L${x} ${y + 5}L${x - 5} ${y}Z`, fill: bad ? 'var(--fail)' : 'var(--accent)' })); });
+      svg.append(el('text', { x: 630, y: 290, 'text-anchor': 'end', class: 't-sm s-muted' }, `γ = ${de(g, 1)}, k = ${k}, Verschiebung ${de(shift, 1)}`));
+      $('#ood-fa').textContent = fa; $('#ood-miss').textContent = miss;
+      $('#ood-area').textContent = Math.round(100 * inside / cells) + ' %';
+      $('#ood-msg').textContent = (fa === 0 && miss === 0) ? 'Beide Fehler null: Dieses γ trennt die beiden Wolken, zumindest für diese Stichprobe.'
+        : (fa > miss ? 'Mehr Fehlalarme als verpasste Ausreißer: Der Monitor ist streng, γ könnte wachsen.' : 'Mehr verpasste Ausreißer als Fehlalarme: Die Ausreißer liegen in oder nahe der ODD, γ senken oder die Verschiebung ist zu klein, um sie zu sehen.');
+    };
+    ['shift', 'gamma', 'k'].forEach(i => $('#ood-' + i).addEventListener('input', draw));
+    $('#ood-again').addEventListener('click', () => { seed = (seed * 31 + 11) % 100000; draw(); });
+    draw();
+  }
+
+  /* Lab 2: conformal prediction, calibration size, target coverage, model overconfidence, shift */
+  if ($('#conf')) {
+    const svg = $('#conf-svg');
+    const SIG = 0.3, X0 = -3, X1 = 3;
+    const px = x => 40 + (x - X0) / (X1 - X0) * 590, py = y => 150 - y * 50;
+    const draw = () => {
+      const n = +$('#conf-n').value, c = +$('#conf-c').value, sig = +$('#conf-sig').value, shift = $('#conf-shift').checked;
+      $('#conf-n-out').value = n; $('#conf-c-out').value = de(c, 2); $('#conf-sig-out').value = de(sig, 1);
+      const sm = sig * SIG;
+      const rc = rng(101);
+      const scores = [];
+      for (let i = 0; i < n; i++) { const x = X0 + rc() * (X1 - X0); const y = Math.sin(x) + SIG * gauss(rc); scores.push(Math.abs(y - Math.sin(x)) / sm); }
+      scores.sort((a, b) => a - b);
+      const idx = Math.ceil((n + 1) * c);
+      const q = idx > n ? Infinity : scores[idx - 1];
+      const rt = rng(202);
+      const test = [];
+      for (let i = 0; i < 400; i++) { const x = X0 + rt() * (X1 - X0); const y = Math.sin(x) + SIG * (shift ? 1.8 : 1) * gauss(rt); test.push([x, y]); }
+      svg.replaceChildren();
+      axes(svg, 640, 300, 'x', 'y');
+      const band = (w, attrs) => { let d = ''; for (let i = 0; i <= 60; i++) { const x = X0 + i / 60 * (X1 - X0); d += (i ? 'L' : 'M') + px(x).toFixed(1) + ' ' + py(Math.sin(x) + w).toFixed(1); } for (let i = 60; i >= 0; i--) { const x = X0 + i / 60 * (X1 - X0); d += 'L' + px(x).toFixed(1) + ' ' + py(Math.sin(x) - w).toFixed(1); } return el('path', Object.assign({ d: d + 'Z' }, attrs)); };
+      const wq = isFinite(q) ? q * sm : 3;
+      svg.append(band(Math.min(wq, 3), { fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }));
+      svg.append(band(1.96 * sm, { fill: 'var(--accent)', opacity: 0.22, stroke: 'none' }));
+      let hit = 0;
+      test.forEach(([x, y]) => { const ok = isFinite(q) ? Math.abs(y - Math.sin(x)) <= q * sm : true; if (ok) hit++;
+        svg.append(el('circle', { cx: px(x), cy: py(y), r: 2, fill: ok ? 'var(--muted)' : 'var(--fail)', opacity: ok ? 0.7 : 1 })); });
+      let dm = ''; for (let i = 0; i <= 60; i++) { const x = X0 + i / 60 * (X1 - X0); dm += (i ? 'L' : 'M') + px(x).toFixed(1) + ' ' + py(Math.sin(x)).toFixed(1); }
+      svg.append(el('path', { d: dm, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: 600, y: 38, 'text-anchor': 'end', class: 't-sm s-muted' }, `n = ${n}, c = ${de(c, 2)}, Modell-σ = ${de(sm, 2)}${shift ? ', Einsatz verschoben' : ''}`));
+      svg.append(el('text', { x: 600, y: 22, 'text-anchor': 'end', class: 't-sm s-muted' }, 'gestrichelt: konformes Band, gefüllt: Modellband ±1,96σ'));
+      const cov = 100 * hit / test.length;
+      $('#conf-q').textContent = isFinite(q) ? de(q, 2) : '∞';
+      $('#conf-cov').textContent = de(cov, 1) + ' %';
+      $('#conf-w').textContent = isFinite(q) ? de(q / 1.96, 2) : '∞';
+      $('#conf-msg').textContent = !isFinite(q) ? `⌈(n + 1) c⌉ = ${idx} ist größer als n = ${n}: Das Quantil ist unendlich, die Menge ist alles, Abdeckung 100 %.`
+        : (cov < 100 * c - 3 ? `Abdeckung ${de(cov, 1)} % liegt unter dem Ziel ${Math.round(100 * c)} %: Die Garantie gilt für diese Daten nicht mehr.` : `Abdeckung ${de(cov, 1)} % bei Ziel ${Math.round(100 * c)} %: Das Band hält, obwohl das Modell seine Breite falsch einschätzt.`);
+    };
+    ['n', 'c', 'sig'].forEach(i => $('#conf-' + i).addEventListener('input', draw));
+    $('#conf-shift').addEventListener('change', draw);
+    draw();
+  }
+
+  /* Lab 3: warning threshold against reaction time, braking at 2 m/s² */
+  if ($('#lat')) {
+    const svg = $('#lat-svg');
+    const A = 2, D0 = 5;
+    const draw = () => {
+      const v = +$('#lat-v').value, tau = +$('#lat-tau').value, dw = +$('#lat-d').value;
+      $('#lat-v-out').value = de(v, 1); $('#lat-tau-out').value = de(tau, 2); $('#lat-d-out').value = de(dw, 1);
+      const stop = v * tau + v * v / (2 * A), rest = dw - stop;
+      const ta = (D0 - dw) / v, tb = ta + tau, tEnd = tb + v / A;
+      const T = Math.max(tEnd + 0.5, 3);
+      const px = t => 40 + t / T * 590, py = d => 270 - Math.max(d, 0) / D0 * 230;
+      svg.replaceChildren();
+      axes(svg, 640, 300, 'Zeit in s', 'Abstand in m');
+      svg.append(el('rect', { x: 40, y: py(dw), width: 590, height: py(0) - py(dw), fill: 'var(--accent)', opacity: 0.1 }));
+      svg.append(el('line', { x1: 40, y1: py(dw), x2: 630, y2: py(dw), stroke: 'var(--accent)', 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
+      svg.append(el('text', { x: 46, y: py(dw) - 4, class: 't-sm s-muted' }, `Warnschwelle ${de(dw, 1)} m`));
+      svg.append(el('line', { x1: px(ta), y1: 10, x2: px(ta), y2: 270, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
+      svg.append(el('text', { x: px(ta) + 4, y: 34, class: 't-sm s-muted' }, 'Alarm'));
+      svg.append(el('line', { x1: px(tb), y1: 10, x2: px(tb), y2: 270, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '2 3' }));
+      svg.append(el('text', { x: px(tb) + 4, y: 48, class: 't-sm s-muted' }, 'Bremse greift'));
+      let d = `M${px(0)} ${py(D0)}L${px(tb)} ${py(D0 - v * tb)}`;
+      let hitT = null;
+      for (let i = 1; i <= 40; i++) { const t = tb + i / 40 * (v / A); const dist = D0 - v * tb - (v * (t - tb) - A * (t - tb) * (t - tb) / 2); if (dist <= 0 && hitT === null) hitT = t; d += `L${px(t).toFixed(1)} ${py(dist).toFixed(1)}`; if (dist <= 0) break; }
+      svg.append(el('path', { d, fill: 'none', stroke: rest < 0 ? 'var(--fail)' : 'var(--safe)', 'stroke-width': 2.5 }));
+      if (rest < 0) svg.append(el('text', { x: px(hitT ?? tEnd) - 4, y: 262, 'text-anchor': 'end', class: 't-b', fill: 'var(--fail)' }, 'Aufprall'));
+      else svg.append(el('text', { x: Math.min(px(tEnd), 560), y: py(rest) - 8, 'text-anchor': 'middle', class: 't-b', fill: 'var(--safe)' }, `Stillstand bei ${de(rest, 2)} m`));
+      svg.append(el('text', { x: 46, y: 288, class: 't-sm s-muted' }, `v = ${de(v, 1)} m/s, τ = ${de(tau, 2)} s, a = 2 m/s²`));
+      const fa = Math.round(100 * Math.min(1, Math.max(0, (dw - 0.5) / 3.5)));
+      $('#lat-stop').textContent = de(stop, 2); $('#lat-rest').textContent = de(rest, 2); $('#lat-fa').textContent = fa + ' %';
+      $('#lat-msg').textContent = rest < 0 ? `Anhalteweg ${de(stop, 2)} m ist länger als die Schwelle ${de(dw, 1)} m: Der Alarm kommt zu spät.`
+        : `Anhalteweg ${de(stop, 2)} m, Reserve ${de(rest, 2)} m; dafür lösen ${fa} von 100 harmlosen Fahrten den Alarm aus.`;
+    };
+    ['v', 'tau', 'd'].forEach(i => $('#lat-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();</script>
+</body>
+</html>

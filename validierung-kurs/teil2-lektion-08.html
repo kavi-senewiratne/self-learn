@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 8 · Unsicherheit und Anomalien</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-8">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-07.html">← Lektion 7</a> · <span class="eyebrow">Teil II · Lektion 8 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil F · Robustheit, Planung, Lernen</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Unsicherheit und Anomalien</h1>
+    <p class="lead">Modellfehler, Messrauschen, Verteilungsverschiebung, und was der Filter davon abfangen kann. Jeder Filter der Lektionen 3 bis 7 verspricht Sicherheit unter Annahmen: ein Modell, eine Störschranke, bekannte Zustände. Diese Lektion fragt, woher die Schranke kommt, wie man sie aus Daten begründet, und woran man im Einsatz merkt, dass sie nicht mehr gilt.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 12 · Laufzeitüberwachung: dieselbe Frage von der Prüfseite, mit Kalibrierung, konformer Vorhersage und Ensembles in voller Tiefe; hier geht es um die Entwurfsseite, also darum, was ein Filter aus diesen Maßen macht. Kapitel 2 · Systemmodellierung: Mengen statt Verteilungen als Modell der Unsicherheit. Kapitel 7 · Fehlerwahrscheinlichkeit: das Restrisiko, das eine Schranke aus Daten immer behält.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Vier Quellen</b> von Unsicherheit: Modellfehler, Mess- und Stellrauschen, äußere Störungen, Verteilungsverschiebung. Ein Filter fängt per Schranke nur ab, was <b>beschränkt und in der Störmenge <span class="m">D</span> enthalten</b> ist. Verteilungsverschiebung sprengt die Schranke; dafür braucht es einen Monitor und einen Rückfall.</span></li>
+      <li><span class="n">2</span><span><b>Aleatorisch</b> ist das Rauschen der Welt: Es bleibt, egal wie viele Daten man sammelt. <b>Epistemisch</b> ist das Nichtwissen des Modells: Es schrumpft mit Daten. Bajcsy: In der Praxis ist die Trennung schwer, hoch ist hoch.</span></li>
+      <li><span class="n">3</span><span><b>Messen</b> kann man Unsicherheit mit Kalibrierung, Ensembles, einer Laplace-Näherung oder konformer Vorhersage. Die konforme Garantie <span class="m m-wrap">1 − α ≤ P(y ∈ C(x)) ≤ 1 − α + 1/(n+1)</span> gilt für jedes Modell, aber nur im Mittel und nur bei austauschbaren Daten.</span></li>
+      <li><span class="n">4</span><span><b>Vom Maß zur Schranke:</b> Quantil der Residuen → Störmenge <span class="m">D</span> → robuster Filter. Je kleiner das Restrisiko <span class="m">α</span>, desto größer die Schranke, desto kleiner die sichere Menge. Eine Schranke aus Daten hat <b>immer ein Restrisiko</b>. Bajcsy passt die Menge online an: Warmstart, lokale Updates, Konfidenz-Parameter <span class="m">β</span>.</span></li>
+      <li><span class="n">5</span><span><b>Anomalie ist nicht gleich Anomalie:</b> Ein Bild weit weg von den Trainingsdaten ist eine Komponentenanomalie. Ein Systemfehler ist, wenn der geschlossene Regelkreis deshalb scheitert. Bajcsy misst das als Erreichbarkeit im Bildraum oder als <b>Bedauern</b> <span class="en">(regret)</span>. Der Rückfall (Anhalten, Übergabe, Backup-Policy) kostet Latenz und Fehlalarme.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 300" width="800" height="300" role="img" aria-label="Vier Quellen von Unsicherheit links, in der Mitte die Störmenge D und der robuste Filter, rechts Monitor und Rückfall; drei Quellen führen in die Schranke, die Verteilungsverschiebung umgeht sie">
+        <defs><marker id="l8a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="20" y="20" width="200" height="46" rx="8" class="s-safe"/><text x="120" y="39" text-anchor="middle" class="t-b">Mess-, Stellrauschen</text><text x="120" y="57" text-anchor="middle" class="t-sm s-muted">beschränkt, i.i.d.</text>
+        <rect x="20" y="82" width="200" height="46" rx="8" class="s-safe"/><text x="120" y="101" text-anchor="middle" class="t-b">äußere Störungen</text><text x="120" y="119" text-anchor="middle" class="t-sm s-muted">Wind, Last, Reibung</text>
+        <rect x="20" y="144" width="200" height="46" rx="8" class="s-acc"/><text x="120" y="163" text-anchor="middle" class="t-b">Modellfehler</text><text x="120" y="181" text-anchor="middle" class="t-sm s-muted">nur, wenn er in D steckt</text>
+        <rect x="20" y="222" width="200" height="46" rx="8" class="s-fail"/><text x="120" y="241" text-anchor="middle" class="t-b">Verteilungsverschiebung</text><text x="120" y="259" text-anchor="middle" class="t-sm s-muted">neue Halle, neuer Mensch</text>
+        <path d="M220 43 L300 90" class="s-line" marker-end="url(#l8a)"/><path d="M220 105 L300 105" class="s-line" marker-end="url(#l8a)"/><path d="M220 167 L300 120" class="s-line" marker-end="url(#l8a)" stroke-dasharray="5 4"/>
+        <rect x="305" y="70" width="170" height="70" rx="8" class="s-box"/><text x="390" y="96" text-anchor="middle" class="t-b">Störmenge</text><text x="390" y="116" text-anchor="middle" class="t-sm">D = {d : |d| ≤ d̄}</text><text x="390" y="132" text-anchor="middle" class="t-sm s-muted">d̄ = Quantil aus Daten</text>
+        <path d="M475 105 L540 105" class="s-line" marker-end="url(#l8a)"/>
+        <rect x="545" y="70" width="230" height="70" rx="8" class="s-safe"/><text x="660" y="96" text-anchor="middle" class="t-b">robuster Filter</text><text x="660" y="116" text-anchor="middle" class="t-sm">sicher für alle d ∈ D</text><text x="660" y="132" text-anchor="middle" class="t-sm s-muted">Restrisiko: P(d ∉ D) ≈ α</text>
+        <path d="M220 245 L540 245" class="s-line" marker-end="url(#l8a)"/>
+        <rect x="545" y="210" width="230" height="70" rx="8" class="s-fail"/><text x="660" y="236" text-anchor="middle" class="t-b">Monitor + Rückfall</text><text x="660" y="256" text-anchor="middle" class="t-sm">Anomalie erkennen, anhalten,</text><text x="660" y="272" text-anchor="middle" class="t-sm">übergeben, Backup-Policy</text>
+        <text x="390" y="200" text-anchor="middle" class="t-sm s-muted">keine Schranke fängt ab, was</text><text x="390" y="216" text-anchor="middle" class="t-sm s-muted">nicht in den Daten war</text>
+      </svg>
+      </div>
+      <figcaption>Was ein Filter abfangen kann (eigene Zeichnung, eigene Einordnung nach Hsu, Hu, Fisac und Liu). Rauschen und Störungen landen in der Störmenge <span class="m">D</span>; Modellfehler nur, soweit die Schranke ihn enthält. Verteilungsverschiebung umgeht die Schranke und braucht Monitor und Rückfall.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Vier Quellen von Unsicherheit<span class="oneline">Modellfehler, Rauschen, Störungen, Verteilungsverschiebung, und welche davon ein Filter per Schranke abfangen kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lektion 2 nannte Unsicherheit als einen Grund, warum die naive Strategie scheitert, und ließ sie liegen. Hsu, Hu und Fisac fassen alles, was das Modell nicht vorhersagt, in einer Störgröße <span class="m">d ∈ D</span> zusammen:</p>
+<span class="eq">x<sub>k+1</sub> = f(x<sub>k</sub>, u<sub>k</sub>, d<sub>k</sub>), y<sub>k</sub> = h(x<sub>k</sub>, u<sub>k</sub>, d<sub>k</sub>)</span>
+<p>Die Fußnote dazu ist wichtig: Eine „wahre“ Funktion <span class="m">f</span> ohne <span class="m">d</span> muss gar nicht existieren. Derselbe Zustand und derselbe Befehl können zweimal verschieden enden. Für den Entwurf lohnt es sich, <span class="m">d</span> nach Herkunft zu sortieren:</p>
+        <div class="cols">
+          <div class="tile"><h4>Mess- und Stellrauschen</h4><p>Der gemessene Abstand streut um den wahren; der Bremsbefehl kommt mit Verzögerung und Streuung an. Meist beschränkt und unabhängig von Schritt zu Schritt.</p></div>
+          <div class="tile"><h4>Äußere Störungen</h4><p>Wind, nasse Fahrbahn, eine Last am Arm. Fisac: exogene Faktoren. Beschränkt, aber oft nicht unabhängig: nass bleibt nass.</p></div>
+          <div class="tile"><h4>Modellfehler</h4><p>Das Modell sagt <span class="m">a<sub>max</sub> = 4</span>, die Bremse schafft 3. Kein Rauschen, sondern ein <b>systematischer</b> Fehler, der in jedem Schritt in dieselbe Richtung zieht.</p></div>
+          <div class="tile"><h4>Verteilungsverschiebung</h4><p>Die Daten, aus denen Modell und Schranke stammen, passen nicht mehr zum Einsatz: neue Halle, neuer Mensch, neue Jahreszeit <span class="en">(distribution shift)</span>.</p></div>
+        </div>
+        <p><b>Eigene Einordnung</b>, was ein Filter mit Störschranke davon abfängt:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Quelle</th><th>Am Fahrzeug</th><th>Per Schranke abfangbar?</th><th>Bedingung</th></tr></thead>
+          <tbody>
+            <tr><td>Rauschen</td><td>Abstand ± 0,1 m, Bremse ± 10 %</td><td><b>ja</b></td><td>Schranke deckt die Streuung ab; robuster Filter (Lektion 5)</td></tr>
+            <tr><td>Störung</td><td>Fahrbahn nass: <span class="m">a<sub>max</sub></span> sinkt um 1 m/s²</td><td><b>ja</b></td><td>Störung liegt in <span class="m">D</span>; sonst Restrisiko</td></tr>
+            <tr><td>Modellfehler</td><td><span class="m">a<sub>max</sub></span> ist 3 statt 4</td><td><b>nur, wenn er in <span class="m">D</span> steckt</b></td><td>Fehler als Störung modellieren oder online schätzen (Abschnitt 4)</td></tr>
+            <tr><td>Verteilungsverschiebung</td><td>Schranke aus trockener Halle, Einsatz im Regen</td><td><b>nein</b></td><td>Monitor erkennt die Verschiebung, Rückfall übernimmt (Abschnitt 5, 6)</td></tr>
+          </tbody>
+        </table></div>
+        <p>Liu zieht in Vorlesung 2 dieselbe Grenze für ihr modulares Co-Roboter-System: Die Regelung ist beweisbar sicher, <b>solange die Unsicherheit in der Dynamik beschränkt ist und im Regelgesetz vollständig berücksichtigt wird</b>; die Vorhersage des Menschen ist nur probabilistisch sicher; die Wahrnehmung ist schwer zu verifizieren.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu-l2/folie-030.webp" alt="Folie 30 der Vorlesung 2: modulare Verifikation, Sicherheit in Planung, Vorhersage und Regelung mit ihren jeweiligen Bedingungen" loading="lazy"><figcaption><b>Folie 30</b>: Modulare Verifikation. Die Regelung hält die sichere Menge, wenn die Unsicherheit der Dynamik beschränkt und berücksichtigt ist; die Vorhersage liefert nur eine probabilistische Aussage. <span class="src">Quelle: Liu, 16-883 L2.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Menge oder Verteilung: robuste gegen probabilistische Sicherheit</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac unterscheiden zwei Arten, Unsicherheit zu modellieren, und mit ihnen zwei Arten von Garantie. <b>Robust</b> heißt: Die Störung liegt in einer beschränkten Menge, und der Filter hält für jede Realisierung:</p>
+<span class="eq">x<sub>k</sub> ∉ F für alle k ≥ 0 und alle d<sub>0</sub>, d<sub>1</sub>, … ∈ D</span>
+<p><b>Probabilistisch</b> heißt: Die Störung folgt einer Verteilung <span class="m">p<sub>d</sub></span>, und der Filter hält mit Wahrscheinlichkeit mindestens <span class="m">1 − δ</span>:</p>
+<span class="eq">P(x<sub>k</sub> ∉ F für alle k ≥ 0) ≥ 1 − δ</span>
+<p>Für <span class="m">δ = 0</span> fallen beide zusammen, sofern der Träger von <span class="m">p<sub>d</sub></span> gleich <span class="m">D</span> ist. Für <span class="m">δ &gt; 0</span> sind Fehler erlaubt, auch wenn alle Modellannahmen stimmen. Die Autoren ordnen das nach Einsatz: Staubsauger probabilistisch, Autobahn robust, weil seltene Ereignisse in einer Statistik durch die Maschen fallen (der „lange Schwanz“ <span class="en">(long tail)</span>).</p>
+            <div class="note def"><b class="h">Merksatz</b><p>Die Wahl „<span class="m">d ∈ D</span> oder <span class="m">d ~ p<sub>d</sub></span>“ ist keine Rechentechnik, sondern die Festlegung der Betriebsdomäne <span class="en">(operational design domain)</span>: Sie sagt, unter welchen Bedingungen die Garantie gilt.</p></div>
+            <details>
+              <summary><span class="ttl">Zustand unbekannt: Informationszustand als Menge oder als Glaube</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ist der Zustand nicht direkt messbar, entscheidet der Filter auf einem <b>Informationszustand</b> <span class="m">η<sub>k</sub></span>, der alle Beobachtungen zusammenfasst. Robust ist das eine Menge <span class="m">X̄<sub>k</sub> ⊆ X</span> möglicher Zustände, probabilistisch ein Glaube <span class="m">b<sub>k</sub> = p(x<sub>k</sub> | y<sub>0:k</sub>)</span>. Die Fehlermenge wird dann zur Menge aller <span class="m">η</span>, die einen Fehler nicht ausschließen: <span class="m">X̄(η) ∩ F</span> ≠ ∅. Fisacs Monitor-Definition in Abschnitt 6 ist für genau diesen Fall geschrieben.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Aleatorisch und epistemisch<span class="oneline">Das Rauschen der Welt bleibt; das Nichtwissen des Modells schrumpft mit Daten. Bajcsy L12.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bajcsy öffnet ihre Vorlesung 12 mit einem Wechsel des Blicks: Bisher ging es um sichere Entscheidungen bei bekanntem Modell. Aber Wahrnehmung, Vorhersage des Menschen, Weltmodelle und Policies sind heute <b>gelernte Vorhersagemodelle</b> <span class="m">f(x) = ŷ</span>, und das Ziel ist zu wissen, was sie <b>nicht</b> wissen: zur Vorhersage eine Vertrauensaussage <span class="m">P(y = ŷ | x)</span>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Aleatorische Unsicherheit</h4><p><span class="en">(aleatoric)</span> Der Zufall in den Daten selbst. Untere Schranke ist die <b>Bayes-Fehlerrate</b>: der Fehler des besten denkbaren Klassifikators, der die wahren Klassenwahrscheinlichkeiten kennt. Sie ist nicht null, weil die Klassen überlappen. <b>Mehr Daten helfen nicht</b>, höchstens mehr Merkmale.</p></div>
+          <div class="tile"><h4>Epistemische Unsicherheit</h4><p><span class="en">(epistemic)</span> Das Modell hat dort keine Daten gesehen und rät. Trainiert man mit verschiedenen Startwerten, erhält man dort verschiedene Grenzen. <b>Mehr Daten helfen immer.</b></p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l12/folie-004.webp" alt="Notizseite 4 der Vorlesung 12 von Bajcsy: zwei Arten von Unsicherheit, aleatorisch mit Bayes-Fehlerrate und einem Zwei-Klassen-Beispiel mit überlappenden Punktwolken" loading="lazy"><figcaption><b>Notizseite 4</b>: Aleatorisch. Wo sich die beiden Punktwolken überlappen, irrt jeder Klassifikator; bei Regression mit Gauß-Rauschen bleibt die Varianz <span class="m">σ²</span> als Restfehler, auch mit unendlich vielen Daten. <span class="src">Quelle: Bajcsy, 16-886 L12.</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l12/folie-005.webp" alt="Notizseite 5 der Vorlesung 12 von Bajcsy: epistemische Unsicherheit in Bereichen ohne Daten, mehrere mit verschiedenen Startwerten trainierte Entscheidungsgrenzen laufen dort auseinander" loading="lazy"><figcaption><b>Notizseite 5</b>: Epistemisch. In den gelben Bereichen ohne Daten laufen die Grenzen verschiedener Trainingsläufe auseinander. Bajcsys Vorbehalt: In der Praxis ist die Trennung schwer; für die Vorlesungen gilt „hoch ist hoch“. <span class="src">Quelle: Bajcsy, 16-886 L12.</span></figcaption></figure>
+        <p><b>Am Roboter, eigene Einordnung:</b></p>
+        <div class="tbl"><table>
+          <thead><tr><th>Größe</th><th>aleatorischer Anteil</th><th>epistemischer Anteil</th><th>Was hilft</th></tr></thead>
+          <tbody>
+            <tr><td>Abstand zum Menschen aus der Kamera</td><td>Pixelrauschen, Bewegungsunschärfe</td><td>Kleidung und Licht, die im Training fehlten</td><td>Schranke für das Rauschen; Daten für den Rest</td></tr>
+            <tr><td>Nächste Position des Menschen</td><td>Der Mensch entscheidet frei</td><td>Diese Person hat man nie gesehen</td><td>Verteilung vorhersagen, Konfidenz-Parameter <span class="m">β</span> (Abschnitt 4)</td></tr>
+            <tr><td>Bremsverzögerung</td><td>Belag, Reifen, Schritt zu Schritt</td><td>Abnutzung seit der Kalibrierung</td><td>Störmenge; online schätzen</td></tr>
+            <tr><td>Griff hält oder nicht</td><td>Kontakt ist unstetig, zweigipflig</td><td>Neues Objekt</td><td>Keine Gaußverteilung; Ensemble oder konforme Menge</td></tr>
+          </tbody>
+        </table></div>
+        <details>
+          <summary><span class="ttl">Frequentistisch oder bayesianisch: wo der Zufall herkommt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsy trennt die zwei Denkschulen nach der Frage, wo die Zufälligkeit sitzt. <b>Frequentistisch</b>: in der Stichprobe. Lernen ist Maximum-Likelihood-Schätzung:</p>
+<span class="eq">θ̂ = argmax<sub>θ</sub> Σ<sub>i</sub> log p(y<sub>i</sub> | x<sub>i</sub>; θ)</span>
+<p>Im Idealfall mit großem Modell und großen Daten wäre Unsicherheit dann trivial: Man liest die Softmax-Ausgabe ab. <b>Bayesianisch</b>: im Prior über die Parameter. Lernen ist Multiplizieren und Normieren:</p>
+<span class="eq">p(θ | D) = p(θ) · Π<sub>i</sub> p(y<sub>i</sub> | x<sub>i</sub>; θ) / p(D)</span>
+<p>Der Normierer <span class="m">p(D)</span> ist ein Integral über alle Parameter, bei einem Netz ein hochdimensionales Integral, und das ist die praktische Grenze.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l12/folie-008.webp" alt="Notizseite 8 der Vorlesung 12 von Bajcsy: Grenzen des frequentistischen Lernens, Histogramme aus Guo et al. 2017 mit LeNet und ResNet, mittlere Konfidenz gegen Genauigkeit" loading="lazy"><figcaption><b>Notizseite 8</b>: Warum man die Softmax nicht ablesen darf. Nach Guo et al. (ICML 2017) passt beim alten LeNet die mittlere Konfidenz zur Genauigkeit (etwa 50 %); beim ResNet liegt die Genauigkeit bei etwa 70 %, die Konfidenz bei etwa 90 %. <span class="src">Quelle: Bajcsy, 16-886 L12.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Die posteriore Vorhersageverteilung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Könnte man den Normierer lösen, wäre die Vorhersage für einen neuen Punkt <span class="m">x̃</span> das Mittel über alle Modelle, gewichtet mit ihrer Plausibilität:</p>
+<span class="eq">p(ỹ | x̃, D) = ∫ p(ỹ | x̃; θ) · p(θ | D) dθ</span>
+<p>Unter nahezu perfektem Lernen darf man das als Wahrheit <span class="m">P(y = ỹ | x̃)</span> nehmen. Die Ensembles im nächsten Abschnitt sind genau dieses Integral, ersetzt durch eine Summe über wenige Punktschätzer.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Unsicherheit messen<span class="oneline">Kalibrierung, Ensembles, Laplace, konforme Vorhersage: vier Werkzeuge in Kürze, die Tiefe steht in Kapitel 12.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bajcsys Vorlesung 13 listet fünf praktische Verfahren: tiefe Ensembles, konforme Vorhersage, Gauß-Prozesse, Laplace-Näherung, Monte-Carlo-Dropout, und behandelt die ersten beiden ausführlich. <a href="kapitel-12.html">Kapitel 12</a> erklärt Kalibrierung, Vorhersagemengen und Ensembles in voller Tiefe; hier steht, was der <b>Filter</b> davon braucht.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l13/folie-002.webp" alt="Notizseite 2 der Vorlesung 13 von Bajcsy: Zusammenfassung Frequentismus gegen Bayesianismus und Liste praktischer Verfahren mit Literaturverweisen" loading="lazy"><figcaption><b>Notizseite 2</b>: Die Landkarte. Frequentismus ist datengetrieben und billig, aber von Stichprobenrauschen getäuscht; Bayes modelliert die Unsicherheit über <span class="m">θ</span>, ist aber teuer. Darunter fünf praktische Verfahren mit Quellen. <span class="src">Quelle: Bajcsy, 16-886 L13.</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Kalibrierung</h4><p>Sagt das Modell „90 %“, soll es in 90 % der Fälle recht haben. Ein Kalibrierdiagramm (Konfidenz gegen Trefferquote) prüft das; Temperaturskalierung korrigiert es. Ohne Kalibrierung ist jede Zahl des Netzes nur eine Zahl.</p></div>
+          <div class="tile"><h4>Ensembles</h4><p><span class="m">K</span> Netze mit verschiedenen Startwerten. Uneinigkeit der Mitglieder zeigt epistemische Unsicherheit. Bajcsys Bild: Streuung über einer Schwelle <span class="m">ε</span> → anhalten, um Hilfe bitten; darunter → Mittelwert ausführen.</p></div>
+          <div class="tile"><h4>Laplace-Näherung</h4><p>Eine Gaußverteilung um die gelernten Parameter, deren Breite aus der Krümmung der Verlustfunktion kommt. Bei Bajcsy nur als Stichwort mit Quelle (Daxberger et al., 2021); eigene Kurzfassung.</p></div>
+          <div class="tile"><h4>Konforme Vorhersage</h4><p>Vorhersagemenge <span class="m">C(x)</span> statt Punkt, mit Abdeckungsgarantie für <b>jedes</b> Modell, auch ein heruntergeladenes. Braucht nur Kalibrierdaten, kein zweites Training.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Tiefe Ensembles: Diracs statt Integral</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das bayesianische Integral über alle Parameter ersetzt das Ensemble durch eine gleichgewichtete Summe von <span class="m">K</span> Punktschätzern <span class="m">θ<sub>k</sub>*</span> (Maximum-Likelihood mit verschiedenen Startwerten):</p>
+<span class="eq">p(y | x, D) ≈ (1/K) · Σ<sub>k</sub> p(y | x; θ<sub>k</sub>*)</span>
+<p>Für Regression fasst man das als Gaußverteilung mit Mittel und Varianz des Ensembles zusammen:</p>
+<span class="eq">μ<sub>ens</sub>(x) = (1/K) · Σ<sub>k</sub> μ<sub>k</sub>(x)</span>
+<span class="eq">σ<sub>ens</sub>²(x) = (1/K) · Σ<sub>k</sub> (σ<sub>k</sub>²(x) + μ<sub>k</sub>²(x)) − μ<sub>ens</sub>²(x)</span>
+<p>Der erste Term enthält das aleatorische Rauschen der Mitglieder, die Differenz der Mittelwerte das epistemische Auseinanderlaufen. Der Preis: K-faches Training, bei einem Grundmodell unbezahlbar (Bajcsy: GPT-4 brauchte etwa drei Monate).</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l13/folie-004.webp" alt="Notizseite 4 der Vorlesung 13 von Bajcsy: Vorhersage mit Unsicherheit als gleichgewichtete Mischung, Gauß-Näherung mit Ensemble-Mittel und -Varianz, darunter drei Policy-Köpfe, deren Streuung über Stopp oder Ausführen entscheidet" loading="lazy"><figcaption><b>Notizseite 4</b>: Mittel und Varianz des Ensembles; unten drei Policy-Köpfe <span class="m">π¹</span>, <span class="m">π²</span>, <span class="m">π³</span>, deren Aktionsstreuung mit einer Schwelle <span class="m">ε</span> verglichen wird: Stopp oder Mittelwert ausführen. <span class="src">Quelle: Bajcsy, 16-886 L13.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Konforme Vorhersage in drei Schritten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Gegeben: ein (eingefrorenes) Modell <span class="m">f</span>, Kalibrierdaten <span class="m">(x<sub>i</sub>, y<sub>i</sub>)</span>, <span class="m">i = 1 … n</span>, die das Modell nicht gesehen hat, und eine Fehlerrate <span class="m">α</span>. Gesucht: <span class="m">C(x<sub>n+1</sub>)</span> mit</p>
+<span class="eq">P(y<sub>n+1</sub> ∈ C(x<sub>n+1</sub>)) ≥ 1 − α</span>
+<ol>
+<li><b>Bewerten</b>, wie schlecht das Modell die wahre Klasse traf: Nichtkonformitätsmaß <span class="m">s<sub>i</sub> = 1 − f<sub>y<sub>i</sub></sub>(x<sub>i</sub>)</span>, also eins minus die Softmax-Wahrscheinlichkeit der richtigen Klasse. Hoch heißt falsch.</li>
+<li><b>Quantil</b> der Scores nehmen, mit Korrektur für endliche Stichproben: <span class="m">q̂</span> = der ⌈<span class="m">(1 − α)(n+1)</span>⌉-kleinste Score.</li>
+<li><b>Menge bilden:</b> alle Klassen, deren Softmax hoch genug ist: <span class="m">C(x) = {y : f<sub>y</sub>(x) ≥ 1 − q̂}</span>.</li>
+</ol>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l13/folie-007.webp" alt="Notizseite 7 der Vorlesung 13 von Bajcsy: Algorithmus der konformen Vorhersage, Score als eins minus Softmax der wahren Klasse, empirische Verteilung der Scores, 1-minus-alpha-Quantil" loading="lazy"><figcaption><b>Notizseite 7</b>: Schritt 1 und 2. Aus den Softmax-Ausgaben der Kalibrierdaten wird eine Verteilung von Scores; das Quantil ist der Score, den künftige Punkte nur mit Wahrscheinlichkeit <span class="m">α</span> überschreiten. <span class="src">Quelle: Bajcsy, 16-886 L13.</span></figcaption></figure>
+            <div class="note def"><b class="h">Nachgerechnet: die Korrektur für <span class="m">n + 1</span></b>
+<p>Mit <span class="m">n = 100</span> und <span class="m">α = 0,1</span> wäre das naive 90-%-Quantil der 90. kleinste Score. Der neue Punkt ist aber der 101., und seine Rangposition ist unbekannt:</p>
+<span class="eq">naiv: 90/101 ≈ 89,1 % &lt; 90 %</span>
+<span class="eq">korrigiert: ⌈0,9 · 101⌉ = 91 → 91/101 ≈ 90,1 % ≥ 90 %</span>
+<ul><li>Obere Schranke des Satzes: <span class="m">1 − α + 1/(n+1) = 0,9099</span>, die Menge ist also höchstens um 1 % zu konservativ.</li><li>Mit <span class="m">n = 20</span>: ⌈0,9 · 21⌉ = 19, der 19. von 20; die Menge darf bis zu 4,8 % zu groß sein.</li></ul></div>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l13/folie-009.webp" alt="Notizseite 9 der Vorlesung 13 von Bajcsy: Vorhersagemenge aus allen Klassen mit genügend hoher Softmax, informeller Satz mit unterer und oberer Schranke der Abdeckung, drei Vorbehalte" loading="lazy"><figcaption><b>Notizseite 9</b>: Schritt 3 und der Satz: <span class="m m-wrap">1 − α ≤ P(y<sub>n+1</sub> ∈ C(x<sub>n+1</sub>)) ≤ 1 − α + 1/(n+1)</span> für jedes Modell. Unten die drei Vorbehalte: Austauschbarkeit, Wahl des Scores, Aufbau der Kalibrierdaten. <span class="src">Quelle: Bajcsy, 16-886 L13.</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Was die Garantie sagt, und was nicht</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <ul>
+                  <li><b>Im Mittel, nicht pro Punkt.</b> Die Abdeckung gilt über die Zufälligkeit von Kalibrierdaten und neuem Punkt zusammen. Für die seltene Person, die rennt, gilt sie nicht einzeln.</li>
+                  <li><b>Nur bei Austauschbarkeit</b> <span class="en">(exchangeability)</span>. Kalibrierpunkte und neuer Punkt müssen aus derselben Verteilung stammen und in beliebiger Reihenfolge gleich wahrscheinlich sein. Bajcsy warnt: In sequenziellen Entscheidungen ist das oft falsch, denn die Aktion des Roboters ändert, was er als Nächstes sieht.</li>
+                  <li><b>Die Menge kann nutzlos sein.</b> „Alle Klassen mit Wahrscheinlichkeit <span class="m">1 − α</span>, keine mit <span class="m">α</span>“ erfüllt die Garantie und sagt nichts. Gute Scores geben kleine Mengen bei leichten und große bei schweren Eingaben.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Vom Unsicherheitsmaß zur Schranke<span class="oneline">Quantil → Störmenge → robuster Filter; das Restrisiko, das bleibt; und wie Bajcsy die Menge online anpasst.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein robuster Filter (Lektion 5) braucht eine Störmenge D. Woher? Aus Daten, mit demselben Rezept wie die konforme Vorhersage, nur auf Residuen der Dynamik angewandt (eigene Zusammenstellung):</p>
+        <ol>
+          <li><b>Residuen sammeln:</b> <span class="m">r<sub>k</sub> = x<sub>k+1</sub> − f(x<sub>k</sub>, u<sub>k</sub>)</span>, das, was das Modell nicht vorhergesagt hat. Für das Fahrzeug: wie viel weniger die Bremse verzögert hat als <span class="m">a<sub>max</sub></span>.</li>
+          <li><b>Quantil nehmen:</b> <span class="m">d̄</span> = der ⌈<span class="m">(1 − α)(n+1)</span>⌉-kleinste Betrag. Dann liegt ein neues Residuum mit Wahrscheinlichkeit mindestens <span class="m">1 − α</span> unter <span class="m">d̄</span>.</li>
+          <li><b>Störmenge und Filter:</b> <span class="m">D = {d : |d| ≤ d̄}</span>; die sichere Menge wird mit der schlechtesten Störung gerechnet. Für das Fahrzeug schrumpft die wirksame Verzögerung auf <span class="m">a<sub>max</sub> − d̄</span>:</li>
+        </ol>
+<span class="eq">v ≤ √(2 · (a<sub>max</sub> − d̄) · (d − d<sub>min</sub>))</span>
+        <div class="note def"><b class="h">Nachgerechnet</b>
+<p>Mit <span class="m">a<sub>max</sub> = 4</span> m/s², <span class="m">d<sub>min</sub> = 1</span> m und <span class="m">v = 3</span> m/s:</p>
+<span class="eq">ohne Schranke: d = 1 + 9/8 = 2,13 m</span>
+<span class="eq">mit d̄ = 1 m/s²: d = 1 + 9/6 = 2,50 m</span>
+<ul><li>Die Schranke kostet 37 cm Abstand bei 3 m/s; bei 5 m/s sind es 25/6 − 25/8 = 1,04 m.</li><li>Wählt man <span class="m">α</span> kleiner, wächst <span class="m">d̄</span>, und die haltbare Menge schrumpft weiter. Das ist der Zielkonflikt, den das Labor zeigt.</li></ul></div>
+        <p>Das Restrisiko verschwindet nicht: Mit Wahrscheinlichkeit etwa <span class="m">α</span> fällt eine Störung aus <span class="m">D</span> heraus, und dann gilt die Garantie nicht. Fisac sagt es für die probabilistische Formulierung: Für <span class="m">δ &gt; 0</span> sind Fehler erlaubt, auch wenn alle Annahmen stimmen.</p>
+
+        <details>
+          <summary><span class="ttl">Labor: Schranke aus Daten, Restrisiko gegen Mengengröße</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine Stichprobe von <span class="m">n</span> Störungen der Bremsverzögerung, aus einer Gaußverteilung oder einer schiefen Verteilung mit langem rechten Schwanz. Die Schranke <span class="m">d̄</span> ist der ⌈<span class="m">(1 − α)(n+1)</span>⌉-kleinste Wert. Rechts die sichere Menge des Fahrzeugs <span class="m">(d, v)</span> mit <span class="m">a<sub>max</sub> = 4</span> m/s², <span class="m">d<sub>min</sub> = 1</span> m, gerechnet mit der schlechtesten Störung <span class="m">d̄</span>. Das wahre Restrisiko ist die Wahrscheinlichkeit, mit der die Verteilung über <span class="m">d̄</span> hinausgeht. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="schranke">
+              <label class="toggle" for="schranke-skew"><input type="checkbox" id="schranke-skew"> schiefe Verteilung mit langem Schwanz statt Gauß</label>
+              <div class="controls">
+                <label for="schranke-n">Stichprobe <span class="m">n</span> = <output id="schranke-n-out">50</output><input id="schranke-n" type="range" min="10" max="400" step="10" value="50"></label>
+                <label for="schranke-alpha">Fehlerrate <span class="m">α</span> = <output id="schranke-alpha-out">0,10</output><input id="schranke-alpha" type="range" min="0.01" max="0.4" step="0.01" value="0.1"></label>
+                <label for="schranke-sigma">Streuung <span class="m">σ</span> = <output id="schranke-sigma-out">0,60</output> m/s²<input id="schranke-sigma" type="range" min="0.1" max="1.5" step="0.05" value="0.6"></label>
+                <label>Stichprobe<button type="button" id="schranke-again">Neu würfeln</button></label>
+              </div>
+              <div class="fig"><svg id="schranke-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links Histogramm der Störungsstichprobe mit der Schranke als senkrechter Linie, rechts die sichere Menge des Fahrzeugs ohne und mit Schranke"></svg></div>
+              <div class="readout"><div><b id="schranke-d">0</b><span>Schranke <span class="m">d̄</span> in m/s² (Rang <span id="schranke-rang">0</span> von <span class="m">n</span>)</span></div><div><b id="schranke-risk">0</b><span>wahres Restrisiko <span class="m">P(d &gt; d̄)</span></span></div><div><b id="schranke-size">0</b><span>Größe der sicheren Menge, bezogen auf die Menge ohne Schranke</span></div></div>
+              <p id="schranke-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Kleines <span class="m">α</span> schiebt die Schranke in den Schwanz der Verteilung, die sichere Menge schrumpft, das Restrisiko sinkt. Mit wenigen Daten springt die Schranke von Stichprobe zu Stichprobe, und das wahre Restrisiko weicht von <span class="m">α</span> ab: Die Garantie gilt im Mittel über viele Stichproben, nicht für diese eine. Bei der schiefen Verteilung reicht die Schranke bei gleichem <span class="m">α</span> weiter nach rechts, und was jenseits liegt, liegt weit jenseits.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Menge online anpassen: Warmstart, lokale Updates, Konfidenz-Parameter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bajcsys Vorlesung 8 fragt, was zu tun ist, wenn die Zutaten der sicheren Menge erst im Einsatz bekannt werden: die Fehlermenge <span class="m">F</span> (ein Grundriss), die Störschranke <span class="m">D</span> (die Böenstärke) oder Teile der Dynamik (die Masse eines Objekts). Drei Strategien:</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8u/folie-002.webp" alt="Notizseite 2 der Vorlesung 8 von Bajcsy: offline berechnete Wertfunktion und Policy, Gründe für Online-Updates (Fehlermenge, Störschranke, Dynamik unbekannt), drei Methoden Warmstart, lokale Updates, Parametrisierung" loading="lazy"><figcaption><b>Notizseite 2</b>: Wann man online anpassen muss, und die drei Wege: Warmstart, lokale Updates, Parametrisierung. <span class="src">Quelle: Bajcsy, 16-886 L8.</span></figcaption></figure>
+            <div class="cols">
+              <div class="tile"><h4>Warmstart</h4><p>Die alte Wertfunktion <span class="m">V<sub>alt</sub></span> ist Startwert der neuen Rechnung statt ℓ_neu. Lemma (Bajcsy, CDC 2019): Das Ergebnis ist eine <b>Unterschätzung</b> der wahren sicheren Menge, also konservativ und sicher. 4-D-Fahrzeug: von 51,7 auf 12,5 Sekunden.</p></div>
+              <div class="tile"><h4>Lokale Updates</h4><p>Nur die Zustände neu rechnen, in denen sich <span class="m">F</span> geändert hat, plus ihre Nachbarn, weil der Wert über <span class="m">∂V/∂x</span> an ihnen hängt. Von 51,7 auf 0,9 Sekunden.</p></div>
+              <div class="tile"><h4>Parametrisierung</h4><p>Offline eine Wertfunktion <span class="m">V(x, t; β)</span> lernen, die von einem unsicheren Parameter <span class="m">β</span> abhängt; online nur <span class="m">β</span> nachführen, eine Abfrage statt einer Rechnung.</p></div>
+            </div>
+            <p>Der dritte Weg ist für diese Lektion der wichtigste: <span class="m">β ∈ [0, 1]</span> als <b>Konfidenz in das Modell des Menschen</b>. Bei <span class="m">β = 0</span> darf der Mensch jede zulässige Aktion wählen (robuste BRT, groß), bei <span class="m">β = 1</span> hält er sich an das Modell (kleine BRT). Weicht der Mensch im Einsatz vom Modell ab, sinkt <span class="m">β</span>, und die Menge wächst wieder Richtung worst case. Die Schranke ist nicht mehr fest, sondern eine Funktion dessen, was man gerade beobachtet.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8u/folie-006.webp" alt="Notizseite 6 der Vorlesung 8 von Bajcsy: Parameter-Konditionierung, Netz mit Eingängen x, t, β, Beispiel Autofahren mit Mensch und Roboter, Konfidenzparameter β zwischen worst case und vorhersagbar" loading="lazy"><figcaption><b>Notizseite 6</b>: Die Wertfunktion bekommt <span class="m">β</span> als Eingang. Links <span class="m">β = 0</span> (Mensch als Gegenspieler, große BRT), rechts <span class="m">β = 1</span> (Mensch folgt dem Modell, kleine BRT). <span class="src">Quelle: Bajcsy, 16-886 L8.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l8u/folie-048.webp" alt="Folie 48 der Vorlesung 8 von Bajcsy: worst-case-Sicherheit gegen konfidenz-parametrisierte Sicherheit im Kreisverkehr, mit modelliertem und unmodelliertem Menschen, Histogramm des Glaubens über β" loading="lazy"><figcaption><b>Folie 48</b>: Kreisverkehr. Links worst case, der Roboter wartet. Mitte: Der Mensch verhält sich wie modelliert, <span class="m">β</span> hoch, die unsichere Menge schrumpft, der Roboter fährt ein. Rechts: unmodellierter Mensch, <span class="m">β</span> fällt, die Menge wächst zurück. <span class="src">Quelle: Bajcsy, 16-886 L8 (Folien).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Filter unter Modellfehler, mit und ohne Anpassung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug aus Lektion 2 mit einem Filter, der die haltbare Menge aus dem angenommenen <span class="m">a<sub>nom</sub> = 4</span> m/s² rechnet, abzüglich einer Marge. Die wahre Bremse schafft weniger: <span class="m">a<sub>wahr</sub> = a<sub>nom</sub></span> · (1 − Fehler). Der nominale Regler hält die Startgeschwindigkeit; der Filter bremst voll, sobald der nächste Schritt die Menge verlassen würde. Mit <b>„Schranke online anpassen“</b> macht das Fahrzeug zu Beginn eine kurze Testbremsung von 0,3 s, misst die wirkliche Verzögerung und setzt die angenommene auf den Messwert abzüglich derselben Marge, falls das kleiner ist. <b>Eigenes, vereinfachtes Modell</b>, Euler-Schritte 0,02 s.</p>
+            <div class="lab" id="mfehler">
+              <label class="toggle" for="mfehler-adapt"><input type="checkbox" id="mfehler-adapt"> Schranke online anpassen (Testbremsung, dann Messwert)</label>
+              <div class="controls">
+                <label for="mfehler-e">Modellfehler = <output id="mfehler-e-out">25</output> %<input id="mfehler-e" type="range" min="0" max="60" step="5" value="25"></label>
+                <label for="mfehler-m">Marge der Schranke = <output id="mfehler-m-out">10</output> %<input id="mfehler-m" type="range" min="0" max="50" step="5" value="10"></label>
+                <label for="mfehler-v0">Startgeschwindigkeit <span class="m">v₀</span> = <output id="mfehler-v0-out">4,0</output> m/s<input id="mfehler-v0" type="range" min="1" max="6" step="0.5" value="4"></label>
+              </div>
+              <div class="fig"><svg id="mfehler-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenporträt mit angenommener und wahrer Grenze, verbotener Zone und der simulierten Bahn des Fahrzeugs"></svg></div>
+              <div class="readout"><div><b id="mfehler-min">0</b><span>kleinster Abstand in m</span></div><div><b id="mfehler-urteil">–</b><span>Verletzung der Zone</span></div><div><b id="mfehler-a">0 / 0</b><span>angenommene / wahre Verzögerung in m/s²</span></div></div>
+              <p id="mfehler-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Solange der Modellfehler kleiner als die Marge ist, hält die Menge; darüber bremst der Filter zu spät, obwohl er in jedem Schritt <span class="m">φ ≤ 0</span> meldet. Der Filter ist für diesen Fehler blind, weil er seine eigene Bedingung mit dem falschen Modell prüft. Die Testbremsung macht den Fehler sichtbar und zieht die Schranke nach; ihr Preis ist die kurze Verzögerung zu Beginn, und die Marge braucht man trotzdem, weil auch der Messwert streut.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung hinter dem Modellfehler</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Der Filter prüft die Menge</p>
+<span class="eq">φ = d<sub>min</sub> − d + v² / (2 · a<sub>ang</sub>) ≤ 0</span>
+<p>Die wahre haltbare Menge hat <span class="m">a<sub>wahr</sub></span> im Nenner. Beim Bremsen am Rand <span class="m">φ = 0</span> fehlt der Weg</p>
+<span class="eq">Δ = v²/(2 · a<sub>wahr</sub>) − v²/(2 · a<sub>ang</sub>)</span>
+<ul><li><span class="m">v = 4</span> m/s, <span class="m">a<sub>ang</sub> = 4</span>, <span class="m">a<sub>wahr</sub> = 3</span>: 16/6 − 16/8 = 0,67 m zu wenig.</li><li>Mit Marge 10 % rechnet der Filter mit <span class="m">a<sub>ang</sub> = 3,6</span>: 16/6 − 16/7,2 = 0,44 m zu wenig. Die Marge hilft, reicht aber erst ab 25 %.</li><li>Nach der Testbremsung mit Marge 10 %: <span class="m">a<sub>ang</sub> = 0,9 · 3 = 2,7</span>, Bremsweg 16/5,4 = 2,96 m statt 2,67 m, also 30 cm Reserve statt 67 cm Verletzung.</li></ul>
+<p>Allgemein: Ein Filter hält unter Modellfehler, wenn der Fehler in der Schranke steckt, <span class="m">a<sub>wahr</sub> ≥ a<sub>nom</sub> − d̄</span>. Ob das gilt, kann der Filter selbst nicht wissen; das ist die Aufgabe des Monitors in Abschnitt 5 und 6.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Anomalien: Komponente oder System?<span class="oneline">Ein Bild weit weg von den Trainingsdaten ist nicht automatisch ein Systemfehler. Bajcsy L14: Erreichbarkeit im Bildraum und Bedauern.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Maße aus Abschnitt 3 bewerten eine <b>Komponente</b>: ein Netz mit Eingang <span class="m">x</span> und Ausgang <span class="m">y</span>. Dichteschätzer und Kosinus-Ähnlichkeit zu den Trainingsdaten sagen, ob <span class="m">x</span> fremd ist; Ensembles, Dropout und konforme Mengen sagen, wie unsicher <span class="m">y</span> ist. Aber das Netz steckt in einer Pipeline: vorgelagerte Komponenten, nachgelagerte Planung, Regelung, Umwelt, Rückkopplung. Bajcsys Frage in Vorlesung 14: Wie <b>modelliert, findet und repariert</b> man Komponentenfehler, die das <b>System</b> scheitern lassen?</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l14/folie-002.webp" alt="Notizseite 2 der Vorlesung 14 von Bajcsy: Übersicht der Unsicherheitsmaße für eine Komponente, darunter die Autonomie-Pipeline mit vorgelagerten und nachgelagerten Komponenten, Umwelt und Rückkopplung" loading="lazy"><figcaption><b>Notizseite 2</b>: Links Maße für den Eingang (Dichte, Kosinus-Ähnlichkeit), rechts für den Ausgang (Ensembles, Dropout, konform). Unten die Pipeline, in der die Komponente lebt. <span class="src">Quelle: Bajcsy, 16-886 L14.</span></figcaption></figure>
+        <p>Das Modell dafür ist eine Kostenfunktion über die <b>Trajektorie des geschlossenen Kreises</b>, die entsteht, wenn die Komponente den Eingang <span class="m">x</span> sieht:</p>
+<span class="eq">X<sup>anomal</sup> = {x : Cost[ξ<sup>NN(x)</sup>] ≥ δ}</span>
+<p>Eine Systemanomalie ist also ein <b>Eingang, der das System degradieren lässt</b>, nicht ein Eingang, der fremd aussieht. Beides fällt oft zusammen, aber nicht immer: Ein nie gesehenes Bild, auf dem die Mittellinie trotzdem erkannt wird, ist eine Komponentenanomalie ohne Systemfolge. Ein vertrautes Bild, auf dem die Schätzung um 10 cm daneben liegt, kann reichen, um den Kreis zu kippen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l14/folie-003.webp" alt="Notizseite 3 der Vorlesung 14 von Bajcsy: Modell der Systemanomalie als Menge der Eingänge, deren Trajektorie im geschlossenen Kreis eine Kostenschwelle überschreitet; Ankündigung zweier Fallstudien" loading="lazy"><figcaption><b>Notizseite 3</b>: Die Definition. Gesucht sind Eingänge der gelernten Komponente, deren Trajektorie im geschlossenen Kreis die Kostenschwelle <span class="m">δ</span> reißt. <span class="src">Quelle: Bajcsy, 16-886 L14.</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Fallstudie 1 · Wahrnehmung</h4><p>Flugzeug rollt mit Kamera am Flügel; ein CNN schätzt Querabweichung und Kurswinkel, ein P-Regler lenkt zur Mittellinie. Fehler: Querabweichung über 10 m. Statt über alle Bildfolgen zu suchen, nutzt man in der Simulation die bekannte Sensorabbildung <span class="m">I = S(x; E)</span>, berechnet die BRT im Zustandsraum und bildet sie in den Bildraum ab. 6,5 Stunden Rechenzeit (meist Rendern) statt etwa 67,5 Tagen Vorwärtssimulation.</p></div>
+          <div class="tile"><h4>Fallstudie 2 · Vorhersage</h4><p>Ein gelernter Vorhersager für die Bahnen anderer Fahrzeuge speist die Planung. Naive Idee: Fehler = Abstand zwischen vorhergesagter und wahrer Bahn. Falsch: Derselbe Abstand kann harmlos oder fatal sein. Schlüssel: <b>Bedauern</b> <span class="en">(regret)</span>: Belohnung der besten Entscheidung im Nachhinein minus Belohnung der tatsächlichen Entscheidung. Hohe Bedauern-Werte sind Systemfehler.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l14/folie-007.webp" alt="Notizseite 7 der Vorlesung 14 von Bajcsy: zwei Szenen mit gleichem L2-Vorhersagefehler, aber verschiedener Folge; Definition des Bedauerns als Differenz der Belohnung im Nachhinein und der ausgeführten; Histogramm mit oberem p-Quantil als Systemfehler" loading="lazy"><figcaption><b>Notizseite 7</b>: Beide Szenen haben denselben Vorhersagefehler; in der ersten hätte der Roboter bremsen müssen (hohes Bedauern), in der zweiten nicht. <span class="m">D<sub>fail</sub></span> sind die Daten im oberen p-Quantil des Bedauerns. <span class="src">Quelle: Bajcsy, 16-886 L14.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Reparieren: nachtrainieren oder überwachen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwei Wege. <b>Nachtrainieren</b> auf den Systemfehlern: Beim Flugzeug schrumpft die BRT im Bildraum nach dem Nachtraining um 20 %, der Vorhersagefehler um 10 %. Beim Vorhersager reicht es, nur auf <span class="m">D<sub>fail</sub></span> nachzutrainieren (77 % weniger Daten als <span class="m">D</span>): 53 % weniger Bedauern und 65 % weniger Kollisionskosten im erneuten Einsatz. Trainiert man stattdessen auf Daten mit niedrigem Bedauern, ändert sich nichts Signifikantes. <b>Überwachen und zurückfallen</b> ist der zweite Weg: Abschnitt 6.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l14/folie-008.webp" alt="Notizseite 8 der Vorlesung 14 von Bajcsy: Reparatur durch Nachtraining auf Systemfehlerdaten oder durch Monitor und Rückfall; Zahlen 20 Prozent kleinere BRT, 77 Prozent weniger Daten, 53 und 65 Prozent Verbesserung" loading="lazy"><figcaption><b>Notizseite 8</b>: Reparatur. Die Mengen <span class="m">D</span>, <span class="m">D<sub>Komponente</sub></span> (großer Vorhersagefehler) und <span class="m">D<sub>fail</sub></span> (hohes Bedauern) sind verschieden; nur die letzte lohnt das Nachtraining. <span class="src">Quelle: Bajcsy, 16-886 L14.</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l14/folie-005.webp" alt="Notizseite 5 der Vorlesung 14 von Bajcsy: Schlüsselidee, das Problem als Erreichbarkeit zu stellen; Sensorabbildung vom wahren Zustand ins Bild, BRT im Zustandsraum, Übertragung in den Bildraum, Rechenzeiten" loading="lazy"><figcaption><b>Notizseite 5</b>: Die Rückwärts-Erreichbarkeit mit der Policy <span class="m">π̂(x) = π(S(x; E))</span> liefert die BRT im Zustandsraum; die Sensorabbildung macht daraus die BRT im Bildraum, die Menge aller Bilder, die zum Fehler führen. <span class="src">Quelle: Bajcsy, 16-886 L14.</span></figcaption></figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Labor: Komponentenmonitor gegen Systemmonitor</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>200 Anfahrten auf ein Hindernis. In jeder schätzt die Wahrnehmung den Abstand mit einem Fehler <span class="m">b</span> (gemessen = wahr + <span class="m">b</span>, Verteilung mit langem Schwanz). Der Filter bremst, sobald der gemessene Abstand die Bremsweg-Grenze plus Marge m erreicht, aber nur zu Abtastzeitpunkten alle 0,1 Sekunden <span class="m">(Δt)</span>. Ein <b>Systemfehler</b> liegt vor, wenn das Fahrzeug in der Zone steht: <span class="m">b &gt; m − v·Δt</span>. Der <b>Komponentenmonitor</b> sieht den Fehler nur verrauscht (Score <span class="m">|b| + ν</span>) und schlägt an, wenn der Score eine Schwelle <span class="m">τ</span> überschreitet. <b>Eigenes, vereinfachtes Modell.</b></p>
+            <div class="lab" id="anomal">
+              <div class="controls">
+                <label for="anomal-tau">Schwelle <span class="m">τ</span> des Monitors = <output id="anomal-tau-out">0,30</output> m<input id="anomal-tau" type="range" min="0.05" max="1" step="0.05" value="0.3"></label>
+                <label for="anomal-m">Marge m des Filters = <output id="anomal-m-out">0,50</output> m<input id="anomal-m" type="range" min="0" max="1.5" step="0.05" value="0.5"></label>
+                <label for="anomal-s">Streuung des Fehlers <span class="m">b</span> = <output id="anomal-s-out">0,25</output> m<input id="anomal-s" type="range" min="0.05" max="0.6" step="0.05" value="0.25"></label>
+                <label>Anfahrten<button type="button" id="anomal-again">Neu würfeln</button></label>
+              </div>
+              <div class="fig"><svg id="anomal-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Streudiagramm der Anfahrten: Wahrnehmungsfehler waagerecht, Geschwindigkeit senkrecht; Systemfehler rot, die Schwelle des Komponentenmonitors als senkrechte Linie, die Grenze des Systemfehlers als schräge Linie"></svg></div>
+              <div class="readout"><div><b id="anomal-fail">0</b><span>Systemfehler von 200</span></div><div><b id="anomal-fp">0</b><span>Fehlalarme (Alarm, kein Systemfehler)</span></div><div><b id="anomal-fn">0</b><span>verpasst (Systemfehler ohne Alarm)</span></div></div>
+              <p id="anomal-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Schwelle <span class="m">τ</span> trennt die Punkte senkrecht, der Systemfehler schräg: Ein großer Fehler bei langsamer Fahrt bleibt harmlos, ein mittlerer bei schneller Fahrt nicht, und ein negativer Fehler (der Abstand wird unterschätzt) ist nie gefährlich, löst aber Alarm aus. Senkt man <span class="m">τ</span>, verschwinden die verpassten Fälle, und die Fehlalarme explodieren. Nur ein Monitor, der den Zustand kennt, kann die schräge Linie nachzeichnen: das ist Bajcsys Systemebene.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Rückfallstrategien<span class="oneline">Anhalten, Übergabe, Backup-Policy: was der Filter tut, wenn der Monitor anschlägt, und was Latenz und Fehlalarme kosten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Hsu, Hu und Fisac definieren den Sicherheitsfilter als Dreiklang: eine <b>Rückfall-Policy</b> <span class="m">π<sup>è</sup></span>, ein <b>Monitor</b> <span class="m">Δ<sup>è</sup>(η, u)</span>, der eine Aktion nur dann freigibt, wenn die Rückfall-Policy danach noch sicher ist, und ein <b>Eingriff</b> ϕ, der sonst übersteuert. Der Filter muss die Rückfall-Policy nie ausführen; er bewahrt nur die Option. Bajcsys Vorlesung 11 zeigt, was passiert, wenn Monitor und Rückfall offline berechnet wurden und die Bedingungen sich ändern: Dann sind <span class="m">V(x)</span> und <span class="m">π(x)</span> womöglich nicht mehr gültig, und man braucht eine Online-Variante.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11f/folie-004.webp" alt="Notizseite 4 der Vorlesung 11 von Bajcsy: Drohne mit Kamera über einem Feld mit nominalen Bedingungen, dann Feuer, zweite Drohne, Maus und Tastatur; zwei Fragen: wie erkennen, wie zurückfallen; Monitoring als semantische Anomalieerkennung mit Texteinbettungen" loading="lazy"><figcaption><b>Notizseite 4</b>: Nominale Bedingungen (Reifen, Gras, Hase) gegen Fremdes (Feuer, zweite Drohne). Zwei Fragen: erkennen (Monitor) und zurückfallen (Rückfall). Die Erkennung läuft über Texteinbettungen der bisherigen Erfahrungen. <span class="src">Quelle: Bajcsy, 16-886 L11.</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Rückfall</th><th>Was passiert</th><th>Kostet</th><th>Passt, wenn</th></tr></thead>
+          <tbody>
+            <tr><td><b>Anhalten</b></td><td>Vollbremsung oder Stillstand; bei Fisac die Bremsregel <span class="m">u<sub>brake</sub></span> in unkartierter Umgebung</td><td>Latenz bis zum Stillstand; jede Fahrt unterbrochen bei Fehlalarm</td><td>Stillstand ein sicherer Zustand ist (Fahrzeug ja, gehender Humanoid nein)</td></tr>
+            <tr><td><b>Übergabe</b></td><td>Mensch oder Fernbedienung übernimmt; Bajcsy: „um Hilfe bitten“</td><td>Sekunden Latenz; Mensch muss bereit sein</td><td>es einen Menschen gibt und die Zeit reicht</td></tr>
+            <tr><td><b>Backup-Policy</b></td><td>Sichere Policy aus der Erreichbarkeit oder MPC in eine kontroll-invariante Erholungszone (Bajcsy: schweben, Graslandung)</td><td>Rechenzeit im Takt; Zone muss erreichbar sein</td><td>es mehrere sichere Zustände gibt und der Monitor Zeit lässt</td></tr>
+          </tbody>
+        </table></div>
+        <p>Bajcsys Rückfallplaner löst ein MPC-Problem mit <b>mehreren Zweigen</b>: ein gemeinsames Anfangsstück <span class="m">x<sub>0:k</sub></span>, dann je ein Zweig in jede Erholungszone <span class="m">X<sub>R</sub><sup>i</sup></span>. Das Anfangsstück ist für alle gleich, also darf der Roboter es ausführen, während ein langsameres Sprachmodell noch entscheidet, ob die Anomalie überhaupt einen Rückfall verlangt. Ergebnis: entweder „anomal und andere Zone“ oder „anomal, aber ohne Folge, weiter nominal“. Das ist Abschnitt 5 in Handlung übersetzt.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11f/folie-005.webp" alt="Notizseite 5 der Vorlesung 11 von Bajcsy: Monitor vergleicht die Texteinbettung der Einsatzszene mit nominalen Szenen per Kosinus-Ähnlichkeit; Rückfallplanung als MPC mit mehreren Erholungszonen und einem gemeinsamen Anfangsstück" loading="lazy"><figcaption><b>Notizseite 5</b>: Monitor per Kosinus-Ähnlichkeit zu den nominalen Einbettungen; Rückfall als MPC mit Zweigen in die Erholungszonen, die kontroll-invariant sein sollten. <span class="src">Quelle: Bajcsy, 16-886 L11.</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l11f/folie-006.webp" alt="Notizseite 6 der Vorlesung 11 von Bajcsy: zwei Fälle, Drohne über Graslandung ist anomal und soll die Zone wechseln, Maus und Tastatur sind anomal, aber ohne Einfluss auf den Betrieb; Beginn Fallstudie 2 zur Manipulation" loading="lazy"><figcaption><b>Notizseite 6</b>: Zweimal „anomal“, zwei Entscheidungen: Gras-Landezone belegt → andere Zone; Maus und Tastatur im Bild → weiter nominal. Komponentenanomalie ist nicht Systemfehler. <span class="src">Quelle: Bajcsy, 16-886 L11.</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Latenz gegen Fehlalarm: die Rechnung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Jeder Monitor hat eine Latenz <span class="m">T<sub>L</sub></span> von der Anomalie bis zum Eingriff (Erkennen, Entscheiden, Umschalten). Während <span class="m">T<sub>L</sub></span> fährt das Fahrzeug weiter:</p>
+<span class="eq">Reserve ≥ v · T<sub>L</sub> + v²/(2 · a<sub>max</sub>)</span>
+<ul><li><span class="m">v = 2</span> m/s, <span class="m">T<sub>L</sub> = 0,3</span> Sekunden: 0,6 m allein für die Latenz, dazu 0,5 m Bremsweg bei <span class="m">a<sub>max</sub> = 4</span>.</li><li>Ein Sprachmodell als Monitor mit 2 s Latenz bei 2 m/s: 4 m. Deshalb Bajcsys gemeinsames Anfangsstück: Der schnelle Teil handelt, der langsame entscheidet nach.</li></ul>
+<p>Senkt man die Schwelle, um die Latenz durch früheres Anschlagen zu kompensieren, steigen die Fehlalarme (Labor in Abschnitt 5). Jeder Fehlalarm kostet Leistung, und bei Fisac heißt die Übertreibung „eingefrorener Roboter“ <span class="en">(freezing robot problem)</span>: Wer bei jedem Zweifel anhält, kommt nie an. Die Schwelle ist also eine Entwurfsgröße mit zwei Preisen, nicht eine Zahl, die man „sicher genug“ wählt.</p>
+            <details>
+              <summary><span class="ttl">Fisacs Monitor-Definition</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ein Monitor ist eine Funktion <span class="m">Δ<sup>è</sup></span>: <span class="m">H × U → ℝ</span> mit der einseitigen Folgerung</p>
+<span class="eq">Δ<sup>è</sup>(η, u) ≥ 0 ⇒ η ∉ F<sup>η</sup> und f<sup>η</sup>(η, u, d) ∈ Ω<sup>è</sup> für alle d ∈ D</span>
+<p>Positiv heißt: Jetzt kein Fehler, und nach der Aktion <span class="m">u</span> landet der Informationszustand für jede Störung in der Menge, aus der die Rückfall-Policy alles hält. Ein Filter ist dann das Tripel, das die Positivität des Monitors bewahrt:</p>
+<span class="eq">Δ<sup>è</sup>(η, π<sup>è</sup>(η)) ≥ 0 ⇒ Δ<sup>è</sup>(η, ϕ(η, u)) ≥ 0 für alle u ∈ U</span>
+<p> Die Folgerung ist einseitig: Ein negativer Monitor beweist keinen Fehler, nur, dass die Garantie nicht mehr greift. Das ist dieselbe Logik wie „hinreichend, nicht notwendig“ in Lektion 2. Die Autoren nennen <b>robuste Überwachung</b> ausdrücklich als Richtung, in die der Rahmen weiterwachsen soll.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Keine Schranke fängt ab, was nicht in den Daten war</b><p>Quantil, Störmenge und konforme Menge beschreiben die Vergangenheit. Eine neue Halle, ein neuer Mensch, Regen nach einem trockenen Sommer: Die Verteilung verschiebt sich, die Austauschbarkeit ist verletzt, und die Garantie gilt nicht mehr, ohne dass eine Zahl im Filter das anzeigt.</p></div>
+    <div class="note limit"><b class="h">Eine Schranke aus Daten hat immer ein Restrisiko</b><p>Mit Wahrscheinlichkeit <span class="m">α</span> fällt die Störung aus D. Fisac: Für <span class="m">δ &gt; 0</span> sind Fehler erlaubt, auch wenn alle Annahmen stimmen. Wer <span class="m">α</span> gegen null treibt, verliert die sichere Menge (Labor). Im langen Schwanz sitzen genau die seltenen Ereignisse, die eine Statistik nicht sieht.</p></div>
+    <div class="note limit"><b class="h">Modellfehler macht den Filter blind</b><p>Der Filter prüft seine Bedingung mit dem Modell, das falsch ist, und meldet <span class="m">φ ≤ 0</span> bis zur Kollision. Nur eine Marge, eine Störmenge, die den Fehler enthält, oder eine Messung im Einsatz (Testbremsung, Konfidenz-Parameter) helfen. Welche Marge reicht, weiß man erst, wenn man den Fehler kennt.</p></div>
+    <div class="note limit"><b class="h">Komponentenanomalie ist kein Systemfehler, und umgekehrt</b><p>Ein fremdes Bild kann harmlos sein, ein vertrautes mit kleinem Fehler fatal. Bajcsys Bedauern braucht den geschlossenen Kreis und im Nachhinein die beste Entscheidung; im Einsatz kennt man beides nicht. Die Übertragung der BRT in den Bildraum braucht eine Simulation mit bekannter Sensorabbildung.</p></div>
+    <div class="note limit"><b class="h">Fehlalarme kosten, Latenz kostet</b><p>Senkt man die Schwelle, hält der Roboter öfter an und kommt nie an (eingefrorener Roboter). Hebt man sie, kommt der Eingriff spät, und die Reserve <span class="m">v·T<sub>L</sub></span> fehlt. Beide Preise hängen von der Aufgabe ab, nicht vom Filter; es gibt keine „sichere“ Schwelle ohne Leistungsmaß.</p></div>
+    <div class="note limit"><b class="h">Die Wahrnehmung bleibt schwer zu verifizieren</b><p>Liu nennt es als offenes Problem ihres Co-Roboter-Systems; Fisac nimmt den Zustand als bekannt an und verweist auf Informationszustände; Bajcsys Fallstudie prüft eine Wahrnehmung in der Simulation. Für einen Humanoiden mit Kameras ist das die Lücke zwischen beiden Teilen des Kurses: Kapitel 12 überwacht die Eingabe, Teil II nimmt sie als gegeben.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883 L2)</th><th>Bajcsy (CMU 16-886 L8, L11–L14)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Form der Unsicherheit</b></td><td>Dynamik <span class="m">x<sub>k+1</sub> = f(x<sub>k</sub>, u<sub>k</sub>, w<sub>k</sub>)</span>, Messung <span class="m">y<sub>k</sub> = h(x<sub>k</sub>, v<sub>k</sub>)</span>; Mensch als Vorhersage mit Unsicherheitsband</td><td>Aleatorisch gegen epistemisch; Störschranke <span class="m">D</span>, Fehlermenge <span class="m">F</span> und Dynamik als online unbekannte Zutaten</td><td>Eine Störgröße <span class="m">d</span> für Modellfehler, Störungen und Wahrnehmung; Informationszustand <span class="m">η</span>, wenn der Zustand unbekannt ist</td></tr>
+        <tr><td><b>Menge oder Verteilung</b></td><td>Regelung: beschränkte Menge, deterministisch sicher; Vorhersage: nur probabilistisch</td><td>Beides: Ensembles und konforme Mengen liefern Verteilungen und Mengen mit Abdeckung; die Wertfunktion rechnet mit einer Menge</td><td>Robust <span class="m">d ∈ D</span> gegen probabilistisch <span class="m">d ~ p<sub>d</sub></span>; für <span class="m">δ = 0</span> gleich; Wahl ist die Betriebsdomäne</td></tr>
+        <tr><td><b>Umgang mit Modellfehler</b></td><td>Schranke muss im Regelgesetz vollständig berücksichtigt sein; sonst keine Garantie</td><td>Online anpassen: Warmstart, lokale Updates, Konfidenz-Parameter <span class="m">β</span>; Komponente nachtrainieren auf <span class="m">D<sub>fail</sub></span></td><td>Adaptive Filter verengen <span class="m">D</span> aus Beobachtungen, verlieren dabei meist die Garantie für alle Zeiten; probabilistische Filter brechen im langen Schwanz</td></tr>
+        <tr><td><b>Anomalie</b></td><td>Nicht behandelt; Wahrnehmung „schwer zu verifizieren“</td><td>Komponente (fremder Eingang) gegen System (Kosten im geschlossenen Kreis ≥ <span class="m">δ</span>); Bedauern als Maß</td><td>Monitor <span class="m">Δ<sup>è</sup> ≥ 0</span> als Freigabe; negativ beweist nichts</td></tr>
+        <tr><td><b>Rückfall</b></td><td>Sicherheitsregler (Safe Set Algorithm) als untere Schicht der Hierarchie</td><td>Anhalten, um Hilfe bitten, MPC in kontroll-invariante Erholungszonen, Sprachmodell entscheidet nach</td><td>Rückfall-Policy <span class="m">π<sup>è</sup></span> als Teil der Definition; Bremsregel in unkartierter Umgebung als Beispiel</td></tr>
+        <tr><td><b>Grenzen, die die Quelle selbst nennt</b></td><td>Keine formale Systemgarantie, Vorhersage nur probabilistisch, Software-Korrektheit offen</td><td>Austauschbarkeit in sequenziellen Entscheidungen oft verletzt; Trennung aleatorisch/epistemisch praktisch schwer</td><td>Runtime-Lernen, Interaktion, hochdimensionale Darstellungen als offene Fragen; robuste Überwachung als Richtung</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Bajcsys Notizen zu Vorlesung 8 (Online-Updates, dazu die Folien), 11 (Laufzeitüberwachung und Rückfall; der Teil über latente Räume gehört zu Lektion 10), 12, 13 und 14 vollständig; Lius Folien zu Vorlesung 2; der Artikel von Hsu, Hu und Fisac in den Abschnitten 2.1, 2.2, 3.5, 3.6, 4 und 5. Die Einordnung, welche Unsicherheitsquelle ein Filter abfängt, ist eigene Zusammenfassung.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein aus dieser Lektion</th><th>Prüft in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Monitor und Rückfall</b></td><td><a href="kapitel-12.html">Kapitel 12 · Laufzeitüberwachung</a>: ODD-Monitor, Fehlerüberwachung mit Puffer, Rückfallstrategie</td><td>Beide fragen, wann die Annahmen im Einsatz nicht mehr gelten. Kapitel 12 überwacht die Eingabe und die Vorhersage; diese Lektion sagt, was der Filter danach tut</td></tr>
+        <tr><td><b>Kalibrierung, Ensembles, konforme Mengen</b></td><td>Kapitel 12, Abschnitte 3 bis 5</td><td>Dort das Rezept in voller Tiefe; hier nur, was die Schranke davon braucht: das Quantil und die Austauschbarkeit</td></tr>
+        <tr><td><b>Störmenge <span class="m">D</span> aus Residuen</b></td><td>Kapitel 2 · Systemmodellierung: Modellvalidierung, Mengen statt Verteilungen</td><td>Teil I baut und prüft das Modell <span class="m">f</span>; die Residuen, die dabei übrig bleiben, sind die Daten für <span class="m">D</span></td></tr>
+        <tr><td><b>Restrisiko <span class="m">α</span></b></td><td>Kapitel 7 · Fehlerwahrscheinlichkeit schätzen</td><td>Was die Schranke als <span class="m">α</span> zulässt, misst Teil I als Fehlerwahrscheinlichkeit; beide Zahlen gehören auf dieselbe Seite eines Sicherheitsnachweises</td></tr>
+        <tr><td><b>Systemanomalie suchen</b> (BRT im Bildraum, Bedauern)</td><td>Kapitel 4 und 5 · Falsifikation durch Optimierung und Planung</td><td>Bajcsys Suche nach Eingängen, die das System degradieren, ist Falsifikation mit einer gelernten Komponente im Kreis</td></tr>
+        <tr><td><b>Humanoid in neuer Halle</b></td><td>Kapitel 12 (ODD) und Kapitel 2 (Modell neu validieren)</td><td>Die Störschranke aus der alten Halle gilt nicht automatisch; erst die Verschiebung erkennen (Teil I), dann Schranke und Rückfall anpassen (Teil II)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Residuen als Nebenprodukt des Filters</b><p>Jeder Filter vergleicht in jedem Takt Vorhersage und Messung. Diese Residuen sind die Kalibrierdaten für <span class="m">D</span>, und ihr laufendes Quantil ist ein Monitor für Verteilungsverschiebung. Ein Filter, der seine eigene Schranke nachführt und meldet, wenn die Austauschbarkeit bricht (Abschnitt 4 und Kapitel 12), wäre ein prüfbares Bauteil für einen Humanoiden.</p></div>
+    <div class="note idea"><b class="h">Bedauern im Betrieb schätzen</b><p>Bajcsys Maß braucht die beste Entscheidung im Nachhinein. Für einen Humanoiden mit Wertfunktion aus Lektion 5 ließe sich eine Näherung online rechnen: Wie viel Sicherheitswert hat die ausgeführte Aktion gegenüber der besten verschenkt? Ein Monitor auf dieser Größe wäre ein Systemmonitor ohne Simulation.</p></div>
+    <div class="note idea"><b class="h">Latenzbudget als Spezifikation</b><p>Die Reserve <span class="m">v·T<sub>L</sub> + v²/(2a)</span> macht aus der Monitor-Latenz eine Zahl im Sicherheitsnachweis. Für einen Humanoiden mit Sprachmodell im Kreis (Lektion 10) wäre eine Messung, welche Latenz welche Gehgeschwindigkeit erlaubt, ein Validierungsergebnis im Sinn von Teil I.</p></div>
+    <div class="note idea"><b class="h">Konfidenz-Parameter für den Menschen in der Halle</b><p>Bajcsys <span class="m">β</span> parametrisiert die Menge nach dem Vertrauen in das Modell des Menschen. Für die Mensch-Roboter-Zusammenarbeit am Band stellt sich die Frage, welche Beobachtung <span class="m">β</span> senken darf und wie schnell, damit die Menge rechtzeitig wächst, ohne bei jedem Zögern einzufrieren.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Eine Schranke von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Zwanzig gemessene Bremsstörungen in m/s², sortiert: 0,02 · 0,05 · 0,08 · 0,10 · 0,12 · 0,15 · 0,18 · 0,20 · 0,22 · 0,25 · 0,28 · 0,30 · 0,34 · 0,38 · 0,42 · 0,48 · 0,55 · 0,65 · 0,80 · 1,20. (1) Bestimme die konforme Schranke <span class="m">d̄</span> für <span class="m">α = 0,1</span> und für <span class="m">α = 0,05</span>. (2) Berechne für beide die haltbare Grenze bei <span class="m">v = 3</span> m/s mit <span class="m">a<sub>max</sub> = 4</span>, <span class="m">d<sub>min</sub> = 1</span>. (3) Welche Abdeckung verspricht der Satz jeweils höchstens?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Rang ⌈<span class="m">(1 − α) · 21</span>⌉:</p>
+<span class="eq">α = 0,1: ⌈18,9⌉ = 19 → d̄ = 0,80</span>
+<span class="eq">α = 0,05: ⌈19,95⌉ = 20 → d̄ = 1,20</span>
+<ul><li>Grenze bei 3 m/s: 1 + 9/(2 · 3,2) = 2,41 m bzw. 1 + 9/(2 · 2,8) = 2,61 m; ohne Schranke 2,13 m.</li><li>Obere Abdeckung <span class="m">1 − α + 1/21</span>: 0,948 bzw. 0,998. Mit 20 Punkten ist <span class="m">α = 0,05</span> fast die größte Beobachtung; die Schranke hängt dann an einem einzigen Wert.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Schranke, Restrisiko und Mengengröße (60 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue das erste Labor nach: Ziehe <span class="m">n</span> Störungen aus einer Verteilung deiner Wahl (Gauß, dann eine mit langem Schwanz), berechne die konforme Schranke für <span class="m">α ∈ {0,2; 0,1; 0,05; 0,01}</span>, und miss (1) das wahre Restrisiko mit 100 000 frischen Ziehungen, (2) die Fläche der sicheren Menge auf dem Gitter <span class="m">d ∈ [1, 12]</span>, <span class="m">v ∈ [0, 6]</span>. (3) Wiederhole alles 200-mal mit neuen Stichproben und zeichne die Verteilung des wahren Restrisikos: Wie oft liegt es über <span class="m">α</span>? (4) Bonus: Wie ändert sich das Bild, wenn die Störungen zeitlich korreliert sind (AR(1) mit Koeffizient 0,8)? Was ist mit der Austauschbarkeit? Wer SPARK benutzt, kann die Schranke als Parameter des Safe Set Algorithm einsetzen und die Eingriffshäufigkeit messen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Das wahre Restrisiko streut um <span class="m">α</span>; in etwa der Hälfte der Stichproben liegt es darüber (die Garantie gilt im Mittel). Mit Korrelation sind die effektiven Stichproben weniger, die Schranke wird unzuverlässiger, und die Abdeckung fällt systematisch unter <span class="m">1 − α</span>.</p>
+        <pre>import numpy as np
+rng = np.random.default_rng(0)
+def schranke(w, alpha):
+    n = len(w); k = int(np.ceil((1 - alpha) * (n + 1)))
+    return np.sort(w)[min(k, n) - 1]
+def flaeche(dbar, a=4.0, dmin=1.0):
+    d = np.linspace(dmin, 12, 400); v = np.linspace(0, 6, 300)
+    D, V = np.meshgrid(d, v)
+    return np.mean(V &lt;= np.sqrt(np.maximum(0, 2 * (a - dbar) * (D - dmin))))
+for alpha in (0.2, 0.1, 0.05, 0.01):
+    risiko, groesse = [], []
+    for _ in range(200):
+        w = rng.exponential(0.5, 50) - 0.5          # schief, Mittel 0
+        db = schranke(w, alpha)
+        frisch = rng.exponential(0.5, 100_000) - 0.5
+        risiko.append(np.mean(frisch &gt; db)); groesse.append(flaeche(db))
+    print(alpha, np.mean(risiko), np.mean(np.array(risiko) &gt; alpha), np.mean(groesse))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Komponenten- und Systemmonitor für einen Humanoiden (45 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid trägt Kisten durch eine Halle. Die Kamera schätzt den Abstand zu Menschen, ein Filter aus Lektion 3 hält einen Mindestabstand. Entwirf (1) einen Komponentenmonitor für die Abstandsschätzung (welches Maß aus Abschnitt 3, welche Schwelle, welche Kalibrierdaten), (2) ein Bedauern-Maß im Sinn von Bajcsy für den geschlossenen Kreis (was ist die „beste Entscheidung im Nachhinein“ beim Gehen?), (3) einen Rückfall, der beim Gehen sicher ist (Stillstand ist es nicht), mit Latenzbudget bei 1,2 m/s, und (4) eine Tabelle, welche der vier Unsicherheitsquellen aus Abschnitt 1 dein Entwurf abfängt und welche nicht.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Komponente: Ensemble-Streuung oder konformes Band um den Abstand, kalibriert auf Aufnahmen aus derselben Halle, Schwelle über das Fehlalarm-Budget. Bedauern: Sicherheitswert der ausgeführten Schrittfolge gegen den Wert der besten, bewertet mit der Wertfunktion aus Lektion 5. Rückfall: in einen stabilen Doppelstand gehen (zwei Schritte, etwa 0,8 s), also Reserve <span class="m">1,2 · (T<sub>L</sub> + 0,8) m</span> plus Bremsweg. Nicht abgefangen: die Verschiebung in eine neue Halle, solange die Kalibrierdaten von dort fehlen.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die aleatorische Unsicherheit</td><td>aleatoric uncertainty</td><td>Zufall in den Daten selbst; bleibt mit mehr Daten</td></tr>
+        <tr><td>die epistemische Unsicherheit</td><td>epistemic uncertainty</td><td>Nichtwissen des Modells; schrumpft mit Daten</td></tr>
+        <tr><td>die Bayes-Fehlerrate</td><td>Bayes error rate</td><td>kleinster möglicher Fehler, wenn man die wahren Klassenwahrscheinlichkeiten kennt</td></tr>
+        <tr><td>die Kalibrierung</td><td>calibration</td><td>„90 %“ heißt in 90 % der Fälle richtig</td></tr>
+        <tr><td>das Ensemble</td><td>deep ensemble</td><td><span class="m">K</span> Netze mit verschiedenen Startwerten; Streuung als Unsicherheit</td></tr>
+        <tr><td>die Laplace-Näherung</td><td>Laplace approximation</td><td>Gaußverteilung um die gelernten Parameter aus der Krümmung des Verlusts</td></tr>
+        <tr><td>die konforme Vorhersage</td><td>conformal prediction</td><td>Vorhersagemenge mit Abdeckungsgarantie für jedes Modell</td></tr>
+        <tr><td>das Nichtkonformitätsmaß</td><td>non-conformity score</td><td>wie schlecht das Modell die wahre Antwort traf</td></tr>
+        <tr><td>die Abdeckung</td><td>coverage</td><td>Wahrscheinlichkeit, dass die wahre Antwort in der Menge liegt</td></tr>
+        <tr><td>die Austauschbarkeit</td><td>exchangeability</td><td>Kalibrier- und Einsatzdaten aus derselben Verteilung, Reihenfolge egal</td></tr>
+        <tr><td>die Störmenge</td><td>disturbance set</td><td><span class="m">D</span>, alle Störungen, gegen die der Filter hält</td></tr>
+        <tr><td>die robuste Sicherheit</td><td>robust safety</td><td>sicher für jede Störung in <span class="m">D</span></td></tr>
+        <tr><td>die probabilistische Sicherheit</td><td>probabilistic safety</td><td>sicher mit Wahrscheinlichkeit <span class="m">1 − δ</span></td></tr>
+        <tr><td>die Verteilungsverschiebung</td><td>distribution shift</td><td>Einsatzdaten anders verteilt als Trainings- und Kalibrierdaten</td></tr>
+        <tr><td>die Betriebsdomäne</td><td>operational design domain (ODD)</td><td>Bedingungen, unter denen die Garantie gilt</td></tr>
+        <tr><td>die Komponentenanomalie</td><td>component-level anomaly</td><td>Eingang, der für das Netz fremd ist</td></tr>
+        <tr><td>die Systemanomalie</td><td>system-level failure</td><td>Eingang, der den geschlossenen Kreis scheitern lässt</td></tr>
+        <tr><td>das Bedauern</td><td>regret</td><td>beste Belohnung im Nachhinein minus erzielte Belohnung</td></tr>
+        <tr><td>die Rückfallstrategie</td><td>fallback</td><td>Anhalten, Übergabe oder Backup-Policy, wenn der Monitor anschlägt</td></tr>
+        <tr><td>der Warmstart</td><td>warm starting</td><td>alte Wertfunktion als Startwert der neuen Rechnung</td></tr>
+        <tr><td>die konfidenz-parametrisierte sichere Menge</td><td>confidence-parameterized safe set</td><td><span class="m">V(x, t; β)</span>, Menge wächst, wenn das Vertrauen ins Modell sinkt</td></tr>
+        <tr><td>der eingefrorene Roboter</td><td>freezing robot problem</td><td>so konservativ, dass er nie ankommt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 8 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-07.html">← Lektion 7</a>
+    <span class="eyebrow">Als Nächstes: <a href="teil2-lektion-09.html">Lektion 9 · Verifikation neuronaler Netze und gelernte Zertifikate</a></span>
+  </nav>
+
+  <footer>Quellen: CMU 16-886 „Embodied AI Safety“, Vorlesungen 8, 11, 12, 13 und 14 (Notizen und Folien, A. Bajcsy) · CMU 16-883 „Provably Safe Robotics“, Vorlesung 2 (Folien, C. Liu) · Hsu, Hu, Fisac: „The Safety Filter“ (2023). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Aus 50 Residuen der Bremse hast du mit α = 0,05 die Schranke d̄ gesetzt (der 49. kleinste Wert). Ein Kollege sagt: „Damit ist der robuste Filter sicher.“ Was folgt?', opts: ['Ja, robust heißt sicher für alle Störungen; die Schranke deckt sie vollständig ab', 'Nein, mit 50 Werten ist das Quantil zu grob; erst ab 1000 Werten gilt die Garantie', 'Nur mit Restrisiko ≈ 5 %, im Mittel, und nur bei austauschbaren Daten', 'Nur, wenn die Residuen gaußverteilt sind; sonst ist das Quantil ungültig'], a: 2, why: 'Quantil-Schranke hat Restrisiko: Mit Wahrscheinlichkeit etwa α liegt die nächste Störung außerhalb von D, und die Garantie gilt im Mittel über Stichproben, nicht für diese eine. Sie setzt außerdem voraus, dass Einsatzdaten wie Kalibrierdaten verteilt sind. ⌈0,95 · 51⌉ = 49 ist die korrekte Rangposition, keine Gaußannahme nötig.' },
+  { q: 'In einer neuen Halle streuen die drei Köpfe des Policy-Ensembles stark; mit Daten aus der alten Halle waren sie einig. Ein Kollege will sofort mehr Daten in der neuen Halle sammeln. Was folgt?', opts: ['Richtig: die Streuung ist epistemisch, sie schrumpft mit Daten aus der neuen Halle', 'Falsch: Streuung ist aleatorisch, Daten ändern nichts, nur bessere Sensoren helfen', 'Falsch: Ensembles messen Kalibrierung, nicht Unsicherheit; Temperatur skalieren', 'Richtig, aber nur, wenn man die alten Daten vorher löscht, sonst bleibt die Streuung'], a: 0, why: 'Uneinigkeit des Ensembles zeigt, dass das Modell dort keine Daten hat: epistemische Unsicherheit. Die schrumpft mit Daten aus genau dieser Region. Aleatorisch wäre sie, wenn die Welt selbst streut; dann hülfe kein Sammeln.' },
+  { q: 'Die Griffkraft-Messung streut um ± 0,3 N. Nach zehnmal mehr Trainingsdaten streut sie immer noch um ± 0,3 N. Was folgt für den Filter?', opts: ['Das Netz ist zu klein; ein größeres Modell würde die Streuung im Training auflösen', 'Die Streuung ist aleatorisch; der Filter braucht eine Schranke dafür, nicht mehr Daten', 'Die Daten sind nicht austauschbar; neu kalibrieren, dann sinkt die Streuung', 'Die Streuung ist epistemisch; der Filter braucht ein Ensemble aus fünf Köpfen'], a: 1, why: 'Was mit zehnfachen Daten nicht schrumpft, ist aleatorisch: das Rauschen der Welt, untere Schranke ist die Bayes-Fehlerrate. Der Filter fängt es ab, indem die Streuung in die Störmenge D wandert; mehr Daten, größere Netze oder Ensembles ändern daran nichts.' },
+  { q: 'Der Kameramonitor meldet ein Bild weit außerhalb der Trainingsdaten (Kosinus-Ähnlichkeit niedrig). Das Flugzeug bleibt trotzdem sauber auf der Mittellinie. Was folgt nach Bajcsy?', opts: ['Ein Systemfehler mit Glück; das Bild gehört in D_fail und ins Nachtraining', 'Der Monitor ist falsch kalibriert, weil ein fremdes Bild immer Folgen hat', 'Die Mittellinie wurde nur zufällig erkannt; der Rückfall muss sofort greifen', 'Eine Komponentenanomalie ohne Systemfolge; Bedauern niedrig, nicht in D_fail'], a: 3, why: 'OOD-Bild ≠ Systemfehler. Systemanomalien sind Eingänge, deren Trajektorie im geschlossenen Kreis die Kostenschwelle reißt. Hier ist der Kreis intakt, das Bedauern niedrig; Nachtraining auf solchen Daten brachte in Bajcsys Fallstudie keine signifikante Verbesserung.' },
+  { q: 'Die konforme Schranke für den Abstandsschätzer wurde im Sommer mit 300 Bildern kalibriert. Im Winter liegt die wahre Abdeckung bei 78 % statt 90 %. Was folgt?', opts: ['Die 300 Bilder waren zu wenig; mit 3000 hält die Abdeckung auch im Winter', 'Die Austauschbarkeit ist verletzt; die Garantie gilt nicht, neu kalibrieren', 'Der Satz erlaubt bis zu 1/(n+1) Abweichung; 12 Punkte liegen noch im Rahmen', 'Das Modell ist schlechter geworden; die Garantie bleibt, das Modell muss neu'], a: 1, why: 'Die Garantie gilt nur, wenn Kalibrier- und Einsatzdaten austauschbar sind. Winterbilder sind eine andere Verteilung; dann sagt der Satz nichts mehr, egal wie groß n ist. 1/(n+1) ist die obere Abweichung nach oben, nicht ein Toleranzband nach unten. Neu kalibrieren mit Winterdaten.' },
+  { q: 'Der Filter rechnet mit a_max = 4 m/s², die Bremse schafft nur 3. Bei 4 m/s meldet er bis zuletzt φ ≤ 0 und das Fahrzeug steht in der Zone. Was ist passiert?', opts: ['Die Abtastzeit war zu groß; φ ist zwischen zwei Takten über null gestiegen', 'Der Index hat die falsche Form; ohne höhere Ableitung ist er nicht realisierbar', 'Der Modellfehler macht ihn blind: er prüft mit 2 m Bremsweg, braucht aber 2,67 m', 'Das Messrauschen hat den Abstand zu groß gemeldet; eine Schranke von 0,1 m fehlt'], a: 2, why: 'Modellfehler macht den Filter blind: Er prüft seine Bedingung mit dem falschen Modell und meldet Sicherheit, bis die Physik widerspricht. 16/8 = 2 m angenommen, 16/6 = 2,67 m wahr, 0,67 m fehlen. Nur eine Marge, eine Störmenge, die den Fehler enthält, oder eine Messung im Einsatz helfen.' },
+  { q: 'Ein ResNet gibt für „Mensch im Arbeitsraum“ Softmax 0,95. Ein Kollege trägt im Sicherheitsnachweis „95 % sicher“ ein. Was folgt?', opts: ['Ohne Kalibrierung ist 0,95 nur eine Zahl; Guo et al.: 90 % Konfidenz bei 70 % Trefferquote', 'Korrekt, Softmax ist eine Wahrscheinlichkeit; der Nachweis darf die Zahl übernehmen', 'Zu konservativ: moderne Netze unterschätzen ihre Konfidenz, eher 99 % eintragen', 'Die Zahl gilt nur für die Klasse „Mensch“; für den Arbeitsraum braucht es ein Ensemble'], a: 0, why: 'Softmax ist eine Ausgabe, keine Trefferquote. Bajcsy zeigt Guo et al. (2017): Beim ResNet liegt die mittlere Konfidenz bei etwa 90 %, die Genauigkeit bei etwa 70 %. Erst ein Kalibrierdiagramm macht aus der Zahl eine Aussage, die in einen Nachweis darf.' },
+  { q: 'Bajcsys sichere Menge hängt von β ab. Im Kreisverkehr beginnt der Mensch, anders zu fahren, als das Modell vorhersagt. Was tut die konfidenz-parametrisierte Sicherheit?', opts: ['β steigt, weil neue Daten das Modell bestätigen; die unsichere Menge schrumpft', 'β bleibt, weil er offline gelernt wurde; die Menge ändert sich erst nach Nachtraining', 'Die Wertfunktion wird mit Warmstart neu gerechnet, 12,5 s, so lange hält der Roboter an', 'β sinkt, die unsichere Menge wächst Richtung worst case, der Roboter wartet'], a: 3, why: 'β misst das Vertrauen in das Modell des Menschen. Weicht er ab, fällt β, und V(x, t; β) liefert per Abfrage die größere, robustere Menge: zurück zum Gegenspieler. Offline wurde für alle β trainiert; online ist es eine Abfrage, keine Rechnung.' },
+  { q: 'Ein Humanoid hat die Störschranke D aus 10 000 Schritten in Halle A. Morgen läuft er in Halle B mit anderem Boden. Ein Kollege schlägt vor, die Schranke sicherheitshalber zu verdoppeln. Was folgt?', opts: ['Verdoppeln reicht; mit 10 000 Schritten ist D so gut belegt, dass jeder Boden drin liegt', 'Verschiebung: keine Zahl aus A deckt B; Monitor und Rückfall mitnehmen, in B kalibrieren', 'Verdoppeln ist zu wenig; nach Fisac braucht Verteilungsverschiebung den Faktor 1/α', 'Nichts tun; die Schranke ist robust, also gilt sie für jede Störung, auch unbekannte'], a: 1, why: 'Verteilungsverschiebung: Die Schranke beschreibt Halle A, und keine Zahl aus A sagt etwas über B. Verdoppeln ist eine Wette ohne Daten. Übertragbar sind Monitor (erkennt, dass die Residuen aus dem Rahmen fallen) und Rückfall; die Schranke selbst muss in B neu aus Residuen entstehen.' },
+  { q: 'Der Rückfall „Anhalten“ braucht vom Alarm bis zum Bremsbeginn 0,3 s. Das Fahrzeug fährt 2 m/s, a_max = 4 m/s², die Marge des Monitors beträgt 0,5 m. Was folgt?', opts: ['Die Marge reicht: 0,3 s Latenz sind bei 2 m/s nur 0,3 m, der Rest ist Bremsweg', 'Die Marge reicht knapp, weil der Bremsweg 0,5 m beträgt und die Latenz davon abgeht', 'Die Marge fehlt: 0,6 m Latenzweg plus 0,5 m Bremsweg, also 1,1 m Reserve nötig', 'Die Marge ist egal; die Schwelle muss einfach früher anschlagen, dann gibt es keine Latenz'], a: 2, why: 'Reserve ≥ v·T_L + v²/(2a) = 2 · 0,3 + 4/8 = 0,6 + 0,5 = 1,1 m. Die Latenz frisst Weg, bevor die Bremse wirkt. Früheres Anschlagen kauft Zeit mit Fehlalarmen: der zweite Preis, den die Schwelle hat.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const gauss = r => { let u = 0, v = 0; while (u === 0) u = r(); while (v === 0) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const erf = x => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; };
+  const AMAX = 4, DMIN = 1, DMAX = 12, VMAX = 6;
+
+  /* --- Labor 1: Schranke aus Daten. Störung w der Bremsverzögerung, Quantil als d̄, sichere Menge mit a_max − d̄ --- */
+  const lab1 = $('#schranke');
+  if (lab1) {
+    const svg = $('#schranke-svg'), W = 640, H = 300;
+    let seed = 1;
+    const XL = x => 24 + 276 * x, XR = d => 350 + 280 * d / DMAX, Y = v => H - 30 - (H - 60) * v / VMAX;
+    const area = a => { if (a <= 0) return 0; let s = 0; for (let d = DMIN; d < DMAX; d += 0.05) s += Math.min(VMAX, Math.sqrt(2 * a * (d - DMIN))) * 0.05; return s; };
+    const draw = () => {
+      const n = +$('#schranke-n').value, alpha = +$('#schranke-alpha').value, sigma = +$('#schranke-sigma').value, skew = $('#schranke-skew').checked;
+      $('#schranke-n-out').textContent = n; $('#schranke-alpha-out').textContent = de(alpha, 2); $('#schranke-sigma-out').textContent = de(sigma, 2);
+      const r = rng(seed * 7919 + 17), w = [];
+      for (let i = 0; i < n; i++) w.push(skew ? sigma * (-Math.log(1 - r()) - 1) : sigma * gauss(r));
+      const sorted = [...w].sort((a, b) => a - b), k = Math.min(n, Math.ceil((1 - alpha) * (n + 1)));
+      const dbar = Math.max(0, sorted[k - 1]);
+      const risk = skew ? Math.exp(-(dbar / sigma + 1)) : 0.5 * (1 - erf(dbar / (sigma * Math.SQRT2)));
+      const aeff = AMAX - dbar, size = area(aeff) / area(AMAX);
+      // Zeichnung: links Histogramm, rechts sichere Menge
+      svg.replaceChildren();
+      const lo = -2 * sigma, hi = 5 * sigma, nb = 24, bins = new Array(nb).fill(0);
+      w.forEach(x => bins[clip(Math.floor((x - lo) / (hi - lo) * nb), 0, nb - 1)]++);
+      const bmax = Math.max(...bins), bw = 276 / nb;
+      bins.forEach((c, i) => svg.append(el('rect', { x: XL(i / nb), y: Y(0) - (H - 60) * 0.9 * c / bmax, width: bw - 1, height: (H - 60) * 0.9 * c / bmax, fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 })));
+      svg.append(el('line', { x1: XL(0), y1: Y(0), x2: XL(1), y2: Y(0), class: 'axis' }),
+        el('text', { x: XL(1), y: H - 10, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Störung w in m/s² (' + (skew ? 'schief' : 'Gauß') + ', n = ' + n + ')'),
+        el('text', { x: XL((0 - lo) / (hi - lo)), y: H - 18, 'text-anchor': 'middle', class: 't-sm s-muted' }, '0'));
+      const xq = XL(clip((dbar - lo) / (hi - lo), 0, 1));
+      svg.append(el('line', { x1: xq, y1: Y(VMAX) - 10, x2: xq, y2: Y(0), stroke: 'var(--fail)', 'stroke-width': 2 }),
+        el('text', { x: xq + 4, y: Y(VMAX) + 2, class: 't-sm', fill: 'var(--fail)' }, 'd̄ = ' + de(dbar, 2)));
+      svg.append(el('rect', { x: XR(0), y: Y(VMAX), width: XR(DMIN) - XR(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('line', { x1: XR(0), y1: Y(0), x2: XR(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: XR(0), y1: Y(0), x2: XR(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: XR(DMAX), y: H - 10, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: XR(0) + 4, y: Y(VMAX) - 4, class: 't-sm s-muted' }, 'v in m/s'));
+      const curve = a => { let p = ''; for (let d = DMIN; d <= DMAX; d += 0.1) p += XR(d).toFixed(1) + ',' + Y(Math.min(VMAX, Math.sqrt(2 * a * (d - DMIN)))).toFixed(1) + ' '; return p; };
+      svg.append(el('polyline', { points: curve(AMAX), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+      if (aeff > 0.05) svg.append(el('polygon', { points: XR(DMIN) + ',' + Y(0) + ' ' + curve(aeff) + XR(DMAX) + ',' + Y(0), fill: 'var(--safe-soft)', opacity: 0.7 }),
+        el('polyline', { points: curve(aeff), fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: XR(DMAX) - 4, y: Y(VMAX) + 14, 'text-anchor': 'end', class: 't-sm s-muted' }, 'gestrichelt: ohne Schranke'),
+        el('text', { x: XR(DMAX) - 4, y: Y(VMAX) + 28, 'text-anchor': 'end', class: 't-sm', fill: 'var(--safe)' }, aeff > 0.05 ? 'grün: mit d̄, a = ' + de(aeff, 2) : 'Menge leer: d̄ ≥ a_max'));
+      // Ablesen
+      $('#schranke-d').textContent = de(dbar, 2); $('#schranke-rang').textContent = k; $('#schranke-risk').textContent = de(100 * risk, 1) + ' %'; $('#schranke-size').textContent = de(100 * size, 0) + ' %';
+      let msg;
+      if (aeff <= 0.05) msg = 'Die Schranke übersteigt a_max: Mit α = ' + de(alpha, 2) + ' und dieser Streuung bleibt keine haltbare Menge übrig. Größeres α oder kleinere Streuung.';
+      else if (Math.abs(risk - alpha) > 0.5 * alpha) msg = 'Wahres Restrisiko ' + de(100 * risk, 1) + ' % gegen gefordertes α = ' + de(100 * alpha, 0) + ' %: Mit n = ' + n + ' trifft diese eine Stichprobe das Quantil schlecht. Die Garantie gilt im Mittel über Stichproben; „Neu würfeln“ zeigt, wie die Schranke springt.';
+      else msg = 'Rang ' + k + ' von ' + n + ' ergibt d̄ = ' + de(dbar, 2) + ' m/s². Die sichere Menge behält ' + de(100 * size, 0) + ' % ihrer Fläche; das Restrisiko ' + de(100 * risk, 1) + ' % bleibt. ' + (skew ? 'Der lange Schwanz liegt jenseits der Schranke: selten, aber groß.' : 'Kleineres α schiebt die Schranke in den Schwanz und die Menge zusammen.');
+      $('#schranke-msg').textContent = msg;
+    };
+    ['n', 'alpha', 'sigma'].forEach(i => $('#schranke-' + i).addEventListener('input', draw));
+    $('#schranke-skew').addEventListener('change', draw);
+    $('#schranke-again').addEventListener('click', () => { seed++; draw(); });
+    draw();
+  }
+
+  /* --- Labor 2: Filter unter Modellfehler. Angenommene a_ang = a_nom(1 − Marge), wahre a_wahr = a_nom(1 − Fehler); optional Testbremsung --- */
+  const lab2 = $('#mfehler');
+  if (lab2) {
+    const svg = $('#mfehler-svg'), W = 640, H = 300, P = 44, AN = 4, DT = 0.02, D0 = 11, TTEST = 0.3;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const draw = () => {
+      const e = +$('#mfehler-e').value / 100, m = +$('#mfehler-m').value / 100, v0 = +$('#mfehler-v0').value, adapt = $('#mfehler-adapt').checked;
+      $('#mfehler-e-out').textContent = Math.round(e * 100); $('#mfehler-m-out').textContent = Math.round(m * 100); $('#mfehler-v0-out').textContent = de(v0, 1);
+      const aTrue = AN * (1 - e); let aAss = AN * (1 - m), aAss0 = aAss;
+      let d = D0, v = v0, t = 0, dmin = d, pts = [], hit = false, zone = false, measured = false, braked = false;
+      while (t < 20 && d > 0) {
+        if (pts.length === 0 || pts.length % 1 === 0) pts.push([d, v]);
+        let u = 0;
+        if (adapt && t < TTEST) u = -aTrue;                                   // Testbremsung: Befehl „voll“, Wirkung = wahre Bremse
+        else {
+          if (adapt && !measured) { measured = true; aAss = Math.min(aAss, aTrue * (1 - m)); }   // Messwert der Testbremsung, wieder abzüglich der Marge
+          const dn = d - v * DT, phi = DMIN - dn + v * v / (2 * aAss);           // Prüfung einen Schritt voraus mit dem angenommenen Modell
+          if (phi >= 0) { u = -aTrue; braked = true; }
+        }
+        v = Math.max(0, v + u * DT); d -= v * DT; t += DT;
+        dmin = Math.min(dmin, d); if (d < DMIN) zone = true;
+        if (v === 0 && t > TTEST + DT && braked) break;
+      }
+      if (d <= 0) { hit = true; dmin = 0; }
+      pts.push([Math.max(0, d), v]);
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'),
+        el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, class: 't-sm s-muted' }, 'v in m/s'));
+      for (let dd = 2; dd <= DMAX; dd += 2) svg.append(el('text', { x: X(dd), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, dd));
+      const curve = a => { let p = ''; for (let dd = DMIN; dd <= DMAX; dd += 0.1) { const vv = Math.sqrt(2 * a * (dd - DMIN)); if (vv <= VMAX) p += X(dd).toFixed(1) + ',' + Y(vv).toFixed(1) + ' '; } return p; };
+      svg.append(el('polyline', { points: curve(aTrue), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+        el('polyline', { points: curve(aAss), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }),
+        el('text', { x: X(DMAX) - 4, y: Y(0) - 30, 'text-anchor': 'end', class: 't-sm s-muted' }, 'gestrichelt: wahre Grenze, a = ' + de(aTrue, 2)),
+        el('text', { x: X(DMAX) - 4, y: Y(0) - 16, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'blau: Filter nimmt a = ' + de(aAss, 2) + (adapt && aAss < aAss0 ? ' (nach Test)' : '')));
+      svg.append(el('polyline', { points: pts.map(p => X(p[0]).toFixed(1) + ',' + Y(Math.min(p[1], VMAX)).toFixed(1)).join(' '), class: 'traj ' + (zone ? 'bad' : 'ok') }),
+        el('circle', { cx: X(D0), cy: Y(v0), r: 4, fill: 'var(--ink)' }));
+      if (hit) svg.append(el('text', { x: X(DMIN) + 8, y: Y(VMAX) + 40, class: 't-b', fill: 'var(--fail)' }, 'Kollision'));
+      $('#mfehler-min').textContent = de(dmin, 2); $('#mfehler-urteil').textContent = hit ? 'Kollision' : zone ? 'ja, um ' + de(DMIN - dmin, 2) + ' m' : 'nein';
+      $('#mfehler-a').textContent = de(aAss, 2) + ' / ' + de(aTrue, 2);
+      let msg;
+      if (!zone) msg = aAss <= aTrue + 1e-9 ? 'Die angenommene Verzögerung ' + de(aAss, 2) + ' liegt unter der wahren ' + de(aTrue, 2) + ': Der Modellfehler steckt in der Marge' + (adapt && aAss < aAss0 ? ' nach der Testbremsung' : '') + ', die Menge hält. Reserve am Ende: ' + de(dmin - DMIN, 2) + ' m.' : 'Hier reicht es knapp, weil die Abtastung mit 0,02 s früh genug bremst; vergrößere den Fehler oder v₀.';
+      else if (v0 * v0 / (2 * aTrue) > D0 - DMIN) msg = 'Schon der Start liegt außerhalb der haltbaren Menge: Bremsweg v₀²/(2·a_wahr) = ' + de(v0 * v0 / (2 * aTrue), 2) + ' m, verfügbar sind ' + de(D0 - DMIN, 0) + ' m. Einen verlorenen Zustand rettet kein Filter (Lektion 2).';
+      else msg = 'Der Filter meldet φ ≤ 0 bis zum Rand und bremst mit ' + de(aTrue, 2) + ' statt der angenommenen ' + de(aAss, 2) + ' m/s²: Bei v₀ = ' + de(v0, 1) + ' fehlen ' + de(v0 * v0 / (2 * aTrue) - v0 * v0 / (2 * aAss), 2) + ' m Bremsweg. ' + (adapt ? 'Auch der Messwert abzüglich der Marge hat nicht gereicht; die Abtastung lässt die Bahn zwischen zwei Prüfungen über den Rand.' : 'Marge über ' + Math.round(e * 100) + ' % oder Schranke online anpassen.');
+      $('#mfehler-msg').textContent = msg;
+    };
+    ['e', 'm', 'v0'].forEach(i => $('#mfehler-' + i).addEventListener('input', draw));
+    $('#mfehler-adapt').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 3: Komponentenmonitor (Score |b| + Rauschen gegen τ) gegen Systemfehler (b > m − v·Δt) --- */
+  const lab3 = $('#anomal');
+  if (lab3) {
+    const svg = $('#anomal-svg'), W = 640, H = 300, N = 200, DT = 0.1, BLO = -1.5, BHI = 2.5;
+    let seed = 1;
+    const X = b => 50 + 570 * (b - BLO) / (BHI - BLO), Y = v => H - 30 - (H - 60) * v / VMAX;
+    const draw = () => {
+      const tau = +$('#anomal-tau').value, m = +$('#anomal-m').value, s = +$('#anomal-s').value;
+      $('#anomal-tau-out').textContent = de(tau, 2); $('#anomal-m-out').textContent = de(m, 2); $('#anomal-s-out').textContent = de(s, 2);
+      const r = rng(seed * 104729 + 3);
+      let fails = 0, fp = 0, fn = 0; const eps = [];
+      for (let i = 0; i < N; i++) {
+        const v = 1 + 5 * r(), b = s * (r() < 0.5 ? -1 : 1) * (-Math.log(1 - r())), score = Math.abs(b) + 0.08 * gauss(r);
+        const fail = b > m - v * DT, alarm = score > tau;
+        fails += fail; fp += alarm && !fail; fn += !alarm && fail; eps.push([b, v, fail, alarm]);
+      }
+      svg.replaceChildren();
+      svg.append(el('polygon', { points: [[X(m), Y(0)], [X(m - VMAX * DT), Y(VMAX)], [X(BHI), Y(VMAX)], [X(BHI), Y(0)]].map(p => p.join(',')).join(' '), class: 's-fail' }),
+        el('line', { x1: X(BLO), y1: Y(0), x2: X(BHI), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(BHI), y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Wahrnehmungsfehler b in m (gemessen − wahr)'), el('text', { x: X(0) + 4, y: Y(VMAX) - 6, class: 't-sm s-muted' }, 'v in m/s'),
+        el('line', { x1: X(m), y1: Y(0), x2: X(m - VMAX * DT), y2: Y(VMAX), stroke: 'var(--fail)', 'stroke-width': 2 }),
+        el('text', { x: X(m) + 6, y: Y(VMAX) + 14, class: 't-sm', fill: 'var(--fail)' }, 'Systemfehler: b > m − v·Δt'));
+      for (const t of [tau, -tau]) svg.append(el('line', { x1: X(t), y1: Y(0), x2: X(t), y2: Y(VMAX), stroke: 'var(--accent)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+      svg.append(el('text', { x: X(-tau) - 4, y: Y(0) - 6, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'Alarm, wenn |b| > τ'));
+      for (const [b, v, fail, alarm] of eps) svg.append(el('circle', { cx: X(clip(b, BLO, BHI)), cy: Y(v), r: 3.2, fill: fail ? 'var(--fail)' : 'var(--safe)', 'fill-opacity': fail ? 0.95 : 0.55, stroke: alarm ? 'var(--ink)' : 'none', 'stroke-width': 1.4 }));
+      svg.append(el('text', { x: X(BLO) + 2, y: H - 8, class: 't-sm s-muted' }, 'Ring = Alarm des Komponentenmonitors'));
+      $('#anomal-fail').textContent = fails; $('#anomal-fp').textContent = fp; $('#anomal-fn').textContent = fn;
+      let msg;
+      if (fails === 0) msg = 'Kein Systemfehler: Die Marge m = ' + de(m, 2) + ' m deckt jeden Wahrnehmungsfehler dieser Stichprobe ab, und trotzdem schlägt der Komponentenmonitor ' + fp + '-mal an.';
+      else if (fn === 0) msg = 'Alle ' + fails + ' Systemfehler erkannt, aber mit ' + fp + ' Fehlalarmen: Der Monitor sieht nur |b|, nicht, ob der Fehler bei dieser Geschwindigkeit etwas ausmacht.';
+      else msg = fails + ' Systemfehler, davon ' + fn + ' ohne Alarm und ' + fp + ' Alarme ohne Fehler. Die Schwelle τ schneidet senkrecht, die Gefahr liegt schräg (schneller heißt empfindlicher) und nur rechts von null: Unterschätzte Abstände sind nie gefährlich, lösen aber Alarm aus.';
+      $('#anomal-msg').textContent = msg;
+    };
+    ['tau', 'm', 's'].forEach(i => $('#anomal-' + i).addEventListener('input', draw));
+    $('#anomal-again').addEventListener('click', () => { seed++; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

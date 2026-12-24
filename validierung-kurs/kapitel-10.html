@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 10 · Erreichbarkeit, diskret</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="10">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-09.html">← Kapitel 9</a> · <span class="eyebrow">Kapitel 10 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Formale Methoden</span>
+    <h1>Erreichbarkeit für diskrete Systeme</h1>
+    <p class="lead">Hat ein System endlich viele Zustände, wird aus der Erreichbarkeitsanalyse eine Suche im Graphen: vorwärts vom Start, rückwärts vom Fehler, als Gegenbeispielsuche mit einem SAT-Löser oder als Rechnung mit Wahrscheinlichkeiten. Und kontinuierliche Systeme lassen sich in diese Welt abstrahieren.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein diskretes System ist ein <b>gerichteter Graph</b>: Knoten sind Zustände, Kanten sind mögliche Übergänge, Kantengewichte ihre Wahrscheinlichkeiten. Endlich viele Zustände heißt: Man kann sie alle aufzählen.</span></li>
+      <li><span class="n">2</span><span>Die <b>erreichbare Menge</b> ist eine Breitensuche: vorwärts von den Startzuständen <span class="m">(R<sub>1:h</sub>)</span> oder rückwärts von einer Zielmenge <span class="m">(B<sub>1:h</sub>)</span>. Ändert sich die Menge nicht mehr, ist sie invariant, und die Aussage gilt für alle Zeiten.</span></li>
+      <li><span class="n">3</span><span>Wer nur wissen will, <b>ob</b> ein Fehler erreichbar ist, sucht ein Gegenbeispiel: Tiefensuche, heuristische Suche oder ein SAT-Löser, der die Übergänge bis zum Horizont <span class="m">h</span> als Formel bekommt (Bounded Model Checking).</span></li>
+      <li><span class="n">4</span><span><b>Probabilistische Erreichbarkeit</b> rechnet mit den Gewichten: Belegung <span class="m">P<sub>t</sub>(s)</span>, Wahrscheinlichkeit <span class="m">R<sub>t</sub>(s)</span>, die Zielmenge in <span class="m">t</span> Schritten zu erreichen, und im Grenzfall ein lineares Gleichungssystem. Aus „erreichbar“ wird eine Zahl.</span></li>
+      <li><span class="n">5</span><span>Eine <b>diskrete Zustandsabstraktion</b> zerlegt einen kontinuierlichen Zustandsraum in Zellen und macht daraus einen Graphen. Die Kanten müssen überapproximieren, dann sind die Ergebnisse für das kontinuierliche System gültig, aber konservativ.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 250" width="800" height="250" role="img" aria-label="Vom diskreten System zum Graphen und zu drei Fragen: erreichbar, erfüllbar, wie wahrscheinlich; darunter der Weg vom kontinuierlichen System über die Abstraktion">
+        <defs><marker id="k10m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="150" height="70" rx="8" class="s-box"/><text x="85" y="70" text-anchor="middle" class="t-b">Diskretes System</text><text x="85" y="90" text-anchor="middle" class="t-sm s-muted">endlich viele Zustände</text>
+        <rect x="10" y="150" width="150" height="70" rx="8" class="s-box"/><text x="85" y="180" text-anchor="middle" class="t-b">Kontinuierliches</text><text x="85" y="198" text-anchor="middle" class="t-b">System</text>
+        <rect x="200" y="150" width="130" height="70" rx="8" class="s-acc"/><text x="265" y="180" text-anchor="middle" class="t-b">Abstraktion</text><text x="265" y="198" text-anchor="middle" class="t-sm">Zellen, Abschnitt 10.5</text>
+        <rect x="200" y="40" width="130" height="70" rx="8" class="s-acc"/><text x="265" y="70" text-anchor="middle" class="t-b">Graph</text><text x="265" y="90" text-anchor="middle" class="t-sm">Knoten, Kanten, Gewichte</text>
+        <path d="M160 75 L198 75" class="s-line" marker-end="url(#k10m)"/><path d="M160 185 L198 185" class="s-line" marker-end="url(#k10m)"/><path d="M265 150 L265 112" class="s-line" marker-end="url(#k10m)"/>
+        <text x="280" y="135" class="t-sm s-muted">Überapproximation</text>
+        <rect x="400" y="12" width="180" height="62" rx="8" class="s-box"/><text x="490" y="36" text-anchor="middle" class="t-b">Erreichbar?</text><text x="490" y="56" text-anchor="middle" class="t-sm">Breitensuche, 10.2</text>
+        <rect x="400" y="94" width="180" height="62" rx="8" class="s-box"/><text x="490" y="118" text-anchor="middle" class="t-b">Erfüllbar?</text><text x="490" y="138" text-anchor="middle" class="t-sm">Gegenbeispiel, SAT, 10.3</text>
+        <rect x="400" y="176" width="180" height="62" rx="8" class="s-box"/><text x="490" y="200" text-anchor="middle" class="t-b">Wie wahrscheinlich?</text><text x="490" y="220" text-anchor="middle" class="t-sm">Markov-Kette, 10.4</text>
+        <path d="M330 75 C360 75 370 43 398 43" class="s-line" marker-end="url(#k10m)"/><path d="M330 75 C360 75 370 125 398 125" class="s-line" marker-end="url(#k10m)"/><path d="M330 75 C370 75 360 207 398 207" class="s-line" marker-end="url(#k10m)"/>
+        <rect x="620" y="12" width="170" height="62" rx="8" class="s-safe"/><text x="705" y="36" text-anchor="middle" class="t-b">Menge R, B</text><text x="705" y="56" text-anchor="middle" class="t-sm">invariant ab Schritt d</text>
+        <rect x="620" y="94" width="170" height="62" rx="8" class="s-safe"/><text x="705" y="118" text-anchor="middle" class="t-b">ja / nein</text><text x="705" y="138" text-anchor="middle" class="t-sm">plus Gegenbeispiel-Pfad</text>
+        <rect x="620" y="176" width="170" height="62" rx="8" class="s-safe"/><text x="705" y="200" text-anchor="middle" class="t-b">Zahl in [0, 1]</text><text x="705" y="220" text-anchor="middle" class="t-sm">pro Zustand und Horizont</text>
+        <path d="M580 43 L618 43" class="s-line" marker-end="url(#k10m)"/><path d="M580 125 L618 125" class="s-line" marker-end="url(#k10m)"/><path d="M580 207 L618 207" class="s-line" marker-end="url(#k10m)"/>
+      </svg>
+      </div>
+      <figcaption>Drei Fragen an denselben Graphen. Der untere Weg macht die Verfahren auch für kontinuierliche Systeme nutzbar, auf Kosten von Überapproximation.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Das Kapitel ist die zweite Hälfte von <a href="https://www.youtube.com/watch?v=GysI7p6y1Hs&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 12 auf YouTube</b></a>: Die ersten 34 Minuten beenden Kapitel 9 (Taylor-Modelle, konkrete Erreichbarkeit, Partitionierung), ab 34:03 beginnt die diskrete Erreichbarkeit. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="GysI7p6y1Hs"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 12 im Überblick (ab Minute 34)<span class="oneline">„Discrete Reachability“, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2043s" data-v="GysI7p6y1Hs" data-t="2043"><span class="t">34:03</span></a><span><b>Dritte Art von Erreichbarkeit.</b> Nach linearen und nichtlinearen Systemen, beide kontinuierlich, kommen Systeme mit diskreten Zuständen und Störungen. Ein System mit zwei Zuständen <span class="m">s₁</span>, <span class="m">s₂</span> wird zum Graphen: Knoten sind Zustände, Kanten mögliche Übergänge, die Gewichte ihre Wahrscheinlichkeiten (0,8 von <span class="m">s₁</span> nach <span class="m">s₂</span>, 0,2 bleiben).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2114s" data-v="GysI7p6y1Hs" data-t="2114"><span class="t">35:14</span></a><span><b>Der Code dahinter.</b> Jedes diskrete System lässt sich so umwandeln: alle Zustände aufzählen, Graph anlegen, für jeden Zustand die Nachfolger samt Wahrscheinlichkeit holen und als gewichtete Kanten eintragen. Nichts Aufregendes, aber mit dem Graphen kann man rechnen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2178s" data-v="GysI7p6y1Hs" data-t="2178"><span class="t">36:18</span></a><span><b>Die Gitterwelt als Graph.</b> Ein Knoten pro Feld, Kanten für die Übergänge, dunklere Kanten haben höhere Wahrscheinlichkeit. An den dunklen Kanten liest man die Policy ab: Hier geht es meist nach oben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2259s" data-v="GysI7p6y1Hs" data-t="2259"><span class="t">37:39</span></a><span><b>Vorwärts erreichbare Menge.</b> Von der Startmenge aus einen Schritt entlang der Kanten, dann den nächsten. Die Gewichte fallen weg: Für Erreichbarkeit zählt nur, ob eine Kante mit Wahrscheinlichkeit ungleich null existiert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2312s" data-v="GysI7p6y1Hs" data-t="2312"><span class="t">38:32</span></a><span><b>Rückwärts und Breitensuche.</b> Rückwärts startet man in der Zielmenge, egal ob Ziel oder zu vermeidende Menge, und läuft entgegen der Kantenrichtung. Beides ist nichts anderes als Breitensuche auf dem Graphen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2354s" data-v="GysI7p6y1Hs" data-t="2354"><span class="t">39:14</span></a><span><b>Demo auf dem Gitter.</b> Vom Feld unten links aus wächst die erreichbare Menge Schritt für Schritt, bis alles erreichbar ist, denn das Gitter ist zusammenhängend. Rückwärts vom Hindernis oder vom Ziel ebenso. Spannender wird es beim Pendel, wo nicht alles verbunden ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2449s" data-v="GysI7p6y1Hs" data-t="2449"><span class="t">40:49</span></a><span><b>Invariante Mengen sind hier leicht.</b> Mengen sind Sammlungen von Knoten, Teilmengen prüft man direkt. Beispiel mit vier Zuständen: <span class="m">R₁ = {s₂}</span>, <span class="m">R₂ = {s₃}</span>, <span class="m">R₃ = R₄ = {s₃, s₄}</span>, also <span class="m">R<sub>1:4</sub> ⊆ R<sub>1:3</sub></span>. Damit ist <span class="m">{s₂, s₃, s₄}</span> invariant, und <span class="m">s₁</span> wird nie erreicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2571s" data-v="GysI7p6y1Hs" data-t="2571"><span class="t">42:51</span></a><span><b>Frage: Übergangsmatrix hoch unendlich?</b> Ein Studierender hätte die Matrix so oft potenziert, bis sich nichts mehr ändert, und auf Einträge ungleich null geschaut. Die Antwort: Das ist im Kern dasselbe wie die Schleife über die Knoten, nur als lineare Algebra geschrieben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2690s" data-v="GysI7p6y1Hs" data-t="2690"><span class="t">44:50</span></a><span><b>Erfüllbarkeit, ganz kurz.</b> Vorwärts: Schneidet die erreichbare Menge die zu vermeidende Menge? Rückwärts: Enthält die rückwärts erreichbare Menge einen Startzustand? Wer nur die Antwort will und nicht die Menge, hat effizientere Verfahren: heuristische Suche, Boolesche Erfüllbarkeit, SMT. Abschnitt 10.3 im Buch, in der Vorlesung ausgelassen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=2880s" data-v="GysI7p6y1Hs" data-t="2880"><span class="t">48:00</span></a><span><b>Die Wette.</b> Die Dozentin soll einen 145-km/h-Fastball treffen, ihr Mann einen Dreifachdurchschlag beim Seilspringen. Mit zufälligen Aktionen sind beide Ziele erreichbar, mehr sagt die Erreichbarkeitsanalyse nicht. Für die Wettbedingungen braucht man die relative Wahrscheinlichkeit: Das ist probabilistische Erreichbarkeit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3036s" data-v="GysI7p6y1Hs" data-t="3036"><span class="t">50:36</span></a><span><b>Belegungswahrscheinlichkeit.</b> <span class="m">P₁</span> ist die Startverteilung; danach ist <span class="m">P<sub>t+1</sub>(s)</span> die Summe über alle Vorgänger <span class="m">s′</span> von „Wahrscheinlichkeit, in <span class="m">s′</span> zu sein“ mal „Übergang von <span class="m">s′</span> nach <span class="m">s</span>“. Im Code läuft die Summe nur über die eingehenden Nachbarn im Graphen. Über alle <span class="m">s</span> summiert ergibt das 1.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3184s" data-v="GysI7p6y1Hs" data-t="3184"><span class="t">53:04</span></a><span><b>Demo: Belegung auf dem Gitter.</b> Die Masse folgt dem nominalen Pfad und verschmiert etwas; das Hindernis hat eine kleine, aber von null verschiedene Belegung. Nach etwa 42 Schritten sitzt fast alles im Ziel. Auf Nachfrage: Der Graph entsteht aus Policy und Störungen zusammen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3301s" data-v="GysI7p6y1Hs" data-t="3301"><span class="t">55:01</span></a><span><b>Erreichen innerhalb eines Horizonts.</b> <span class="m">R<sub>t</sub>(s)</span>: Wahrscheinlichkeit, von <span class="m">s</span> aus die Zielmenge in <span class="m">t</span> Schritten zu erreichen. In der Zielmenge 1, sonst Summe über die Nachfolger von Übergangswahrscheinlichkeit mal <span class="m">R<sub>t</sub></span> des Nachfolgers. Quizfrage im Hörsaal: Summieren sich die R-Werte zu 1? Nein, das ist keine Verteilung über Zustände.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3502s" data-v="GysI7p6y1Hs" data-t="3502"><span class="t">58:22</span></a><span><b>Demo: Ziel gegen Hindernis.</b> Felder nahe am Hindernis haben eine höhere Fehlerwahrscheinlichkeit als weit entfernte, die vorher das Ziel erreichen. Über 200 Schritte konvergiert die Kurve vom Startfeld: knapp unter 0,8 fürs Ziel, knapp über 0,2 fürs Hindernis. Unendlicher Horizont ist ein lineares Gleichungssystem, im Buch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3649s" data-v="GysI7p6y1Hs" data-t="3649"><span class="t">60:49</span></a><span><b>„Aber meine Systeme sind kontinuierlich.“</b> Die Pendelebene aus <span class="m">θ</span> und <span class="m">ω</span> wird in Zellen zerlegt, jede Zelle ist ein Knoten. Für die Kanten berechnet man mit einem Verfahren aus Kapitel 9 die erreichbare Menge einer Zelle, etwa per konservativer Linearisierung, und verbindet die Zelle mit allen Zellen, die diese Menge schneidet. Doppelt überapproximiert, dafür ein echter Graph.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=GysI7p6y1Hs&t=3870s" data-v="GysI7p6y1Hs" data-t="3870"><span class="t">64:30</span></a><span><b>Zurück ins Kontinuierliche.</b> Breitensuche auf der Abstraktion, unten die zugehörigen Zellen: Die Menge konvergiert und schneidet die rote Zone nicht, das Pendel ist sicher. Feinere Partition heißt weniger Überapproximation. Schlussfrage nach echten Anwendungen: Roboternavigation und Ausgabemengen neuronaler Netze.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 10, Seiten 263 bis 290. Die Vorlesung streift Abschnitt 10.3 (Gegenbeispielsuche, SAT) nur mit einem Satz und lässt 10.4.3 (unendlicher Horizont) und 10.5.2 (überapproximierte Wahrscheinlichkeiten) aus.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <div class="deck" data-deck="folien/lectures/16-discrete-reachability/index.html"><a href="folien/lectures/16-discrete-reachability/index.html">Lecture 13 öffnen</a> (lokale Kopie).</div>
+    <p class="deck-hint en">Lecture 13 „Discrete Reachability“, lokale Kopie der Folien von Sydney Katz (AA228V/CS238V, Stanford). Einmal in die Folien klicken, dann mit ← → blättern; <span class="m">P</span> schaltet auf Vollbild. <a href="folien/lectures/16-discrete-reachability/index.html">In eigenem Tab öffnen</a>.</p>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Das System als Graph<span class="oneline">Zustände werden Knoten, Übergänge werden Kanten, Wahrscheinlichkeiten werden Gewichte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Kapitel 8 und 9 behandeln Systeme mit kontinuierlichen Zuständen. Hier sind die Zustände <b>diskret</b>, und es gibt endlich viele. Dann ist das natürliche Bild ein <b>gerichteter Graph</b> <span class="en">(directed graph)</span>: ein Knoten pro Zustand, eine Kante für jeden möglichen Übergang. Trägt jede Kante die Wahrscheinlichkeit des Übergangs, heißt das Gebilde endlicher Automat <span class="en">(finite automaton, finite-state machine)</span>; mit den Wahrscheinlichkeiten ist es eine Markov-Kette.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 420 150" width="420" height="150" role="img" aria-label="Zwei Knoten s1 und s2 mit Kanten: 0,8 von s1 nach s2, 0,2 Schleife an s1, 0,9 von s2 nach s1, 0,1 Schleife an s2">
+            <defs><marker id="k10a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <circle cx="110" cy="85" r="26" class="s-acc"/><text x="110" y="90" text-anchor="middle" class="t-b">s₁</text>
+            <circle cx="310" cy="85" r="26" class="s-acc"/><text x="310" y="90" text-anchor="middle" class="t-b">s₂</text>
+            <path d="M136 72 C190 40 230 40 284 72" class="s-line" marker-end="url(#k10a)"/><text x="210" y="46" text-anchor="middle" class="t-sm">0,8</text>
+            <path d="M284 98 C230 130 190 130 136 98" class="s-line" marker-end="url(#k10a)"/><text x="210" y="138" text-anchor="middle" class="t-sm">0,9</text>
+            <path d="M96 62 C60 10 130 0 122 60" class="s-line" marker-end="url(#k10a)"/><text x="58" y="30" text-anchor="middle" class="t-sm">0,2</text>
+            <path d="M324 62 C330 0 400 10 362 60" class="s-line" marker-end="url(#k10a)"/><text x="364" y="30" text-anchor="middle" class="t-sm">0,1</text>
+          </svg>
+          </div>
+          <figcaption>Das Zwei-Zustände-System aus Abbildung 10.1 des Buchs, nachgezeichnet. Von <span class="m">s₁</span> aus geht es mit 0,8 nach <span class="m">s₂</span>, mit 0,2 bleibt man. Dieses System rechnen wir unten zweimal durch.</figcaption>
+        </figure>
+        <p>Algorithmus 10.1 baut den Graphen: alle Zustände aufzählen, für jeden Zustand die Nachfolger samt Wahrscheinlichkeiten holen, als gewichtete Kanten eintragen. Eine eigene Fassung in Python:</p>
+<pre>def to_graph(sys):
+    g = WeightedGraph(states(sys.env))
+    for s in states(sys.env):
+        for s_next, w in successors(sys, s):      # Nachfolger und ihre Wahrscheinlichkeit
+            g.add_edge(s, s_next, w)
+    return g</pre>
+        <p>Die Funktion <code>successors</code> steckt die ganze Systemkenntnis: Sie wertet Policy, Störung und Übergangsmodell für einen Zustand aus. Bei großen Zustandsräumen speichert man den Graphen nicht, sondern lässt <code>successors</code> ihn bei Bedarf erzeugen (impliziter Graph).</p>
+        <figure class="book"><img src="bilder/buch/fig-10-2.svg" alt="Gitterwelt mit grünem Ziel und rotem Hindernis; jedes Feld ist ein Knoten, blaue Kanten unterschiedlicher Stärke verbinden benachbarte Felder" loading="lazy" style="max-width:300px"><figcaption><b>Abbildung 10.2</b> aus dem Buch: die Gitterwelt als Graph. Ein Knoten pro Feld, eine Kante pro möglichem Übergang; dunklere Kanten sind wahrscheinlicher. An ihnen erkennt man die Policy. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Wann der Graph zu groß wird: Zustandsexplosion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Graph ist nur so lange praktisch, wie man die Zustände aufzählen kann. Beispiel 10.1 des Buchs ist ein Waldbrand auf einem quadratischen Gitter mit <span class="m">n²</span> Zellen: Jede Zelle brennt oder brennt nicht, Feuer springt mit einer Wahrscheinlichkeit auf jede Nachbarzelle über.</p>
+            <ul>
+              <li>Zustände: 2^<span class="m">(n²)</span>. Für 5 × 5 sind das 2²⁵ ≈ 3,4 · 10⁷, für 10 × 10 schon 2¹⁰⁰ ≈ 1,3 · 10³⁰.</li>
+              <li>Nachfolger: Brennt nur die mittlere Zelle, kann jede der fünf beteiligten Zellen (sie selbst und vier Nachbarn) im nächsten Schritt brennen oder nicht: 2⁵ = 32 Nachfolger. Bei <span class="m">b</span> brennenden Zellen bis zu 2⁵ᵇ, bei zehn also 2⁵⁰ ≈ 1,1 · 10¹⁵.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/bsp-10-1.svg" alt="Ein Gitter mit einer brennenden Mittelzelle, darunter mehrere Gitter mit verschiedenen Kombinationen brennender Nachbarzellen, verbunden durch Pfeile" loading="lazy" style="max-width:520px"><figcaption><b>Beispiel 10.1</b> aus dem Buch: Die Nachfolger eines Zustands, in dem nur die mittlere Zelle brennt. Schon hier sind es 32. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Das Denkmuster</b><p>Endliche Zustände heißt vollständige Aufzählung ist <i>möglich</i>, nicht <i>bezahlbar</i>. Sobald der Zustand aus vielen unabhängigen Teilen besteht, wächst die Zahl der Zustände exponentiell. Dann hilft nicht mehr Speicher, sondern ein anderes Verfahren: Erfüllbarkeit (Abschnitt 3) rechnet mit der Formel statt mit dem aufgezählten Graphen.</p></div>
+            <details>
+              <summary><span class="ttl">Nachgerechnet: der Graph zu Übung 10.1</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Zwei Zustände, zwei Aktionen. Aktion <span class="m">a₁</span> bleibt mit 0,01 im Zustand und wechselt mit 0,99; Aktion <span class="m">a₂</span> bleibt mit 0,8 und wechselt mit 0,2. Die Policy nimmt <span class="m">a₁</span> in <span class="m">s₁</span> und <span class="m">a₂</span> in <span class="m">s₂</span>. Der Graph braucht nur die Policy-Aktion pro Zustand:</p>
+<span class="eq">T(s₁, s₁) = 0,01 · T(s₁, s₂) = 0,99</span>
+<span class="eq">T(s₂, s₂) = 0,8 · T(s₂, s₁) = 0,2</span>
+                <figure class="book"><img src="bilder/buch/ue-10-1.svg" alt="Zwei Knoten s1 und s2; Schleife 0,01 an s1, Kante 0,99 nach s2, Schleife 0,8 an s2, Kante 0,2 zurück" loading="lazy" style="max-width:220px"><figcaption><b>Lösungsbild zu Übung 10.1</b> aus dem Buch: Jeder Zustand hat genau die Kanten seiner Policy-Aktion. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+                <p>Die Zeilen summieren sich zu 1: Jede Zeile der Übergangsmatrix ist eine Verteilung über Nachfolger. Das wird in Abschnitt 4 wichtig.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Erreichbare Mengen: vorwärts und rückwärts<span class="oneline">Breitensuche vom Start oder von der Zielmenge, und ein einfacher Test auf Invarianz.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für erreichbare Mengen zählen nur die Kanten, nicht ihre Gewichte: Es reicht, dass ein Übergang eine Wahrscheinlichkeit ungleich null hat. Die Mengen sind Sammlungen von Zuständen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Vorwärts</h4><p>Start in <span class="m">S₁</span>. <span class="m">R<sub>d</sub></span> sind alle Zustände, in die eine Kante aus <span class="m">R<sub>d−1</sub></span> führt. Ergebnis <span class="m">R<sub>1:h</sub></span> ist die Vereinigung bis zum Horizont <span class="m">h</span>.</p></div>
+          <div class="tile"><h4>Rückwärts</h4><p>Start in der Zielmenge <span class="m">S<sub>T</sub></span> (Ziel oder verbotene Menge). <span class="m">B<sub>d</sub></span> sind alle Zustände, aus denen eine Kante nach <span class="m">B<sub>d−1</sub></span> führt. <span class="m">B<sub>1:h</sub></span>: von wo aus man <span class="m">S<sub>T</sub></span> in <span class="m">h</span> Schritten erreichen kann.</p></div>
+          <div class="tile"><h4>Beides ist Breitensuche</h4><p>Vorwärts entlang der ausgehenden, rückwärts entlang der eingehenden Nachbarn <span class="en">(breadth-first search)</span>.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-10-3.svg" alt="Zwei Dreierreihen kleiner Graphen mit sechs Knoten: links wächst eine blaue Menge von S1 nach unten, rechts eine rote Menge von ST nach oben" loading="lazy" style="max-width:520px"><figcaption><b>Abbildung 10.3</b> aus dem Buch: dasselbe Sechs-Knoten-System, links drei Schritte vorwärts von <span class="m">S₁</span>, rechts drei Schritte rückwärts von <span class="m">S<sub>T</sub></span>. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+<pre>def reachable(sys, h):                      # vorwärts, Algorithmus 10.2 in eigener Fassung
+    g = to_graph(sys)
+    S = set(initial_states(sys.env)); R = set(S)
+    for d in range(2, h + 1):
+        S = {t for s in S for t in g.out_neighbors(s)}
+        if S &lt;= R: break                   # R_{1:d} == R_{1:d-1}: konvergiert
+        R |= S
+    return R
+# rückwärts: initial_states durch spec.set und out_neighbors durch in_neighbors ersetzen</pre>
+        <p>Auf der Gitterwelt ist vom Startfeld aus nach 19 Schritten alles erreichbar; rückwärts vom Ziel konvergiert die Menge nach 14, rückwärts vom Hindernis nach 11 Schritten. Das Hindernis ist von jedem Feld außer dem Ziel erreichbar: Allein mit Erreichbarkeit ist das System unsicher.</p>
+        <figure class="book"><img src="bilder/buch/fig-10-4.svg" alt="Vier Gitterwelten R1, R5, R10, konvergiert: Die blau markierten Felder und Kanten wachsen vom Feld unten links, bis das ganze Gitter blau ist" loading="lazy" style="max-width:720px"><figcaption><b>Abbildung 10.4</b> aus dem Buch: vorwärts erreichbare Mengen der Gitterwelt. Nach 19 Schritten ist jedes Feld erreichbar. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-10-5.svg" alt="Zwei Reihen mit je vier Gitterwelten B1, B2, B5, konvergiert: oben wächst eine grüne Menge vom Ziel, unten eine rote vom Hindernis, bis fast alles gefärbt ist" loading="lazy" style="max-width:720px"><figcaption><b>Abbildung 10.5</b> aus dem Buch: rückwärts erreichbare Mengen vom Ziel (oben, grün) und vom Hindernis (unten, rot). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Breitensuche auf einem kleinen Graphen<span class="oneline">Startknoten, Horizont und Richtung wählen; beobachten, wann der verbotene Zustand erreicht wird und wann die Menge invariant ist.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="graph">
+              <label class="toggle" for="graph-back"><input type="checkbox" id="graph-back"> Rückwärts vom verbotenen Zustand <span class="m">s₉</span> statt vorwärts vom Start</label>
+              <div class="controls">
+                <label for="graph-start">Startzustand <output id="graph-start-out"><span class="m">s₁</span></output><input id="graph-start" type="range" min="1" max="12" step="1" value="1"></label>
+                <label for="graph-h">Horizont <span class="m">h</span> = <output id="graph-h-out">3</output><input id="graph-h" type="range" min="1" max="9" step="1" value="3"></label>
+              </div>
+              <div class="fig"><svg id="graph-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Gerichteter Graph mit zwölf Zuständen; erreichte Knoten und benutzte Kanten sind hervorgehoben, der verbotene Zustand rot, das Ziel grün"></svg></div>
+              <div class="readout"><div><b id="graph-n">0</b><span>Zustände in der Menge (von 12)</span></div><div><b id="graph-hit">–</b><span>Schritte bis zum verbotenen Zustand</span></div><div><b id="graph-conv">–</b><span>konvergiert bei Tiefe <span class="m">d</span></span></div></div>
+              <p id="graph-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Vom Start <span class="m">s₁</span> aus wächst die Menge Schicht für Schicht; bei <span class="m">h = 5</span> ist der verbotene Zustand drin, der Pfad steht im Text. Bei <span class="m">h = 6</span> kommt kein neuer Zustand mehr dazu: <span class="m">R<sub>1:6</sub> = R<sub>1:5</sub></span>, die Menge ist invariant, und <span class="m">s₁₁</span>, <span class="m">s₁₂</span> werden nie erreicht. Rückwärts vom verbotenen Zustand sieht man dagegen alle Zustände, von denen aus er erreichbar ist, auch <span class="m">s₁₁</span> und <span class="m">s₁₂</span>; vom Ziel <span class="m">s₁₀</span> aus führt kein Weg dorthin.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Konvergenz und invariante Mengen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwei Abbruchkriterien, beide als Mengenvergleich:</p>
+            <ul>
+              <li><b>Konvergenz:</b> Ist <span class="m">R<sub>1:d</sub> = R<sub>1:d−1</sub></span>, kommt nie mehr etwas dazu, also <span class="m">R<sub>1:∞</sub> = R<sub>1:d</sub></span>. Das ist unbeschränktes Model Checking <span class="en">(unbounded model checking)</span>: Die Aussage gilt für alle Zeiten.</li>
+              <li><b>Invarianz:</b> Schon die schwächere Bedingung <span class="m">R<sub>d</sub> ⊆ R<sub>1:d−1</sub></span> reicht: Dann ist <span class="m">R<sub>1:d</sub></span> eine invariante Menge, das System bleibt für immer darin.</li>
+            </ul>
+            <p>Bei kontinuierlichen Mengen (Kapitel 8 und 9) ist „ist Teilmenge von“ eine schwierige Rechnung mit Polytopen. Bei diskreten Mengen vergleicht man Listen von Zuständen.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-10/folie-017.webp" alt="Folie 17: Vier Zustände in einer Kette, R1 bis R4 aufgelistet, R1:4 ist Teilmenge von R1:3, also ist {s2, s3, s4} invariant und s1 wird nie erreicht" loading="lazy"><figcaption><b>Folie 17</b>: das Beispiel der Vorlesung. <span class="m">R₃ = R₄ = {s₃, s₄}</span>, also <span class="m">R<sub>1:4</sub> ⊆ R<sub>1:3</sub></span>; <span class="m">{s₂, s₃, s₄}</span> ist invariant und <span class="m">s₁</span> unerreichbar. <span class="src">Quelle: Lecture 13 (S. Katz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Nachgerechnet: Übung 10.3</b>
+<p>Zustände <span class="m">A</span> bis G, Ziel <span class="m">G</span>, Start <span class="m">A</span>, vier Schritte:</p>
+<span class="eq">R₁ = {A}, R₂ = {B, C, E}, R₃ = {B, C}, R₄ = {B}</span>
+<p>Kann <span class="m">G</span> noch erreicht werden? Nein: <span class="m">R₄ ⊆ R<sub>1:3</sub></span>, also ist <span class="m">{A, B, C, E}</span> invariant. Tatsächlich bleibt das System ab Schritt 4 in B. Man muss nicht bis Horizont 100 rechnen.</p></div>
+            <details>
+              <summary><span class="ttl">Dieselbe Suche als Matrixrechnung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Frage aus der Vorlesung: Könnte man nicht die Übergangsmatrix potenzieren? Ja. Mit der Adjazenzmatrix <span class="m">A</span> (Eintrag 1, wenn eine Kante existiert) und dem Startvektor <span class="m">r₁</span> (1 für Startzustände) gilt:</p>
+<span class="eq">r<sub>d</sub> = sign(Aᵀ r<sub>d−1</sub>)</span>
+<p>Der Vektor <span class="m">r<sub>d</sub></span> markiert <span class="m">R<sub>d</sub></span>. Die Breitensuche tut genau das, nur ohne die Nullen auszumultiplizieren: Sie läuft nur über die Nachbarn, die es gibt. Bei dünn besetzten Graphen ist das der Unterschied zwischen Minuten und Sekunden.</p>
+                <p>Rückwärts nimmt man <span class="m">A</span> statt <span class="m">Aᵀ</span>. Mit den echten Gewichten <span class="m">T</span> statt der Adjazenzmatrix wird aus derselben Rechnung die Belegungswahrscheinlichkeit in Abschnitt 4.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Erfüllbarkeit: Gegenbeispiel oder Beweis<span class="oneline">Die Spezifikation prüfen, ohne die ganze Menge zu bauen: Suche, Tiefensuche, Heuristik und SAT-Löser.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine Erreichbarkeitsspezifikation sagt: Die Zielmenge <span class="m">S<sub>T</sub></span> darf nicht erreicht werden (oder: muss erreicht werden). Mit den Mengen aus Abschnitt 2 ist die Prüfung ein Schnitt:</p>
+        <div class="cols">
+          <div class="tile"><h4>Vorwärts</h4><p>Schneidet <span class="m">R<sub>1:h</sub></span> die verbotene Menge <span class="m">S<sub>T</sub></span>? Dann unsicher.</p></div>
+          <div class="tile"><h4>Rückwärts</h4><p>Schneidet <span class="m">B<sub>1:h</sub></span> die Startmenge <span class="m">S₁</span>? Dann unsicher. Praktisch, wenn man die Startzustände nicht genau kennt: Die Rechnung gilt für alle Startzustände auf einmal.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-10-6.svg" alt="Vier kleine Graphen: vorwärts sicher und unsicher mit blauer Menge, rückwärts sicher und unsicher mit roter Menge; bei unsicher überlappen die Mengen violett" loading="lazy" style="max-width:520px"><figcaption><b>Abbildung 10.6</b> aus dem Buch: Prüfung der Spezifikation. Links vorwärts: Berührt die blaue Menge <span class="m">S<sub>T</sub></span>? Rechts rückwärts: Berührt die rote Menge <span class="m">S₁</span>? Violett ist die Überlappung, also das Gegenbeispiel. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <p>Beide Prüfungen brauchen die ganze Menge. Wer nur die Antwort will, kann sparen: <b>Gegenbeispielsuche</b> <span class="en">(counterexample search)</span> merkt sich nur <span class="m">R<sub>d</sub></span> und <span class="m">R<sub>d−1</sub></span>, prüft in jedem Schritt den Schnitt mit <span class="m">S<sub>T</sub></span> und bricht beim ersten Treffer ab. Der gefundene Pfad ist das Gegenbeispiel, in der formalen Verifikation das Wort für einen Fehler. Konvergiert die Suche ohne Treffer, ist die Spezifikation bewiesen.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-10/folie-023.webp" alt="Folie 23: Vorwärts- und Rückwärtsprüfung mit sicher und unsicher, darüber der Hinweis, dass es für reine Erfüllbarkeit effizientere Verfahren gibt: heuristische Suche, Boolesche Erfüllbarkeit, SMT" loading="lazy"><figcaption><b>Folie 23</b>: Wer nur Erfüllbarkeit prüfen will, muss die Menge nicht bauen: heuristische Suche, SAT, SMT. In der Vorlesung als fortgeschrittenes Thema auf das Buch verwiesen. <span class="src">Quelle: Lecture 13 (S. Katz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Welche Suche? Breite, Tiefe, Heuristik</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Suche</th><th>Vorgehen</th><th>Stärke</th><th>Schwäche</th></tr></thead>
+              <tbody>
+                <tr><td><b>Breitensuche</b></td><td>Schicht für Schicht</td><td>findet das kürzeste Gegenbeispiel; Konvergenz leicht zu erkennen</td><td>hält ganze Schichten im Speicher</td></tr>
+                <tr><td><b>Tiefensuche</b></td><td>einem Pfad bis zur maximalen Tiefe folgen, dann zurück</td><td>probiert schnell vollständige Trajektorien; gut, wenn Gegenbeispiele häufig sind</td><td>findet lange Umwege zuerst; mit fester Tiefe und schrittweiser Vertiefung <span class="en">(iterative deepening)</span> abgemildert</td></tr>
+                <tr><td><b>Heuristische Suche</b></td><td>Pfade bevorzugen, die laut Heuristik eher zum Fehler führen (A*, Abschnitt 5.3)</td><td>im Buchbeispiel deutlich weniger Knoten als Breite und Tiefe</td><td>ohne Gegenbeispiel genauso teuer wie Breitensuche</td></tr>
+              </tbody>
+            </table></div>
+            <figure class="book"><img src="bilder/buch/fig-10-7.svg" alt="Drei Gitterwelten: Breitensuche färbt fast alle Felder blau, Tiefensuche einen langen gewundenen Pfad, heuristische Suche nur einen kurzen Streifen zum Hindernis" loading="lazy" style="max-width:620px"><figcaption><b>Abbildung 10.7</b> aus dem Buch: Gegenbeispielsuche in der Gitterwelt. Blau sind die besuchten Zustände. <span class="m">A*</span> braucht am wenigsten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Nicht symmetrisch (Übung 10.4)</b><p>Bei einer <i>Vermeide</i>-Spezifikation darf man beim ersten Treffer abbrechen: Ein Pfad in die verbotene Menge genügt als Beweis der Verletzung. Bei einer <i>Erreiche</i>-Spezifikation nicht: Ein Pfad ins Ziel zeigt nur, dass es <i>einen</i> Weg gibt, nicht, dass <i>alle</i> Wege ankommen.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Bounded Model Checking mit einem SAT-Löser</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wenn der Graph nicht einmal teilweise in den Speicher passt (Waldbrand), schreibt man das Problem als Formel der Aussagenlogik und übergibt es einem Löser für <b>Boolesche Erfüllbarkeit</b> <span class="en">(Boolean satisfiability, SAT)</span>. Der Zustand zu jedem Zeitschritt ist ein Vektor boolescher Variablen <span class="m">s<sub>t</sub></span>; drei Formeln beschreiben Start, Übergang und Fehler:</p>
+            <ul>
+              <li><span class="m">I(s₁)</span>: wahr genau für die Startzustände.</li>
+              <li><span class="m">T(s<sub>t</sub>, s<sub>t+1</sub>)</span>: wahr genau dann, wenn <span class="m">s<sub>t+1</sub></span> ein Nachfolger von <span class="m">s<sub>t</sub></span> ist.</li>
+              <li>¬<span class="m">ψ(s<sub>1:h</sub>)</span>: die Spezifikation ist verletzt.</li>
+            </ul>
+<span class="eq">I(s₁) ∧ T(s₁, s₂) ∧ T(s₂, s₃) ∧ … ∧ T(s<sub>h−1</sub>, s<sub>h</sub>) ∧ ¬ψ(s<sub>1:h</sub>)</span>
+            <p>Eine erfüllende Belegung ist eine zulässige Trajektorie, die die Spezifikation verletzt: ein Gegenbeispiel. Findet der Löser keine, gilt die Spezifikation <b>bis zum Horizont <span class="m">h</span></b>. Darum der Name <span class="en">bounded model checking</span>.</p>
+            <figure class="book"><img src="bilder/buch/bsp-10-3.svg" alt="Zwei Zeilen: T von zwei Gittern ergibt wahr, T von zwei anderen Gittern ergibt falsch; im zweiten Fall brennt rechts eine Zelle, deren Nachbarn links nicht brannten" loading="lazy" style="max-width:420px"><figcaption><b>Beispiel 10.3</b> aus dem Buch: die Übergangsformel des Waldbrands. Brennt eine Zelle zur Zeit <span class="m">t + 1</span>, muss sie oder ein Nachbar zur Zeit <span class="m">t</span> gebrannt haben; unten ist das verletzt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Die Zahlen aus Beispiel 10.4</b>
+<p>Gitter 10 × 10, Horizont <span class="m">h = 20</span>, Frage: Kann die Zelle oben rechts brennen, wenn unten links das Feuer beginnt?</p>
+<ul><li>Variablen: 10 · 10 · 20 = 2000, also 2²⁰⁰⁰ Belegungen.</li><li>Der Löser findet in Sekunden eine erfüllende Belegung: Die Zelle ist in 20 Schritten erreichbar.</li><li>Mit <span class="m">h = 18</span> (1800 Variablen) findet er keine: in 18 Schritten nicht erreichbar. Mehr sagt das Ergebnis nicht.</li></ul></div>
+            <details>
+              <summary><span class="ttl">Code: die Formel aufstellen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch nutzt Satisfiability.jl. Dieselbe Kodierung mit dem Python-Paket z3 (ein SMT-Löser, der SAT enthält):</p>
+<pre>from z3 import Bool, Or, Implies, And, Not, Solver, sat
+n, h = 10, 20
+b = [[[Bool(f"b_{i}_{j}_{t}") for t in range(h)] for j in range(n)] for i in range(n)]
+init = And(b[0][0][0], *[Not(b[i][j][0]) for i in range(n) for j in range(n) if (i, j) != (0, 0)])
+nb = lambda i, j, t: [b[i][j][t]] + [b[x][y][t] for x, y in ((i-1,j),(i+1,j),(i,j-1),(i,j+1)) if 0 &lt;= x &lt; n and 0 &lt;= y &lt; n]
+trans = And(*[Implies(b[i][j][t+1], Or(nb(i, j, t))) for i in range(n) for j in range(n) for t in range(h-1)])
+fail = Or(*[b[n-1][n-1][t] for t in range(h)])        # ¬ψ: oben rechts brennt irgendwann
+s = Solver(); s.add(init, trans, fail)
+print("Gegenbeispiel" if s.check() == sat else "sicher bis h =", h)</pre>
+                <p>Die Übergangsformel ist eine <i>Implikation</i>, keine Gleichung: Sie verbietet nur, dass eine Zelle ohne brennenden Nachbarn zu brennen beginnt. Alles andere darf der Löser frei wählen, das entspricht „Wahrscheinlichkeit ungleich null“. SMT-Löser <span class="en">(satisfiability modulo theories)</span> erweitern das auf reelle Variablen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Probabilistische Erreichbarkeit<span class="oneline">Aus „erreichbar“ wird eine Zahl: Belegung, Wahrscheinlichkeit bis zum Horizont, Grenzwert als Gleichungssystem.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Erreichbare Mengen sagen nur ja oder nein. In der Gitterwelt ist das Hindernis erreichbar, also „unsicher“, obwohl die Wahrscheinlichkeit winzig ist. Mit den Kantengewichten wird der Graph eine <b>Markov-Kette</b> <span class="en">(discrete-time Markov chain)</span>, und man kann rechnen, wie wahrscheinlich ein Zustand ist.</p>
+        <figure class="book"><img src="bilder/buch/bsp-10-5.svg" alt="Zwei Gitterwelten: links die blaue erreichbare Menge nach neun Schritten, die das Hindernis enthält; rechts eine Farbkarte mit einem schmalen blauen Band entlang des nominalen Pfads und Skala bis 0,13" loading="lazy" style="max-width:520px"><figcaption><b>Beispiel 10.5</b> aus dem Buch, Rutschwahrscheinlichkeit 0,3, Horizont 9: Links ist das Hindernis in der erreichbaren Menge, das System „unsicher“. Rechts die Belegung: Das Hindernis hat 0,0004, die Masse sitzt nahe dem nominalen Pfad. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <p><b>Belegungswahrscheinlichkeit</b> <span class="en">(probability of occupancy)</span>: <span class="m">P<sub>t</sub>(s)</span> ist die Wahrscheinlichkeit, zur Zeit <span class="m">t</span> in <span class="m">s</span> zu sein. Start ist die Anfangsverteilung <span class="m">P₁</span>, danach:</p>
+<span class="eq">P<sub>t+1</sub>(s) = Σ<sub>s′</sub> T(s′, s) · P<sub>t</sub>(s′)</span>
+        <p>Summe über alle Vorgänger <span class="m">s′</span>: „dort gewesen“ mal „von dort hierher“. Im Graphen läuft die Summe nur über die eingehenden Nachbarn. <span class="m">P<sub>t</sub></span> ist eine Verteilung, die Werte summieren sich zu 1.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-10/folie-027.webp" alt="Folie 27: Rekursion der Belegungswahrscheinlichkeit P_{t+1}(s) gleich Summe über s′ von T(s′, s) mal P_t(s′), die drei Faktoren sind beschriftet" loading="lazy"><figcaption><b>Folie 27</b>: die Rekursion mit Beschriftung der drei Faktoren. <span class="src">Quelle: Lecture 13 (S. Katz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/bsp-10-6.svg" alt="Vier Gitterwelten P5, P10, P15, P50 mit blau eingefärbten Feldern entlang des grauen nominalen Pfads; bei P50 ist fast nur das Ziel dunkel" loading="lazy" style="max-width:720px"><figcaption><b>Beispiel 10.6</b> aus dem Buch: Belegung bei Rutschwahrscheinlichkeit 0,3. Nach 50 Schritten liegt 0,981 im Ziel und 0,018 im Hindernis. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Erreichen bis zum Horizont</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Oft will man nicht die Verteilung, sondern die Wahrscheinlichkeit, dass die Zielmenge <span class="m">S<sub>T</sub></span> <i>innerhalb</i> von <span class="m">t</span> Schritten erreicht wird, von jedem Zustand aus. Das ist <span class="m">R<sub>t</sub>(s)</span>, rückwärts in der Zeit berechnet:</p>
+<span class="eq">R₁(s) = 1, falls s ∈ S<sub>T</sub>, sonst 0</span>
+<span class="eq">R<sub>t+1</sub>(s) = 1, falls s ∈ S<sub>T</sub>, sonst Σ<sub>s′</sub> T(s, s′) · R<sub>t</sub>(s′)</span>
+            <p>Diesmal läuft die Summe über die <i>Nachfolger</i>: „von <span class="m">s</span> nach <span class="m">s′</span>“ mal „von <span class="m">s′</span> aus noch rechtzeitig ankommen“. Das ist eine Wertiteration mit Belohnung 1 in der Zielmenge (eigene Einordnung; das Buch nennt in einer Fußnote den Markov-Belohnungsprozess). <span class="m">R<sub>t</sub></span> ist <b>keine Verteilung</b>: Jeder Zustand hat seinen eigenen Wert zwischen 0 und 1, die Summe über Zustände bedeutet nichts.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-10/folie-030.webp" alt="Folie 30: Definition von R_t(s) als Wahrscheinlichkeit, die Zielmenge in t Schritten zu erreichen, mit Fallunterscheidung für t = 1 und t größer 1 und beschrifteten Faktoren" loading="lazy"><figcaption><b>Folie 30</b>: die Rekursion für <span class="m">R<sub>t</sub>(s)</span> mit Beschriftung. <span class="src">Quelle: Lecture 13 (S. Katz).</span></figcaption></figure>
+            <p>Mit der Startverteilung ergibt sich eine einzige Zahl für das System:</p>
+<span class="eq">P<sub>reach</sub> = Σ<sub>s</sub> R<sub>h</sub>(s) · P₁(s)</span>
+            <figure class="book"><img src="bilder/buch/fig-10-8.svg" alt="Zwei Reihen mit je vier Gitterwelten R5, R10, R15, R200: oben grüne Einfärbung, die sich vom Ziel ausbreitet, unten rote vom Hindernis; Farbskalen von 0 bis 1" loading="lazy" style="max-width:720px"><figcaption><b>Abbildung 10.8</b> aus dem Buch, Rutschwahrscheinlichkeit 0,4: <span class="m">R<sub>t</sub></span> für das Ziel (oben) und das Hindernis (unten). Vom Startfeld aus: Ziel in 200 Schritten mit 0,777, Hindernis mit 0,222. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-10-9.svg" alt="Kurvendiagramm P_reach über dem Horizont h bis 200: die grüne Zielkurve steigt auf etwa 0,8, die rote Hinderniskurve auf etwa 0,2, beide flachen ab" loading="lazy" style="max-width:260px"><figcaption><b>Abbildung 10.9</b> aus dem Buch, Rutschwahrscheinlichkeit 0,6: Mit wachsendem Horizont konvergieren beide Wahrscheinlichkeiten. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Nachgerechnet: Übungen 10.6 und 10.7 am Zwei-Zustände-System</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Start in <span class="m">s₁</span>, also <span class="m">P₁(s₁) = 1</span>. Gewichte wie in der Zeichnung oben: 0,2 bleiben, 0,8 nach <span class="m">s₂</span>; von <span class="m">s₂</span> mit 0,9 zurück, 0,1 bleiben. <b>Belegung</b> zur Zeit 3:</p>
+<span class="eq">P₂(s₁) = 0,2 · 1 + 0,9 · 0 = 0,2</span>
+<span class="eq">P₂(s₂) = 0,8 · 1 + 0,1 · 0 = 0,8</span>
+<span class="eq">P₃(s₁) = 0,2 · 0,2 + 0,9 · 0,8 = 0,04 + 0,72 = 0,76</span>
+<span class="eq">P₃(s₂) = 0,8 · 0,2 + 0,1 · 0,8 = 0,16 + 0,08 = 0,24</span>
+                <p>Probe: 0,76 + 0,24 = 1. <b>Erreichen</b> von <span class="m">s₂</span> innerhalb von drei Schritten, Zielmenge <span class="m">{s₂}</span>:</p>
+<span class="eq">R₁(s₁) = 0, R₁(s₂) = 1</span>
+<span class="eq">R₂(s₁) = 0,2 · 0 + 0,8 · 1 = 0,8</span>
+<span class="eq">R₃(s₁) = 0,2 · 0,8 + 0,8 · 1 = 0,16 + 0,8 = 0,96</span>
+                <ul><li>Zur Zeit 3 in <span class="m">s₂</span> <i>sein</i>: 0,24. <span class="m">s₂</span> bis Zeit 3 <i>erreicht haben</i>: 0,96. Zwei verschiedene Fragen, zwei verschiedene Rekursionen.</li><li>Für <span class="m">R</span> ist <span class="m">s₂</span> absorbierend: Wer einmal dort war, zählt. Deshalb gilt <span class="m">R₂(s₂) = 1</span>, obwohl die Kette <span class="m">s₂</span> mit 0,9 wieder verlässt.</li></ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Wertiteration auf einem Gitter<span class="oneline">Rutschwahrscheinlichkeit und Horizont verstellen; die Fehlerwahrscheinlichkeit pro Feld ablesen und mit der Ja-nein-Antwort vergleichen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="markov">
+              <label class="toggle" for="markov-occ"><input type="checkbox" id="markov-occ"> Belegung <span class="m">P<sub>h</sub></span> vom Startfeld aus statt Erreichen <span class="m">R<sub>h</sub></span></label>
+              <label class="toggle" for="markov-goal"><input type="checkbox" id="markov-goal"> Zielmenge = Ziel statt Hindernis</label>
+              <div class="controls">
+                <label for="markov-p">Rutschwahrscheinlichkeit <span class="m">p</span> = <output id="markov-p-out">0,30</output><input id="markov-p" type="range" min="0" max="0.9" step="0.05" value="0.3"></label>
+                <label for="markov-h">Horizont <span class="m">h</span> = <output id="markov-h-out">10</output><input id="markov-h" type="range" min="1" max="60" step="1" value="10"></label>
+              </div>
+              <div class="fig"><svg id="markov-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Gitter mit sieben mal fünf Feldern, Hindernis rot umrandet, Ziel grün umrandet, Startfeld markiert; jedes Feld trägt seine Wahrscheinlichkeit als Zahl und Farbe"></svg></div>
+              <div class="readout"><div><b id="markov-v">0</b><span id="markov-v-lbl">vom Startfeld aus</span></div><div><b id="markov-max">0</b><span id="markov-max-lbl">größter Wert außerhalb der Zielmenge</span></div><div><b id="markov-bfs">–</b><span>Hindernis erreichbar (Breitensuche)</span></div></div>
+              <p id="markov-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Policy geht den kürzesten Weg am Hindernis vorbei (kleine Striche). Mit <span class="m">p = 0</span> ist das Hindernis nicht einmal erreichbar; mit jedem <span class="m">p &gt; 0</span> sagt die Breitensuche „erreichbar in drei Schritten“, die Wertiteration liefert dazu die Zahl. Felder neben dem Hindernis haben die höchste Fehlerwahrscheinlichkeit, weit entfernte Felder erreichen vorher das Ziel. Großer Horizont zeigt den Grenzwert: Alle Masse endet im Ziel oder im Hindernis.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Unendlicher Horizont: ein lineares Gleichungssystem</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Kurven in Abbildung 10.9 konvergieren. Den Grenzwert <span class="m">R<sub>∞</sub></span> kann man direkt berechnen. Dazu schreibt man die Rekursion um: Die Zielmenge bekommt keine ausgehenden Kanten mehr (die Matrix <span class="m">T<sub>R</sub></span> ist <span class="m">T</span> mit genullten Zeilen für <span class="m">s ∈ S<sub>T</sub></span>), und der Startwert wird jedes Mal addiert:</p>
+<span class="eq">R<sub>t+1</sub> = R₁ + T<sub>R</sub> R<sub>t</sub></span>
+            <p>Im Grenzfall ändert sich nichts mehr, <span class="m">R<sub>∞</sub> = R₁ + T<sub>R</sub> R<sub>∞</sub></span>, also:</p>
+<span class="eq">(I − T<sub>R</sub>) R<sub>∞</sub> = R₁</span>
+<span class="eq">R<sub>∞</sub> = (I − T<sub>R</sub>)⁻¹ R₁</span>
+            <p>Ein lineares Gleichungssystem mit so vielen Unbekannten wie Zustände, bei großen Graphen als dünn besetzte Matrix. Das Buch nennt dafür die Werkzeuge PRISM und Storm (probabilistische Modellprüfer).</p>
+            <figure class="book"><img src="bilder/buch/bsp-10-7.svg" alt="Drei Gitterwelten mit roter Einfärbung um das Hindernis, beschriftet P_fail = 0,018, 0,102 und 0,49; die Färbung wird von links nach rechts stärker" loading="lazy" style="max-width:620px"><figcaption><b>Beispiel 10.7</b> aus dem Buch: <span class="m">R<sub>∞</sub></span> mit dem Hindernis als Zielmenge für Rutschwahrscheinlichkeit 0,3, 0,5 und 0,7. Vom Startfeld aus 0,018, 0,102 und 0,49. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Nachgerechnet: der Grenzwert für das Zwei-Zustände-System</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Zielmenge <span class="m">{s₂}</span>. Die Zeile von <span class="m">s₂</span> wird genullt, also bleibt nur eine Unbekannte:</p>
+<span class="eq">R<sub>∞</sub>(s₁) = 0 + 0,2 · R<sub>∞</sub>(s₁) + 0,8 · R<sub>∞</sub>(s₂)</span>
+<span class="eq">R<sub>∞</sub>(s₂) = 1 + 0 = 1</span>
+<span class="eq">0,8 · R<sub>∞</sub>(s₁) = 0,8, also R<sub>∞</sub>(s₁) = 1</span>
+                <ul><li>Natürlich: Solange man mit 0,8 pro Schritt wechselt, kommt man irgendwann an. <span class="m">R₃ = 0,96</span> war nur der Wert bis Horizont 3.</li><li>Eine Zahl kleiner als 1 entsteht erst, wenn es eine zweite absorbierende Menge gibt, etwa das Ziel in der Gitterwelt: Dort teilen sich Ziel und Hindernis die Masse (0,777 und 0,222 in Abbildung 10.8).</li></ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Diskrete Zustandsabstraktion<span class="oneline">Kontinuierlichen Zustandsraum in Zellen zerlegen, Kanten überapproximieren, dann alles von oben anwenden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Verfahren dieses Kapitels brauchen endlich viele Zustände. Für ein kontinuierliches System baut man eine <b>diskrete Zustandsabstraktion</b> <span class="en">(discrete state abstraction, DSA)</span>: Der Zustandsraum wird in endlich viele Zellen <span class="m">S<sup>i</sup></span> zerlegt, jede Zelle ist ein Knoten. Eine Kante von <span class="m">S<sup>i</sup></span> nach <span class="m">S<sup>j</sup></span> gibt es, sobald <i>irgendein</i> Zustand in <span class="m">S<sup>i</sup></span> in einem Schritt nach <span class="m">S<sup>j</sup></span> gelangen kann.</p>
+        <figure class="book"><img src="bilder/buch/fig-10-10.svg" alt="Drei Diagramme über Winkel und Winkelgeschwindigkeit: links der kontinuierliche Zustandsraum mit roten Randzonen, in der Mitte ein Gitter aus 36 Zellen, rechts dieselben Zellen mit Knoten und vielen Kanten" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 10.10</b> aus dem Buch: Pendel, Zustandsraum aus <span class="m">θ</span> und <span class="m">ω</span>, gleichmäßig in 36 Zellen geteilt, daraus der Graph. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Regel, die alles trägt</b><p>Die Kanten müssen <b>überapproximieren</b>. Weil manche Zustände der Zelle den Übergang gar nicht schaffen, enthält der Graph mehr Wege als das echte System. Dann ist jede erreichbare Menge der Abstraktion eine Obermenge der echten: „Verbotene Zone nicht erreichbar“ auf der Abstraktion gilt auch für das kontinuierliche System. Würde man nur den Mittelpunkt der Zelle vorwärts rechnen, wäre das eine Unterapproximation, und der Beweis wäre wertlos.</p></div>
+        <p>Woher die Kanten kommen: Für jede Zelle berechnet man mit einem Verfahren aus Kapitel 8 oder 9 (etwa konservativer Linearisierung) die Ein-Schritt-Erreichbarkeitsmenge <span class="m">R<sup>i</sup></span> und verbindet die Zelle mit allen Zellen, die <span class="m">R<sup>i</sup></span> schneiden. Danach laufen Algorithmen 10.2 und 10.3 unverändert. Die erreichbare Menge des kontinuierlichen Systems ist die Vereinigung der erreichten Zellen.</p>
+        <figure class="book"><img src="bilder/buch/fig-10-11.svg" alt="Zwei Reihen mit je vier Diagrammen R1, R2, R3, konvergiert: oben blaue Knoten und Kanten in einem Zellengitter, unten die zugehörigen blau gefüllten Zellen in der Pendelebene mit roten Randzonen" loading="lazy" style="max-width:720px"><figcaption><b>Abbildung 10.11</b> aus dem Buch: Breitensuche auf der Abstraktion (oben) und die zugehörigen Zellen (unten). Die Menge konvergiert, ohne die roten Zonen zu berühren: Das Pendel ist sicher. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-10-12.svg" alt="Drei Diagramme der Pendelebene mit immer feinerem Gitter; die blaue erreichbare Menge wird von links nach rechts kleiner und glatter" loading="lazy" style="max-width:640px"><figcaption><b>Abbildung 10.12</b> aus dem Buch: feinere Partition, weniger Überapproximation, mehr Rechenaufwand. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Abstraktion gegen exakte Menge<span class="oneline">Ein eindimensionales System; Zellenzahl, Schritte, Dynamik und Störung verstellen und sehen, wann die Abstraktion einen Fehlalarm liefert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das System ist absichtlich so einfach, dass die exakte Menge bekannt ist: <span class="m">x<sub>t+1</sub> = a · x<sub>t</sub> + d</span> mit <span class="m">|d| ≤ d<sub>max</sub></span>, Zustände in [−1, 1], Start in [0,4, 0,5], verbotene Zone <span class="m">x ≤ −0,35</span>. Die Abstraktion zerlegt [−1, 1] in <span class="m">n</span> gleiche Zellen und zieht Kanten nach der Regel oben (hier exakt per Intervallrechnung).</p>
+            <div class="lab" id="dsa">
+              <div class="controls">
+                <label for="dsa-n">Zellen <span class="m">n</span> = <output id="dsa-n-out">4</output><input id="dsa-n" type="range" min="4" max="40" step="2" value="4"></label>
+                <label for="dsa-k">Schritte <span class="m">h</span> = <output id="dsa-k-out">6</output><input id="dsa-k" type="range" min="1" max="12" step="1" value="6"></label>
+                <label for="dsa-a">Faktor <span class="m">a</span> = <output id="dsa-a-out">0,80</output><input id="dsa-a" type="range" min="0.5" max="1.1" step="0.05" value="0.8"></label>
+                <label for="dsa-d">Störung <span class="m">d<sub>max</sub></span> = <output id="dsa-d-out">0,05</output><input id="dsa-d" type="range" min="0" max="0.3" step="0.01" value="0.05"></label>
+              </div>
+              <div class="fig"><svg id="dsa-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zwei Balken über der x-Achse von minus eins bis eins: oben die exakt erreichbaren Intervalle pro Schritt, unten die von der Abstraktion erreichten Zellen; links die verbotene Zone"></svg></div>
+              <div class="readout"><div><b id="dsa-exact">0</b><span>Breite der exakten Menge <span class="m">R<sub>1:h</sub></span></span></div><div><b id="dsa-abs">0</b><span>Breite der Abstraktion</span></div><div><b id="dsa-urteil">–</b><span>Ergebnis</span></div></div>
+              <p id="dsa-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit vier Zellen landet die Abstraktion in der Zelle [−0,5, 0], die die verbotene Zone schneidet: Fehlalarm, obwohl das echte System nie unter null fällt. Ab acht Zellen ist der Beweis möglich. Mit <span class="m">a &gt; 1</span> oder großer Störung wird auch die exakte Menge verletzt, und die Abstraktion meldet es zu Recht; sie meldet nie fälschlich „sicher“.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wie die Kanten entstehen, und was sie kosten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure class="book"><img src="bilder/buch/bsp-10-8a.svg" alt="Drei Diagramme der Pendelebene: links eine Zelle S(i) und ihre Ein-Schritt-Erreichbarkeitsmenge R(i) als schräges Polytop, in der Mitte die Zellen, die das Polytop schneidet, rechts Kanten von S(i) zu diesen Zellen" loading="lazy" style="max-width:640px"><figcaption><b>Beispiel 10.8</b> aus dem Buch: Für eine Zelle wird <span class="m">R<sup>i</sup></span> per konservativer Linearisierung berechnet (links), die geschnittenen Zellen werden bestimmt (Mitte) und verbunden (rechts). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <ul>
+              <li><b>Schnitt zweier Polytope</b> (Übung 10.8): Beide als Ungleichungssysteme <span class="m">A<sub>r</sub> s ≤ b<sub>r</sub></span> und <span class="m">A<sub>c</sub> s ≤ b<sub>c</sub></span> schreiben und ein lineares Programm mit Zielfunktion 0 lösen. Ist es zulässig, schneiden sie sich.</li>
+              <li><b>Kosten:</b> Eine gleichmäßige Partition in <span class="m">k</span> Zellen pro Achse hat <span class="m">k<sup>n</sup></span> Knoten bei <span class="m">n</span> Dimensionen, plus eine Erreichbarkeitsrechnung pro Zelle. Adaptive Partitionen verfeinern nur dort, wo die Überapproximation groß ist (Katz et al. 2023, Fußnote im Buch).</li>
+              <li><b>Zweimal überapproximiert:</b> einmal im Kapitel-9-Verfahren, einmal beim Aufrunden auf ganze Zellen. Beides summiert sich über die Schritte wie der Wrapping-Effekt aus Kapitel 9.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Überapproximierte Wahrscheinlichkeiten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für probabilistische Erreichbarkeit braucht die Abstraktion Kantengewichte. Damit die Ergebnisse obere Schranken bleiben, muss das Gewicht von <span class="m">S</span> nach <span class="m">S′</span> mindestens so groß sein wie die Übergangswahrscheinlichkeit jedes einzelnen Zustands in <span class="m">S</span>:</p>
+<span class="eq">T(s, S′) = ∫<sub>S′</sub> T(s, s′) ds′</span>
+<span class="eq">T(S, S′) = max<sub>s ∈ S</sub> T(s, S′)</span>
+            <p>Man nimmt also pro Zielzelle den ungünstigsten Startpunkt. Die Zeilensumme dieser Gewichte ist dann größer als 1, und Zwischenergebnisse können über 1 liegen; das Buch kappt sie auf 1. Die Zahlen sind obere Schranken, keine Wahrscheinlichkeiten.</p>
+            <figure class="book"><img src="bilder/buch/bsp-10-9a.svg" alt="Drei Diagramme: links eine Gaußglocke um den Zustand s, in der Mitte dieselbe Masse auf Zellen verteilt, rechts die Zellenwerte für die ganze Startzelle S" loading="lazy" style="max-width:560px"><figcaption><b>Beispiel 10.9</b> aus dem Buch: Kontinuum-Welt mit Gauß-Störung. Links <span class="m">T(s, s′)</span>, in der Mitte die Masse pro Zelle <span class="m">T(s, S′)</span>, rechts das Maximum über die Startzelle. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-10-9b.svg" alt="Drei Zellengitter mit je einer markierten Zielzelle und dem Startpunkt in der Startzelle, der die meiste Masse in diese Zielzelle legt" loading="lazy" style="max-width:520px"><figcaption><b>Beispiel 10.9</b>, Fortsetzung: Für drei Zielzellen jeweils der Startpunkt in <span class="m">S</span>, der dort die meiste Masse ablegt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Welches Verfahren wann?<span class="oneline">Eine Entscheidungstabelle für die vier Werkzeuge des Kapitels, mit dem Humanoiden als Anwendung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eigene Einordnung, zusammengefasst aus Buch und Vorlesung:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Frage</th><th>Werkzeug</th><th>Ergebnis</th><th>Voraussetzung</th></tr></thead>
+          <tbody>
+            <tr><td>Welche Zustände sind überhaupt erreichbar?</td><td>Breitensuche vorwärts (10.2)</td><td>Menge <span class="m">R<sub>1:h</sub></span>, bei Konvergenz für alle Zeiten</td><td>Graph passt in den Speicher oder lässt sich implizit erzeugen</td></tr>
+            <tr><td>Von wo aus kann der Fehler passieren?</td><td>Breitensuche rückwärts (10.2)</td><td>Menge <span class="m">B<sub>1:h</sub></span>, unabhängig von der Startmenge</td><td>wie oben; Zielmenge bekannt</td></tr>
+            <tr><td>Gibt es einen Fehlerpfad bis Horizont <span class="m">h</span>?</td><td>Gegenbeispielsuche, SAT (10.3)</td><td>Pfad oder „sicher bis <span class="m">h</span>“</td><td>Übergänge als Formel schreibbar; Aussage nur bis <span class="m">h</span></td></tr>
+            <tr><td>Wie wahrscheinlich ist der Fehler?</td><td>Belegung, <span class="m">R<sub>t</sub></span>, Gleichungssystem (10.4)</td><td>Zahl pro Zustand und Horizont</td><td>Übergangswahrscheinlichkeiten bekannt (Kapitel 2)</td></tr>
+            <tr><td>Und bei kontinuierlichen Zuständen?</td><td>Abstraktion (10.5)</td><td>alles oben, als Überapproximation</td><td>Kapitel-9-Verfahren für die Kanten; Dimension klein</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note robot"><b class="h">Zustandsautomat eines Humanoiden</b><p>Die Verhaltenssteuerung eines Humanoiden ist oft schon diskret: Modi wie Stehen, Gehen, Greifen, Tragen, Fallschutz, Stopp, mit Übergängen auf Ereignisse. Das ist ein Graph mit vielleicht hundert Knoten, kein Waldbrand. Rückwärtssuche von „Sturz“ liefert in Sekunden alle Modi, aus denen ein Sturz in <span class="m">h</span> Übergängen möglich ist; mit geschätzten Übergangswahrscheinlichkeiten aus Flottendaten wird daraus eine Sturzwahrscheinlichkeit pro Mission. Die kontinuierliche Balance darunter bleibt Kapitel 8 und 9, oder man abstrahiert sie.</p></div>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, Vorlesung und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Zustandsexplosion</b><p>Die Verfahren sind exakt, weil sie alles aufzählen. Genau das skaliert nicht: Zehn unabhängige binäre Teilzustände sind 1024 Zustände, hundert sind 10³⁰. SAT verschiebt die Grenze, hebt sie aber nicht auf, und Wahrscheinlichkeiten lassen sich mit SAT gar nicht rechnen.</p></div>
+    <div class="note limit"><b class="h">Der Graph ist nur so gut wie <code>successors</code></b><p>Erreichbarkeit braucht die vollständige Liste möglicher Übergänge, probabilistische Erreichbarkeit zusätzlich ihre Wahrscheinlichkeiten. Beides kommt aus dem Modell von Kapitel 2. Fehlt ein Übergang, ist der Beweis falsch; ist eine Wahrscheinlichkeit falsch, ist die Zahl falsch, und beides merkt der Algorithmus nicht.</p></div>
+    <div class="note limit"><b class="h">Bounded heißt beschränkt</b><p>Ein SAT-Löser ohne Gegenbeispiel beweist Sicherheit bis Horizont <span class="m">h</span>. Für alle Zeiten braucht man Konvergenz oder eine invariante Menge, und die liefert die Formelsicht nicht von selbst. Das Buch bleibt beim beschränkten Fall.</p></div>
+    <div class="note limit"><b class="h">Überapproximation kann alles verschlucken</b><p>Die Abstraktion addiert zwei Fehlerquellen: das Kapitel-9-Verfahren und das Aufrunden auf Zellen. Bei grober Partition berührt die Menge die verbotene Zone, obwohl das System sicher ist. Feiner heißt exponentiell mehr Zellen; die Vorlesung zeigt das nur für zwei Dimensionen.</p></div>
+    <div class="note limit"><b class="h">Schranken statt Wahrscheinlichkeiten</b><p>Auf der Abstraktion sind die Kantengewichte Maxima über die Zelle. Die Ergebnisse sind obere Schranken, die über 1 laufen können und gekappt werden. Wie weit sie von der echten Wahrscheinlichkeit entfernt sind, sagt das Verfahren nicht.</p></div>
+    <div class="note limit"><b class="h">Diskrete Zeit</b><p>Alle Übergänge sind Schritte. Was zwischen zwei Schritten passiert, sieht der Graph nicht. Hsu, Hu und Fisac warnen in ihrer Übersicht ausdrücklich, dass Sicherheit zwischen den Abtastpunkten gesondert sicherzustellen ist.</p></div>
+    <div class="note limit"><b class="h">Eine Policy, ein Graph</b><p>Der Graph entsteht aus Policy und Störung zusammen. Ändert sich die Policy, etwa durch Nachtrainieren, ist der Graph neu zu bauen. Für gelernte Policies über Bildern gibt es keine Zustandsliste, auf der man ihn bauen könnte.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, dazu die Übersichtsarbeit von Hsu, Hu und Fisac (arXiv 2309.05837) und die Übersicht von Manganaris et al. (TMLR 2026) zu formalen Methoden beim Policy-Lernen.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 10</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Zustandsraum</b></td><td>Endlich viele Zustände, ein Graph; kontinuierliche Systeme nur über Abstraktion</td><td>Kontinuierlich. Die Gitterwelt taucht in Vorlesung 1 als Beispiel auf, Erreichbarkeit wird als Eigenschaft des Regelkreises definiert („ob ein Zustand unter dem Regler erreicht werden kann“)</td><td>Kontinuierlich, in diskreter Zeit formuliert, mit der Warnung, Sicherheit zwischen den Abtastpunkten zu prüfen</td></tr>
+        <tr><td><b>Werkzeug</b></td><td>Breitensuche, SAT, Wertiteration, lineares Gleichungssystem</td><td>Energiefunktionen und Sicherheitsindex; eine Vorlesung „Symbolic Reachability“ und drei zur Verifikation neuronaler Netze</td><td>Hamilton-Jacobi-Wertfunktion per dynamischer Programmierung; Fisac nennt Graphsuche als Starthilfe für Erreichbarkeit beim Erkunden unbekannter Umgebungen</td></tr>
+        <tr><td><b>Ergebnis</b></td><td>Mengen, ja/nein mit Gegenbeispiel, Wahrscheinlichkeit pro Zustand</td><td>Beweis, dass eine Menge invariant bleibt</td><td>Wertfunktion, daraus Filter und Rückfallpolicy</td></tr>
+        <tr><td><b>Planung</b></td><td>Graphsuche als Gegenbeispielsuche; Planen selbst ist nicht Thema</td><td>Eigene Vorlesung „Safe planning“ (Lektion 6 in Teil II)</td><td>Erreichbarkeit innerhalb von Planern (Fisac: SHARP, erreichbarkeitsbasierte Trajektorienfamilien)</td></tr>
+      </tbody>
+    </table></div>
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-06.html">Lektion 6 · Sichere Planung</a>: Planen über Graphen und Model Checking teilen die Zustandsräume. Ein Planer sucht im selben Graphen einen Weg zum Ziel, die Gegenbeispielsuche einen Weg zum Fehler. Was dort als Suchraum des Planers erscheint, ist hier die Menge, die bewiesen werden muss.</p></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Model Checking kommt aus der Software</b><p>Manganaris et al. ordnen Model Checking als Verfahren ein, das auf einem <i>diskreten Modell des Programms</i> arbeitet: alle Ausführungen erschöpfend durchlaufen und gegen einen Automaten der Spezifikation prüfen, Ergebnis Beweis oder Gegenbeispiel-Trace; Erreichbarkeit ist ein Teil davon. Das ist genau Abschnitt 10.3, nur mit temporaler Logik statt einer Zielmenge. Für Roboter bauen sie es auf Verhaltensebene ein, nicht auf der Dynamik.</p></div>
+        <div class="note robot"><b class="h">Abstraktion gilt dort als Ausnahme</b><p>Dieselbe Übersicht nennt diskrete Abstraktionen als frühe Methode zur Verifikation neuronaler Regler (ein 2-D-Quadrotor mit LiDAR, Sun et al. 2019) und urteilt: flexibel in der Spezifikation, aber die Annahme, dass sich die Umgebung treu diskret abbilden lässt, sei „in den meisten Fällen unrealistisch“, und die Abstraktionen neigten zur kombinatorischen Explosion. Die Robotik ist deshalb zur Erreichbarkeit im Kontinuierlichen gewandert, Kapitel 8 und 9.</p></div>
+        <div class="note robot"><b class="h">Luckcuck et al.: Formale Methoden für autonome Roboter</b><p>Die Übersicht <a href="https://arxiv.org/abs/1807.00048">arXiv 1807.00048</a> sammelt, wie Model Checking in der Robotik eingesetzt wurde (nur verlinkt, nicht lokal gelesen). Mein Eindruck aus den anderen Quellen: Es prüft Protokolle und Verhaltenslogik, selten die Physik.</p></div>
+        <div class="note robot"><b class="h">Wahrscheinlichkeiten tauchen bei Liu und Bajcsy kaum auf</b><p>Beide Kurse denken in Mengen und Schranken: Eine Störung ist beschränkt, eine Menge ist invariant. Das Buch rechnet hier mit Wahrscheinlichkeiten pro Kante und liefert eine Zahl. Für einen Nachweis „Sturz seltener als einmal pro 10 000 Stunden“ braucht man die Zahl, nicht die Menge.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Graph aus <code>successors</code></b></td><td>Verhaltensautomat: Modi und Ereignisse der Ablaufsteuerung</td><td>Die Ereignisse kommen aus Wahrnehmung und Physik; welche Übergänge „möglich“ sind, entscheidet das Modell dieser Schichten</td></tr>
+            <tr><td><b>Rückwärts vom Fehler</b></td><td>Von „Sturz“, „Kollision mit Mensch“ zurück: Welche Modi dürfen nie in Reichweite sein?</td><td>Die Menge wird schnell „alles“, wenn der Automat überall Notübergänge hat; dann hilft nur die Wahrscheinlichkeit</td></tr>
+            <tr><td><b>Bounded Model Checking</b></td><td>Skill-Sequenzen einer gelernten Policy: Vorbedingungen und Wirkungen als Formel, Horizont = Zahl der Skills</td><td>Vor- und Nachbedingungen gelernter Skills sind nicht formal bekannt; man prüft die Spezifikation der Skills, nicht ihr Verhalten</td></tr>
+            <tr><td><b>Wertiteration <span class="m">R<sub>t</sub></span></b></td><td>Sturzwahrscheinlichkeit pro Modus und Mission; Zielmenge = sicherer Stopp</td><td>Übergangswahrscheinlichkeiten aus Flottendaten sind selten und korreliert (Kapitel 2)</td></tr>
+            <tr><td><b>Abstraktion der Balance</b></td><td>Schwerpunkt und Geschwindigkeit in Zellen, Kontakt-Moden als diskreter Teil: ein hybrides System, wie es das Buch in Fußnote 1 nennt</td><td>Kontakt ist unstetig; die Ein-Schritt-Mengen aus Kapitel 9 werden an Kontaktwechseln sehr groß</td></tr>
+            <tr><td><b>Überapproximierte Wahrscheinlichkeiten</b></td><td>Obere Schranke der Sturzwahrscheinlichkeit als Freigabekriterium</td><td>Wenn die Schranke bei 1 gekappt wird, ist sie wertlos; die Abstraktion muss fein genug sein, dass Zahlen unter 1 bleiben</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Der Verhaltensautomat als Markov-Kette</b><p>Die Modi eines Humanoiden sind ein Graph. Schätzt man die Übergangswahrscheinlichkeiten aus Flottenlogs (Kapitel 2) und berechnet <span class="m">R<sub>∞</sub></span> für die Sturzmenge, erhält man eine Sturzwahrscheinlichkeit pro Mission als geschlossene Rechnung statt als Schätzung aus Rollouts (Kapitel 7). Die offene Frage ist, welche Modi fein genug sind, damit die Markov-Annahme hält.</p></div>
+    <div class="note idea"><b class="h">Abstraktion für die Balance</b><p>Zwei Dimensionen (Schwerpunktlage, Schwerpunktgeschwindigkeit) genügen für ein lineares Pendelmodell des Gehens. Eine Abstraktion mit Kontakt-Moden als zusätzlicher diskreter Achse und adaptiver Partition könnte „Sturz nicht erreichbar bei Stößen bis F“ beweisen. Manganaris et al. halten Abstraktionen für unrealistisch; genau das ließe sich für ein Balancemodell widerlegen oder bestätigen.</p></div>
+    <div class="note idea"><b class="h">Bounded Model Checking für Skill-Ketten</b><p>Eine gelernte Policy wählt Skills mit Vor- und Nachbedingungen. Kodiert man sie wie den Waldbrand als Formel, findet ein SAT-Löser Skill-Folgen, die in einen verbotenen Zustand führen, bevor der Roboter sie fährt. Die Forschungslücke: Vorbedingungen gelernter Skills statistisch absichern (Kapitel 7) und dann formal prüfen.</p></div>
+    <div class="note idea"><b class="h">Engere Schranken statt Kappen auf 1</b><p>Die überapproximierten Gewichte der Abstraktion sind pro Kante maximiert und verlieren die Kopplung zwischen Kanten. Intervall-Markov-Ketten oder Schranken, die die Zeilensumme 1 respektieren, würden Zahlen liefern, die unter 1 bleiben. Das wäre ein Beitrag an der Naht zwischen Kapitel 10 und 2.</p></div>
+    <div class="note idea"><b class="h"><span class="m">R<sub>h</sub></span> als Laufzeitmonitor</b><p>Die Tabelle <span class="m">R<sub>h</sub>(s)</span> ist vorberechnet. Im Betrieb liest man für den aktuellen abstrakten Zustand die Fehlerwahrscheinlichkeit ab und schaltet bei einer Schwelle in den Fallschutz. Das verbindet dieses Kapitel mit der Laufzeitüberwachung aus Kapitel 12 und mit der Rückfallpolicy der Sicherheitsfilter.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Zwei Zustände, zwei Rekursionen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Eine Kette mit <span class="m">s₁</span> und <span class="m">s₂</span>: Von <span class="m">s₁</span> bleibt man mit 0,3 und wechselt mit 0,7; von <span class="m">s₂</span> wechselt man mit 0,5 zurück und bleibt mit 0,5. Start in <span class="m">s₁</span>. (a) Wie groß ist <span class="m">P₃(s₂)</span>? (b) Wie groß ist <span class="m">R₃(s₁)</span> für die Zielmenge <span class="m">{s₂}</span>? (c) Was ist <span class="m">R<sub>∞</sub>(s₁)</span>, und warum braucht man dafür keine Matrix? Die Aufgabe entspricht den Übungen 10.6 und 10.7 im Buch mit anderen Zahlen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+<p>(a) Belegung:</p>
+<span class="eq">P₂ = (0,3, 0,7)</span>
+<span class="eq">P₃(s₁) = 0,3 · 0,3 + 0,5 · 0,7 = 0,09 + 0,35 = 0,44</span>
+<span class="eq">P₃(s₂) = 0,7 · 0,3 + 0,5 · 0,7 = 0,21 + 0,35 = 0,56</span>
+<p>(b) Erreichen, <span class="m">s₂</span> absorbierend:</p>
+<span class="eq">R₂(s₁) = 0,7</span>
+<span class="eq">R₃(s₁) = 0,3 · 0,7 + 0,7 · 1 = 0,21 + 0,7 = 0,91</span>
+<p>(c) Mit genullter Zeile für <span class="m">s₂</span> bleibt <span class="m">R<sub>∞</sub>(s₁) = 0,3 · R<sub>∞</sub>(s₁) + 0,7</span>, also <span class="m">R<sub>∞</sub>(s₁) = 1</span>. Eine einzige absorbierende Menge zieht alle Masse an; eine Matrix braucht man erst mit mehreren.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Gitterwelt: Breitensuche gegen Wertiteration gegen Rollouts (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue eine Gitterwelt 10 × 10 mit Ziel, Hindernis und einer Policy, die den kürzesten Weg geht, Rutschwahrscheinlichkeit <span class="m">p</span> auf die drei anderen Richtungen. (1) Erzeuge den Graphen mit einer <code>successors</code>-Funktion und berechne per Breitensuche, ab welchem Schritt das Hindernis erreichbar ist. (2) Berechne <span class="m">R₂₀</span> für das Hindernis und lies den Wert am Startfeld ab. (3) Fahre 1000 Rollouts der Tiefe 20 und zähle Treffer. (4) Wiederhole für <span class="m">p ∈ {0,1, 0,3, 0,5}</span>. Welche Zahl vertraust du, und warum?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Breitensuche liefert bei jedem <span class="m">p &gt; 0</span> denselben Schritt, weil sie Gewichte ignoriert. Die Rollout-Schätzung streut um die Wertiteration: Bei 0,005 erwartet man 5 Treffer in 1000 Läufen, mit Standardfehler etwa 2. Die Wertiteration ist bei gegebenem Modell exakt (Übung 10.5 im Buch); beide hängen an demselben Modell, die Rollouts kosten zusätzlich Varianz. Die Lektion aus Kapitel 7 gilt trotzdem: Mit <span class="m">p = 0,1</span> werden Treffer selten, dann braucht man Importance Sampling oder eben diese Rechnung.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Verhaltensautomat eines Humanoiden (45 Minuten, schriftlich mit Skizze)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Zeichne den Modus-Graphen eines Humanoiden, der Kisten trägt: mindestens Stehen, Gehen, Greifen, Tragen, Absetzen, Fallschutz, Stopp, Sturz. Trage Ereignisse an die Kanten (Mensch erkannt, Griff verloren, Stoß, Batterie leer). (1) Berechne von Hand die Rückwärtsmenge <span class="m">B<sub>1:2</sub></span> von Sturz. (2) Welche Kanten würdest du streichen oder absichern, damit Stehen nicht in <span class="m">B<sub>1:2</sub></span> liegt? (3) Woher bekämst du Übergangswahrscheinlichkeiten, und welche Annahme wäre dabei die wackeligste? (4) Welcher Teil des Systems bleibt kontinuierlich, und wie würdest du ihn abstrahieren?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: Sturz hat eingehende Kanten aus Gehen und Tragen (Stoß, Griff verloren) und aus Fallschutz (wenn der nicht reicht); <span class="m">B<sub>1:2</sub></span> enthält dann auch Stehen, wenn Stehen direkt nach Gehen wechseln darf. Absichern heißt: Übergang Gehen nach Tragen nur über einen Zwischenmodus mit geprüftem Griff. Wahrscheinlichkeiten aus Flottenlogs pro Ereignis, wackelig ist die Markov-Annahme (ein zweiter Stoß kurz nach dem ersten ist wahrscheinlicher). Kontinuierlich bleibt die Balance; abstrahieren über Schwerpunktlage und -geschwindigkeit mit Kontakt-Moden als diskreter Achse.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der gerichtete Graph</td><td>directed graph</td><td>Knoten und Kanten mit Richtung; hier Zustände und Übergänge</td></tr>
+        <tr><td>der endliche Automat</td><td>finite-state machine</td><td>Graph mit Übergangswahrscheinlichkeiten an den Kanten</td></tr>
+        <tr><td>die vorwärts erreichbare Menge</td><td>forward reachable set</td><td><span class="m">R<sub>1:h</sub></span>: von der Startmenge aus in <span class="m">h</span> Schritten erreichbar</td></tr>
+        <tr><td>die rückwärts erreichbare Menge</td><td>backward reachable set</td><td><span class="m">B<sub>1:h</sub></span>: von dort aus ist die Zielmenge in <span class="m">h</span> Schritten erreichbar</td></tr>
+        <tr><td>die Breitensuche</td><td>breadth-first search</td><td>Schicht für Schicht alle Nachbarn besuchen</td></tr>
+        <tr><td>die Tiefensuche</td><td>depth-first search</td><td>einem Pfad bis zum Ende folgen, dann zurück</td></tr>
+        <tr><td>die invariante Menge</td><td>invariant set</td><td>Menge, die das System nie mehr verlässt; Test <span class="m">R<sub>d</sub> ⊆ R<sub>1:d−1</sub></span></td></tr>
+        <tr><td>das Gegenbeispiel</td><td>counterexample</td><td>Pfad in die verbotene Menge, Beweis der Verletzung</td></tr>
+        <tr><td>die Erfüllbarkeit</td><td>satisfiability (SAT)</td><td>gibt es eine Belegung, die eine Formel wahr macht?</td></tr>
+        <tr><td>das beschränkte Model Checking</td><td>bounded model checking</td><td>Übergänge bis Horizont <span class="m">h</span> als Formel, Löser sucht das Gegenbeispiel</td></tr>
+        <tr><td>die Markov-Kette</td><td>Markov chain</td><td>Graph mit Wahrscheinlichkeiten; der nächste Zustand hängt nur vom jetzigen ab</td></tr>
+        <tr><td>die Belegungswahrscheinlichkeit</td><td>probability of occupancy</td><td><span class="m">P<sub>t</sub>(s)</span>, Verteilung über Zustände zur Zeit <span class="m">t</span></td></tr>
+        <tr><td>die Erreichbarkeitswahrscheinlichkeit</td><td>finite-horizon reachability probability</td><td><span class="m">R<sub>t</sub>(s)</span>, Zielmenge innerhalb von <span class="m">t</span> Schritten erreichen</td></tr>
+        <tr><td>der unendliche Horizont</td><td>infinite-horizon reachability</td><td><span class="m">R<sub>∞</sub></span> als Lösung von <span class="m">(I − T<sub>R</sub>) R<sub>∞</sub> = R₁</span></td></tr>
+        <tr><td>die diskrete Zustandsabstraktion</td><td>discrete state abstraction (DSA)</td><td>Zellen als Knoten, überapproximierte Übergänge als Kanten</td></tr>
+        <tr><td>die Überapproximation</td><td>overapproximation</td><td>Obermenge der echten Menge; Sicherheit bleibt beweisbar, Fehlalarme möglich</td></tr>
+        <tr><td>die Zustandsexplosion</td><td>state explosion</td><td>Zahl der Zustände wächst exponentiell mit den Teilsystemen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 10 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-09.html">← Kapitel 9</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 11 · Erklärbarkeit</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 10 · Vorlesung 12 „Discrete Reachability“ ab Minute 34 (Transkript gelesen) · Folien Lecture 13 · Manganaris et al. 2026, „Formal Methods in Robot Policy Learning and Verification“ · Luckcuck et al., arXiv 1807.00048 (nur verlinkt) · Hsu, Hu, Fisac 2023 · Kursseiten CMU 16-883 und 16-886 · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Der Verhaltensautomat eures Humanoiden hat 40 Modi und 6 Ereignisarten. Ein Kollege plant 100 000 Rollouts, um zu zeigen, dass „Sturz“ aus „Stehen“ nie erreichbar ist. Was folgt?', opts: ['Die Rollouts mit Importance Sampling fahren, weil ein Sturz aus Stehen selten ist', 'Den Graphen bauen und rückwärts von Sturz suchen: 40 Knoten zählt man vollständig auf, exakt', 'Zuerst eine diskrete Abstraktion bauen, weil 40 mal 6 Kombinationen zu viele Zustände sind', 'Einen SAT-Löser nehmen, weil Breitensuche bei 6 Ereignisarten pro Modus explodiert'], a: 1, why: 'Endliche Zustände heißt vollständige Aufzählung: Breitensuche besucht jeden der 40 Modi höchstens einmal und beweist Unerreichbarkeit, Rollouts könnten den seltenen Pfad nur verfehlen. Abstraktion und SAT sind für Systeme gedacht, deren Graph nicht in den Speicher passt.' },
+  { q: 'Ihr kennt die Startzustände einer Mission nicht genau; der Roboter kann in vielen Modi eingeschaltet werden. Du sollst prüfen, ob „Kollision“ in 5 Übergängen erreichbar ist. Welche Rechnung?', opts: ['Vorwärts von jedem möglichen Startmodus einzeln rechnen, dann alle Mengen vereinigen', 'Vorwärts vom wahrscheinlichsten Startmodus, der Rest ist vernachlässigbar', 'Belegungswahrscheinlichkeit P₅ mit einer Gleichverteilung über alle Startmodi', 'Rückwärts von Kollision: B₁:₅ gilt für alle Startzustände, danach nur den Schnitt prüfen'], a: 3, why: 'Rückwärts vom Fehler ist unabhängig von der Startmenge; man erhält alle Zustände, von denen aus der Fehler in 5 Schritten erreichbar ist, und prüft danach, welche Startzustände darin liegen. Das ist die Antwort des Buchs auf Übung 10.2.' },
+  { q: 'Ein SAT-Löser findet für euer Skill-Modell bei Horizont 18 keine Belegung der Fehlerformel, bei Horizont 20 schon. Dein Kollege meldet „sicher“. Was folgt?', opts: ['Unsicher: Bei 20 Skills gibt es ein Gegenbeispiel; Horizont 18 beweist nur bis 18', 'Das System ist sicher, weil der kleinere Horizont die strengere Prüfung ist', 'Der Löser ist unzuverlässig, weil zwei Horizonte verschiedene Antworten geben', 'Beide Läufe sind ungültig, weil SAT bei mehr als 1800 Variablen nicht mehr terminiert'], a: 0, why: 'Bounded Model Checking findet ein Gegenbeispiel oder beweist bis zum Horizont. „Keine Belegung bei 18“ heißt nur „nicht in 18 Schritten“; die erfüllende Belegung bei 20 ist eine konkrete Fehlertrajektorie. Genau so verhält sich das Waldbrand-Beispiel 10.4.' },
+  { q: 'Für die Balance baut ein Kollege eine Abstraktion mit 400 Zellen und zieht eine Kante von Zelle A nach B, wenn der Mittelpunkt von A in einem Schritt in B landet. Die Breitensuche berührt die Sturzzone nicht. Was folgt?', opts: ['Sturz ist bewiesen unerreichbar, weil 400 Zellen fein genug sind', 'Das Ergebnis gilt nur für die Mittelpunkte, aber mit 400 Zellen ist der Fehler vernachlässigbar', 'Wertlos: Mittelpunkte unterapproximieren; eine Kante muss für jeden Zustand der Zelle gelten', 'Die Zellenzahl ist zu klein, erst ab 10 000 Zellen ist der Mittelpunkt repräsentativ'], a: 2, why: 'Die Abstraktion muss überapproximieren: Kante, sobald irgendein Zustand der Zelle den Übergang schafft, berechnet mit einem Kapitel-9-Verfahren. Mit Mittelpunkten fehlen Kanten, die Menge ist zu klein, und „nicht berührt“ beweist nichts. Feinheit ändert daran nichts.' },
+  { q: 'Breitensuche sagt: Das Hindernis ist ab Schritt 3 erreichbar. Die Wertiteration sagt: R₂₀ am Startfeld ist 0,02 bei p = 0,3. Dein Kollege sieht einen Widerspruch. Was folgt?', opts: ['Die Breitensuche hat recht, die Wertiteration unterschätzt seltene Pfade', 'Kein Widerspruch: erreichbar heißt Wahrscheinlichkeit größer null, und die Zahl ist 0,02', 'Die Wertiteration hat recht, die Breitensuche zählt Kanten mit Wahrscheinlichkeit null mit', 'Beide sind falsch, weil ein Horizont von 20 für ein 7 × 5-Gitter zu kurz ist'], a: 1, why: 'Erreichbarkeit ignoriert Gewichte: Jede Kante mit p größer null zählt. Probabilistische Erreichbarkeit liefert die Zahl dazu. Beispiel 10.5 im Buch: Hindernis in der erreichbaren Menge, aber nur 0,0004 Wahrscheinlichkeit. Welche Antwort man braucht, hängt davon ab, ob man „nie“ oder „selten genug“ nachweisen will.' },
+  { q: 'Eure Belegungskarte eines Lagers hat 10 × 10 Zellen, jede frei oder belegt, und die Belegung ändert sich stochastisch. Ein Kollege will den Graphen aller Belegungen aufbauen. Was folgt?', opts: ['Machbar: 100 Zellen ergeben 100 Knoten, dazu 400 Kanten für die Nachbarschaften', 'Machbar mit implizitem Graphen, weil successors die Zustände bei Bedarf erzeugt', 'Nur mit Tiefensuche machbar, weil sie keine ganzen Schichten speichern muss', 'Nicht machbar: 2¹⁰⁰ Zustände; Erreichbarkeit als SAT-Formel über die Zeitschritte'], a: 3, why: 'Der Zustand ist der Vektor aller Zellen, nicht eine Zelle: 2 hoch 100, etwa 10 hoch 30, wie beim Waldbrand in Beispiel 10.1. Auch implizit oder per Tiefensuche sind das zu viele Zustände. Bounded Model Checking kodiert Start, Übergang und Fehler als Formel und lässt den Löser suchen.' },
+  { q: 'Zwei Zustände, von s₁ bleibt man mit 0,3 und wechselt mit 0,7 nach s₂. Dein Kollege rechnet R₃(s₁) für Zielmenge {s₂} als 0,7 + 0,7 = 1,4 und kappt auf 1. Was folgt?', opts: ['Die Rechnung ist falsch: R₃(s₁) = 0,3 · 0,7 + 0,7 · 1 = 0,91', 'Die Rechnung stimmt, weil Wahrscheinlichkeiten über Schritte addiert werden', 'Die Rechnung ist falsch: R₃(s₁) = 0,7 · 0,7 = 0,49, Wahrscheinlichkeiten werden multipliziert', 'Kappen auf 1 ist nur bei Abstraktionen erlaubt, hier müsste er auf 0,7 kappen'], a: 0, why: 'Die Rekursion lautet R_{t+1}(s) = Σ T(s, s′) R_t(s′), mit R_t = 1 in der Zielmenge. R₂(s₁) = 0,7; R₃(s₁) = 0,3 · 0,7 + 0,7 · 1 = 0,91. Summen über Nachfolger, Produkte entlang des Pfads; nichts wird einfach addiert oder gekappt.' },
+  { q: 'Nach vier Schritten Breitensuche steht R₁ = {A}, R₂ = {B, C}, R₃ = {B, D}, R₄ = {B}. Das Ziel G fehlt. Dein Kollege will bis Horizont 100 weiterrechnen, um sicherzugehen. Was folgt?', opts: ['Richtig so: Erst bei Konvergenz R₁₀₀ = R₉₉ darf man aufhören', 'Weiterrechnen, weil R₄ kleiner als R₃ ist und die Menge noch schrumpft', 'Unnötig: R₄ ⊆ R₁:₃, also ist {A, B, C, D} invariant und G für alle Zeiten unerreichbar', 'Unnötig, weil ein Ziel, das in vier Schritten fehlt, bei Breitensuche nie mehr auftaucht'], a: 2, why: 'Der Invarianztest R_d ⊆ R_{1:d−1} genügt: Nichts Neues kann mehr dazukommen, weil jeder Nachfolger von R₄ schon bekannt ist. Das ist Übung 10.3 im Buch. Die letzte Option klingt ähnlich, ist aber keine Regel: Ohne den Teilmengentest kann in Schritt 5 durchaus etwas Neues auftauchen.' },
+  { q: 'Wertiteration liefert 0,005 für „Hindernis in 20 Schritten“. 1000 Rollouts der Tiefe 20 treffen 4-mal, also 0,004. Dein Kollege fragt, welche Zahl in den Bericht soll. Was folgt?', opts: ['0,004, weil Rollouts das echte Verhalten simulieren und die Wertiteration nur ein Modell rechnet', '0,005: Bei gegebenem Modell ist die Wertiteration exakt, die Rollouts streuen um sie', 'Der Mittelwert 0,0045, weil beide Verfahren gleichwertig sind', 'Keine von beiden, weil 4 Treffer für eine Aussage zu wenig sind'], a: 1, why: 'Beide rechnen mit demselben Modell. Die Wertiteration summiert über alle Pfade exakt; Rollouts sind eine Stichprobe mit Standardfehler etwa 0,002. Übung 10.5 im Buch. Ob das Modell stimmt, ist eine andere Frage (Kapitel 2), für beide Zahlen dieselbe.' },
+  { q: 'Dein Kollege sagt: „Unsere Balance hat kontinuierliche Zustände, Kapitel 10 ist für uns irrelevant.“ Ihr wollt beweisen, dass bei Stößen bis 50 N kein Sturz erreichbar ist. Was folgt?', opts: ['Er hat recht; nur Kapitel 8 und 9 gelten, und ein Graph entsteht aus Rollouts nicht', 'Kapitel 10 gilt nur, wenn man die Balance durch einen Regler mit endlich vielen Modi ersetzt', 'Partitionieren, Kanten per Kapitel-9-Verfahren überapproximieren, dann Breitensuche; konservativ', 'Zustandsraum partitionieren und pro Zelle Rollouts fahren; die Treffer werden zu Kanten'], a: 2, why: 'Die diskrete Zustandsabstraktion ist genau dafür da: Zellen als Knoten, Ein-Schritt-Mengen aus Kapitel 9 als Kanten, danach alle Graphverfahren. Weil die Kanten überapproximieren, gilt „Sturz nicht erreichbar“ auch für das kontinuierliche System. Rollouts pro Zelle würden Kanten verpassen, also unterapproximieren.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const sub = n => 's' + String(n).replace(/\d/g, d => '₀₁₂₃₄₅₆₇₈₉'[+d]);
+  const marker = (id, color) => { const m = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto' }); m.append(el('path', { d: 'M0 0L10 5L0 10z', fill: color })); return m; };
+
+  /* --- Labor 1: Breitensuche vorwärts/rückwärts auf einem Graphen mit zwölf Zuständen --- */
+  const graph = $('#graph');
+  if (graph) {
+    const svg = $('#graph-svg'), N = 12, F = 9, G = 10, R = 18;
+    const P = { 1: [60, 150], 2: [170, 70], 3: [170, 230], 4: [280, 70], 5: [280, 150], 6: [280, 230], 7: [390, 70], 8: [390, 230], 9: [520, 230], 10: [520, 70], 11: [610, 150], 12: [60, 50] };
+    const E = [[1, 2], [1, 3], [2, 4], [2, 5], [3, 5], [3, 6], [4, 7], [5, 7], [5, 8], [6, 8], [6, 6], [7, 5], [7, 9], [7, 10], [8, 9], [9, 9], [10, 10], [11, 9], [12, 2]];
+    const out = {}, inn = {}; for (let i = 1; i <= N; i++) { out[i] = []; inn[i] = []; }
+    E.forEach(([a, b]) => { out[a].push(b); inn[b].push(a); });
+    const edgePath = (a, b) => {
+      const [x1, y1] = P[a], [x2, y2] = P[b];
+      if (a === b) return `M${x1 - 10} ${y1 - R + 4} C${x1 - 34} ${y1 - R - 34} ${x1 + 34} ${y1 - R - 34} ${x1 + 10} ${y1 - R + 4}`;
+      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+      const sx = x1 + ux * R, sy = y1 + uy * R, ex = x2 - ux * (R + 2), ey = y2 - uy * (R + 2), cx = (x1 + x2) / 2 + nx * 14, cy = (y1 + y2) / 2 + ny * 14;
+      return `M${sx.toFixed(1)} ${sy.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+    };
+    const draw = () => {
+      const back = $('#graph-back').checked, s0 = +$('#graph-start').value, h = +$('#graph-h').value;
+      $('#graph-start-out').textContent = sub(s0); $('#graph-h-out').textContent = h;
+      const nb = back ? inn : out, src = back ? F : s0;
+      const layer = { [src]: 1 }, parent = {}, used = new Set(); let cur = new Set([src]), all = new Set([src]), conv = 0, frontier = new Set([src]);
+      for (let d = 2; d <= h; d++) {
+        const next = new Set();
+        cur.forEach(u => nb[u].forEach(v => { used.add(back ? v + '-' + u : u + '-' + v); next.add(v); if (!(v in layer)) { layer[v] = d; parent[v] = u; } }));
+        let grew = false; next.forEach(v => { if (!all.has(v)) { all.add(v); grew = true; } });
+        cur = next; frontier = next;
+        if (!grew) { conv = d; break; }
+      }
+      const path = v => { const p = [v]; while (parent[p[p.length - 1]] != null) p.push(parent[p[p.length - 1]]); return back ? p : p.reverse(); };
+      svg.replaceChildren();
+      const defs = el('defs'); defs.append(marker('g-acc', 'var(--accent)'), marker('g-mut', 'var(--line)')); svg.append(defs);
+      E.forEach(([a, b]) => { const on = used.has(a + '-' + b); svg.append(el('path', { d: edgePath(a, b), fill: 'none', stroke: on ? 'var(--accent)' : 'var(--line)', 'stroke-width': on ? 2.2 : 1.3, 'marker-end': on ? 'url(#g-acc)' : 'url(#g-mut)' })); });
+      for (let i = 1; i <= N; i++) {
+        const [x, y] = P[i], inSet = all.has(i), front = frontier.has(i) && !conv;
+        const fill = i === F ? (inSet ? 'var(--fail-soft)' : 'var(--surface)') : i === G ? (inSet ? 'var(--safe-soft)' : 'var(--surface)') : inSet ? 'var(--accent-soft)' : 'var(--surface)';
+        const stroke = i === F ? 'var(--fail)' : i === G ? 'var(--safe)' : inSet ? 'var(--accent)' : 'var(--line)';
+        if (i === s0) svg.append(el('circle', { cx: x, cy: y, r: R + 6, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '4 3' }));
+        svg.append(el('circle', { cx: x, cy: y, r: R, fill, stroke, 'stroke-width': front ? 3.5 : 1.6 }));
+        svg.append(el('text', { x, y: y + 4, 'text-anchor': 'middle', class: 't-sm t-b' }, sub(i)));
+      }
+      svg.append(el('text', { x: P[F][0], y: P[F][1] + 34, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--fail)' }, 'verboten'), el('text', { x: P[G][0], y: P[G][1] - 26, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--safe)' }, 'Ziel'), el('text', { x: 8, y: 290, class: 't-sm s-muted' }, (back ? 'B' : 'R') + '₁:' + h + ' gefüllt, dicker Rand = ' + (back ? 'B' : 'R') + '_' + h + ', gestrichelt = Startzustand'));
+      const hitStep = back ? (s0 in layer ? layer[s0] - 1 : null) : (F in layer ? layer[F] - 1 : null);
+      $('#graph-n').textContent = all.size; $('#graph-hit').textContent = hitStep == null ? '–' : hitStep === 0 ? '0 (ist F)' : String(hitStep);
+      $('#graph-conv').textContent = conv ? 'd = ' + conv : 'nicht bis h = ' + h;
+      let msg;
+      if (!back) {
+        if (hitStep != null) msg = 'Gegenbeispiel: ' + path(F).map(sub).join(' › ') + ' erreicht den verbotenen Zustand in ' + hitStep + ' Schritten. Die Spezifikation ist verletzt; eine Gegenbeispielsuche hätte hier abgebrochen.';
+        else if (conv) msg = 'R₁:' + (conv - 1) + ' ist invariant: Bei Tiefe ' + conv + ' kommt kein neuer Zustand dazu. Der verbotene Zustand ist von ' + sub(s0) + ' aus nie erreichbar, für alle Zeiten.';
+        else msg = 'Bis Horizont ' + h + ' wird der verbotene Zustand nicht erreicht. Das gilt nur bis ' + h + ': Erhöhe h, bis die Menge konvergiert oder ein Gegenbeispiel erscheint.';
+      } else {
+        if (hitStep != null) msg = 'B₁:' + h + ' enthält ' + sub(s0) + ': Von dort aus ist der verbotene Zustand in ' + hitStep + ' Schritten erreichbar, Pfad ' + path(s0).map(sub).join(' › ') + '. Die Rechnung gilt für alle Startzustände zugleich.';
+        else if (conv) msg = 'Die Rückwärtsmenge ist bei Tiefe ' + conv + ' konvergiert und enthält ' + sub(s0) + ' nicht: Von dort aus ist der verbotene Zustand nie erreichbar.';
+        else msg = sub(s0) + ' liegt bis Horizont ' + h + ' nicht in der Rückwärtsmenge. Erhöhe h, bis die Menge konvergiert.';
+      }
+      $('#graph-msg').textContent = msg;
+    };
+    ['start', 'h'].forEach(i => $('#graph-' + i).addEventListener('input', draw));
+    $('#graph-back').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Labor 2: Markov-Kette auf einem 7×5-Gitter, Belegung P_h und Erreichen R_h --- */
+  const markov = $('#markov');
+  if (markov) {
+    const svg = $('#markov-svg'), W = 7, H = 5, C = 52, OX = 16, OY = 16, GOAL = [6, 4], OBS = [3, 2], START = [0, 0];
+    const id = (c, r) => r * W + c, cells = W * H, gi = id(...GOAL), oi = id(...OBS), si = id(...START);
+    const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    const inside = (c, r) => c >= 0 && c < W && r >= 0 && r < H;
+    const dist = new Array(cells).fill(Infinity); dist[gi] = 0; const q = [gi];
+    while (q.length) { const u = q.shift(), uc = u % W, ur = Math.floor(u / W); DIRS.forEach(([dc, dr]) => { const c = uc + dc, r = ur + dr; if (!inside(c, r)) return; const v = id(c, r); if (v === oi || dist[v] < Infinity) return; dist[v] = dist[u] + 1; q.push(v); }); }
+    const act = new Array(cells).fill(0);
+    for (let v = 0; v < cells; v++) { const c = v % W, r = Math.floor(v / W); let best = 0, bd = Infinity; DIRS.forEach(([dc, dr], k) => { const cc = c + dc, rr = r + dr; if (!inside(cc, rr) || id(cc, rr) === oi) return; if (dist[id(cc, rr)] < bd) { bd = dist[id(cc, rr)]; best = k; } }); act[v] = best; }
+    const trans = p => { const T = []; for (let v = 0; v < cells; v++) { const row = new Map(); const add = (s, w) => { if (w > 0) row.set(s, (row.get(s) || 0) + w); }; if (v === gi || v === oi) { add(v, 1); T.push(row); continue; } const c = v % W, r = Math.floor(v / W); DIRS.forEach(([dc, dr], k) => { const w = k === act[v] ? 1 - p : p / 3; const cc = c + dc, rr = r + dr; add(inside(cc, rr) ? id(cc, rr) : v, w); }); T.push(row); } return T; };
+    const X = c => OX + c * C, Y = r => OY + (H - 1 - r) * C;
+    const draw = () => {
+      const p = +$('#markov-p').value, h = +$('#markov-h').value, occ = $('#markov-occ').checked, goal = $('#markov-goal').checked, ti = goal ? gi : oi;
+      $('#markov-p-out').textContent = de(p, 2); $('#markov-h-out').textContent = h;
+      const T = trans(p); let V;
+      if (occ) { V = new Array(cells).fill(0); V[si] = 1; for (let t = 2; t <= h; t++) { const nx = new Array(cells).fill(0); for (let s = 0; s < cells; s++) T[s].forEach((w, s2) => { nx[s2] += w * V[s]; }); V = nx; } }
+      else { V = new Array(cells).fill(0); V[ti] = 1; for (let t = 2; t <= h; t++) { const nx = new Array(cells).fill(0); for (let s = 0; s < cells; s++) { if (s === ti) { nx[s] = 1; continue; } let a = 0; T[s].forEach((w, s2) => { a += w * V[s2]; }); nx[s] = a; } V = nx; } }
+      // Breitensuche ohne Gewichte: erster Schritt, in dem das Hindernis erreichbar ist
+      let bfs = null, cur = new Set([si]), seen = new Set([si]);
+      for (let d = 1; d <= 60 && bfs == null; d++) { const nx = new Set(); cur.forEach(s => T[s].forEach((w, s2) => nx.add(s2))); if (nx.has(oi)) { bfs = d; break; } let grew = false; nx.forEach(s => { if (!seen.has(s)) { seen.add(s); grew = true; } }); if (!grew) break; cur = nx; }
+      svg.replaceChildren();
+      for (let v = 0; v < cells; v++) {
+        const c = v % W, r = Math.floor(v / W), x = X(c), y = Y(r), val = V[v];
+        svg.append(el('rect', { x, y, width: C, height: C, fill: 'var(--surface)', stroke: 'var(--line)' }));
+        if (val > 0) svg.append(el('rect', { x, y, width: C, height: C, fill: goal && !occ ? 'var(--safe)' : occ ? 'var(--accent)' : 'var(--fail)', 'fill-opacity': (0.08 + 0.72 * Math.sqrt(Math.min(1, val))).toFixed(2) }));
+        if (v === oi) svg.append(el('rect', { x: x + 2, y: y + 2, width: C - 4, height: C - 4, fill: 'none', stroke: 'var(--fail)', 'stroke-width': v === ti ? 4 : 2, 'stroke-dasharray': v === ti ? '' : '4 3' }));
+        if (v === gi) svg.append(el('rect', { x: x + 2, y: y + 2, width: C - 4, height: C - 4, fill: 'none', stroke: 'var(--safe)', 'stroke-width': v === ti ? 4 : 2, 'stroke-dasharray': v === ti ? '' : '4 3' }));
+        if (v === si) svg.append(el('circle', { cx: x + 9, cy: y + C - 9, r: 4, fill: 'var(--ink)' }));
+        if (v !== gi && v !== oi) { const [dc, dr] = DIRS[act[v]]; svg.append(el('line', { x1: x + C / 2, y1: y + C / 2, x2: x + C / 2 + dc * 13, y2: y + C / 2 - dr * 13, stroke: 'var(--muted)', 'stroke-width': 1.5, opacity: 0.6 })); svg.append(el('circle', { cx: x + C / 2 + dc * 13, cy: y + C / 2 - dr * 13, r: 2.2, fill: 'var(--muted)', opacity: 0.6 })); }
+        svg.append(el('text', { x: x + C / 2, y: y + C - 7, 'text-anchor': 'middle', class: 't-sm', style: 'font-size:11px' }, val < 0.0005 ? (val > 0 ? '<0,001' : '0') : de(val, 3)));
+      }
+      const lx = X(W) + 22;
+      svg.append(el('text', { x: lx, y: 36, class: 't-sm t-b' }, occ ? 'P' + h + '(s)' : 'R' + h + '(s)'), el('text', { x: lx, y: 56, class: 't-sm s-muted' }, occ ? 'Belegung, abgelesen' : 'Zielmenge:'), el('text', { x: lx, y: 72, class: 't-sm s-muted' }, goal ? 'Ziel (grün)' : 'Hindernis (rot)'), el('text', { x: lx, y: 100, class: 't-sm s-muted' }, 'Punkt = Start'), el('text', { x: lx, y: 116, class: 't-sm s-muted' }, 'Strich = Policy'), el('text', { x: lx, y: 144, class: 't-sm s-muted' }, 'Rutschen: p/3'), el('text', { x: lx, y: 160, class: 't-sm s-muted' }, 'je Richtung'), el('text', { x: lx, y: 176, class: 't-sm s-muted' }, 'Rand: bleiben'));
+      const others = V.filter((_, v) => v !== gi && v !== oi);
+      if (occ) {
+        $('#markov-v').textContent = de(V[ti], 3); $('#markov-v-lbl').textContent = 'P' + h + (goal ? ' im Ziel' : ' im Hindernis');
+        $('#markov-max').textContent = de(V[goal ? oi : gi], 3); $('#markov-max-lbl').textContent = 'P' + h + (goal ? ' im Hindernis' : ' im Ziel') + ' (Summe aller Felder = ' + de(V.reduce((a, b) => a + b, 0), 2) + ')';
+      } else {
+        $('#markov-v').textContent = de(V[si], 3); $('#markov-v-lbl').textContent = 'R' + h + ' am Startfeld';
+        $('#markov-max').textContent = de(Math.max(...others), 3); $('#markov-max-lbl').textContent = 'größter Wert außerhalb der Zielmenge';
+      }
+      $('#markov-bfs').textContent = bfs == null ? 'nie' : 'ab Schritt ' + bfs;
+      let msg;
+      if (p === 0) msg = 'Ohne Rutschen gibt es keine Kante ins Hindernis: Breitensuche und Wertiteration sagen beide „nie“. Das Ziel wird in ' + dist[si] + ' Schritten sicher erreicht.';
+      else if (occ) msg = 'Die Masse folgt dem nominalen Pfad und verschmiert mit p = ' + de(p, 2) + '. Nach ' + h + ' Schritten: ' + de(V[gi], 3) + ' im Ziel, ' + de(V[oi], 3) + ' im Hindernis, ' + de(1 - V[gi] - V[oi], 3) + ' noch unterwegs. Die Summe bleibt 1, weil Pₕ eine Verteilung ist.';
+      else if (goal) msg = 'Rₕ für das Ziel: Vom Startfeld aus ' + de(V[si], 3) + ' in ' + h + ' Schritten. Felder neben dem Hindernis haben kleinere Werte, weil ein Teil ihrer Masse vorher dort verschwindet. Die Werte summieren sich nicht zu 1: Jedes Feld hat seine eigene Frage.';
+      else msg = 'Breitensuche: Hindernis erreichbar ' + (bfs == null ? 'nie' : 'ab Schritt ' + bfs) + ', also „unsicher“. Wertiteration: vom Startfeld aus ' + de(V[si], 3) + ' in ' + h + ' Schritten bei p = ' + de(p, 2) + '. Erst die Zahl sagt, ob das Risiko tragbar ist.';
+      $('#markov-msg').textContent = msg;
+    };
+    ['p', 'h'].forEach(i => $('#markov-' + i).addEventListener('input', draw));
+    ['occ', 'goal'].forEach(i => $('#markov-' + i).addEventListener('change', draw));
+    draw();
+  }
+
+  /* --- Labor 3: Diskrete Zustandsabstraktion eines eindimensionalen linearen Systems x' = a·x + d --- */
+  const dsa = $('#dsa');
+  if (dsa) {
+    const svg = $('#dsa-svg'), LO = -1, HI = 1, S0 = [0.4, 0.5], AVOID = -0.35, L = 40, Rr = 600, TY = 70, BY = 185, BH = 44;
+    const X = x => L + (Rr - L) * (x - LO) / (HI - LO);
+    const clamp = x => Math.max(LO, Math.min(HI, x));
+    const draw = () => {
+      const n = +$('#dsa-n').value, h = +$('#dsa-k').value, a = +$('#dsa-a').value, d = +$('#dsa-d').value;
+      $('#dsa-n-out').textContent = n; $('#dsa-k-out').textContent = h; $('#dsa-a-out').textContent = de(a, 2); $('#dsa-d-out').textContent = de(d, 2);
+      // exakt: Intervalle pro Schritt (linear, symmetrische Störung, geklemmt auf [-1, 1])
+      const ex = [S0.slice()];
+      for (let t = 1; t < h; t++) { const [lo, hi] = ex[t - 1]; ex.push([clamp(a * lo - d), clamp(a * hi + d)]); }
+      const exLo = Math.min(...ex.map(i => i[0])), exHi = Math.max(...ex.map(i => i[1]));
+      // Abstraktion: n Zellen, Kante i -> j wenn Bild der Zelle i die Zelle j schneidet
+      const w = (HI - LO) / n, cell = j => [LO + j * w, LO + (j + 1) * w];
+      const succ = i => { const [lo, hi] = cell(i), ilo = clamp(a * lo - d), ihi = clamp(a * hi + d); const out = []; for (let j = 0; j < n; j++) { const [clo, chi] = cell(j); if (ihi >= clo && ilo <= chi && !(ihi === clo && j > 0 && ilo < clo) && !(ilo === chi && j < n - 1 && ihi > chi)) out.push(j); } return out; };
+      let cur = new Set(), all = new Set();
+      for (let j = 0; j < n; j++) { const [clo, chi] = cell(j); if (S0[1] > clo && S0[0] < chi) { cur.add(j); all.add(j); } }
+      let conv = 0;
+      for (let t = 2; t <= h; t++) { const nx = new Set(); cur.forEach(i => succ(i).forEach(j => nx.add(j))); let grew = false; nx.forEach(j => { if (!all.has(j)) { all.add(j); grew = true; } }); cur = nx; if (!grew) { conv = t; break; } }
+      const absLo = Math.min(...[...all].map(j => cell(j)[0])), absHi = Math.max(...[...all].map(j => cell(j)[1]));
+      const exBad = exLo <= AVOID, absBad = absLo < AVOID;
+      svg.replaceChildren();
+      // verbotene Zone und Achse
+      svg.append(el('rect', { x: X(LO), y: TY - 10, width: X(AVOID) - X(LO), height: BY + BH - TY + 20, class: 's-fail' }), el('text', { x: (X(LO) + X(AVOID)) / 2, y: TY - 16, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--fail)' }, 'verboten x ≤ −0,35'));
+      svg.append(el('line', { x1: X(LO), x2: X(HI), y1: 270, y2: 270, class: 'axis' }));
+      [-1, -0.5, 0, 0.5, 1].forEach(x => { svg.append(el('line', { x1: X(x), x2: X(x), y1: 266, y2: 274, class: 'axis' }), el('text', { x: X(x), y: 290, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(x, 1))); });
+      // oben: exakte Intervalle
+      svg.append(el('text', { x: L, y: TY - 2, class: 't-sm t-b' }, 'exakt: Intervall je Schritt (' + h + ' Schritte)'));
+      ex.forEach(([lo, hi], t) => svg.append(el('rect', { x: X(lo), y: TY + 6 + t * (BH - 8) / h, width: Math.max(1, X(hi) - X(lo)), height: (BH - 8) / h, fill: 'var(--safe)', 'fill-opacity': 0.5 })));
+      svg.append(el('rect', { x: X(exLo), y: TY + 4, width: Math.max(1, X(exHi) - X(exLo)), height: BH - 4, fill: 'none', stroke: 'var(--safe)', 'stroke-width': 1.5 }));
+      // unten: Zellen
+      svg.append(el('text', { x: L, y: BY - 2, class: 't-sm t-b' }, 'Abstraktion: ' + n + ' Zellen, erreichte Zellen gefüllt'));
+      for (let j = 0; j < n; j++) { const [clo, chi] = cell(j); svg.append(el('rect', { x: X(clo), y: BY + 4, width: X(chi) - X(clo), height: BH - 4, fill: all.has(j) ? 'var(--accent)' : 'var(--surface)', 'fill-opacity': all.has(j) ? 0.5 : 1, stroke: cur.has(j) && !conv ? 'var(--accent)' : 'var(--line)', 'stroke-width': cur.has(j) && !conv ? 2.5 : 1 })); }
+      svg.append(el('rect', { x: X(S0[0]), y: TY - 6, width: X(S0[1]) - X(S0[0]), height: BY + BH - TY + 12, fill: 'none', stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }), el('text', { x: X(S0[1]) + 4, y: TY - 2, class: 't-sm s-muted' }, 'Start'));
+      $('#dsa-exact').textContent = de(exHi - exLo, 2); $('#dsa-abs').textContent = de(absHi - absLo, 2);
+      const urteil = exBad ? 'Verletzt' : absBad ? 'Fehlalarm' : conv ? 'Sicher bewiesen' : 'Sicher bis h';
+      $('#dsa-urteil').textContent = urteil;
+      let msg;
+      if (exBad) msg = 'Die exakte Menge reicht bis ' + de(exLo, 2) + ' und verletzt die Zone. Die Abstraktion meldet es ebenfalls (bis ' + de(absLo, 2) + '), weil sie nie weniger enthält als die exakte Menge.';
+      else if (absBad) msg = 'Fehlalarm: Die exakte Menge bleibt bei ' + de(exLo, 2) + ', die Abstraktion mit ' + n + ' Zellen kommt bis ' + de(absLo, 2) + ' und berührt die Zone. Das Überapproximieren beim Aufrunden auf ganze Zellen summiert sich pro Schritt. Mehr Zellen machen den Beweis möglich.';
+      else if (conv) msg = 'Bei Tiefe ' + conv + ' kommt keine neue Zelle dazu: Die Menge der Abstraktion ist invariant und berührt die Zone nicht. Damit ist das kontinuierliche System für alle Zeiten sicher, mit ' + de((absHi - absLo) / Math.max(exHi - exLo, 1e-9), 1) + '-facher Breite gegenüber der exakten Menge.';
+      else msg = 'Bis Schritt ' + h + ' berührt die Abstraktion die Zone nicht; die Menge ist noch nicht konvergiert. Erhöhe h, bis sie invariant wird, oder beobachte, wann der Fehlalarm kommt.';
+      $('#dsa-msg').textContent = msg;
+    };
+    ['n', 'k', 'a', 'd'].forEach(i => $('#dsa-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teil II · Lektion 4 · Synthese sicherer Regler</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="t2-4">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Übersicht</a>
+    <span><a href="teil2-lektion-03.html">← Lektion 3</a> · <span class="eyebrow">Teil II · Lektion 4 von 11</span></span>
+  </nav>
+
+  <header class="stack">
+    <div class="headrow">
+      <span class="eyebrow">Teil II · Sicherheit einbauen · Teil E · Sicherheit als Entwurfsziel</span>
+      <div class="theme" role="group" aria-label="Farbschema">
+        <button type="button" data-theme="light" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>Hell</button>
+        <button type="button" data-theme="dark" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>Dunkel</button>
+        <button type="button" data-theme="system" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>System</button>
+      </div>
+    </div>
+    <h1>Synthese sicherer Regler</h1>
+    <p class="lead">Lektion 2 hat geprüft, ob ein Index einen Regler sicher macht; Lektion 3 hat aus dem Index einen Filter gebaut. Diese Lektion dreht die Reihenfolge um: Wie findet man einen Index, zu dem es unter Stellgrößengrenzen in jedem Zustand eine erlaubte Stellgröße gibt? Drei Antworten: eine Entwurfsregel mit höheren Ableitungen, eine Optimierung über die Parameter des Index, und die Wertfunktion als exakte, aber teure Alternative.</p>
+    <div class="note def"><b class="h">Dazu passt aus Teil I</b><p>Kapitel 6 · Fehlerverteilung und Kapitel 7 · Fehlerwahrscheinlichkeit: Ein synthetisierter Regler greift am Rand der Menge ein und versagt, wo die Stellgröße nicht reicht. Wie oft das passiert, ist eine Schätzfrage aus Teil I. Kapitel 8 und 9 · Erreichbarkeit: Ob die behauptete Menge <span class="m">{φ ≤ 0}</span> wirklich nie verlassen wird, prüft eine Erreichbarkeitsanalyse von außen.</p></div>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Vortrag</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#vergleich">Quellenvergleich</a><a href="#bruecke">Brücke zu Teil I</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Die Lektion in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein Regler ist <b>sicher</b>, wenn er in jedem Zustand eine Stellgröße aus der Menge <span class="m">U<sub>S</sub>(x) = {u ∈ Ω : φ̇ ≤ −η(φ)}</span> wählt. Die Menge darf <b>nie leer</b> sein. Das ist die Forderung, die der Entwurf erfüllen muss; <span class="m">Ω</span> sind die Stellgrößengrenzen.</span></li>
+      <li><span class="n">2</span><span>Die <b>Entwurfsregel</b>: Relativen Grad von <span class="m">φ₀</span> zu <span class="m">u</span> bestimmen, dann <span class="m">φ = φ₀ + k₁·φ̇₀ + …</span> mit so vielen Ableitungen, dass <span class="m">u</span> in <span class="m">φ̇</span> vorkommt. Alle Wurzeln von <span class="m">1 + k₁·s + … + k<sub>n</sub>·sⁿ</span> müssen negativ reell sein.</span></li>
+      <li><span class="n">3</span><span><b>Realisierbarkeit</b> unter Stellgrenzen ist eine Bedingung an die Parameter: <span class="m">max<sub>x</sub> min<sub>u</sub> φ̇ + η(φ) ≤ 0</span> mit <span class="m">u</span> aus Ω. Für das Fahrzeug heißt das <span class="m">v ≤ k·u<sub>max</sub> − η</span> am Rand; für das Einrad liefert Liu eine geschlossene Formel in <span class="m">c</span>, <span class="m">n</span>, <span class="m">k</span>.</span></li>
+      <li><span class="n">4</span><span>Wo keine Formel geht, wird die Synthese zur <b>Optimierung</b>: Parameter so wählen, dass die Menge groß und überall realisierbar ist. Evolutionär (CMA-ES), per Verstärkungslernen, adversarial oder als Summe-von-Quadraten-Programm; nur Regel, Evolution und SOS geben Garantien.</span></li>
+      <li><span class="n">5</span><span><b>Lyapunov</b> beweist Stabilität eines Punktes (Energie sinkt überall), der Index <b>Invarianz</b> einer Menge (Energie sinkt nur am Rand). Die <b>Wertfunktion</b> aus Hamilton-Jacobi liefert die größte sichere Menge und den Regler gleich mit, kostet aber ein Gitter, das mit der Dimension explodiert. In <b>diskreter Zeit</b> wird aus <span class="m">φ̇ ≤ −η</span> die Forderung <span class="m m-wrap">φ(x<sub>k+1</sub>) ≤ max{0, φ(x<sub>k</sub>) − ηΔt}</span>.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 260" width="800" height="260" role="img" aria-label="Synthesekette: Spezifikation, relativer Grad, Index mit höheren Ableitungen, Realisierbarkeit unter Stellgrenzen, Regler; eine Rückkopplung von der Realisierbarkeit zu den Parametern des Index">
+        <defs><marker id="l4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="12" y="60" width="140" height="64" rx="8" class="s-box"/><text x="82" y="86" text-anchor="middle" class="t-b">Spezifikation</text><text x="82" y="106" text-anchor="middle" class="t-sm">X_S = {φ₀ ≤ 0}</text>
+        <rect x="178" y="60" width="140" height="64" rx="8" class="s-box"/><text x="248" y="86" text-anchor="middle" class="t-b">Relativer Grad</text><text x="248" y="106" text-anchor="middle" class="t-sm">wann taucht u auf?</text>
+        <rect x="344" y="60" width="150" height="64" rx="8" class="s-acc"/><text x="419" y="86" text-anchor="middle" class="t-b">Index φ</text><text x="419" y="106" text-anchor="middle" class="t-sm">φ₀ + k₁φ̇₀ + …</text>
+        <rect x="520" y="60" width="150" height="64" rx="8" class="s-acc"/><text x="595" y="86" text-anchor="middle" class="t-b">Realisierbarkeit</text><text x="595" y="106" text-anchor="middle" class="t-sm">U_S(x) ≠ ∅ unter |u| ≤ u_max</text>
+        <rect x="696" y="60" width="92" height="64" rx="8" class="s-box"/><text x="742" y="86" text-anchor="middle" class="t-b">Regler</text><text x="742" y="106" text-anchor="middle" class="t-sm">Lektion 3</text>
+        <path d="M152 92 L176 92" class="s-line" marker-end="url(#l4a)"/><path d="M318 92 L342 92" class="s-line" marker-end="url(#l4a)"/><path d="M494 92 L518 92" class="s-line" marker-end="url(#l4a)"/><path d="M670 92 L694 92" class="s-line" marker-end="url(#l4a)"/>
+        <path d="M595 124 L595 170 L419 170 L419 126" class="s-line" stroke-dasharray="5 4" marker-end="url(#l4a)"/>
+        <text x="507" y="190" text-anchor="middle" class="t-sm" fill="var(--fail)">U_S(x) leer: Parameter c, n, k ändern</text>
+        <text x="507" y="208" text-anchor="middle" class="t-sm s-muted">von Hand, evolutionär, per Lernen, als SOS-Programm (Abschnitt 4)</text>
+        <rect x="12" y="150" width="306" height="90" rx="8" class="s-box" stroke-dasharray="5 4"/>
+        <text x="165" y="176" text-anchor="middle" class="t-b">Alternative: Wertfunktion</text><text x="165" y="196" text-anchor="middle" class="t-sm">V per Hamilton-Jacobi auf dem Gitter,</text><text x="165" y="214" text-anchor="middle" class="t-sm">größte Menge und Regler zugleich (Abschnitt 6)</text>
+        <text x="400" y="36" text-anchor="middle" class="t-sm s-muted">Lius Synthesekette in eigenen Worten: Spezifikation und Modell rein, Index und Regler raus</text>
+      </svg>
+      </div>
+      <figcaption>Die Kette von der Spezifikation zum Regler (eigene Zeichnung nach Lius Methodik-Folie). Diese Lektion behandelt die beiden blauen Kästen und die gestrichelte Schleife; die Wertfunktion unten links ist der zweite Weg.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vortrag</h2>
+    <p>Zu den Vorlesungen 4 und 5 von CMU 16-883 gibt es keine Aufzeichnung. Die Parametrisierung des Index und ihre Optimierung erklärt Changliu Liu im <a href="https://www.youtube.com/watch?v=x4tladU50lU&t=1230s"><b>Princeton Robotics Seminar</b></a> ab Minute 20 (Zeitmarken in Lektion 2). Ein Transkriptabruf war beim Bau dieser Seite gesperrt, darum hier nur der Link.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Vom Prüfen zum Bauen<span class="oneline">Die Bedingungen aus Lektion 2 als Forderung an den Entwurf: Die Menge der sicheren Stellgrößen darf nie leer sein.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lektion 2 hat zwei Bedingungen an einen gegebenen Regler gestellt: <span class="m">φ̇ ≤ 0</span> auf dem Rand <span class="m">φ = 0</span> und <span class="m">φ̇ ≤ −η</span> außerhalb. Liu fasst beide zu einer Rate <span class="m">η(φ)</span> zusammen, die null ist, solange man innen ist, und <span class="m">η</span> außerhalb. Beim <b>Entwurf</b> steht der Regler noch nicht fest. Man fragt umgekehrt: Welche Stellgrößen erfüllen die Bedingung im Zustand <span class="m">x</span>?</p>
+<span class="eq">U<sub>S</sub>(x) = {u ∈ Ω : φ̇(x, u) ≤ −η(φ(x))}</span>
+<p><span class="m">Ω</span> sind die Stellgrößengrenzen, etwa <span class="m">|u| ≤ u<sub>max</sub></span>. <span class="m">U<sub>S</sub>(x)</span> heißt <b>Menge der sicheren Stellgrößen</b> <span class="en">(set of safe control)</span>. Die Forderung an den Entwurf lautet: <b><span class="m">U<sub>S</sub>(x)</span> ist in jedem Zustand nichtleer.</b> Dann gibt es immer einen Ausweg, und ein Regler, der daraus wählt, erfüllt die Bedingungen von Lektion 2 automatisch.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-007.webp" alt="Folie 7 der Vorlesung 4: Der Sicherheitsindex soll so entworfen werden, dass die Menge U_S(x) der sicheren Stellgrößen überall im Zustandsraum nichtleer ist; Ω steht für weitere Stellgrößenbeschränkungen" loading="lazy"><figcaption><b>Folie 7</b>: Die Entwurfsforderung in einer Zeile. Rechts Lius Kette: Index synthetisieren, Menge sicherer Stellgrößen synthetisieren, Regler synthetisieren. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Verifikation (Lektion 2)</h4><p>Gegeben Regler und Index. Prüfe <span class="m">φ̇ ≤ −η(φ)</span> entlang des Regelgesetzes. Scheitert die Prüfung, ist nichts bewiesen.</p></div>
+          <div class="tile"><h4>Synthese (diese Lektion)</h4><p>Gegeben Spezifikation, Modell und Ω. Suche einen Index, für den <span class="m">U<sub>S</sub>(x)</span> überall nichtleer ist. Der Regler folgt dann durch Projektion (Lektion 3).</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Warum die Menge leer werden kann: Singularität und Stellgrenze</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für kontroll-affine Dynamik <span class="m">ẋ = f(x) + g(x)u</span> ist die Ableitung des Index linear in <span class="m">u</span>:</p>
+<span class="eq">φ̇ = L<sub>f</sub>φ + L<sub>g</sub>φ·u, mit L<sub>f</sub>φ = (∂φ/∂x)·f, L<sub>g</sub>φ = (∂φ/∂x)·g</span>
+<p>Die Bedingung <span class="m">L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η</span> schneidet aus dem Stellgrößenraum einen Halbraum heraus. Zwei Dinge können schiefgehen:</p>
+<ul><li><b>Singularität:</b> <span class="m">L<sub>g</sub>φ = 0</span>. Dann wirkt <span class="m">u</span> gar nicht auf <span class="m">φ̇</span>; ist zugleich <span class="m">L<sub>f</sub>φ &gt; −η</span>, ist <span class="m">U<sub>S</sub></span> leer. Das war Entwurf 1 am Pendel in Lektion 2: <span class="m">∂φ̇/∂u = 0</span>.</li><li><b>Stellgrenze:</b> Der Halbraum schneidet <span class="m">Ω</span> nicht. Die nötige Stellgröße gibt es, aber der Aktor liefert sie nicht.</li></ul>
+<p>Gegen die Singularität hilft die Entwurfsregel aus Abschnitt 2 (höhere Ableitungen bringen <span class="m">u</span> in <span class="m">φ̇</span>). Gegen die Stellgrenze hilft nur die Wahl der Parameter, Abschnitt 3 und 4.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Hierarchisch oder integriert: zwei Arten, den Regler zu bauen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ist <span class="m">U<sub>S</sub>(x)</span> bekannt, gibt es zwei Wege zum Regler. <b>Hierarchisch:</b> Ein nominaler Regler <span class="m">u<sup>r</sup> = g(x)</span> schlägt vor, und in jedem Schritt wird auf <span class="m">U<sub>S</sub>(x)</span> projiziert:</p>
+<span class="eq">u(x) = argmin<sub>u ∈ U<sub>S</sub>(x)</sub> ‖u − g(x)‖</span>
+<p><b>Integriert:</b> Man sucht gleich ein Regelgesetz <span class="m">g<sub>s</sub></span>, das in allen Zuständen sicher ist und im schlechtesten Zustand möglichst wenig vom nominalen abweicht:</p>
+<span class="eq">g<sub>s</sub> = argmin<sub>g′</sub> max<sub>x</sub> ‖g′(x) − g(x)‖ mit g′(x) ∈ U<sub>S</sub>(x) für alle x</span>
+<p>Der hierarchische Weg ist der Sicherheitsfilter aus Lektion 3; der integrierte Weg ist das Lernproblem aus Abschnitt 4, bei dem Index und Policy gemeinsam trainiert werden.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-018.webp" alt="Folie 18 der Vorlesung 4: hierarchischer Entwurf als Projektion des nominalen Reglers auf U_S(x), integrierter Entwurf als Minimax über alle sicheren Regelgesetze" loading="lazy"><figcaption><b>Folie 18</b>: Hierarchisch (projizieren) gegen integriert (ein sicheres Regelgesetz für alle Zustände suchen). <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Die Entwurfsregel mit höheren Ableitungen<span class="oneline">Relativen Grad bestimmen, so viele Ableitungen aufnehmen, bis u erscheint, und die Wurzeln negativ reell halten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lius Rezept für die Struktur des Index hat drei Schritte. <b>Schritt 1, relativer Grad:</b> Leite <span class="m">φ₀</span> entlang der Dynamik ab, bis <span class="m">u</span> zum ersten Mal auftaucht. Die Zahl der Ableitungen ist der <b>relative Grad</b> <span class="en">(relative degree)</span> von <span class="m">φ₀</span> zu <span class="m">u</span>. Für die Kollisionsvermeidung mit <span class="m">φ₀ = d<sub>min</sub> − d</span> und einem Fahrzeug, dessen Stellgröße die Beschleunigung ist:</p>
+<span class="eq">φ̇₀ = −ḋ enthält kein u</span>
+<span class="eq">φ̈₀ = −d̈ enthält u</span>
+<p>Also relativer Grad 2, und <span class="m">φ̇₀</span> muss in den Index. <b>Schritt 2, Struktur:</b></p>
+<span class="eq">φ = φ₀* + k₁·φ̇₀ + … + k<sub>r−1</sub>·φ₀<sup>(r−1)</sup></span>
+<p>mit <span class="m">r</span> als relativem Grad und <span class="m">φ₀*</span> als einer kleineren Menge als <span class="m">φ₀</span> (Konstante <span class="m">c</span>, Potenz <span class="m">n</span>, wie in Lektion 2). <b>Schritt 3, Parameter:</b> so wählen, dass <span class="m">U<sub>S</sub></span> nie leer ist; das ist Abschnitt 3.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-010.webp" alt="Folie 10 der Vorlesung 4: Schritt 1, relativen Grad von φ₀ zu u prüfen; φ₀-Punkt enthält kein u, φ₀-zwei-Punkt enthält u, also relativer Grad 2" loading="lazy"><figcaption><b>Folie 10</b>: Schritt 1 am Einrad mit Hindernis: zweimal ableiten, bis <span class="m">u</span> erscheint. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Wurzelbedingung</b>
+<p>Die Koeffizienten <span class="m">k₁</span>, …, <span class="m">k<sub>n</sub></span> sind frei, aber das Polynom</p>
+<span class="eq">1 + k₁s + k₂s² + … + k<sub>n</sub>sⁿ</span>
+<p>darf nur negative reelle Wurzeln haben. Für eine Ableitung ist das automatisch erfüllt: Die Wurzel von <span class="m">1 + k₁·s</span> ist −<span class="m">1/k₁</span>. Für zwei Ableitungen braucht man <span class="m">k₁² ≥ 4k₂</span>.</p>
+<ul><li><span class="m">k₁ = 3</span>, <span class="m">k₂ = 2</span>: 2s² + 3s + 1 = (2s + 1)(s + 1), Wurzeln −1/2 und −1. Erlaubt.</li><li><span class="m">k₁ = 1</span>, <span class="m">k₂ = 1</span>: <span class="m">s² + s + 1</span>, Diskriminante <span class="m">1 − 4 &lt; 0</span>, komplexe Wurzeln. Nicht erlaubt.</li></ul></div>
+        <details>
+          <summary><span class="ttl">Warum negative reelle Wurzeln: kein Überschwingen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Eigene Einordnung</b> der Bedingung, die Liu ohne Beweis angibt. Hält der Regler den Index auf <span class="m">φ = 0</span>, dann gilt entlang der Bahn</p>
+<span class="eq">φ₀* + k₁·φ̇₀ + … + k<sub>n</sub>·φ₀<sup>(n)</sup> = 0</span>
+<p>Das ist eine lineare Differentialgleichung für <span class="m">φ₀</span>, und ihre Lösungen sind Summen von Exponentialfunktionen <span class="m">e<sup>λt</sup></span>, wobei die <span class="m">λ</span> genau die Wurzeln des Polynoms sind. Negativ reell heißt: Jede Komponente klingt ohne Schwingung ab. Komplexe Wurzeln hießen: <span class="m">φ₀</span> pendelt um null, also kurzzeitig <span class="m">φ₀ &gt; 0</span>, also außerhalb von <span class="m">X<sub>S</sub></span>. Positive Wurzeln hießen: Es läuft weg. Die Bedingung sorgt dafür, dass das Gleiten am Rand <span class="m">φ = 0</span> den Zustand monoton in <span class="m">X<sub>S</sub></span> hält.</p>
+            <details>
+              <summary><span class="ttl">Dritte Ordnung: ein ruckgeregeltes Pendel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Stellt man beim Pendel aus Lektion 2 den Ruck (die dritte Ableitung von <span class="m">θ</span>) statt des Drehmoments, hat <span class="m">φ₀ = θ² − (π/2)²</span> den relativen Grad 3:</p>
+<span class="eq">φ̇₀ = 2θθ̇, φ̈₀ = 2θ̇² + 2θθ̈, φ₀⃛ = 6θ̇θ̈ + 2θ·u</span>
+<p>Der Index braucht zwei Ableitungen:</p>
+<span class="eq">φ = φ₀ + 3·φ̇₀ + 2·φ̈₀ = θ² − (π/2)² + 6θθ̇ + 4θ̇² + 4θθ̈</span>
+<p>Die Wahl <span class="m">k₁ = 3</span>, <span class="m">k₂ = 2</span> ist aus dem Merksatz oben. Lius Hinweis aus dem Vortrag (Lektion 2) gilt hier: Für dritte Ordnung ist <span class="m">{φ ≤ 0} ∩ X<sub>S</sub></span> nur noch eine Teilmenge der invarianten Menge, nicht mehr exakt die invariante Menge.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Realisierbarkeit unter Stellgrößengrenzen<span class="oneline">Für jeden Zustand am Rand muss ein erlaubtes u existieren: eine Ungleichung in c, n und k, mit Zahlen am Fahrzeug und am Einrad.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Schritt 3 der Entwurfsregel ist die eigentliche Arbeit. Dass <span class="m">U<sub>S</sub>(x)</span> nichtleer ist, heißt: Selbst die beste erlaubte Stellgröße senkt den Index schnell genug, und zwar im ungünstigsten Zustand.</p>
+<span class="eq">max<sub>x</sub> min<sub>u∈Ω</sub> φ̇(x, u) + η(φ(x)) ≤ 0</span>
+<p>Für allgemeine Dynamik löst man diese Ungleichung numerisch (Abschnitt 4). Für einfache Modelle rechnet man sie von Hand aus. Liu zeigt dabei nur die Realisierbarkeit der <b>Invarianz</b>, also auf dem Rand <span class="m">φ = 0</span> mit <span class="m">η(0) = 0</span>.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-012.webp" alt="Folie 12 der Vorlesung 4: Schritt 3, Parameter so wählen, dass U_S(x) überall nichtleer ist; Bedingung max über x von min über u in Ω von φ-Punkt plus η(φ) kleiner gleich null" loading="lazy"><figcaption><b>Folie 12</b>: Die Realisierbarkeitsbedingung als Minimax: der ungünstigste Zustand gegen die beste erlaubte Stellgröße. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <div class="note def"><b class="h">Nachgerechnet am Fahrzeug</b>
+<p>Zustand <span class="m">(d, v)</span>, <span class="m">ḋ = −v</span>, <span class="m">v̇ = u</span>, <span class="m">|u| ≤ u<sub>max</sub></span>, Index wie im Labor von Lektion 2:</p>
+<span class="eq">φ = d<sub>min</sub> − d + k·v, φ̇ = v + k·u</span>
+<p>Die beste erlaubte Stellgröße ist die Vollbremsung <span class="m">u = −u<sub>max</sub></span>. Realisierbar ist der Rand, wenn</p>
+<span class="eq">v − k·u<sub>max</sub> + η ≤ 0, also v ≤ k·u<sub>max</sub> − η</span>
+<ul><li><span class="m">k = 1</span> <span class="m">s</span>, <span class="m">u<sub>max</sub> = 4</span> m/s², <span class="m">η = 0,5</span>: realisierbar bis <span class="m">v = 3,5</span> m/s. Der Randzustand <span class="m">(d, v) = (5, 4)</span> hat <span class="m">φ = 1 − 5 + 4 = 0</span>, bräuchte aber <span class="m">u = −4,5</span>: nicht realisierbar.</li><li>Soll der Rand bis <span class="m">v̄ = 6</span> m/s realisierbar sein: <span class="m">k ≥ (6 + 0,5)/4 = 1,625</span> <span class="m">s</span>.</li><li>Der Preis: Mit <span class="m">k = 1,625</span> bremst das Fahrzeug bei 3 m/s schon ab <span class="m">d = 1 + 1,625·3 = 5,9</span> m; physikalisch nötig wären 1 + 9/8 = 2,1 m.</li></ul></div>
+        <p>Für das <b>Einrad</b> mit Zustand <span class="m">[p<sub>x</sub>, p<sub>y</sub>, v, θ]</span>, Stellgrößen Beschleunigung <span class="m">|v̇| ≤ ā</span> und Drehrate <span class="m">|θ̇| ≤ w̄</span>, Höchstgeschwindigkeit <span class="m">v̄</span> und dem Index <span class="m">φ = c + d<sub>min</sub><sup>n</sup> − d<sup>n</sup> − k·ḋ</span> leitet Liu eine geschlossene Bedingung her:</p>
+<span class="eq">−n·(c + d<sub>min</sub><sup>n</sup> + k·v̄)<sup>(n−1)/n</sup>·v̄ + k·ā ≥ 0</span>
+<p>Für <span class="m">n = 1</span> wird der Vorfaktor eins, und es bleibt <span class="m">k ≥ v̄/ā</span>: dieselbe Regel wie beim Fahrzeug (ohne <span class="m">η</span>, weil nur Invarianz verlangt wird). Mit <span class="m">v̄ = 2</span> m/s und <span class="m">ā = 1</span> m/s² braucht man <span class="m">k ≥ 2</span> <span class="m">s</span>.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-015.webp" alt="Folie 15 der Vorlesung 4: Schlussfolgerung für das Einrad, Index φ = c + d_min^n − d^n − k·d-Punkt, Bedingung an c, n, k für die Realisierbarkeit der Vorwärtsinvarianz" loading="lazy"><figcaption><b>Folie 15</b>: Das Ergebnis der Herleitung: eine Ungleichung in <span class="m">c</span>, <span class="m">n</span>, <span class="m">k</span>, die Realisierbarkeit der Invarianz garantiert. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Realisierbarkeitskarte des Fahrzeugs</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Fahrzeug aus Lektion 2 mit der Index-Familie <span class="m">φ = c + d<sub>min</sub><sup>n</sup> − d<sup>n</sup> + k·v</span> (das Minuszeichen vor <span class="m">k·ḋ</span> wird mit <span class="m">ḋ = −v</span> zum Plus), <span class="m">d<sub>min</sub> = 1</span> m. Für jede Zelle des Zustandsraums wird geprüft, ob die Vollbremsung die Vorgabe <span class="m">φ̇ ≤ −η</span> schafft:</p>
+<span class="eq">φ̇<sub>min</sub> = n·d<sup>n−1</sup>·v − k·u<sub>max</sub> ≤ −η</span>
+<p>Innerhalb von <span class="m">{φ ≤ 0}</span> gilt keine Vorgabe (dunkelgrün). Außerhalb ist die Zelle hellgrün, wenn die Vorgabe realisierbar ist, und rot, wenn nicht. Die blaue Kurve ist der Rand <span class="m">φ = 0</span>, die gestrichelte die wahre Grenze <span class="m">v = √(2·u<sub>max</sub>·(d − d<sub>min</sub>))</span>. <b>Eigenes, vereinfachtes Modell</b> mit <span class="m">η(φ) = η</span> auch auf dem Rand.</p>
+            <div class="lab" id="karte">
+              <div class="controls">
+                <label for="karte-k"><span class="m">k</span> = <output id="karte-k-out">1,00</output> <span class="m">s</span><input id="karte-k" type="range" min="0.2" max="3" step="0.05" value="1"></label>
+                <label for="karte-n">Potenz <span class="m">n</span> = <output id="karte-n-out">1,0</output><input id="karte-n" type="range" min="1" max="3" step="0.5" value="1"></label>
+                <label for="karte-c">Konstante <span class="m">c</span> = <output id="karte-c-out">0,0</output><input id="karte-c" type="range" min="0" max="2" step="0.1" value="0"></label>
+                <label for="karte-umax"><span class="m">u<sub>max</sub></span> = <output id="karte-umax-out">4,0</output> m/s²<input id="karte-umax" type="range" min="1" max="10" step="0.5" value="4"></label>
+                <label for="karte-eta">Rate <span class="m">η</span> = <output id="karte-eta-out">0,5</output><input id="karte-eta" type="range" min="0" max="2" step="0.1" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="karte-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Karte des Zustandsraums Abstand gegen Geschwindigkeit: grüne Zellen realisierbar, rote nicht, blaue Randkurve des Index, gestrichelte wahre Grenze"></svg></div>
+              <div class="readout"><div><b id="karte-real">0 %</b><span>Anteil von <span class="m">X<sub>S</sub></span> im Fenster, in dem <span class="m">U<sub>S</sub>(x)</span> nichtleer ist</span></div><div><b id="karte-menge">0 %</b><span>Anteil von <span class="m">{φ ≤ 0}</span> an <span class="m">X<sub>S</sub></span> im Fenster</span></div><div><b id="karte-need">0</b><span>nötiges <span class="m">u<sub>max</sub></span> in m/s², damit der Rand bis <span class="m">v = 6</span> realisierbar ist</span></div></div>
+              <p id="karte-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit <span class="m">n = 1</span> ist die Realisierbarkeit eine waagerechte Linie: Oberhalb von <span class="m">v = k·u<sub>max</sub> − η</span> reicht die Vollbremsung nicht, um am Rand zu gleiten. Größeres <span class="m">k</span> schiebt die Linie nach oben und den Rand nach rechts; die Menge wird sicher, aber kleiner. Mit <span class="m">n = 2</span> liegt der Rand näher an der wahren Grenze, aber der Term <span class="m">n·d<sup>n−1</sup>·v</span> wächst mit dem Abstand, und die Realisierbarkeit kippt bei hoher Geschwindigkeit weit vor dem Hindernis. Die Konstante <span class="m">c</span> schiebt den Rand nach außen, ohne die Form zu ändern.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Lius Herleitung für das Einrad in Kürze</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Mit <span class="m">α</span> als Richtung zum Hindernis und <span class="m">θ</span> als Fahrtrichtung gilt</p>
+<span class="eq">ḋ = v·cos(α − θ)</span>
+<span class="eq">d̈ = a·cos(α − θ) + w·v·sin(α − θ) + v²·sin²(α − θ)/d</span>
+<p>Auf dem Rand <span class="m">φ = 0</span> gilt</p>
+<span class="eq">φ̇ = −n·d<sup>n−1</sup>·ḋ − k·d̈</span>
+<p>und die beste Stellgröße maximiert <span class="m">d̈</span>:</p>
+<span class="eq">max<sub>u</sub> d̈ = ā·|cos(α − θ)| + w̄·v·|sin(α − θ)| + v²·sin²(α − θ)/d</span>
+<p>Zwei Fälle: Ist <span class="m">d ≤ d<sub>min</sub> + c</span>, zeigt der Rand <span class="m">ḋ ≥ 0</span>, man entfernt sich bereits, und die Bedingung gilt von selbst. Ist <span class="m">d &gt; d<sub>min</sub> + c</span>, nähert man sich mit <span class="m">ḋ = v·cos(α − θ) &lt; 0</span>, und die Abschätzung mit <span class="m">v ≤ v̄</span> und <span class="m m-wrap">d<sup>n</sup> = c + d<sub>min</sub><sup>n</sup> − k·ḋ ≤ c + d<sub>min</sub><sup>n</sup> + k·v̄</span> liefert die Ungleichung von Folie 15. Der Faktor <span class="m">cos(α − θ)</span> kürzt sich, weil er in beiden Termen steht.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Synthese als Optimierungs- und Lernproblem<span class="oneline">Wenn keine Formel geht: Parameter des Index so wählen, dass die Menge groß und überall realisierbar ist, evolutionär, per Lernen, adversarial oder als SOS-Programm.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Für einen Arm mit sieben Gelenken oder ein gelerntes Dynamikmodell gibt es keine Herleitung wie beim Einrad. Liu formuliert die Synthese dann als Optimierung: Parametrisiere <span class="m">φ</span>, und wähle die Parameter so, dass im schlechtesten Zustand die Menge der sicheren Stellgrößen so groß wie möglich ist.</p>
+<span class="eq">max<sub>φ</sub> min<sub>x</sub> |U<sub>S</sub>(x) ∩ Ω|</span>
+<p>Das Volumen <span class="m">|U<sub>S</sub>(x) ∩ Ω|</span> ist ein Maß dafür, wie viel Spielraum der Regler im Zustand <span class="m">x</span> hat; ist es null, ist der Index dort nicht realisierbar. Die Größe der Menge <span class="m">{φ ≤ 0}</span> ist in dieser Fassung kein eigenes Ziel; in der Praxis (Vortrag „Scaling Robot Safety“) wird sie als zweites Kriterium verwendet, eigene Einordnung.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-003.webp" alt="Folie 3 der Vorlesung 5: Mindestanforderung U_S(x) ∩ Ω nichtleer für alle x, Formulierung als Minimax-Optimierung über die Parameter von φ" loading="lazy"><figcaption><b>Folie 3</b>: Die Synthese als Minimax: über die Parameter des Index maximieren, über die Zustände minimieren. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Evolutionär (CMA-ES)</h4><p>Ist das Modell Lipschitz-stetig, genügt es, die Realisierbarkeit auf einem endlichen Gitter zu prüfen. CMA-ES zieht Parameter aus einer Verteilung, behält die besten, passt die Verteilung an. Garantie ja, nur niedrige Dimension, viele Auswertungen.</p></div>
+          <div class="tile"><h4>Verstärkungslernen</h4><p>Index und Policy gemeinsam lernen: Die Policy maximiert Nutzen unter der Nebenbedingung <span class="m">φ(x′) ≤ max{φ(x) − η, 0}</span> in jedem Zustand, der Index minimiert die unvermeidbaren Verletzungen dieser Bedingung. Hohe Dimension, nur asymptotische Garantie.</p></div>
+          <div class="tile"><h4>Adversarial</h4><p>Ein Kritiker sucht Zustände, in denen die Bedingung verletzt ist; ein Lerner bessert den Index dort nach. Skaliert, aber ohne Garantie.</p></div>
+          <div class="tile"><h4>Summe von Quadraten (SOS)</h4><p>Für polynomiale Dynamik: Man zeigt, dass die Menge der verletzenden Zustände leer ist, indem man eine Zerlegung in Quadrate findet. Garantie, effizient, nur niedrige Dimension.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-024.webp" alt="Folie 24 der Vorlesung 5: Tabelle der Syntheseverfahren mit Garantien, Anwendbarkeit, Parametrisierung und Effizienz: regelbasiert, evolutionär, Constrained RL, adversarial, Summe von Quadraten" loading="lazy"><figcaption><b>Folie 24</b>: Lius Bilanz. Garantien geben nur Regel, Evolution und SOS; hohe Dimension schaffen nur Lernen und adversariale Optimierung. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Index-Synthese von Hand</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Dasselbe Fahrzeug, jetzt mit Blick auf die Parameterebene. Jede Zelle ist ein Paar <span class="m">(k, n)</span> des Index <span class="m">φ = d<sub>min</sub><sup>n</sup> − d<sup>n</sup> + k·v</span> (ohne <span class="m">c</span>). Für jedes Paar wird der Rand <span class="m">φ = 0</span> an 41 Stellen bis <span class="m">v̄</span> auf Realisierbarkeit mit <span class="m">η = 0,5</span> geprüft und die Größe der Menge <span class="m">{φ ≤ 0}</span> im Fenster <span class="m">d ≤ 12</span>, <span class="m">v ≤ v̄</span> gemessen. Grün heißt realisierbar, je dunkler, desto größer die Menge; rot heißt nicht realisierbar, je dunkler, desto mehr Randpunkte verletzen die Bedingung. Der Ring ist deine Wahl, der gefüllte Punkt die beste realisierbare Zelle. <b>Eigenes, vereinfachtes Modell</b>; Lius Zielgröße ist das Volumen von <span class="m">U<sub>S</sub> ∩ Ω</span>, hier ersetzt durch die Zahl der Randpunkte ohne zulässiges <span class="m">u</span>.</p>
+            <div class="lab" id="synth">
+              <div class="controls">
+                <label for="synth-k"><span class="m">k</span> = <output id="synth-k-out">1,00</output> <span class="m">s</span><input id="synth-k" type="range" min="0.1" max="3" step="0.05" value="1"></label>
+                <label for="synth-n">Potenz <span class="m">n</span> = <output id="synth-n-out">1,0</output><input id="synth-n" type="range" min="0.5" max="3" step="0.1" value="1"></label>
+                <label for="synth-umax"><span class="m">u<sub>max</sub></span> = <output id="synth-umax-out">4,0</output> m/s²<input id="synth-umax" type="range" min="1" max="10" step="0.5" value="4"></label>
+                <label for="synth-vbar">Höchstgeschwindigkeit <span class="m">v̄</span> = <output id="synth-vbar-out">4,0</output> m/s<input id="synth-vbar" type="range" min="1" max="6" step="0.5" value="4"></label>
+              </div>
+              <div class="fig"><svg id="synth-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Parameterebene k gegen n: grüne Zellen realisierbar mit Helligkeit nach Größe der sicheren Menge, rote Zellen nicht realisierbar, Ring für die aktuelle Wahl, Punkt für die beste Zelle"></svg></div>
+              <div class="readout"><div><b id="synth-area">0 %</b><span>Größe von <span class="m">{φ ≤ 0}</span> für deine Wahl, Anteil am Fenster</span></div><div><b id="synth-viol">0</b><span>Randpunkte ohne zulässiges <span class="m">u</span> (von 41)</span></div><div><b id="synth-best">–</b><span>beste realisierbare Zelle und ihre Menge</span></div></div>
+              <p id="synth-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Bei <span class="m">n = 1</span> ist Realisierbarkeit eine senkrechte Grenze <span class="m">k ≥ (v̄ + η)/u<sub>max</sub></span>, und die Menge schrumpft mit wachsendem <span class="m">k</span>; die beste Zelle liegt knapp rechts der Grenze. Größere Potenzen <span class="m">n</span> vergrößern die Menge, verlangen aber bei hohem <span class="m">v̄</span> mehr Stellgröße als da ist: Die grüne Zone wird nach oben hin schmal. Senkt man <span class="m">v̄</span>, wandert die beste Zelle zu größerem <span class="m">n</span>. Genau diesen Zielkonflikt löst CMA-ES oder ein SOS-Programm automatisch.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was die Optimierung findet: gelernte Menge gegen wahre Menge</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lius Folie zum Verstärkungslernen zeigt für einen Arm, was die Synthese leistet. Vor der Synthese enthält <span class="m">{φ₀ ≤ 0}</span> Zustände ohne zulässige Stellgröße (nicht realisierbar). Nach der Synthese ist <span class="m">{φ ≤ 0}</span> eine realisierbare Teilmenge, und sie liegt innerhalb der größten vorwärtsinvarianten Menge, die eine numerische Erreichbarkeitsrechnung liefert. Die gelernte Menge ist kleiner als die wahre: der Preis der Parametrisierung.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-014.webp" alt="Folie 14 der Vorlesung 5: Menge vor der Synthese (nicht realisierbar), nach der Synthese (realisierbare Teilmenge) und die wahre größte vorwärtsinvariante Menge aus einer numerischen Lösung, in drei Schnitten durch den Zustandsraum" loading="lazy"><figcaption><b>Folie 14</b>: Drei Mengen übereinander: Spezifikation, gelernter Index, wahre invariante Menge. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+            <p>Dass man überhaupt auf einem Gitter prüfen darf, liegt an der Lipschitz-Stetigkeit: Zwischen zwei Gitterpunkten kann sich <span class="m">φ̇</span> nur beschränkt ändern. CMA-ES findet so einen Index ohne unrealisierbare Zustände, wo der handentworfene noch welche hat.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-006.webp" alt="Folie 6 der Vorlesung 5: Verteilung unrealisierbarer Zustände im Konfigurationsraum eines ebenen Roboters für drei Indizes; der handentworfene hat rote Zonen, der per CMA-ES synthetisierte keine" loading="lazy"><figcaption><b>Folie 6</b>: Unrealisierbare Zustände im Konfigurationsraum: links die Spezifikation selbst, Mitte ein Index von Hand, rechts das Ergebnis der evolutionären Synthese. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Skalieren: vom Fahrzeug zum Humanoiden</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Im Vortrag „Scaling Robot Safety“ ordnet Liu die Verfahren nach Dimension: Beim mobilen Roboter reichen Regel und Formel, beim Arm braucht es Optimierung, beim Humanoiden und bei Basismodellen ist der Index nur noch aus Daten zu gewinnen. Zwei Dinge wachsen mit der Dimension: Die Spezifikation versteckt mehr (welche Körperteile dürfen sich wie nahe kommen?), und die Wertfunktion wird schwerer zu berechnen.</p>
+            <p>Lius Antwort ist ein Wechsel des Paradigmas: nicht mehr aus ersten Prinzipien lösen, sondern den Sicherheitswert aus vielen Trajektorien schürfen. Geometrisch heißt das: überwachtes Lernen mit Vorzeichen-Abgleich zwischen <span class="m">φ</span> und dem Maximum von <span class="m">φ₀</span> entlang der Bahn. Analytisch heißt das: Bellman-Rekursion <span class="m">φ(x<sub>k</sub>) = max{φ₀(x<sub>k</sub>), φ(x<sub>k+1</sub>)}</span> aus Daten. Beides verliert die Garantie, die Regel, Evolution und SOS hatten; der Vortrag fordert deshalb eine nachträgliche Verifikation des gelernten Index (Lektion 9).</p>
+            <p><b>Für den Humanoiden</b> zeigt der Vortrag eine Sicherheitsüberwachung, bei der der gelernte Wert <span class="m">φ</span> neben der Spezifikation <span class="m">φ₀</span> läuft: <span class="m">φ</span> schlägt früher an, weil er die Dynamik kennt. Das ist Lektion 11.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">SOS: Realisierbarkeit beweisen, indem man eine Menge leer zeigt</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Lius Beispiel: ein Arm mit einem Gelenk, Länge 1, Wand bei <span class="m">cos θ = 0,5</span>; Zustand <span class="m">[θ, θ̇]</span>, <span class="m">|θ̇| ≤ 1</span>, Stellgröße <span class="m">u = θ̈</span>, <span class="m">|u| ≤ 1</span>.</p>
+<span class="eq">φ₀ = cos θ − 0,5 ≤ 0</span>
+<span class="eq">φ = cos θ − 0,5 − k·sin θ·θ̇</span>
+<span class="eq">min<sub>u</sub> φ̇ = −sin θ·θ̇ − k·cos θ·θ̇² − k·sin θ</span>
+<p>Nicht realisierbar ist der Index, wenn es einen Zustand auf dem Rand gibt, in dem diese Ableitung nicht negativ ist. Mit <span class="m">x₁ = sin θ</span>, <span class="m">x₂ = cos θ</span>, <span class="m">x₃ = θ̇</span> sind alle Bedingungen Polynome: <span class="m m-wrap">f₁ = −x₁·x₃ − k·x₂·x₃² − k·x₁ ≥ 0</span> (Verletzung), <span class="m">0 ≤ x₁ ≤ 1</span>, <span class="m">1 − x₃² ≥ 0</span>, <span class="m">h₁ = x₂ − 0,5 − k·x₁·x₃ = 0</span> (Rand), <span class="m">h₂ = x₁² + x₂² − 1 = 0</span>. Die Menge ist leer, wenn es Summen von Quadraten <span class="m">p₀</span>, …, <span class="m">p₄</span> und Polynome <span class="m">q₁</span>, <span class="m">q₂</span> gibt mit</p>
+<span class="eq">p₀ + p₁f₁ + p₂f₂ + p₃f₃ + p₄f₄ + q₁h₁ + q₂h₂ + 1 = 0</span>
+<p>Denn wäre ein Zustand in der Menge, wäre die linke Seite dort mindestens 1. Nach <span class="m">k</span> und den Multiplikatoren löst ein semidefinites Programm. Das Verfahren braucht polynomiale Dynamik, und es ist das einzige in Lius Tabelle, das Garantie und Effizienz verbindet.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu24-l5/folie-019.webp" alt="Folie 19 der Vorlesung 5: Arm mit einem Gelenk vor einer Wand, Zustand θ und θ-Punkt mit Grenzen, Spezifikation cos θ − 0,5 ≤ 0, Index mit Term k·sin θ·θ-Punkt und seine minimale Ableitung" loading="lazy"><figcaption><b>Folie 19</b>: Das SOS-Beispiel: Spezifikation, Index und die beste Ableitung, die es zu widerlegen gilt. <span class="src">Quelle: Liu, 16-883 L5 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Lyapunov gegen Barriere<span class="oneline">Stabilität eines Punktes gegen Invarianz einer Menge: dieselbe Energie-Idee, verschiedene Forderungen, und ein QP, das beides verbindet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lius Vorlesung zu Lyapunov-Methoden beginnt mit einem Bild: Eine Kugel in einer Schale hat beschränkte Energie; kann sie nur Energie abgeben, landet sie am tiefsten Punkt. Eine <b>Lyapunov-Funktion</b> <span class="en">(Lyapunov function)</span> <span class="m">V</span> ist eine solche Energie für ein Gleichgewicht im Ursprung:</p>
+<span class="eq">V(0) = 0, V(x) ≥ α(‖x‖) (positiv definit), V̇(x) ≤ −γ(‖x‖) (negativ definit), V → ∞ für ‖x‖ → ∞</span>
+<p>mit Klasse-K-Funktionen <span class="m">α</span>, <span class="m">γ</span> (positiv, stetig, wachsend, null im Ursprung). Dann ist der Ursprung global asymptotisch stabil. Lässt man die dritte Bedingung zu <span class="m">V̇ ≤ 0</span> weg, kommt das System nicht mehr zurück; lässt man die letzte weg, kann es nach unendlich laufen.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu714-l24/folie-006.webp" alt="Folie 6 der Vorlesung 24 von 16-714: Lyapunovs zweite Methode mit vier Bedingungen an V, Klasse-K-Funktionen und der Schlussfolgerung globale asymptotische Stabilität" loading="lazy"><figcaption><b>Folie 6</b>: Die vier Bedingungen an eine Lyapunov-Funktion und was eine Klasse-K-Funktion ist. <span class="src">Quelle: Liu, 16-714 L24 (2024).</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Frage</th><th>Lyapunov-Funktion <span class="m">V</span></th><th>Sicherheitsindex <span class="m">φ</span> (Barriere)</th></tr></thead>
+          <tbody>
+            <tr><td><b>Was wird bewiesen?</b></td><td>Stabilität eines Gleichgewichts: Jede Bahn läuft zum Ursprung</td><td>Invarianz einer Menge: Keine Bahn verlässt <span class="m">{φ ≤ 0}</span></td></tr>
+            <tr><td><b>Wo muss die Energie sinken?</b></td><td>Überall außer im Ursprung</td><td>Nur auf dem Rand <span class="m">φ = 0</span> (und außerhalb, für die Rückkehr)</td></tr>
+            <tr><td><b>Was darf innen passieren?</b></td><td>Nichts: <span class="m">V</span> steigt nie</td><td>Alles: <span class="m">φ</span> darf steigen und fallen</td></tr>
+            <tr><td><b>Vorzeichen</b></td><td><span class="m">V ≥ 0</span>, null im Ziel</td><td><span class="m">φ ≤ 0</span> innen, positiv verletzt (Liu); bei Bajcsy und Fisac <span class="m">h = −φ ≥ 0</span></td></tr>
+            <tr><td><b>Regler daraus</b></td><td>Control-Lyapunov-Funktion: wähle <span class="m">u</span> mit <span class="m">L<sub>f</sub>·V + L<sub>g</sub>·V·u ≤ −γ</span></td><td>Menge sicherer Stellgrößen: <span class="m">L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η(φ)</span></td></tr>
+          </tbody>
+        </table></div>
+        <p>Hsu, Hu und Fisac warnen davor, beides zu verwechseln: Ein System kann sicher, aber instabil sein (es bleibt in der Menge, ohne zur Ruhe zu kommen) oder stabil, aber unsicher (es läuft zum Ziel, aber durch die Fehlermenge). Nur wenn der Einzugsbereich eines stabilen Gleichgewichts die Fehlermenge nicht schneidet, ist er zugleich eine sichere Menge. Deshalb nutzt man Lyapunov-Werkzeuge oft, um hinreichende Bedingungen für Sicherheit zu bauen; der Index ist die Verallgemeinerung von einem Punkt auf eine Menge.</p>
+        <details>
+          <summary><span class="ttl">Control-Lyapunov-Funktion und das CLF-CBF-QP</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für <span class="m">ẋ = f(x) + g(x)·u</span> mit <span class="m">f(0) = 0</span> wählt Liu ein positiv definites <span class="m">V</span> und fordert vom Regler</p>
+<span class="eq">V̇ = L<sub>f</sub>V + L<sub>g</sub>V·u ≤ −γ(‖x‖)</span>
+<p>Das ist dieselbe Form wie <span class="m">U<sub>S</sub>(x)</span>, nur mit anderem Ziel. Beide Ungleichungen sind linear in <span class="m">u</span>, also lassen sie sich in ein quadratisches Programm stecken:</p>
+<span class="eq">min<sub>u, δ</sub> ‖u − u<sup>r</sup>‖² + p·δ²</span>
+<span class="eq">mit L<sub>f</sub>V + L<sub>g</sub>V·u ≤ −γ(‖x‖) + δ (Stabilität, weich)</span>
+<span class="eq">und L<sub>f</sub>φ + L<sub>g</sub>φ·u ≤ −η(φ) (Sicherheit, hart)</span>
+<p>Die Schlupfvariable <span class="m">δ</span> erlaubt, die Stabilitätsforderung zu verletzen, wenn beide Bedingungen sich widersprechen; die Sicherheitsforderung bleibt hart. So steht es in der Literatur zu CBF-QPs, auf die Hsu, Hu und Fisac verweisen (Ames et al.); eigene Zusammenfassung. Lius Einrad-Beispiel zeigt die Lyapunov-Seite:</p>
+<span class="eq">V = (p<sub>x</sub>² + p<sub>y</sub>² + v²)/2</span>
+<span class="eq">v̇ = −p<sub>x</sub>·cos θ − p<sub>y</sub>·sin θ − k<sub>v</sub>·v ergibt V̇ = −k<sub>v</sub>·v²</span>
+<p>Das ist nur negativ semidefinit, trotzdem kommt das Einrad an, weil es bei <span class="m">v = 0</span> nicht stehen bleiben kann, solange es nicht im Ziel ist.</p>
+            <figure class="slide"><img src="bilder/folien/teil2/liu714-l24/folie-032.webp" alt="Folie 32 der Vorlesung 24 von 16-714: Reglersynthese mit Lyapunov-Stabilität, positiv definites V wählen und ein Regelgesetz, sodass V-Punkt gleich L_f V plus L_g V mal u kleiner gleich minus γ ist" loading="lazy"><figcaption><b>Folie 32</b>: Die Control-Lyapunov-Funktion: dieselbe Lie-Ableitungs-Form wie bei <span class="m">U<sub>S</sub>(x)</span>, nur mit Stabilität als Ziel. <span class="src">Quelle: Liu, 16-714 L24 (2024).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Lyapunov-Energie und Index am Pendel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Doppelintegrator <span class="m">θ̈ = u</span> aus Lektion 2 mit dem PD-Regler <span class="m">u = −θ − θ̇</span> zum Ursprung. Die Energie <span class="m">V = (θ² + θ̇²)/2</span> ist eine Lyapunov-Funktion dieses Reglers:</p>
+<span class="eq">V̇ = θθ̇ + θ̇·(−θ − θ̇) = −θ̇² ≤ 0</span>
+<p>Der Index <span class="m">φ = θ² − (π/2)² + k·θ·θ̇</span> schützt die Grenze <span class="m">|θ| ≤ π/2</span>; mit Filter greift bei <span class="m">φ ≥ 0</span> das Regelgesetz <span class="m">φ̇ = −η (η = 0,5)</span>, begrenzt auf <span class="m">|u| ≤ u<sub>max</sub></span>. Die Ellipsen sind Höhenlinien von <span class="m">V</span>, die blauen Kurven der Rand <span class="m">φ = 0</span>. Die Bahn startet bei <span class="m">θ = 0</span>. <b>Eigenes, vereinfachtes Modell</b>, Euler-Schritte von 0,01 s über 12 s.</p>
+            <div class="lab" id="lyap">
+              <label class="toggle" for="lyap-filter"><input type="checkbox" id="lyap-filter"> Sicherheitsfilter mit Index zuschalten</label>
+              <div class="controls">
+                <label for="lyap-w0">Startgeschwindigkeit <span class="m">θ̇₀</span> = <output id="lyap-w0-out">2,5</output> rad/<span class="m">s</span><input id="lyap-w0" type="range" min="0" max="4" step="0.1" value="2.5"></label>
+                <label for="lyap-k"><span class="m">k</span> im Index = <output id="lyap-k-out">0,50</output><input id="lyap-k" type="range" min="0.1" max="2" step="0.05" value="0.5"></label>
+                <label for="lyap-umax"><span class="m">u<sub>max</sub></span> = <output id="lyap-umax-out">4,0</output> rad/<span class="m">s²</span><input id="lyap-umax" type="range" min="1" max="10" step="0.5" value="4"></label>
+              </div>
+              <div class="fig"><svg id="lyap-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Phasenebene des Pendels mit Höhenlinien der Lyapunov-Energie, unsicheren Streifen, Indexrand und simulierter Bahn"></svg></div>
+              <div class="readout"><div><b id="lyap-v">0 → 0</b><span><span class="m">V</span> am Start und am Ende</span></div><div><b id="lyap-vup">0</b><span>Schritte, in denen <span class="m">V</span> steigt</span></div><div><b id="lyap-phiup">0</b><span>Schritte mit <span class="m">φ &lt; 0</span>, in denen <span class="m">φ</span> steigt</span></div><div><b id="lyap-max">0</b><span>größter Winkel <span class="m">|θ|</span> in rad (Grenze 1,571)</span></div></div>
+              <p id="lyap-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ohne Filter sinkt <span class="m">V</span> in jedem Schritt, die Bahn spiralt zum Ursprung, und bei großer Startgeschwindigkeit durchquert sie trotzdem den unsicheren Streifen: stabil, aber nicht sicher. Der Index steigt dabei im Inneren über viele Schritte, was ihm erlaubt ist. Mit Filter bleibt <span class="m">|θ|</span> unter <span class="m">π/2</span>; dafür steigt <span class="m">V</span> in den Schritten, in denen der Filter eingreift: sicher, aber die Stabilitätsgarantie des PD-Reglers ist in diesen Schritten aufgehoben. Der Rand <span class="m">φ = 0</span> ist blau, wo die Stellgröße die Vorgabe <span class="m">φ̇ = −η</span> schafft, und rot gestrichelt, wo <span class="m">u<sub>max</sub></span> dafür nicht reicht; dort fällt mit dem Filter auch der Rand.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Die Wertfunktion als Alternative<span class="oneline">Bajcsy: die größte kontroll-invariante Menge und der Regler aus einer Rechnung, und der Preis der Dimension.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der zweite Weg umgeht die Parametrisierung ganz. Bajcsy berechnet die Wertfunktion <span class="m">V(x, t)</span> der Hamilton-Jacobi-Erreichbarkeit (Lektion 2, Abschnitt 6) und liest daraus beides ab: Die unsichere Menge ist die Nullunterniveaumenge <span class="m">{x : V(x, t) &lt; 0}</span>, und der sicherste Regler ist der, der <span class="m">V</span> am schnellsten wachsen lässt:</p>
+<span class="eq">u<sup>safe</sup>(x, t) = argmax<sub>u∈U</sub> (∂V/∂x)·f(x, u) (stetig)</span>
+<span class="eq">u<sup>safe</sup>(x<sub>t</sub>) = argmax<sub>u∈U</sub> V<sub>t+1</sub>(f(x<sub>t</sub>, u)) (diskret)</span>
+<p>Der Filter schaltet: nominal, wenn <span class="m">V &gt; 0</span>, sonst <span class="m">u<sup>safe</sup></span>. Stellgrenzen stecken im <span class="m">arg max</span> über <span class="m">U</span>, Realisierbarkeit ist kein eigenes Problem mehr: Die Menge ist per Konstruktion genau die, in der ein erlaubtes <span class="m">u</span> existiert, und sie ist die <b>größte</b> solche Menge.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/bajcsy-l34/folie-009.webp" alt="Notizseite 9 der Vorlesung 3/4 von Bajcsy: unsichere Menge als Nullunterniveaumenge von V, sicherster Regler als argmax über u von ∂V/∂x mal f in stetiger und von V_{t+1} in diskreter Zeit, Filter schaltet zwischen nominal und sicher" loading="lazy"><figcaption><b>Notizseite 9</b>: Aus der Wertfunktion folgen Überwachung (Vorzeichen von <span class="m">V</span>) und Regler <span class="m">(arg max)</span> ohne weiteren Entwurf. <span class="src">Quelle: Bajcsy, 16-886 L3/4.</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Index (Liu)</h4><p>Struktur vorgeben, Parameter suchen, Realisierbarkeit nachweisen. Menge meist kleiner als die größte. Skaliert über Lernen in hohe Dimension, dann ohne Garantie.</p></div>
+          <div class="tile"><h4>Wertfunktion (Bajcsy, Fisac)</h4><p>Dynamische Programmierung auf dem Gitter. Menge ist die größte, Regler inklusive, Störungen als Gegenspieler (Lektion 5). Gitter exponentiell in der Dimension, nach Hsu, Hu und Fisac praktisch bis etwa sechs Zustandsgrößen.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Die Wertfunktion ist selbst eine Barrierefunktion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac verbinden beide Wege: Ist die Wertfunktion <span class="m">V</span> stetig differenzierbar, erfüllt sie die CBF-Bedingung <span class="m">sup<sub>u</sub> ∇V·f ≥ −α(V)</span> für die größte Menge <span class="m">Ω*</span> und kann statt eines Umschaltfilters in einem glatten CBF-QP stehen. Umgekehrt fehlt CBFs ein allgemeines Konstruktionsverfahren; analytischer Entwurf, SOS und Lernen aus Demonstrationen funktionieren nur für eingeschränkte Systemklassen. Der Artikel nennt als laufende Forschung: HJ-Werte als CBF (Choi et al.), Nachjustieren von CBF-Kandidaten online, und lokale Näherungen von <span class="m">V</span> per differentieller dynamischer Programmierung zur Laufzeit.</p>
+            <p><b>Eigene Einordnung:</b> Lius Parametrisierung <span class="m">c + d<sub>min</sub><sup>n</sup> − d<sup>n</sup> − k·ḋ</span> ist der Versuch, die Nullniveaumenge von <span class="m">V</span> mit drei Zahlen nachzuzeichnen. Für das Fahrzeug gelingt das exakt (n = 2, passendes <span class="m">k</span> trifft die Parabel <span class="m">d = v²/(2a)</span>); für den Arm nur näherungsweise, Folie 14 oben.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Diskrete Zeit und Abtastung<span class="oneline">Der Regler entscheidet alle Δt: zwei Wege, die Bedingung umzuschreiben, und was zwischen zwei Entscheidungen passiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Bedingungen oben stehen in stetiger Zeit. Ein Rechner entscheidet aber alle <span class="m">Δt</span>. Liu nennt zwei Umsetzungen. <b>Indirekt:</b> die Ableitung durch den Differenzenquotienten ersetzen und die stetige Bedingung weiterverwenden:</p>
+<span class="eq">φ̇ ≈ (φ(x<sub>k+1</sub>) − φ(x<sub>k</sub>))/Δt ≤ −η</span>
+<p><b>Direkt:</b> den nächsten Index fordern, mit Konvergenz als Abnahme um mindestens <span class="m">ηΔt</span> pro Schritt:</p>
+<span class="eq">φ(x<sub>k+1</sub>) ≤ max{0, φ(x<sub>k</sub>) − ηΔt}</span>
+<ul><li><span class="m">φ(x<sub>k</sub>) = 0,3</span>, <span class="m">η = 0,5</span>, <span class="m">Δt = 0,1</span> <span class="m">s</span>: nächster Index höchstens 0,25.</li><li><span class="m">φ(x<sub>k</sub>) = 0,03</span>: <span class="m">0,03 − 0,05 &lt; 0</span>, also nächster Index höchstens 0. Man ist im nächsten Schritt drin.</li></ul>
+<p>Der Unterschied: Die indirekte Fassung erlaubt in einem Schritt mehr, wenn man schon tief innen ist, die direkte verlangt nie mehr, als die Menge zu halten. Lius Vorlesung 5 setzt die direkte Fassung als Definition der Menge sicherer Stellgrößen in diskreter Zeit und nennt die Forderung, dass sie nie leer ist, <b>persistente Realisierbarkeit</b> <span class="en">(persistent feasibility)</span>.</p>
+        <figure class="slide"><img src="bilder/folien/teil2/liu24-l4/folie-032.webp" alt="Folie 32 der Vorlesung 4: Umsetzung in diskreter Zeit, indirekt über den Differenzenquotienten, direkt über φ(x_{k+1}) ≤ 0 und für Konvergenz φ(x_{k+1}) ≤ max{0, φ(x_k) − η·dt}" loading="lazy"><figcaption><b>Folie 32</b>: Indirekt gegen direkt. Die Frage am Ende ist ernst gemeint: Beide Fassungen sind nicht gleichwertig. <span class="src">Quelle: Liu, 16-883 L4 (2024).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Zwischen zwei Abtastungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Hsu, Hu und Fisac schreiben ihren ganzen Rahmen in diskreter Zeit und warnen in einer Fußnote: Ein Zertifikat für die Abtastzeitpunkte sagt nichts über die Zeit dazwischen; die Übertragung ist Gegenstand der Theorie abgetasteter Systeme (Mitchell et al. 2013). Am Fahrzeug sieht man, worum es geht:</p>
+<ul><li>Zustand auf dem Rand, <span class="m">v = 3</span> m/s, nominal <span class="m">u = +1</span> m/s² (beschleunigen), <span class="m">k = 1</span>, <span class="m">Δt = 0,1</span> <span class="m">s</span>.</li><li>Bis zur nächsten Entscheidung steigt der Index um <span class="m m-wrap">(v + k·u)·Δt = (3 + 1)·0,1 = 0,4</span>.</li></ul>
+<p>Prüft der Regler erst, wenn <span class="m">φ ≥ 0</span> ist, ist er beim nächsten Mal schon bei 0,4. Das Labor in Lektion 2 hat deshalb einen Schritt vorausgeschaut: Es wendet den Filter an, wenn der <b>nominale</b> Befehl den Index im nächsten Schritt über null brächte. Das ist die direkte Fassung von oben, angewendet auf den Vorschlag statt auf den Zustand. Zwischen den Abtastungen hilft nur ein Puffer: <span class="m">φ₀*</span> eine Spur konservativer wählen als <span class="m">φ₀</span>, so wie die Konstante <span class="m">c</span> es tut.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Nur Invarianz, nicht Konvergenz</b><p>Lius Herleitung am Einrad zeigt Realisierbarkeit nur auf dem Rand mit <span class="m">η(0) = 0</span>. Ob die Vorgabe <span class="m">φ̇ ≤ −η</span> außerhalb der Menge realisierbar ist, bleibt offen; das Labor nimmt <span class="m">η</span> auch am Rand an und ist deshalb strenger als die Folie.</p></div>
+    <div class="note limit"><b class="h">Gitter und Fenster</b><p>Evolutionäre Synthese prüft auf einem endlichen Gitter und beruft sich auf Lipschitz-Stetigkeit. Die Labore prüfen nur ein Fenster bis <span class="m">d = 12</span> und <span class="m">v = 6</span>. Außerhalb des Fensters ist nichts gezeigt; beim Index mit <span class="m">n &gt; 1</span> kippt die Realisierbarkeit gerade dort.</p></div>
+    <div class="note limit"><b class="h">Garantie oder Dimension, nicht beides</b><p>Lius Tabelle ist eindeutig: Regel, Evolution und SOS garantieren und bleiben niedrigdimensional; Verstärkungslernen und adversariale Optimierung skalieren und garantieren nicht oder nur asymptotisch. Für den Humanoiden bleibt der gelernte Index ohne Beweis, bis Lektion 9 ihn nachträglich verifiziert.</p></div>
+    <div class="note limit"><b class="h">Konservativ gegen die Wertfunktion</b><p>Jede Parametrisierung ist höchstens so groß wie die größte kontroll-invariante Menge, meist deutlich kleiner (Folie 14 in Abschnitt 4). Die Wertfunktion wäre exakt, kostet aber ein Gitter, das nach Hsu, Hu und Fisac ab etwa sechs Zustandsgrößen nicht mehr zu berechnen ist.</p></div>
+    <div class="note limit"><b class="h">Ohne Störung und ohne Mensch</b><p>Alle Rechnungen dieser Lektion nehmen ein exaktes Modell an. Lius Folie 25 der Vorlesung 5 deutet die robuste Fassung an: <span class="m">U<sub>S</sub>(x)</span> muss für alle Störungen <span class="m">w ∈ W</span> nichtleer sein. Das ist Lektion 5.</p></div>
+    <div class="note limit"><b class="h">Zwischen den Abtastungen</b><p>Diskrete Zertifikate gelten an den Abtastpunkten. Für die Zeit dazwischen gibt es nur Puffer oder die Theorie abgetasteter Systeme; keine der Quellen rechnet sie hier vor.</p></div>
+    <div class="note limit"><b class="h">Deadlock und Stabilität des Gesamtsystems</b><p>Liu nennt als offene Fragen: Nominaler und sicherer Regler können sich gegenseitig blockieren, und ob das zusammengesetzte System stabil bleibt, ist nicht automatisch gezeigt. Das CLF-CBF-QP macht die Stabilität weich, es beweist sie nicht.</p></div>
+  </section>
+
+  <section id="vergleich" class="stack">
+    <h2>Vergleich der Quellen</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>Liu (CMU 16-883 L4/L5, 16-714 L24, Vortrag)</th><th>Bajcsy (CMU 16-886 L3/4)</th><th>Hsu, Hu, Fisac (Übersichtsartikel)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ausgangspunkt</b></td><td>Spezifikation <span class="m">φ₀ ≤ 0</span>, Modell, Stellgrenzen <span class="m">Ω</span></td><td>Fehlermenge <span class="m">F</span> als Nullunterniveaumenge von ℓ, Dynamik, Stellgrenzen <span class="m">U</span></td><td>Fehlermenge <span class="m">F</span>, Dynamik mit Störung <span class="m">d ∈ D</span>, diskrete Zeit</td></tr>
+        <tr><td><b>Wie die Menge entsteht</b></td><td>Index parametrisieren (relativer Grad, Wurzelbedingung), Parameter per Formel, CMA-ES, RL, adversarial oder SOS</td><td>Dynamische Programmierung auf dem Gitter: Minimum über ℓ, Maximum über <span class="m">u</span> (Lektion 2); Menge ist Komplement des BRT</td><td>Isaacs-Gleichung mit Störung liefert <span class="m">Ω*</span>; CBFs als kleinere Mengen ohne allgemeines Konstruktionsverfahren</td></tr>
+        <tr><td><b>Regler daraus</b></td><td>Projektion auf <span class="m">U<sub>S</sub>(x)</span> (hierarchisch) oder gemeinsames Lernen (integriert)</td><td><span class="m">arg max<sub>u</sub></span> der Wertänderung, Umschaltfilter bei <span class="m">V ≈ 0</span></td><td>Umschaltfilter aus <span class="m">V</span>, glatter CBF-QP, oder rollout-basiert mit Rückfall-Policy</td></tr>
+        <tr><td><b>Stellgrenzen</b></td><td>Eigene Bedingung: <span class="m">U<sub>S</sub>(x) ∩ Ω</span> ≠ ∅, nachzuweisen</td><td>Im <span class="m">arg max</span> über <span class="m">U</span> enthalten, automatisch respektiert</td><td>In <span class="m">U</span> enthalten; bei CBFs nur, wenn der QP mit Grenzen lösbar bleibt</td></tr>
+        <tr><td><b>Garantie</b></td><td>Ja bei Regel, Evolution, SOS; sonst nein oder asymptotisch</td><td>Ja, gültig und maximal, bis auf Gitterfehler</td><td>Ja für <span class="m">Ω*</span>; für gelernte Näherungen nur mit Laufzeitzertifikat</td></tr>
+        <tr><td><b>Skalierung</b></td><td>Hohe Dimension nur per Lernen, dann Verifikation nötig</td><td>Gitter exponentiell; Zerlegung und Lernen als Auswege</td><td>Etwa sechs Zustandsgrößen; Näherungen per RL, überwachtem Lernen, ILQ, SOS</td></tr>
+        <tr><td><b>Offen laut Quelle</b></td><td>Deadlock, Stabilität des Gesamtsystems, Bewertung in interaktiven Umgebungen</td><td>Gültige, nicht konservative Menge für allgemeine Systeme bleibt schwer</td><td>CBF-Synthese ist Forschungsfrage; Zittern am Rand bei Umschaltfiltern</td></tr>
+      </tbody>
+    </table></div>
+    <p class="en">Gelesen: Lius Folien zu Vorlesung 4 und 5 (2024) vollständig und Vorlesung 24 von 16-714 bis zur Control-Lyapunov-Funktion (Formeln aus den gerenderten Folienbildern abgelesen, weil der Textlayer sie verstümmelt); die Vortragsfolien „Scaling Robot Safety“; Bajcsys Notizen zu Vorlesung 3/4; der Artikel von Hsu, Hu und Fisac, Abschnitte 2, 3.1 bis 3.3 und 4.1. Kein Transkript, weil der Abruf gesperrt war.</p>
+  </section>
+
+  <section id="bruecke" class="stack">
+    <h2>Brücke zu Teil I</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Begriff aus dieser Lektion</th><th>Gegenstück in Teil I</th><th>Was die Verbindung bringt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Nicht realisierbarer Zustand</b> (U_S(x) leer)</td><td>Kapitel 7: Fehlerwahrscheinlichkeit schätzen, Importance Sampling (folgt)</td><td>Wie selten versagt der Regler? Die roten Zellen im Labor sind selten und liegen am Rand; genau dafür zieht Teil I gezielt Stichproben statt gleichverteilt</td></tr>
+        <tr><td><b>Eingriff am Rand</b> <span class="m">φ = 0</span></td><td>Kapitel 6: Fehlerverteilung, Stichproben aus allen Fehlern, MCMC (folgt)</td><td>Wie oft greift der Regler ein, und von welchen Startzuständen aus? Die Verteilung der Eingriffe ist eine Fehlerverteilung mit weichem Fehlerbegriff</td></tr>
+        <tr><td><b>Sichere Menge <span class="m">{φ ≤ 0}</span></b> als Behauptung</td><td>Kapitel 8 und 9: Erreichbarkeit linear und nichtlinear (folgt)</td><td>Teil I schiebt die Menge durch die Dynamik und prüft, ob sie <span class="m">X<sub>S</sub></span> verlässt: die Invarianz von außen geprüft, statt über <span class="m">φ̇</span> bewiesen</td></tr>
+        <tr><td><b>Gelernter Index</b> ohne Garantie</td><td>Kapitel 9: Überapproximation für neuronale Netze (folgt)</td><td>Lius Forderung nach nachträglicher Verifikation ist genau die Erreichbarkeitsanalyse eines Netzes; Lektion 9 greift das auf</td></tr>
+        <tr><td><b>Abtastung</b> <span class="m">Δt</span></td><td>Kapitel 2: Übergangsmodell <span class="m">T(s′ | s, a)</span> in diskreter Zeit</td><td>Teil I modelliert von vornherein in Schritten; die Lücke zwischen den Schritten ist dort kein Thema, hier schon</td></tr>
+        <tr><td><b>Am Humanoiden</b></td><td>Kapitel 6 und 7 als Messinstrument</td><td>Drehmomentgrenzen pro Gelenk sind <span class="m">Ω</span>; ob <span class="m">U<sub>S</sub>(x)</span> in der Nähe von Singularitäten leer wird, misst man mit Stichproben über Konfigurationen, bevor man es beweisen kann (eigene Einordnung)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Realisierbarkeitskarte für einen Arm</b><p>Das Labor zeichnet die Karte für zwei Zustandsgrößen. Für einen Arm mit sieben Gelenken ist die Karte 14-dimensional. Welche Schnitte (Abstand zur Wand gegen Annäherungsgeschwindigkeit, bei fester Konfiguration) genügen, um zu sehen, wo <span class="m">U<sub>S</sub>(x)</span> leer wird, und wie hängt das von der Nähe zu Jacobi-Singularitäten ab?</p></div>
+    <div class="note idea"><b class="h">Synthese mit Prüfbudget</b><p>Lius Tabelle trennt Garantie und Dimension. Ein Mittelweg: Index per Lernen synthetisieren, dann mit einem festen Budget an Stichproben (Kapitel 7) eine obere Schranke für den Anteil nicht realisierbarer Zustände angeben. Wie viele Stichproben braucht eine Schranke von 10^(−4) bei 14 Zustandsgrößen?</p></div>
+    <div class="note idea"><b class="h">Wertfunktion als Lehrer für Parameter</b><p>Für kleine Systeme ist die HJ-Menge berechenbar. Man könnte <span class="m">c</span>, <span class="m">n</span>, <span class="m">k</span> so fitten, dass <span class="m">{φ ≤ 0}</span> die HJ-Menge von innen bestmöglich füllt, und dann prüfen, ob die gefittete Formel auf das große System übertragbar bleibt, wo kein Gitter mehr geht.</p></div>
+    <div class="note idea"><b class="h">Abtastpuffer messen statt raten</b><p>Zwischen zwei Abtastungen kann der Index um <span class="m">(v + k·u)·Δt</span> steigen. Welcher Puffer <span class="m">c</span> deckt das für die Geschwindigkeiten und Takte eines Humanoiden ab, und wie viel Menge kostet er? Das ist eine Rechnung mit Zahlen aus der echten Regelschleife.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Relativer Grad und Wurzeln (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Wagen auf einer Schiene mit Position <span class="m">p</span>, Geschwindigkeit <span class="m">v</span>, Stellgröße Beschleunigung <span class="m">u = v̇</span>. Spezifikation: <span class="m">p ≤ 2</span>, also <span class="m">φ₀ = p − 2</span>. (1) Bestimme den relativen Grad. (2) Schreibe den Index nach der Entwurfsregel mit einem Koeffizienten <span class="m">k₁</span> und prüfe die Wurzelbedingung. (3) Ein Kollege schlägt für eine ruckgeregelte Variante <span class="m">(u = v̈)</span> die Koeffizienten <span class="m">k₁ = 2</span>, <span class="m">k₂ = 2</span> vor. Erlaubt?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+<p>(1) Mit <span class="m">φ̇₀ = v</span> ohne <span class="m">u</span> und <span class="m">φ̈₀ = u</span> ist der relative Grad 2. (2) Der Index ist <span class="m">φ = p − 2 + k₁·v</span>; die Wurzel von <span class="m">1 + k₁·s</span> ist −<span class="m">1/k₁ &lt; 0</span> für jedes <span class="m">k₁ &gt; 0</span>. <span class="m">(3) 1 + 2s + 2s²</span>: Diskriminante <span class="m">4 − 8 &lt; 0</span>, komplexe Wurzeln, nicht erlaubt; <span class="m">k₁ = 3</span>, <span class="m">k₂ = 2</span> ginge.</p>
+        <pre>import numpy as np
+for k1, k2 in [(2, 2), (3, 2), (2, 1)]:
+    r = np.roots([k2, k1, 1])          # k2 s^2 + k1 s + 1
+    ok = np.all(np.isreal(r)) and np.all(r.real &lt; 0)
+    print(k1, k2, r, "erlaubt" if ok else "nicht erlaubt")</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Realisierbarkeit am Pendel messen (45 Minuten, Python)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Nimm den Index <span class="m">φ = θ² − (π/2)² + kθθ̇</span> aus Lektion 2 mit <span class="m">u = θ̈</span>, <span class="m">|u| ≤ u<sub>max</sub></span>. (1) Berechne auf einem Gitter über <span class="m">θ ∈ [0, π/2]</span>, <span class="m">θ̇ ∈ [0, 3]</span> für jeden Randzustand <span class="m">(φ = 0)</span> die nötige Stellgröße <span class="m">u = (−η − 2θθ̇ − kθ̇²)/(kθ)</span> und markiere, wo <span class="m">|u| &gt; u<sub>max</sub></span>. (2) Zeichne für <span class="m">k ∈ {0,3; 0,5; 1; 2}</span> den Anteil nicht realisierbarer Randpunkte. (3) Welches <span class="m">k</span> macht den Rand bis <span class="m">θ̇ = 3</span> realisierbar bei <span class="m">u<sub>max</sub> = 4</span>? Vergleiche mit dem Labor in Abschnitt 3.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Auf dem Rand ist <span class="m">θ̇ = ((π/2)² − θ²)/(kθ)</span>. Nahe <span class="m">θ = 0</span> wird <span class="m">θ̇</span> groß und die nötige Stellgröße ebenfalls; der Rand bleibt dort für kein <span class="m">k</span> realisierbar, aber diese Zustände liegen jenseits von <span class="m">θ̇ = 3</span>. Im Fenster reichen <span class="m">k ≥ 1</span> bei <span class="m">u<sub>max</sub> = 4</span>.</p>
+        <pre>import numpy as np
+LIM, eta, umax = np.pi/2, 0.5, 4
+for k in (0.3, 0.5, 1, 2):
+    th = np.linspace(0.05, LIM, 200)
+    w = (LIM**2 - th**2) / (k*th)              # Rand φ = 0
+    m = w &lt;= 3                                 # nur das Fenster
+    u = (-eta - 2*th*w - k*w*w) / (k*th)
+    print(k, "nicht realisierbar:", np.mean(np.abs(u[m]) &gt; umax).round(2))</pre></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · CMA-ES von Hand: Zufallssuche über (k, n) (60 Minuten, Python)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Baue das Labor aus Abschnitt 4 als Optimierung nach: Fahrzeug mit <span class="m">d<sub>min</sub> = 1</span>, <span class="m">u<sub>max</sub> = 4</span>, <span class="m">v̄ = 4</span>, Index <span class="m">φ = d<sub>min</sub><sup>n</sup> − d<sup>n</sup> + k·v</span>. Zielfunktion: Größe von <span class="m">{φ ≤ 0}</span> im Fenster, aber minus unendlich, sobald ein Randpunkt nicht realisierbar ist. (1) Ziehe 30 Paare <span class="m">(k, n)</span> aus einer Normalverteilung um (1, 1), behalte die besten 10, setze Mittelwert und Streuung neu, wiederhole 15-mal. (2) Vergleiche das Ergebnis mit der besten Zelle im Labor. (3) Ersetze die harte Strafe durch Lius Zielgröße: minimales Volumen von <span class="m">U<sub>S</sub>(x) ∩ Ω</span> über die Randpunkte, also <span class="m">u<sub>max</sub> − (n·d<sup>n−1</sup>·v + η)/k</span>. Was ändert sich? SPARK (Lektion 1) enthält genau solche Index-Parametrisierungen für echte Roboter.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Suche landet bei <span class="m">n = 1</span> knapp über <span class="m">k = (v̄ + η)/u<sub>max</sub> = 1,125</span>, weil größere <span class="m">n</span> bei <span class="m">v̄ = 4</span> nicht realisierbar sind. Mit Lius Zielgröße wandert das Optimum zu größerem <span class="m">k</span>: Spielraum im Stellgrößenraum kostet Menge.</p>
+        <pre>import numpy as np
+rng = np.random.default_rng(1)
+DMIN, UMAX, VBAR, ETA = 1, 4, 4, 0.5
+D, V = np.meshgrid(np.linspace(DMIN, 12, 60), np.linspace(0, VBAR, 30))
+def ziel(k, n):
+    if k &lt;= 0 or n &lt;= 0: return -np.inf
+    v = np.linspace(0, VBAR, 41); d = (DMIN**n + k*v)**(1/n)
+    if np.any(n*d**(n-1)*v - k*UMAX + ETA &gt; 0): return -np.inf
+    return np.mean(DMIN**n - D**n + k*V &lt;= 0)
+m, s = np.array([1.0, 1.0]), np.array([0.5, 0.5])
+for it in range(15):
+    P = m + s*rng.standard_normal((30, 2))
+    f = np.array([ziel(*p) for p in P]); best = P[np.argsort(f)[-10:]]
+    m, s = best.mean(0), best.std(0) + 1e-3
+    print(it, m.round(3), round(float(f.max()), 3))</pre></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Menge der sicheren Stellgrößen</td><td>set of safe control</td><td><span class="m">U<sub>S</sub>(x) = {u ∈ Ω : φ̇ ≤ −η(φ)}</span>; darf nie leer sein</td></tr>
+        <tr><td>die Realisierbarkeit</td><td>feasibility, realizability</td><td>in jedem Zustand gibt es ein erlaubtes <span class="m">u</span> in <span class="m">U<sub>S</sub>(x)</span></td></tr>
+        <tr><td>die persistente Realisierbarkeit</td><td>persistent feasibility</td><td>dasselbe in diskreter Zeit, für alle Schritte</td></tr>
+        <tr><td>der relative Grad</td><td>relative degree</td><td>wie oft man <span class="m">φ₀</span> ableiten muss, bis <span class="m">u</span> erscheint</td></tr>
+        <tr><td>die Lie-Ableitung</td><td>Lie derivative</td><td><span class="m">L<sub>f</sub>φ = (∂φ/∂x)·f</span>, Änderung von <span class="m">φ</span> entlang <span class="m">f</span></td></tr>
+        <tr><td>die Wurzelbedingung</td><td>negative real roots condition</td><td><span class="m">1 + k₁·s + … + k<sub>n</sub>·sⁿ</span> hat nur negative reelle Wurzeln: kein Überschwingen</td></tr>
+        <tr><td>die Stellgrößengrenze</td><td>actuation limit, control bound</td><td>die Menge <span class="m">Ω</span>, etwa <span class="m">|u| ≤ u<sub>max</sub></span></td></tr>
+        <tr><td>die Synthese des Sicherheitsindex</td><td>safety index synthesis (SIS)</td><td>Parameter des Index so wählen, dass er überall realisierbar ist</td></tr>
+        <tr><td>die evolutionäre Optimierung</td><td>evolutionary optimization, CMA-ES</td><td>ableitungsfreie Suche: ziehen, auswählen, Verteilung anpassen</td></tr>
+        <tr><td>die adversariale Optimierung</td><td>adversarial optimization</td><td>Kritiker sucht Verletzungen, Lerner bessert nach</td></tr>
+        <tr><td>die Summe von Quadraten</td><td>sum of squares (SOS)</td><td>Polynome, die Summen von Quadraten sind; Leerheit einer Menge beweisen</td></tr>
+        <tr><td>die Lyapunov-Funktion</td><td>Lyapunov function</td><td>Energie, die überall sinkt: beweist Stabilität eines Gleichgewichts</td></tr>
+        <tr><td>die Control-Lyapunov-Funktion</td><td>control Lyapunov function (CLF)</td><td>Lyapunov-Funktion, für die ein <span class="m">u</span> mit <span class="m">V̇ ≤ −γ</span> existiert</td></tr>
+        <tr><td>die Klasse-K-Funktion</td><td>class <span class="m">K</span> function</td><td>positiv, stetig, wachsend, null im Ursprung</td></tr>
+        <tr><td>das CLF-CBF-QP</td><td>CLF-CBF quadratic program</td><td>Stabilität weich, Sicherheit hart, beide linear in <span class="m">u</span></td></tr>
+        <tr><td>die größte kontroll-invariante Menge</td><td>maximal control-invariant set, viability kernel</td><td><span class="m">Ω*</span>, Nullniveaumenge der Wertfunktion</td></tr>
+        <tr><td>die hierarchische Auslegung</td><td>hierarchical design</td><td>nominaler Regler plus Projektion auf <span class="m">U<sub>S</sub>(x)</span></td></tr>
+        <tr><td>die integrierte Auslegung</td><td>integrated design</td><td>ein Regelgesetz, das überall sicher ist, gemeinsam gelernt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Lektion 4 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="teil2-lektion-03.html">← Lektion 3</a>
+    <span class="eyebrow">Als Nächstes: <a href="teil2-lektion-05.html">Lektion 5 · Robuste Sicherheit und Hamilton-Jacobi</a></span>
+  </nav>
+
+  <footer>Quellen: CMU 16-883 „Provably Safe Robotics“, Vorlesung 4 und 5 (Folien 2024, C. Liu) · CMU 16-714, Vorlesung 24 „Lyapunov Methods“ (Folien 2024, C. Liu) · Vortrag „Scaling Robot Safety“ (Folien) · CMU 16-886, Vorlesung 3/4 (Notizen, A. Bajcsy) · Hsu, Hu, Fisac: „The Safety Filter“ (2023). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege entwirft für einen Roboterarm den Index φ = d_min − d (Abstand d zur Wand, Stellgröße ist das Drehmoment). Im Test greift der Regler am Rand nie ein. Was folgt?', opts: ['Das Drehmoment ist zu klein; u_max muss deutlich steigen', 'Der Index stimmt, nur die Rate η ist zu klein gewählt', 'Relativer Grad 2: φ̇ enthält kein u, der Term k·ḋ fehlt', 'Der Abstand d ist falsch gemessen; d_min ist zu groß gewählt'], a: 2, why: 'Schritt 1 der Entwurfsregel: φ̇₀ = −ḋ enthält keine Stellgröße, erst d̈ tut das. Ohne den Term k·ḋ ist L_gφ = 0, der Regler hat am Rand keinen Hebel. Das ist die Singularität aus Lektion 2, hier als Entwurfsfehler.' },
+  { q: 'Für ein ruckgeregeltes System schlägt jemand φ = φ₀ + 1·φ̇₀ + 1·φ̈₀ vor. Was sagt die Wurzelbedingung?', opts: ['Erlaubt, weil beide Koeffizienten positiv sind und u in φ̇ erscheint', 'Nicht erlaubt: s² + s + 1 hat komplexe Wurzeln, der Rand schwingt', 'Erlaubt, weil der relative Grad 3 genau zwei Ableitungen verlangt', 'Nicht erlaubt: Die Wurzel −1 liegt zu nah an null für Konvergenz'], a: 1, why: 'Das Polynom 1 + k₁s + k₂s² braucht negative reelle Wurzeln, also k₁² ≥ 4k₂. Mit 1 und 1 ist die Diskriminante 1 − 4 < 0. Komplexe Wurzeln heißen Schwingung um φ₀ = 0, also kurzzeitig außerhalb von X_S. k₁ = 3, k₂ = 2 ginge.' },
+  { q: 'Fahrzeug mit u_max = 4 m/s², Index φ = d_min − d + k·v mit k = 1 s, η = 0,5. Ein Randzustand hat v = 4 m/s. Was folgt?', opts: ['Realisierbar: Die Vollbremsung schafft φ̇ = −0,5 gerade noch', 'Realisierbar, weil am Rand nur φ̇ ≤ 0 verlangt wird, nicht −η', 'Nicht realisierbar, weil k größer als v sein muss, also k ≥ 4', 'Nicht realisierbar: nötig wäre u = −4,5, verfügbar ist −4'], a: 3, why: 'φ̇ = v + k·u, die beste Stellgröße ist −u_max: 4 − 4 = 0 > −0,5. Der Rand ist nur bis v = k·u_max − η = 3,5 m/s realisierbar. Realisierbarkeit scheitert am Rand bei hoher Geschwindigkeit, nicht nahe am Hindernis.' },
+  { q: 'Im Labor hat die Zelle (k, n) = (0,5; 2,5) die größte Menge {φ ≤ 0}, aber 30 von 41 Randpunkten ohne zulässiges u. Was folgt für die Synthese?', opts: ['Sie fällt weg: Realisierbarkeit ist Nebenbedingung, Größe nur Ziel', 'Sie gewinnt, weil eine große Menge weniger Eingriffe des Filters bedeutet', 'Sie gewinnt, sobald man η auf null setzt und nur Invarianz verlangt', 'Sie fällt weg, weil die Potenz n immer kleiner als k sein muss'], a: 0, why: 'Lius Minimax maximiert über die Parameter das kleinste Volumen von U_S(x) ∩ Ω. Eine leere Menge in einem Zustand ist nicht ein bisschen schlecht, sondern unzulässig: Dort gibt es keinen Ausweg. Große Menge ist erst unter dieser Bedingung ein Ziel.' },
+  { q: 'Dein PD-Regler hat eine Lyapunov-Funktion, V sinkt in jedem Schritt. Trotzdem schwingt der Stab über π/2. Was folgt?', opts: ['Die Lyapunov-Funktion ist falsch; V müsste am Rand steigen', 'Die Simulation ist falsch; mit sinkendem V kann |θ| nicht wachsen', 'Stabil ist nicht sicher: V sinkt zum Ziel, auch durch die Fehlermenge', 'Der Index fehlt im Regler, deshalb sinkt V zu langsam für den Rand'], a: 2, why: 'Hsu, Hu und Fisac: Sicherheit und Stabilität sind getrennte Eigenschaften. Lyapunov beweist, dass jede Bahn zum Ziel läuft, nicht, auf welchem Weg. Der Index verlangt nur am Rand etwas, dafür genau dort. Das Labor in Abschnitt 5 zeigt beides.' },
+  { q: 'Ein Kollege will für den Index statt φ̇ ≤ 0 am Rand lieber φ̇ ≤ 0 überall im Inneren fordern, „zur Sicherheit“. Was folgt?', opts: ['Sicherer, weil der Index dann wie eine Lyapunov-Funktion wirkt', 'Gleichwertig, weil φ innen ohnehin negativ bleibt und nie null wird', 'Nötig, weil sonst die Konvergenzbedingung φ̇ ≤ −η nicht mehr gilt', 'Unnötig und schädlich: Er sperrt innen den nominalen Regler aus'], a: 3, why: 'Der Unterschied Lyapunov gegen Barriere: Innen darf φ steigen und fallen; nur der Rand entscheidet über Invarianz. Fordert man überall φ̇ ≤ 0, darf das Fahrzeug nie wieder beschleunigen, sobald es einmal gebremst hat. Sicherheit wird teuer bezahlt, ohne Gewinn.' },
+  { q: 'Für einen Arm mit sieben Gelenken (14 Zustandsgrößen) wird eine Wertfunktion auf einem Gitter mit 50 Punkten pro Achse vorgeschlagen. Was folgt?', opts: ['Machbar: 50·14 = 700 Gitterpunkte sind in Sekunden gerechnet', 'Nicht machbar: 50¹⁴ Zellen, Hsu nennt etwa sechs Zustände als Grenze', 'Machbar, wenn man die Bellman-Rekursion nur zehnmal iteriert', 'Nicht machbar, weil die Wertfunktion nur für Fahrzeuge definiert ist'], a: 1, why: 'Das Gitter wächst exponentiell in der Dimension: 50¹⁴ ≈ 6·10²³ Zellen. Deshalb bleibt für den Arm die parametrisierte Menge mit Optimierung oder Lernen, oder eine gelernte Wertfunktion (Lektion 9), beides mit kleinerer oder unbewiesener Menge.' },
+  { q: 'In diskreter Zeit misst der Regler φ(x_k) = 0,3 bei η = 0,5 und Δt = 0,1 s. Welche Schranke gilt für φ(x_{k+1}) nach Lius direkter Fassung?', opts: ['Höchstens 0,25, weil ηΔt = 0,05 abgezogen wird', 'Höchstens 0, weil die Menge im nächsten Schritt erreicht sein muss', 'Höchstens 0,3 − 0,5 = −0,2, weil η pro Schritt abgezogen wird', 'Höchstens 0,3, weil Invarianz nur Nichtwachsen verlangt'], a: 0, why: 'φ(x_{k+1}) ≤ max{0, φ(x_k) − ηΔt} = max{0, 0,3 − 0,05} = 0,25. Die Abnahme pro Schritt ist ηΔt, nicht η. Erst wenn φ(x_k) − ηΔt unter null fällt, wird die Schranke null: Dann muss der nächste Schritt drin sein.' },
+  { q: 'Ein per adversarialer Optimierung gelernter Index läuft auf dem Humanoiden; der Kritiker hat zuletzt keine Verletzung mehr gefunden. Was folgt laut Lius Tabelle?', opts: ['Realisierbarkeit ist bewiesen, weil der Kritiker konvergiert ist', 'Realisierbarkeit ist bewiesen, wenn die Dynamik Lipschitz-stetig ist', 'Keine Garantie, aber die Evolution hätte auch keine gegeben', 'Keine Garantie; vor dem Einsatz ist eine Verifikation nötig'], a: 3, why: 'Adversariale Optimierung steht in Lius Tabelle mit „keine Garantie“: Dass ein Kritiker nichts findet, ist kein Beweis, dass nichts da ist. Der Scaling-Vortrag fordert deshalb Verifikation nach dem Lernen, in Teil I die Erreichbarkeitsanalyse für Netze aus Kapitel 9.' },
+  { q: 'Ein Paper berichtet, die HJ-Wertfunktion V eines Quadrotors sei stetig differenzierbar. Ein Kollege fragt, ob man sie im CBF-QP statt im Umschaltfilter verwenden darf. Was folgt?', opts: ['Nein: V ist eine Wertfunktion, h eine Barriere; die Typen passen nicht', 'Ja: Nach Hsu, Hu und Fisac ist V dann selbst eine gültige CBF für Ω*', 'Nein, weil der QP nur mit parametrisierten Indizes lösbar bleibt', 'Ja, aber nur mit Lius Vorzeichen, also mit −V statt V im QP'], a: 1, why: 'Abschnitt 6: Ist V stetig differenzierbar, erfüllt es die CBF-Bedingung für die größte Menge Ω* und erlaubt einen glatten Filter statt des Umschaltens. Die beiden Wege zur Menge treffen sich hier; Vorzeichen prüfen (bei Fisac ist positiv sicher), dann einsetzen.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieser Lektion: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const DMIN = 1, DMAX = 12, VMAX = 6;
+
+  /* --- Labor 1: Realisierbarkeitskarte, Fahrzeug (d, v), Index φ = c + d_min^n − d^n + k·v --- */
+  const karte = $('#karte');
+  if (karte) {
+    const svg = $('#karte-svg'), W = 640, H = 300, P = 44, NX = 48, NY = 24;
+    const X = d => P + (W - P - 10) * d / DMAX, Y = v => H - 30 - (H - 50) * v / VMAX;
+    const draw = () => {
+      const k = +$('#karte-k').value, n = +$('#karte-n').value, c = +$('#karte-c').value, umax = +$('#karte-umax').value, eta = +$('#karte-eta').value;
+      $('#karte-k-out').textContent = de(k, 2); $('#karte-n-out').textContent = de(n, 1); $('#karte-c-out').textContent = de(c, 1); $('#karte-umax-out').textContent = de(umax, 1); $('#karte-eta-out').textContent = de(eta, 1);
+      const phi = (d, v) => c + Math.pow(DMIN, n) - Math.pow(d, n) + k * v;
+      const feasible = (d, v) => n * Math.pow(d, n - 1) * v - k * umax + eta <= 0;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(0), y: Y(VMAX), width: X(DMIN) - X(0), height: Y(0) - Y(VMAX), class: 's-fail' }),
+        el('text', { x: (X(0) + X(DMIN)) / 2, y: Y(VMAX) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verboten'));
+      let inside = 0, feas = 0, total = 0;
+      const cw = DMAX / NX, ch = VMAX / NY;
+      for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+        const d = (i + 0.5) * cw, v = (j + 0.5) * ch;
+        if (d < DMIN) continue;
+        total++;
+        const inn = phi(d, v) <= 0, ok = inn || feasible(d, v);
+        if (inn) inside++; if (ok) feas++;
+        svg.append(el('rect', { x: X(i * cw), y: Y((j + 1) * ch), width: X(cw) - X(0), height: Y(0) - Y(ch), fill: ok ? 'var(--safe)' : 'var(--fail)', opacity: inn ? 0.5 : ok ? 0.18 : 0.55 }));
+      }
+      svg.append(el('line', { x1: X(0), y1: Y(0), x2: X(DMAX), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(0), x2: X(0), y2: Y(VMAX), class: 'axis' }),
+        el('text', { x: X(DMAX), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Abstand d in m'), el('text', { x: P + 4, y: Y(VMAX) - 8, class: 't-sm s-muted' }, 'v in m/s'));
+      for (let dd = 2; dd <= DMAX; dd += 2) svg.append(el('text', { x: X(dd), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, dd));
+      for (let vv = 1; vv <= VMAX; vv++) svg.append(el('text', { x: P - 6, y: Y(vv) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, vv));
+      let lim = '';
+      for (let dd = DMIN; dd <= DMAX; dd += 0.1) { const vv = Math.sqrt(2 * umax * (dd - DMIN)); if (vv <= VMAX) lim += X(dd).toFixed(1) + ',' + Y(vv).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: lim, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }));
+      // Rand φ = 0: d(v) = (c + d_min^n + k v)^(1/n); realisierbarer Teil blau, unrealisierbarer rot
+      let need = 0, vfail = null, okPts = '', badPts = '';
+      for (let v = 0; v <= VMAX + 1e-9; v += 0.05) {
+        const d = Math.pow(c + Math.pow(DMIN, n) + k * v, 1 / n); if (d > DMAX) break;
+        need = Math.max(need, (n * Math.pow(d, n - 1) * v + eta) / k);
+        const p = X(d).toFixed(1) + ',' + Y(v).toFixed(1) + ' ';
+        if (feasible(d, v)) okPts += p; else { badPts += p; if (vfail === null) vfail = v; }
+      }
+      if (okPts) svg.append(el('polyline', { points: okPts, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.4 }));
+      if (badPts) svg.append(el('polyline', { points: badPts, fill: 'none', stroke: 'var(--fail)', 'stroke-width': 3 }));
+      svg.append(el('text', { x: X(DMAX) - 4, y: Y(VMAX) + 14, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'blau: Rand φ = 0 · gestrichelt: wahre Grenze'));
+      $('#karte-real').textContent = de(100 * feas / total, 0) + ' %'; $('#karte-menge').textContent = de(100 * inside / total, 0) + ' %'; $('#karte-need').textContent = de(need, 1);
+      const vlin = k * umax - eta;
+      let msg;
+      if (!badPts) msg = 'Der Rand ist im ganzen Fenster realisierbar: u_max = ' + de(umax, 1) + ' reicht, nötig wären ' + de(need, 1) + ' m/s². Die Menge {φ ≤ 0} ist damit vorwärtsinvariant; sie deckt ' + de(100 * inside / total, 0) + ' % von X_S im Fenster.';
+      else if (n === 1) msg = 'Ab v = ' + de(Math.max(0, vlin), 2) + ' m/s (= k·u_max − η) ist der Rand nicht realisierbar: Die Vollbremsung schafft φ̇ = −η nicht mehr. Nötig wären u_max = ' + de(need, 1) + ' m/s², oder k ≥ ' + de((VMAX + eta) / umax, 2) + ' s für das ganze Fenster.';
+      else msg = 'Mit n = ' + de(n, 1) + ' kippt die Realisierbarkeit ab v ≈ ' + de(vfail, 2) + ' m/s am Rand, weil n·d^(n−1)·v mit dem Abstand wächst. Nötig wären u_max = ' + de(need, 1) + ' m/s². Der Rand liegt näher an der wahren Grenze, aber weit vom Hindernis fehlt die Stellgröße.';
+      $('#karte-msg').textContent = msg;
+    };
+    ['k', 'n', 'c', 'umax', 'eta'].forEach(i => $('#karte-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 2: Index-Synthese von Hand, Parameterebene (k, n) --- */
+  const synth = $('#synth');
+  if (synth) {
+    const svg = $('#synth-svg'), W = 640, H = 300, P = 44, ETA = 0.5, K0 = 0.1, K1 = 3, N0 = 0.5, N1 = 3, NK = 30, NN = 26, NB = 41;
+    const X = k => P + (W - P - 10) * (k - K0) / (K1 - K0), Y = n => H - 30 - (H - 50) * (n - N0) / (N1 - N0);
+    const evalIdx = (k, n, umax, vbar) => {
+      let viol = 0, vfail = null;
+      for (let i = 0; i < NB; i++) { const v = vbar * i / (NB - 1), d = Math.pow(Math.pow(DMIN, n) + k * v, 1 / n); if (n * Math.pow(d, n - 1) * v - k * umax + ETA > 0) { viol++; if (vfail === null) vfail = v; } }
+      let inn = 0, tot = 0;
+      for (let i = 0; i < 44; i++) for (let j = 0; j < 20; j++) { const d = DMIN + (DMAX - DMIN) * (i + 0.5) / 44, v = vbar * (j + 0.5) / 20; tot++; if (Math.pow(DMIN, n) - Math.pow(d, n) + k * v <= 0) inn++; }
+      return { viol, vfail, area: inn / tot };
+    };
+    const draw = () => {
+      const k = +$('#synth-k').value, n = +$('#synth-n').value, umax = +$('#synth-umax').value, vbar = +$('#synth-vbar').value;
+      $('#synth-k-out').textContent = de(k, 2); $('#synth-n-out').textContent = de(n, 1); $('#synth-umax-out').textContent = de(umax, 1); $('#synth-vbar-out').textContent = de(vbar, 1);
+      svg.replaceChildren();
+      let best = null;
+      const dk = (K1 - K0) / NK, dn = (N1 - N0) / NN;
+      for (let i = 0; i < NK; i++) for (let j = 0; j < NN; j++) {
+        const kk = K0 + (i + 0.5) * dk, nn = N0 + (j + 0.5) * dn, r = evalIdx(kk, nn, umax, vbar);
+        const ok = r.viol === 0;
+        if (ok && (!best || r.area > best.area)) best = { k: kk, n: nn, area: r.area };
+        svg.append(el('rect', { x: X(K0 + i * dk), y: Y(N0 + (j + 1) * dn), width: X(K0 + dk) - X(K0), height: Y(N0) - Y(N0 + dn), fill: ok ? 'var(--safe)' : 'var(--fail)', opacity: ok ? 0.12 + 0.75 * r.area : 0.12 + 0.6 * r.viol / NB }));
+      }
+      svg.append(el('line', { x1: X(K0), y1: Y(N0), x2: X(K1), y2: Y(N0), class: 'axis' }), el('line', { x1: X(K0), y1: Y(N0), x2: X(K0), y2: Y(N1), class: 'axis' }),
+        el('text', { x: X(K1), y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'k in s'), el('text', { x: P + 4, y: Y(N1) - 8, class: 't-sm s-muted' }, 'Potenz n'));
+      [0.5, 1, 1.5, 2, 2.5, 3].forEach(kk => svg.append(el('text', { x: X(kk), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(kk, 1))));
+      [1, 2, 3].forEach(nn => svg.append(el('text', { x: P - 6, y: Y(nn) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, nn)));
+      if (best) svg.append(el('circle', { cx: X(best.k), cy: Y(best.n), r: 6, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 1.5 }),
+        el('text', { x: X(best.k) + 10, y: Y(best.n) + 4, class: 't-sm t-b', fill: 'var(--accent)' }, 'beste Zelle'));
+      svg.append(el('circle', { cx: X(k), cy: Y(n), r: 7, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.2 }));
+      const cur = evalIdx(k, n, umax, vbar);
+      $('#synth-area').textContent = de(100 * cur.area, 0) + ' %'; $('#synth-viol').textContent = String(cur.viol);
+      $('#synth-best').textContent = best ? 'k = ' + de(best.k, 2) + ', n = ' + de(best.n, 1) + ' (' + de(100 * best.area, 0) + ' %)' : 'keine';
+      let msg;
+      if (!best) msg = 'Keine Zelle der Ebene ist bis v̄ = ' + de(vbar, 1) + ' m/s realisierbar: u_max = ' + de(umax, 1) + ' m/s² reicht für keine Potenz. Erhöhe u_max oder senke v̄.';
+      else if (cur.viol) msg = 'Deine Wahl verletzt die Realisierbarkeit ab v ≈ ' + de(cur.vfail, 2) + ' m/s am Rand (' + cur.viol + ' von ' + NB + ' Randpunkten). Sie zählt nicht, so groß die Menge auch ist. Bei n = 1 beginnt die grüne Zone bei k = ' + de((vbar + ETA) / umax, 2) + ' s.';
+      else if (Math.abs(cur.area - best.area) < 0.005) msg = 'Deine Wahl ist (fast) die beste realisierbare Zelle: ' + de(100 * cur.area, 0) + ' % des Fensters sind sicher und haltbar. Mehr Menge gäbe es nur mit mehr Stellgröße oder kleinerem v̄.';
+      else msg = 'Realisierbar, aber die Menge deckt nur ' + de(100 * cur.area, 0) + ' % statt ' + de(100 * best.area, 0) + ' % bei k = ' + de(best.k, 2) + ', n = ' + de(best.n, 1) + '. Gehe in der Ebene auf den blauen Punkt zu: knapp an die Grenze der grünen Zone.';
+      $('#synth-msg').textContent = msg;
+    };
+    ['k', 'n', 'umax', 'vbar'].forEach(i => $('#synth-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Labor 3: Lyapunov-Energie V = (θ² + θ̇²)/2 gegen Index φ = θ² − (π/2)² + kθθ̇ am Doppelintegrator --- */
+  const lyap = $('#lyap');
+  if (lyap) {
+    const svg = $('#lyap-svg'), W = 640, H = 300, P = 44, LIM = Math.PI / 2, R = 3, ETA = 0.5, DT = 0.01, T = 12;
+    const X = th => P + (W - P - 10) * (th + R) / (2 * R), Y = w => H - 30 - (H - 50) * (w + R) / (2 * R);
+    const draw = () => {
+      const w0 = +$('#lyap-w0').value, k = +$('#lyap-k').value, umax = +$('#lyap-umax').value, filt = $('#lyap-filter').checked;
+      $('#lyap-w0-out').textContent = de(w0, 1); $('#lyap-k-out').textContent = de(k, 2); $('#lyap-umax-out').textContent = de(umax, 1);
+      let th = 0, w = w0, mx = 0, vup = 0, phiup = 0, nclip = 0, pts = [];
+      const V = () => (th * th + w * w) / 2, PHI = () => th * th - LIM * LIM + k * th * w;
+      const v0 = V(); let vPrev = v0, phiPrev = PHI(), vEnd = v0;
+      for (let i = 0; i < T / DT; i++) {
+        if (i % 4 === 0) pts.push([th, w]);
+        let u = -th - w;
+        if (filt) { const phi = PHI(); if (phi >= 0 && Math.abs(th) > 1e-6) { const soll = (-ETA - 2 * th * w - k * w * w) / (k * th); u = clip(soll, -umax, umax); if (u !== soll) nclip++; } }
+        u = clip(u, -umax, umax);
+        w += u * DT; th += w * DT; mx = Math.max(mx, Math.abs(th));
+        const vn = V(), pn = PHI();
+        if (vn > vPrev + 1e-12) vup++; if (pn < 0 && pn > phiPrev + 1e-12) phiup++;
+        vPrev = vn; phiPrev = pn; vEnd = vn;
+      }
+      const verletzt = mx > LIM + 1e-9;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(-R), y: Y(R), width: X(-LIM) - X(-R), height: Y(-R) - Y(R), class: 's-fail' }),
+        el('rect', { x: X(LIM), y: Y(R), width: X(R) - X(LIM), height: Y(-R) - Y(R), class: 's-fail' }),
+        el('text', { x: X(2.25), y: Y(R) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'unsicher'),
+        el('text', { x: X(-2.25), y: Y(R) + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'unsicher'));
+      [0.5, 1, 2, 3, 4].forEach(lv => { const r = Math.sqrt(2 * lv); svg.append(el('ellipse', { cx: X(0), cy: Y(0), rx: X(r) - X(0), ry: Y(0) - Y(r), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '3 3' })); });
+      svg.append(el('text', { x: X(0) + 6, y: Y(Math.sqrt(8)) - 4, class: 't-sm s-muted' }, 'V = 4'), el('text', { x: X(0) + 6, y: Y(1) - 4, class: 't-sm s-muted' }, 'V = 0,5'),
+        el('line', { x1: X(-R), y1: Y(0), x2: X(R), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), y1: Y(-R), x2: X(0), y2: Y(R), class: 'axis' }),
+        el('text', { x: X(R), y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Winkel θ in rad'), el('text', { x: X(0) + 6, y: Y(R) + 4, class: 't-sm s-muted' }, 'θ̇'),
+        el('text', { x: X(LIM), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'π/2'), el('text', { x: X(-LIM), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, '−π/2'));
+      let nReal = 0, nAll = 0;
+      for (const s of [1, -1]) {
+        let segs = [], cur = null;
+        for (let a = 0.12; a <= LIM; a += 0.01) {
+          const ww = (LIM * LIM - a * a) / (k * a); if (Math.abs(ww) > R) continue;
+          const th2 = s * a, w2 = s * ww, soll = (-ETA - 2 * th2 * w2 - k * w2 * w2) / (k * th2), real = Math.abs(soll) <= umax;
+          nAll++; if (real) nReal++;
+          if (!cur || cur.real !== real) { cur = { real, pts: '' }; segs.push(cur); }
+          cur.pts += X(th2).toFixed(1) + ',' + Y(w2).toFixed(1) + ' ';
+        }
+        segs.forEach(sg => svg.append(el('polyline', { points: sg.pts, fill: 'none', stroke: sg.real ? 'var(--accent)' : 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': sg.real ? 'none' : '4 3', opacity: filt ? 1 : 0.5 })));
+      }
+      svg.append(el('text', { x: X(1.0), y: Y(-0.3), class: 't-sm', fill: 'var(--accent)' }, 'φ = 0'),
+        el('text', { x: X(-R) + 4, y: Y(R) + 16, class: 't-sm s-muted' }, 'Rand realisierbar: ' + de(100 * nReal / nAll, 0) + ' %'));
+      svg.append(el('polyline', { points: pts.map(p => X(clip(p[0], -R, R)).toFixed(1) + ',' + Y(clip(p[1], -R, R)).toFixed(1)).join(' '), class: 'traj ' + (verletzt ? 'bad' : 'ok') }),
+        el('circle', { cx: X(0), cy: Y(clip(w0, -R, R)), r: 4, fill: 'var(--ink)' }));
+      $('#lyap-v').textContent = de(v0, 2) + ' → ' + de(vEnd, 2); $('#lyap-vup').textContent = String(vup); $('#lyap-phiup').textContent = String(phiup); $('#lyap-max').textContent = de(mx, 3);
+      let msg;
+      if (!filt) msg = verletzt ? 'V sinkt in jedem Schritt (V̇ = −θ̇²), die Bahn spiralt zum Ursprung, und trotzdem überschreitet |θ| die Grenze um ' + de(mx - LIM, 3) + ' rad: stabil, aber nicht sicher. Der Index steigt dabei in ' + phiup + ' Schritten im Inneren, was ihm erlaubt ist.' : 'V sinkt in jedem Schritt, und die Bahn bleibt diesmal unter π/2, weil die Startgeschwindigkeit klein genug ist. Erhöhe θ̇₀ über etwa 2,2 rad/s: Stabilität allein schützt die Grenze nicht.';
+      else if (verletzt) msg = nclip ? 'Der Filter greift, aber u_max = ' + de(umax, 1) + ' verhindert die Vorgabe φ̇ = −η in ' + nclip + ' Schritten: nicht realisierbar, die Grenze fällt. Vergrößere k oder u_max.' : 'Kleine Überschreitung durch die Abtastung; k oder η etwas erhöhen.';
+      else msg = 'Der Filter hält |θ| unter π/2. Dafür steigt V in ' + vup + ' Schritten, genau dort, wo der Filter das PD-Gesetz überschreibt: sicher, aber die Lyapunov-Garantie des PD-Reglers gilt in diesen Schritten nicht mehr. Innen darf φ weiter steigen (' + phiup + ' Schritte).';
+      $('#lyap-msg').textContent = msg;
+    };
+    ['w0', 'k', 'umax'].forEach(i => $('#lyap-' + i).addEventListener('input', draw));
+    $('#lyap-filter').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

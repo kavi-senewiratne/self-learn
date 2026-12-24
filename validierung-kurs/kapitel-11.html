@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 11 · Erklärbarkeit</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+</head>
+<body data-chapter="11">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-10.html">← Kapitel 10</a> · <span class="eyebrow">Kapitel 11 von 12</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil D · Verstehen und im Betrieb überwachen</span>
+    <h1>Erklärbarkeit</h1>
+    <p class="lead">Fehlerwahrscheinlichkeit und erreichbare Menge sagen, <i>ob</i> ein System versagt. Dieses Kapitel fragt, <i>warum</i>: Es zeigt die Policy als Bild, wiegt Eingangsmerkmale, ersetzt die Policy durch ein lesbares Ersatzmodell, sucht die kleinste Änderung, die einen Fehler verhindert hätte, und sortiert Fehler in Gruppen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Eine <b>Erklärung</b> beschreibt das Verhalten eines Systems so, dass ein Mensch es nachvollziehen und vorhersagen kann. Man braucht sie, wenn Kennzahlen und Spezifikation die eigentlichen Ziele nicht vollständig erfassen.</span></li>
+      <li><span class="n">2</span><span><b>Policy-Visualisierung:</b> Rollouts zeichnen, die Aktion in jedem Zustand als Farbkarte zeigen, bei vielen Dimensionen Schnitte legen oder über Rollouts mitteln.</span></li>
+      <li><span class="n">3</span><span><b>Merkmalswichtigkeit:</b> ein Merkmal allein stören (Sensitivität, Gradienten, integrierte Gradienten) oder im Zusammenspiel mit allen anderen bewerten (<b>Shapley-Werte</b>).</span></li>
+      <li><span class="n">4</span><span><b>Surrogatmodelle</b> wie lineare Modelle und Entscheidungsbäume erklären eine komplexe Policy durch eine einfache. Der Preis: <b>Treue</b> gegen Lesbarkeit.</span></li>
+      <li><span class="n">5</span><span><b>Kontrafaktische Erklärungen</b> suchen die kleinste plausible Änderung, die den Ausgang kippt. <b>Fehlermoden</b> findet man, indem man Fehlertrajektorien mit k-Means in Gruppen sortiert.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 200" width="800" height="200" role="img" aria-label="Vom Befund der Kapitel 7 bis 10 zur Frage Warum und zu fünf Arten von Erklärungen">
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="40" width="150" height="90" rx="8" class="s-box"/><text x="85" y="64" text-anchor="middle" class="t-sm s-muted">BEFUND, KAPITEL 7 BIS 10</text><text x="85" y="88" text-anchor="middle" class="t-b">Fehlerrate 0,3 %</text><text x="85" y="108" text-anchor="middle" class="t-sm">Menge berührt die Fehlerzone</text>
+        <path d="M160 85 L198 85" class="s-line" marker-end="url(#a1)"/><text x="179" y="72" text-anchor="middle" class="t-sm t-b">warum?</text>
+        <rect x="200" y="30" width="108" height="110" rx="8" class="s-acc"/><text x="254" y="54" text-anchor="middle" class="t-sm s-muted">11.2</text><text x="254" y="76" text-anchor="middle" class="t-b">Policy sehen</text><text x="254" y="98" text-anchor="middle" class="t-sm">Rollouts, Farbkarte</text><text x="254" y="115" text-anchor="middle" class="t-sm">der Aktionen</text>
+        <rect x="318" y="30" width="108" height="110" rx="8" class="s-acc"/><text x="372" y="54" text-anchor="middle" class="t-sm s-muted">11.3</text><text x="372" y="76" text-anchor="middle" class="t-b">Merkmale wiegen</text><text x="372" y="98" text-anchor="middle" class="t-sm">Sensitivität,</text><text x="372" y="115" text-anchor="middle" class="t-sm">Shapley-Werte</text>
+        <rect x="436" y="30" width="108" height="110" rx="8" class="s-acc"/><text x="490" y="54" text-anchor="middle" class="t-sm s-muted">11.4</text><text x="490" y="76" text-anchor="middle" class="t-b">Vereinfachen</text><text x="490" y="98" text-anchor="middle" class="t-sm">lineares Modell,</text><text x="490" y="115" text-anchor="middle" class="t-sm">Entscheidungsbaum</text>
+        <rect x="554" y="30" width="108" height="110" rx="8" class="s-acc"/><text x="608" y="54" text-anchor="middle" class="t-sm s-muted">11.5</text><text x="608" y="76" text-anchor="middle" class="t-b">Was wäre wenn</text><text x="608" y="98" text-anchor="middle" class="t-sm">kleinste Änderung,</text><text x="608" y="115" text-anchor="middle" class="t-sm">die den Fehler kippt</text>
+        <rect x="672" y="30" width="118" height="110" rx="8" class="s-safe"/><text x="731" y="54" text-anchor="middle" class="t-sm s-muted">11.6</text><text x="731" y="76" text-anchor="middle" class="t-b">Fehler sortieren</text><text x="731" y="98" text-anchor="middle" class="t-sm">k-Means über</text><text x="731" y="115" text-anchor="middle" class="t-sm">Fehlertrajektorien</text>
+        <text x="495" y="172" text-anchor="middle" class="t-sm s-muted">Ergebnis: Vertrauen kalibrieren, Scheinkorrelationen finden, Policy oder Daten nachbessern. Kein Nachweis: Erklärungen prüft man selbst noch einmal.</text>
+      </svg>
+      </div>
+      <figcaption>Die fünf Werkzeugfamilien des Kapitels. Die ersten vier erklären eine einzelne Entscheidung oder Trajektorie, die fünfte ordnet viele Fehler zugleich.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesungen zum Kapitel</h2>
+    <p>Zwei Vorlesungen. <a href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 13 auf YouTube</b></a> folgt dem Buch. <a href="https://www.youtube.com/watch?v=_U0EUX2E3k0&list=PLoROMvodv4rOq1LMLI8U7djzDb8--xpaC"><b>Vorlesung 14 auf YouTube</b></a> ist eine Gastvorlesung aus dem Lehrteam, die beim Thema bleibt, aber über das Buch hinausgeht: Vision-Modelle, Kausalität, mechanistische Interpretierbarkeit. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="IKSQ7IxBLxQ"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 13 im Überblick<span class="oneline">„Explainability“ Teil 1, 16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick öffnet YouTube an der Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=156s" data-v="IKSQ7IxBLxQ" data-t="156"><span class="t">2:36</span></a><span><b>Warum erklären?</b> Bisher hieß es im Kurs nur „funktioniert“ oder „funktioniert nicht“. Manchmal reicht das, manchmal nicht: Ein System kann auf allen geprüften Kennzahlen gut aussehen und auf einer übersehenen schlecht. Wer weiß, warum es entscheidet, setzt es mit mehr Vertrauen ein.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=248s" data-v="IKSQ7IxBLxQ" data-t="248"><span class="t">4:08</span></a><span><b>Policy-Visualisierung mit Rollouts.</b> Das hat der Kurs längst gemacht: Kollisionsvermeidung zeigt zwei Verhaltensmoden, über oder unter dem Eindringling vorbei; das Pendel bleibt meist aufrecht und kippt manchmal. Der erste Schritt bei jedem Entwurf.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=346s" data-v="IKSQ7IxBLxQ" data-t="346"><span class="t">5:46</span></a><span><b>Die Policy als Farbkarte.</b> Beim Pendel ist der Zustand zweidimensional, also lässt sich die ganze Policy zeichnen und auf Plausibilität prüfen: aufrecht und ruhig heißt Drehmoment null. Beim Flugzeug zeigt ein Schnitt des vierdimensionalen Zustands eine Kerbe „kein Rat“ kurz vor der Kollision, weil Steigen und Sinken dort gleich schlecht sind.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=463s" data-v="IKSQ7IxBLxQ" data-t="463"><span class="t">7:43</span></a><span><b>Zustandsraum aufteilen.</b> Statt Schnitte zu legen, teilt man den Zustandsraum in Regionen, lässt viele Rollouts laufen und notiert je Region die häufigste Aktion. Das funktioniert auch für Policies, die von der Vergangenheit abhängen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=591s" data-v="IKSQ7IxBLxQ" data-t="591"><span class="t">9:51</span></a><span><b>Merkmalswichtigkeit.</b> Das meinen die meisten mit Erklärbarkeit: Welche Pixel bestimmen den Lenkwinkel beim Rollen auf der Startbahn? Welche Störungen entlang einer Pendel-Trajektorie entscheiden über ihre Robustheit?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=694s" data-v="IKSQ7IxBLxQ" data-t="694"><span class="t">11:34</span></a><span><b>Sensitivitätsanalyse.</b> Eine Störung zu einem Zeitpunkt neu ziehen, den Rest festhalten, die Streuung der Ergebnisse messen. Beim Pendel zählen frühe Störungen mehr als späte. Eine Studentin fragt, ob das nicht immer so sei; Antwort: Erklärungen muss ein Mensch deuten, „wir geben immer der Kindheit die Schuld“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=952s" data-v="IKSQ7IxBLxQ" data-t="952"><span class="t">15:52</span></a><span><b>Das Rollfeld-Bild.</b> 64 mal 64 Pixel, also 4096 Merkmale, jedes einzeln neu ziehen: Die Karte zeigt die Rand- und Mittellinien, aber die Rechnung dauert so lange, dass das Ergebnis fürs Buch zwischengespeichert wurde.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=1075s" data-v="IKSQ7IxBLxQ" data-t="1075"><span class="t">17:55</span></a><span><b>Saliency-Karten.</b> Der Gradient der Robustheit nach jeder Störung ersetzt das Neuziehen und liefert fast dieselbe Karte. Beim Bild zeigt er nur die Randlinien. Verschiedene Verfahren sind verschiedene Definitionen von Sensitivität; im Zweifel mehrere rechnen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=1209s" data-v="IKSQ7IxBLxQ" data-t="1209"><span class="t">20:09</span></a><span><b>Gesättigte Merkmale, integrierte Gradienten.</b> Liegt der aktuelle Punkt auf dem flachen Teil einer S-Kurve, ist der Gradient fast null, obwohl das Merkmal wichtig ist. Abhilfe: von einer Basislinie (schwarzes Bild) zum echten Eingang laufen und die Gradienten mitteln.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=1919s" data-v="IKSQ7IxBLxQ" data-t="1919"><span class="t">31:59</span></a><span><b>Warnung: Sanity-Checks.</b> Ein Kantendetektor ohne jedes Modell liefert Karten, die den Saliency-Karten gleichen. Werden die Gewichte des Netzes Schicht für Schicht durch Zufall ersetzt, ändern sich manche Karten kaum. Menschen finden Bedeutung, wo keine ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=2296s" data-v="IKSQ7IxBLxQ" data-t="2296"><span class="t">38:16</span></a><span><b>Shapley-Werte am Waldbrand.</b> Zellen brennen oder nicht; eine Nachbarzelle fängt mit 30 % Feuer. Zwei brennende Nachbarn: Wer nur eine entfernt, sieht keine Wirkung, denn die andere reicht. Erst Teilmengen zeigen den Beitrag. Zufällige Teilmenge festhalten, Rest neu ziehen, mit und ohne das Merkmal vergleichen. 25 Zellen ergeben über 16 Millionen Teilmengen, deshalb wird gesampelt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=2822s" data-v="IKSQ7IxBLxQ" data-t="2822"><span class="t">47:02</span></a><span><b>Shapley am Pendel.</b> Die höchsten Werte haben Störungen, die das Pendel aufrechter aussehen lassen, als es ist. Entfernt man die vier wichtigsten einzeln, ändert sich wenig; alle vier zugleich, und die Trajektorie ist kein Fehler mehr.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=3119s" data-v="IKSQ7IxBLxQ" data-t="3119"><span class="t">51:59</span></a><span><b>Surrogatmodelle.</b> Treue und Lesbarkeit stehen gegeneinander, sonst könnte man das lesbare Modell gleich als Policy nehmen. Lineare Modelle lokal anpassen (LIME): In einem Kreis des Zustandsraums zählen Höhe und Zeit bis zur Kollision, in einem anderen nur die Höhe. Quadratische Terme passen besser, sind aber schwerer zu deuten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=3497s" data-v="IKSQ7IxBLxQ" data-t="3497"><span class="t">58:17</span></a><span><b>Entscheidungsbaum.</b> Tiefe 2 auf der Kollisionsvermeidung: über dem Eindringling und näher als 98 m heißt steigen, sonst kein Rat; unten spiegelbildlich. Die Folie war versehentlich verkehrt beschriftet, das Buch ist korrigiert. Ein tiefer Baum trifft die Policy besser und ist nicht mehr lesbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=3771s" data-v="IKSQ7IxBLxQ" data-t="3771"><span class="t">62:51</span></a><span><b>Fehlermoden clustern.</b> Kontrafaktische Erklärungen bekommen nur einen Witz und den Verweis auf Abschnitt 11.5. Dann k-Means über die gefundenen Fehlertrajektorien: mittlerer Winkel und mittlere Winkelgeschwindigkeit als Merkmale ergeben „fällt nach links“ und „fällt nach rechts“. Über Störungen geclustert kommt nichts Lesbares heraus.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=IKSQ7IxBLxQ&t=3939s" data-v="IKSQ7IxBLxQ" data-t="3939"><span class="t">65:39</span></a><span><b>Temporallogische Merkmale.</b> Parametrische STL-Formeln liefern Merkmale, in denen sich Cluster als Formeln lesen lassen: Fehler, die vor Zeit <span class="m">φ</span> umkippen, und solche danach.</span></li>
+      </ul></div>
+    </details>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung 14 im Überblick<span class="oneline">Gastvorlesung, 15 Zeitmarken. Erklärbarkeit bleibt das Thema, aber der Bogen reicht vom Wagen-Pendel bis zu Sprachmodellen. Die ersten fünf Minuten besprechen Projekt 3.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=324s" data-v="_U0EUX2E3k0" data-t="324"><span class="t">5:24</span></a><span><b>Der Gast ist aus dem Lehrteam.</b> Plan: Erklärbarkeit und Interpretierbarkeit vom einfachen System über Vision-Modelle bis zu großen Sprachmodellen, immer mit Blick auf sicherheitskritische Anwendungen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=372s" data-v="_U0EUX2E3k0" data-t="372"><span class="t">6:12</span></a><span><b>Drei Fragen der Chefin.</b> Nach 1000 Stunden Betrieb passiert ein schwerer Fehler. Warum? Was tun wir dagegen? Wie belegen wir dem Regulierer, dass es nicht wieder passiert? Diese drei Fragen tragen die ganze Vorlesung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=626s" data-v="_U0EUX2E3k0" data-t="626"><span class="t">10:26</span></a><span><b>Welcher Zeitschritt war schuld?</b> Beim Wagen-Pendel wird jede Störung einzeln auf null gesetzt und die Trajektorie neu gerechnet. Vielleicht wäre ohne die Störung bei Schritt 25 alles gut gegangen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=714s" data-v="_U0EUX2E3k0" data-t="714"><span class="t">11:54</span></a><span><b>Warum eine Störung nicht reicht.</b> Drei ähnliche Störungen hintereinander haben den Fehler gemeinsam verursacht. Einzelne wegzulassen ändert nichts, Gruppen schon. Das ist die Frage nach dem Beitrag eines Mitglieds in einer Gruppe.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=878s" data-v="_U0EUX2E3k0" data-t="878"><span class="t">14:38</span></a><span><b>Shapley-Werte aus der Spieltheorie.</b> Über alle Teilmengen mitteln, mit und ohne das Mitglied. Als Leistung dient die Robustheit. Bei 40 Zeitschritten stehen 40 Fakultät Möglichkeiten im Raum, also nur lokal oder gesampelt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=1115s" data-v="_U0EUX2E3k0" data-t="1115"><span class="t">18:35</span></a><span><b>Policy-Karte mit Totzone.</b> Aus dem eigenen Kursprojekt: Eine per Verhaltensklonen gelernte Policy hatte eine Region, in der sie Unsinn tat, weil der Experte sie nie betreten hatte. Die Karte beantwortet alle drei Fragen: warum, was tun (Daten dort sammeln, einfacheres Modell), wie belegen (die Karte zeigen).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=1565s" data-v="_U0EUX2E3k0" data-t="1565"><span class="t">26:05</span></a><span><b>Der Kluge Hans.</b> Das Pferd rechnete nicht, es las die Körpersprache des Besitzers. Vision-Modelle tun dasselbe: blauer Himmel statt Vogel, der eingebrannte Zeitstempel statt der Szene. Scheinkorrelationen finden ist ein Hauptzweck von Erklärbarkeit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=1810s" data-v="_U0EUX2E3k0" data-t="1810"><span class="t">30:10</span></a><span><b>Gradient im Bildraum.</b> Die Karte sieht aus wie Rauschen. Grund: Nach dem Softmax ist der Gradient für genau die Pixel fast null, die am stärksten für die Klasse sprechen. Integrierte Gradienten vom schwarzen Bild aus helfen; bei Sprachmodellen interpoliert man im Einbettungsraum der Token.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=2173s" data-v="_U0EUX2E3k0" data-t="2173"><span class="t">36:13</span></a><span><b>Grad-CAM.</b> Statt bis in die Pixel nur bis in die späten Merkmalskarten ableiten: grob, aber auf Konzeptebene. Beim Hund schaut das Modell auf den Kopf, bei der Katze auf das Hinterteil. So etwas kann man der Chefin erklären.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=2331s" data-v="_U0EUX2E3k0" data-t="2331"><span class="t">38:51</span></a><span><b>Sanity-Check mit Zufallsgewichten.</b> Manche Verfahren liefern für ein komplett zufälliges Netz dieselbe Karte wie für das trainierte. Wer Erklärverfahren benutzt, prüft regelmäßig, ob sie überhaupt vom Modell abhängen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=2549s" data-v="_U0EUX2E3k0" data-t="2549"><span class="t">42:29</span></a><span><b>Die Bank und das verbotene Merkmal.</b> Ethnie wird aus den Eingaben gestrichen, aber die Postleitzahl lässt sie intern rekonstruieren. Das sieht man weder am Eingang noch am Ausgang. Man muss ins Modell hineinschauen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=2782s" data-v="_U0EUX2E3k0" data-t="2782"><span class="t">46:22</span></a><span><b>Rauchen, Gene, Krebs.</b> Dieselbe Korrelationsmatrix passt zu zwei Kausalgraphen. Ein Bayes-Netz beantwortet keine Interventionsfrage („Was passiert, wenn die Stadt Zigaretten verbietet?“), ein Kausalgraph schon. Saliency und Shapley sind Assoziation, kein Mechanismus.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=3353s" data-v="_U0EUX2E3k0" data-t="3353"><span class="t">55:53</span></a><span><b>Mechanistische Interpretierbarkeit.</b> Ziel: ein kausales Modell des Modells. Drei schwere Schritte: Konzept-Knoten finden, ein Netz darüber lernen, die Kanten kausal belegen. Konzepte sind Richtungen im Aktivierungsraum, mehr Richtungen als Dimensionen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=3934s" data-v="_U0EUX2E3k0" data-t="3934"><span class="t">65:34</span></a><span><b>Sparse Autoencoder.</b> Linearer Encoder, ReLU, linearer Decoder, Rekonstruktionsverlust plus L1-Strafe. Verstärkt man die gefundene Richtung „Golden Gate Bridge“ um das Zehnfache, antwortet das Modell auf „Was bist du?“ mit „Ich bin die Golden Gate Bridge“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=_U0EUX2E3k0&t=4114s" data-v="_U0EUX2E3k0" data-t="4114"><span class="t">68:34</span></a><span><b>Schaltkreise verfolgen.</b> „Die Hauptstadt des Staates mit Dallas ist“ führt über Knoten für Texas und Hauptstadt zu Austin. Damit ließe sich die Bankfrage beantworten und ein Eingriff belegen. Offen: Skalierung und die Verbindung zur formalen Verifikation.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 11, Seiten 291 bis 322. Vorlesung 13 lässt die kontrafaktischen Erklärungen (Abschnitt 11.5) aus und verweist aufs Buch. Vorlesung 14 behandelt weder Surrogatmodelle noch Clustering, dafür Scheinkorrelationen, Grad-CAM, Kausalität und mechanistische Interpretierbarkeit, die im Buch nur eine Fußnote sind.</p>
+    <p class="en">Die Folien dieser beiden Vorlesungen liegen nicht im lokalen Klon des Foliensatzes; die Kursseite von Sydney Katz ist <a href="https://smkatz12.github.io/aa228v-lectures/">smkatz12.github.io/aa228v-lectures</a>.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Wozu Erklärungen?<span class="oneline">Wenn Kennzahlen nicht reichen: Vertrauen kalibrieren, Fairness prüfen, Fehler beheben.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>Erklärung</b> <span class="en">(explanation)</span> ist eine Beschreibung des Systemverhaltens, die einem Menschen hilft zu verstehen, warum sich das System so verhält. Man braucht sie, wenn Fehlerwahrscheinlichkeit oder erreichbare Menge nicht genügen: Das Modell der Umgebung erfasst nicht jeden Randfall, und die Spezifikation trifft die eigentlichen Ziele nicht vollständig. Das ist das Ausrichtungsproblem aus Kapitel 1. Erklärungen zeigen, ob das Verhalten trotzdem zu den Zielen passt, und wo man Policy, Modell oder Spezifikation nachbessern muss.</p>
+        <div class="cols">
+          <div class="tile"><h4>Interpretierbarkeit</h4><p>Wie leicht ein Mensch eine Beschreibung lesen kann. Ein Baum mit drei Knoten ist interpretierbar, einer mit dreihundert nicht.</p></div>
+          <div class="tile"><h4>Erklärbarkeit</h4><p>Wie sehr die Beschreibung hilft zu verstehen, <i>warum</i> das System etwas tut. Beides wird oft synonym gebraucht.</p></div>
+          <div class="tile"><h4>Wer braucht sie</h4><p>Entwickler zum Fehlersuchen, Nutzer zum Kalibrieren ihres Vertrauens, Betroffene mit einem Recht auf Erklärung (DSGVO), Prüfer für Fairness.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die drei Fragen aus Vorlesung 14</b><p>Nach einem schweren Fehler im Betrieb fragt die Chefin: Warum ist es passiert? Was tun wir dagegen? Wie belegen wir, dass es nicht wieder passiert? Jedes Verfahren dieses Kapitels lässt sich daran messen, welche der drei Fragen es beantwortet.</p></div>
+
+        <details>
+          <summary><span class="ttl">Eine Erklärung ist keine Begründung des Modells</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beide Vorlesungen warnen: Erklärverfahren liefern immer ein Bild, und Menschen finden darin immer Bedeutung. Ob das Bild etwas über das Modell sagt, ist eine zweite Frage. Die Arbeit „Sanity Checks for Saliency Maps“ zeigt zwei Tests, die manche Verfahren nicht bestehen.</p>
+            <ul>
+              <li><b>Modell-Test:</b> Die Gewichte des Netzes Schicht für Schicht durch Zufall ersetzen. Bleibt die Erklärung gleich, erklärt sie das Bild, nicht das Modell. Ein Kantendetektor ohne jedes Modell liefert ähnliche Karten.</li>
+              <li><b>Daten-Test:</b> Die Labels der Trainingsdaten mischen und neu trainieren. Bleibt die Erklärung gleich, hängt sie nicht davon ab, was gelernt wurde.</li>
+            </ul>
+            <p>Vorlesung 14 ergänzt den <b>Klugen Hans</b>: Das Pferd rechnete nicht, es las den Besitzer. Ein Bildklassifikator lernt den blauen Himmel statt des Vogels oder den eingebrannten Zeitstempel statt der Szene. Erklärbarkeit soll genau solche <b>Scheinkorrelationen</b> <span class="en">(spurious correlations)</span> aufdecken, kann sie aber auch selbst produzieren.</p>
+            <div class="note limit"><b class="h">Denkmuster</b><p>Erklärung gefunden heißt: Hypothese gefunden. Dann prüfen, ob die Erklärung vom Modell abhängt, und ob sie mit einem zweiten Verfahren übereinstimmt. Erst dann vorzeigen.</p></div>
+            <details>
+              <summary><span class="ttl">Assoziation oder Mechanismus: die Vier-Felder-Tafel aus Vorlesung 14</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <div class="tbl"><table>
+                  <thead><tr><th></th><th>Nur Assoziation</th><th>Mechanismus</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>Über das Modell</b></td><td>Saliency, Shapley, Surrogate: Welche Eingänge gehen mit welchem Ausgang einher? Dieses Kapitel.</td><td>Mechanistische Interpretierbarkeit: Welche inneren Konzepte verursachen den Ausgang? Nur als Ausblick, Abschnitt 7.</td></tr>
+                    <tr><td><b>Über die Welt</b></td><td>Bayes-Netze: Rauchen, Gen und Krebs korrelieren, und zwei Graphen erklären dieselbe Matrix.</td><td>Kausalgraphen, Differentialgleichungen: Was passiert, wenn man eingreift?</td></tr>
+                  </tbody>
+                </table></div>
+                <p>Der Gastdozent zieht die Linie bewusst: Alles in diesem Kapitel bleibt links oben. Eine Saliency-Karte sagt nicht, was passiert, wenn man ein Merkmal <i>erzwingt</i>. Dafür braucht man eine Intervention, also etwa das Kontrafaktum aus Abschnitt 5, das die Änderung wirklich einbaut und neu simuliert.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Policy-Visualisierung<span class="oneline">Rollouts zeichnen, Aktionen als Farbkarte, Schnitte und Mittelung bei vielen Dimensionen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die einfachste Erklärung: die Policy ansehen. Man lässt Rollouts laufen und trägt eine Zustandsgröße über der Zeit auf. So sieht man Verhaltensmoden und erste Fehlerkandidaten. Ist die Policy markovsch, hängt sie nur vom aktuellen Zustand ab, und man kann die Aktion <b>in jedem Zustand</b> zeichnen: beim Pendel als Farbkarte über <span class="m">θ</span> und <span class="m">ω</span>.</p>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-11-1.svg" alt="Zwei Diagramme mit vielen blauen Rollout-Kurven über der Zeit: links die Höhe bei der Kollisionsvermeidung, rechts der Pendelwinkel" loading="lazy" style="max-width:538px"><figcaption><b>Abbildung 11.1</b> aus dem Buch: Rollouts der Kollisionsvermeidung (links, Höhe über Zeit) und des Pendels (rechts, Winkel über Zeit). Zwei Moden links, meist aufrecht rechts. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-11-2.svg" alt="Farbkarte über θ und ω mit einer schrägen Grenze zwischen positivem und negativem Drehmoment" loading="lazy" style="max-width:250px"><figcaption><b>Abbildung 11.2</b> aus dem Buch: die Pendel-Policy als Farbkarte. Rechts von der Diagonale negatives, links positives Drehmoment; in der Mitte null. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <details>
+          <summary><span class="ttl">Mehr als zwei Dimensionen: Schnitte oder Mittelung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Schnitt:</b> Alle Zustandsgrößen bis auf zwei festhalten, die zwei auf die Achsen. Die Kollisionsvermeidung hat vier Zustandsgrößen; das Buch fixiert Steigrate und vorherige Aktion.</li>
+              <li><b>Mittelung über Rollouts:</b> Den Zustandsraum in Regionen teilen, viele Rollouts laufen lassen und je Region Mittelwert oder häufigste Aktion eintragen. Vorteil: braucht nur Rollouts, gilt also auch für Policies mit Gedächtnis. Nachteil: Regionen, die kein Rollout erreicht, bleiben leer.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/bsp-11-1.svg" alt="Zwei Farbkarten über Zeit bis zur Kollision und relativer Höhe, mit rotem Flugzeugsymbol in der Mitte; Steigen oben, Sinken unten, kein Rat außen und in einer Kerbe nahe t = 0" loading="lazy" style="max-width:540px"><figcaption><b>Beispiel 11.1</b> aus dem Buch: zwei Schnitte der Kollisionsvermeidung bei relativer Steigrate 0 und 4 m/s. Über dem Eindringling steigen, darunter sinken. Die Kerbe „kein Rat“ kurz vor der Kollision: Dort ist die Kollision nicht mehr abzuwenden. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-11-3.svg" alt="Zwei Farbkarten, links Mittelwert der Steigrate, rechts häufigste Aktion, mit schwarzen Bereichen ohne Daten" loading="lazy" style="max-width:603px"><figcaption><b>Abbildung 11.3</b> aus dem Buch: dieselbe Policy aus 100 000 Rollouts gemittelt. Links der Mittelwert der Aktion je Region, rechts die häufigste. Schwarz: keine Daten, weil kein Rollout dorthin kam. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="note def"><b class="h">Die Totzone aus Vorlesung 14</b><p>Im Kursprojekt des Gastdozenten tat eine per Verhaltensklonen gelernte Wagen-Pendel-Policy in einer Region des Zustandsraums Unsinn. Die Karte zeigte es. Grund: Der Experte hatte die Region nie betreten, also gab es dort keine Daten. Abhilfe: dort Daten sammeln oder ein einfacheres Modell, das nicht nur auf die Mitte passt. Der Beleg für die Chefin: dieselbe Karte nach der Reparatur.</p></div>
+            <details>
+              <summary><span class="ttl">Code: Farbkarte der Aktionen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>import numpy as np
+
+thetas = np.linspace(-1, 1, 101)
+omegas = np.linspace(-20, 20, 101)
+A = np.array([[policy(np.array([th, om])) for th in thetas] for om in omegas])
+# A[i, j] = Aktion im Zustand (thetas[j], omegas[i]); als Bild zeichnen, z. B. plt.imshow(A, origin="lower")</pre>
+                <p>Bei mehr als zwei Zustandsgrößen hilft Hauptkomponentenanalyse oder t-SNE, um auf zwei Achsen zu projizieren; der Gastdozent nennt beides und rät, zusätzlich die am schlechtesten bewerteten Beispiele einzeln anzusehen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Merkmalswichtigkeit<span class="oneline">Welche Eingänge bestimmen die Entscheidung: Sensitivität, Gradienten, Shapley-Werte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>Merkmal</b> <span class="en">(feature)</span> ist hier jeder Teil einer Trajektorie, der den Ausgang beeinflussen kann: Zustände, Beobachtungen, Aktionen, Störungen, auch zusammengesetzte Größen wie die relative Lage zweier Flugzeuge. Zwei Definitionen von Wichtigkeit stehen nebeneinander:</p>
+        <div class="cols">
+          <div class="tile"><h4>Allein betrachtet</h4><p>Alle anderen Merkmale festhalten, nur dieses ändern, Wirkung messen. Das ist <b>Sensitivitätsanalyse</b>. Sie übersieht Wechselwirkungen.</p></div>
+          <div class="tile"><h4>Im Zusammenspiel</h4><p>Die Wirkung im Kontext aller Teilmengen der anderen Merkmale mitteln. Das sind <b>Shapley-Werte</b>. Teurer, aber sie sehen, dass zwei Merkmale einander vertreten.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/fig-11-4.svg" alt="Zwei Trajektorienbündel: links eng beieinander, rechts weit aufgefächert nach einer Störung an einem Zeitschritt" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 11.4</b> aus dem Buch: die Störung an einem Zeitschritt wird zufällig geändert, der Rest bleibt. Links streuen die Folgen wenig (niedrige Sensitivität), rechts stark. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Wichtigkeit durch Vertauschen<span class="oneline">Ein kleines Policy-Modell mit zwei Eingängen θ und θ̇: Spalte mischen, Änderung der Aktion messen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Policy ist ein eigenes, vereinfachtes Modell mit zwei Eingängen und sanfter Sättigung:</p>
+<span class="eq">a = u<sub>max</sub> · tanh((−4·θ − k<sub>ω</sub>·θ̇) / u<sub>max</sub>)</span>
+            <p>300 Zustände werden gezogen. Für jedes Merkmal wird die Spalte zufällig vertauscht <span class="en">(permutation importance)</span> und die mittlere Änderung der Aktion gemessen. Zum Vergleich steht daneben der mittlere Betrag des Gradienten.</p>
+            <div class="lab" id="perm">
+              <div class="controls">
+                <label for="perm-kw">Gewicht <span class="m">k<sub>ω</sub></span> = <output id="perm-kw-out">1,0</output><input id="perm-kw" type="range" min="0" max="3" step="0.1" value="1"></label>
+                <label for="perm-rho">Korrelation <span class="m">ρ</span> = <output id="perm-rho-out">0,0</output><input id="perm-rho" type="range" min="-0.9" max="0.9" step="0.1" value="0"></label>
+                <label for="perm-umax">Sättigung <span class="m">u<sub>max</sub></span> = <output id="perm-umax-out">3,0</output><input id="perm-umax" type="range" min="0.3" max="5" step="0.1" value="3"></label>
+              </div>
+              <div class="row"><button type="button" id="perm-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="perm-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Zustände mit ihrer Aktion als Farbe, rechts Balken der Wichtigkeit durch Vertauschen und durch Gradienten"></svg></div>
+              <div class="readout">
+                <div><b id="perm-ith">0</b><span>Wichtigkeit <span class="m">θ</span> (Vertauschen)</span></div>
+                <div><b id="perm-iw">0</b><span>Wichtigkeit <span class="m">θ̇</span> (Vertauschen)</span></div>
+                <div><b id="perm-bad">0 %</b><span>vertauschte Paare außerhalb der Daten</span></div>
+              </div>
+              <p id="perm-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit wachsendem <span class="m">k<sub>ω</sub></span> steigt die Wichtigkeit von <span class="m">θ̇</span>, Vertauschen und Gradient erzählen dieselbe Geschichte. Dreht man <span class="m">u<sub>max</sub></span> klein, sättigt die Policy fast überall: Der Gradient fällt gegen null, obwohl Vertauschen die Aktion noch deutlich ändert. Das ist die Sättigungsfalle aus Abschnitt 3.2. Mit starker Korrelation erzeugt das Vertauschen Zustandspaare, die das System nie erlebt; die Wichtigkeit wird dann über unmögliche Zustände gemittelt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Sensitivität: neu ziehen oder ableiten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Algorithmus 11.1</b> schätzt die Sensitivität der Robustheit nach der Störung an jedem Zeitschritt: Störung m-mal neu ziehen, Rest festhalten, neu simulieren, Standardabweichung der Robustheitsänderung. Für eine einzelne Entscheidung stört man stattdessen eine Komponente der Beobachtung, etwa ein Pixel.</p>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/bsp-11-3.svg" alt="Links ein Graustufenbild einer Startbahn aus Sicht des Flügels, rechts eine Sensitivitätskarte mit hellen Rand- und Mittellinien" loading="lazy" style="max-width:300px"><figcaption><b>Beispiel 11.3</b> aus dem Buch: Rollfeldbild und Sensitivitätskarte des Lenkwinkels. Hell sind die Pixel, bei denen das Netz auf Änderungen reagiert: die Linien vor dem Flugzeug. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-11-5.svg" alt="Zwei Pendel-Trajektorien mit farbigen Beobachtungspunkten, oben Sensitivität, unten Gradientenbetrag; früh helle, spät dunkle Punkte" loading="lazy" style="max-width:527px"><figcaption><b>Abbildung 11.5</b> aus dem Buch: Sensitivität durch Neuziehen (oben) und durch Gradienten (unten) für dieselbe Fehlertrajektorie des Pendels. Frühe Störungen sind hell, also wichtig; am Ende ist der Regler gesättigt, nichts hilft mehr. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p>Neuziehen kostet pro Merkmal m Simulationen; bei 4096 Pixeln ist das langsam. Ist der Ausgang differenzierbar, nimmt man den <b>Gradienten</b>: Eine <b>Saliency-Karte</b> zeigt den Betrag des Gradienten je Eingang (Algorithmus 11.2, automatische Differentiation durch den ganzen Rollout). Hoher Gradient heißt: kleine Änderung, große Wirkung.</p>
+            <div class="note limit"><b class="h">Die Sättigungsfalle</b><p>Der Gradient ist lokal. Liegt der aktuelle Wert auf dem flachen Teil einer S-Kurve, ist er fast null, obwohl das Merkmal den Ausgang bestimmt. <b>Integrierte Gradienten</b> (Algorithmus 11.3) laufen von einer Basislinie zum echten Eingang und mitteln die Gradienten unterwegs: schwarzes Bild für Bilder, Störung null für Trajektorien.</p></div>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/fig-11-6.svg" alt="Links eine S-Kurve f(x) mit flacher Tangente am aktuellen Wert, rechts dieselbe Kurve mit vielen Tangenten zwischen Basislinie und aktuellem Wert" loading="lazy" style="max-width:561px"><figcaption><b>Abbildung 11.6</b> aus dem Buch: links der gesättigte Gradient am aktuellen Wert, rechts die Tangenten entlang des Wegs von der Basislinie, deren Mittel die Wirkung von <span class="m">x</span> zeigt. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-11-8.svg" alt="Vier Bilder nebeneinander: Rollfeld, Sensitivität, Gradient, integrierte Gradienten; die Gradientenkarten zeigen nur die Ränder" loading="lazy" style="max-width:652px"><figcaption><b>Abbildung 11.8</b> aus dem Buch: dieselbe Entscheidung, drei Verfahren. Neuziehen betont Rand- und Mittellinien, Gradienten nur die Ränder, integrierte Gradienten glätten. Welche Definition passt, hängt von der Anwendung ab. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Rechnung: Übungen 11.2 und 11.3 am Sigmoid</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ausgang <span class="m">f(x) = σ(10x)</span> mit dem Sigmoid <span class="m">σ(z) = 1/(1 + e<sup>−z</sup>)</span>. Sensitivität bei <span class="m">x = 1</span> als Ableitung:</p>
+<span class="eq">f′(x) = 10·σ(10x)·(1 − σ(10x))</span>
+<span class="eq">f′(1) = 10 · 0,99995 · 0,0000454 ≈ 0,00045</span>
+                <p>Fast null, obwohl <span class="m">f</span> zwischen 0 und 1 von 0,5 auf 1 springt. Integrierte Gradienten mit Basislinie <span class="m">x = 0</span> und <span class="m">m = 10</span> Stützstellen:</p>
+<span class="eq">IG ≈ (1/m) · Σ<sub>k</sub> f′(x<sub>k</sub>),  x<sub>k</sub> = k/9, k = 0 … 9</span>
+<span class="eq">IG ≈ 0,575</span>
+                <ul>
+                  <li>Bei <span class="m">x = 0</span> ist <span class="m">f′ = 2,5</span>, das größte Glied der Summe.</li>
+                  <li>Ab <span class="m">x ≈ 0,5</span> sind alle Glieder kleiner als 0,07; der Mittelwert über zehn Stützstellen ist 0,575 (nachgerechnet).</li>
+                </ul>
+                <p>Die Zahlen stammen aus den Lösungen im Buch und wurden hier nachgerechnet. Lehre: Sensitivität ist eine Frage der Definition. Beide Zahlen sind richtig, sie beantworten verschiedene Fragen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Shapley-Werte: Wichtigkeit im Zusammenspiel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beispiel 11.2 motiviert sie: Im Waldbrand-Gitter brennt eine Zelle im nächsten Schritt mit 30 %, wenn mindestens ein Nachbar brennt. Hat die Zielzelle zwei brennende Nachbarn, ändert das Löschen eines einzelnen nichts. Sensitivität sagt: Beitrag null. Löscht man beide, fällt die Wahrscheinlichkeit auf null. Der Beitrag steckt in der Wechselwirkung.</p>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/bsp-11-2a.svg" alt="Zwei 5-mal-5-Gitter: links brennende Zellen rot, rechts die Wahrscheinlichkeit je Zelle als Rotton, die Zielzelle oben rechts mit Stern" loading="lazy" style="max-width:249px"><figcaption><b>Beispiel 11.2</b> aus dem Buch, Ausgangslage: Zustand <span class="m">s<sub>t</sub></span> und Brandwahrscheinlichkeit im nächsten Schritt; der Stern ist die Zielzelle. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-11-2b.svg" alt="Vier Gitter: nach Löschen einer Nachbarzelle bleibt die Wahrscheinlichkeit der Zielzelle gleich, nach Löschen beider Nachbarn wird sie null" loading="lazy" style="max-width:383px"><figcaption><b>Beispiel 11.2</b>, Fortsetzung: Eine Nachbarzelle löschen ändert nichts (links), beide löschen setzt die Wahrscheinlichkeit auf null (rechts). <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p>Der <b>Shapley-Wert</b> <span class="m">φ<sub>i</sub></span> eines Merkmals ist sein mittlerer Grenzbeitrag über alle Teilmengen der übrigen Merkmale: Teilmenge festhalten, alles andere aus der nominalen Verteilung neu ziehen, Ausgang mit und ohne Merkmal <span class="m">i</span> vergleichen, mitteln. Exakt ist das unbezahlbar; <b>Algorithmus 11.4</b> zieht stattdessen zufällige Permutationen der Zeitschritte.</p>
+            <figure class="book"><img src="bilder/buch/fig-11-9.svg" alt="Drei Pendel-Diagramme: Shapley-Werte als Farbe der Beobachtungspunkte, die vier wichtigsten rot markiert, und die Trajektorien nach Entfernen einzeln oder aller vier" loading="lazy" style="max-width:527px"><figcaption><b>Abbildung 11.9</b> aus dem Buch: Shapley-Werte der Störungen einer Pendel-Fehlertrajektorie. Hoch sind Störungen, die das Pendel aufrechter aussehen lassen, als es ist. Die vier wichtigsten einzeln entfernt ändern wenig (blau), alle vier zugleich (lila) verhindern den Fehler. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik und Code: Shapley-Werte schätzen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Merkmalsindizes <span class="m">I = {1, …, n}</span>, Teilmenge <span class="m">I<sub>s</sub> ⊆ I</span>. Der erwartete Ausgang, wenn die Merkmale in <span class="m">I<sub>s</sub></span> auf ihren Werten festgehalten werden und alle anderen aus der Verteilung kommen:</p>
+<span class="eq">f<sub>Is</sub>(x) = E[ f(x′) | x′<sub>i</sub> = x<sub>i</sub> für i ∈ I<sub>s</sub> ]</span>
+                <p>Der Shapley-Wert von Merkmal <span class="m">i</span> gewichtet jede Teilmenge so, dass alle Größen gleich zählen:</p>
+<span class="eq">φ<sub>i</sub>(x) = Σ<sub>Is ⊆ I∖{i}</sub> |I<sub>s</sub>|!·(n − |I<sub>s</sub>| − 1)!/n! · ( f<sub>Is ∪ {i}</sub>(x) − f<sub>Is</sub>(x) )</span>
+                <p>Gleichwertig als Mittel über alle Permutationen <span class="m">P</span> der Merkmale, wobei <span class="m">P<sub>1:j</sub></span> die Merkmale bis einschließlich <span class="m">i</span> sind:</p>
+<span class="eq">φ<sub>i</sub>(x) = (1/n!) · Σ<sub>P</sub> [ f<sub>P1:j</sub>(x) − f<sub>P1:j−1</sub>(x) ]</span>
+                <ul>
+                  <li>100 Merkmale: 2⁹⁹ ≈ 6,3·10²⁹ Teilmengen pro Merkmal.</li>
+                  <li>25 Zellen im Waldbrand: 2²⁴ ≈ 16,8 Millionen, wie in der Vorlesung.</li>
+                  <li>40 Zeitschritte: 40! ≈ 8·10⁴⁷ Permutationen. Also sampeln.</li>
+                </ul>
+<pre>import numpy as np
+
+def shapley(tau_x, rollout_nominal, robustness, m=30):
+    """tau_x: Störungen der zu erklärenden Trajektorie (T × d). Rückgabe: ein Wert je Zeitschritt."""
+    T = len(tau_x); phi = np.zeros(T)
+    for t in range(T):
+        for _ in range(m):
+            w = rollout_nominal()                 # frische Störungen aus der nominalen Verteilung
+            P = np.random.permutation(T); j = int(np.where(P == t)[0][0])
+            keep_plus, keep_minus = set(P[:j + 1]), set(P[:j])
+            x_plus  = np.array([tau_x[k] if k in keep_plus  else w[k] for k in range(T)])
+            x_minus = np.array([tau_x[k] if k in keep_minus else w[k] for k in range(T)])
+            phi[t] += robustness(x_plus) - robustness(x_minus)
+        phi[t] /= m
+    return phi</pre>
+                <p>Voraussetzung des Verfahrens: Die Störungen der Zeitschritte sind voneinander unabhängig. Hängen sie von Zuständen oder Aktionen ab, ist das Mischen von <span class="m">x</span> und <span class="m">w</span> nicht mehr eine Stichprobe aus der nominalen Verteilung. Sobol-Indizes sind ein verwandtes Werkzeug für globale Sensitivität mit Wechselwirkungen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Surrogatmodelle<span class="oneline">Die Policy durch ein lesbares Modell ersetzen: lineare Modelle und Entscheidungsbäume, Treue gegen Lesbarkeit.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ist die Policy ein großes Netz, baut man ein <b>Surrogatmodell</b> <span class="en">(surrogate model)</span>, das sie annähert und sich lesen lässt. Zwei Eigenschaften zählen, und sie stehen gegeneinander:</p>
+        <div class="cols">
+          <div class="tile"><h4>Hohe Treue</h4><p><span class="en">(fidelity)</span> Das Surrogat muss die Policy genau wiedergeben, sonst erklärt es etwas anderes als das, was im Einsatz läuft.</p></div>
+          <div class="tile"><h4>Hohe Lesbarkeit</h4><p>Ein Mensch muss es verstehen. Wäre beides zugleich vollständig erreichbar, nähme man das lesbare Modell gleich als Policy.</p></div>
+          <div class="tile"><h4>Lokal oder global</h4><p>Lokal: Daten nahe einer Beobachtung ziehen (oft nach Nähe gewichtet, LIME) und eine Entscheidung erklären. Global: Daten im ganzen Raum, die ganze Policy erklären.</p></div>
+        </div>
+        <p><b>Lineares Modell:</b> <span class="m">f(x) = Σ<sub>i</sub> w<sub>i</sub> x<sub>i</sub> + b</span>, bei diskreten Aktionen mit Softmax dahinter. Die Beträge der Gewichte sind die Merkmalswichtigkeit, ohne dass man einen Gradienten der Policy braucht (Übung 11.5). Mehr Treue bekommt man mit Polynomtermen, LASSO hält die Gewichte dünn besetzt. <b>Entscheidungsbaum:</b> Jeder Knoten vergleicht ein Merkmal mit einer Schwelle, die Blätter sind Aktionen. Die maximale Tiefe regelt den Kompromiss.</p>
+        <figure class="book"><img src="bilder/buch/fig-11-10.svg" alt="Zwei Zeilen mit je drei Feldern: Originalpolicy mit markiertem Kreis, lineare Näherung im Kreis, Balken der Gewichte für Höhe und Zeit bis zur Kollision" loading="lazy" style="max-width:655px"><figcaption><b>Abbildung 11.10</b> aus dem Buch: lokale lineare Surrogate in zwei Regionen der Kollisionsvermeidung. Oben, um 50 m Höhe, zählen Höhe und Zeit bis zur Kollision; unten, um 0 m, fast nur die Höhe. Außerhalb des Kreises stimmt die Näherung nicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Entscheidungsbaum als Surrogat<span class="oneline">Tiefe wählen, Treue ablesen: Policy-Aktion und Baum-Aktion auf einem Gitter des Zustandsraums.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die zu erklärende Policy ist ein eigenes, vereinfachtes Modell mit drei Aktionen über <span class="m">θ</span> und <span class="m">ω</span>: Sie bildet <span class="m">g = θ + 0,7·ω + c·θ³</span> und wählt „nach rechts“ für <span class="m">g &gt; 0,25</span>, „nach links“ für <span class="m">g &lt; −0,25</span>, sonst „nichts“. Der Baum wird mit dem üblichen Gini-Kriterium auf zufälligen Zuständen trainiert; die Treue misst, wie oft Baum und Policy auf einem feinen Gitter übereinstimmen.</p>
+            <div class="lab" id="tree">
+              <div class="controls">
+                <label for="tree-depth">Maximale Tiefe = <output id="tree-depth-out">2</output><input id="tree-depth" type="range" min="1" max="7" step="1" value="2"></label>
+                <label for="tree-curve">Krümmung <span class="m">c</span> der Grenze = <output id="tree-curve-out">1,00</output><input id="tree-curve" type="range" min="0" max="3" step="0.25" value="1"></label>
+                <label for="tree-n">Trainingszustände = <output id="tree-n-out">500</output><input id="tree-n" type="range" min="50" max="2000" step="50" value="500"></label>
+              </div>
+              <div class="row"><button type="button" id="tree-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="tree-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Aktionen der Policy auf einem Gitter, rechts die Aktionen des Baums; abweichende Zellen sind markiert"></svg></div>
+              <div class="readout">
+                <div><b id="tree-fid">0 %</b><span>Treue (Übereinstimmung auf dem Gitter)</span></div>
+                <div><b id="tree-leaves">0</b><span>Blätter</span></div>
+                <div><b id="tree-root">–</b><span>erste Frage des Baums</span></div>
+              </div>
+              <p id="tree-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit Tiefe 1 oder 2 ist der Baum eine Handvoll Fragen und erklärt die grobe Form; die Treue liegt deutlich unter 100 %, und die Fehlzellen sammeln sich entlang der Grenzen. Mit jeder Stufe Tiefe steigt die Treue, aber die Blätter verdoppeln sich, und die Treppenstufen entlang der schrägen Grenze bleiben, weil achsenparallele Schnitte eine Diagonale nur annähern. Wenige Trainingszustände und große Tiefe ergeben einen Baum, der die Stichprobe statt der Policy lernt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Treue gegen Lesbarkeit im Buch</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure class="book"><img src="bilder/buch/fig-11-11.svg" alt="Drei Zeilen: Entscheidungsgrenze des linearen Surrogats und Balken der Gewichte für Terme erster, zweiter und dritter Ordnung; die Grenze wird kurviger, die Balken zahlreicher" loading="lazy" style="max-width:664px"><figcaption><b>Abbildung 11.11</b> aus dem Buch: lineares Surrogat mit Termen erster, zweiter und dritter Ordnung. Die Grenze passt immer besser, die Gewichte für <span class="m">h·t<sub>col</sub></span> oder <span class="m">h²</span> sagen einem Menschen immer weniger. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/bsp-11-5a.svg" alt="Entscheidungsbaum mit Wurzel h kleiner 0, darunter Schwellen −101 und 98, Blätter sinken, kein Rat, steigen" loading="lazy" style="max-width:563px"><figcaption><b>Beispiel 11.5</b> aus dem Buch: Baum der Tiefe 2 für den Schnitt aus Beispiel 11.1, trainiert auf 100 000 Zuständen. Alle Fragen betreffen die Höhe <span class="m">h</span>: Vorzeichen, dann Betrag. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/bsp-11-5b.svg" alt="Farbkarte mit drei waagerechten Bändern: oben steigen, in der Mitte kein Rat, unten sinken" loading="lazy" style="max-width:220px"><figcaption><b>Beispiel 11.5</b>, die Policy des Baums: drei waagerechte Bänder. Die Zeit bis zur Kollision kommt nicht vor, der Baum verfehlt die Kerbe und die Verjüngung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <figure class="book"><img src="bilder/buch/fig-11-12.svg" alt="Drei Zeilen mit Policy-Karte und Baum für Tiefe 2, 4 und 6; die Karten werden der Originalpolicy ähnlicher, die Bäume unlesbar" loading="lazy" style="max-width:747px"><figcaption><b>Abbildung 11.12</b> aus dem Buch: Bäume der Tiefe 2, 4 und 6. Die Karte nähert sich der Policy, der Baum wird unlesbar. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Wie der Baum seine Fragen wählt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Buch verweist auf DecisionTree.jl; das Labor oben nutzt dasselbe Rezept (CART). An jedem Knoten mit Anteilen <span class="m">p<sub>a</sub></span> der Aktionen wird die Unreinheit gemessen:</p>
+<span class="eq">Gini = 1 − Σ<sub>a</sub> p<sub>a</sub>²</span>
+                <p>Für jedes Merkmal und jede Kandidatenschwelle werden die Daten geteilt und die gewichtete Unreinheit der beiden Hälften berechnet. Der Schnitt mit der kleinsten Unreinheit gewinnt; das wiederholt sich, bis die maximale Tiefe erreicht ist oder ein Knoten rein ist.</p>
+                <ul>
+                  <li>Wurzel mit 50 % „rechts“, 20 % „nichts“, 30 % „links“: Gini = 1 − (0,25 + 0,04 + 0,09) = 0,62.</li>
+                  <li>Ein reines Blatt hat Gini = 0.</li>
+                </ul>
+                <p>Die Treue misst man nie auf den Trainingszuständen allein, sondern auf einem dichten Gitter oder frischen Stichproben, genau wie die Generalisierung in Kapitel 2.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Kontrafaktische Erklärungen<span class="oneline">Die kleinste plausible Änderung, die den Ausgang kippt: vier Ziele und ein Optimierungsproblem.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>Kontrafaktum</b> <span class="en">(counterfactual)</span> ist ein „Was wäre gewesen, wenn“: die kleinste Änderung des Eingangs, die zu einem anderen Ausgang geführt hätte. Für eine Fehlertrajektorie <span class="m">τ</span> sucht man <span class="m">τ′</span> mit vier Zielen zugleich:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Ziel</th><th>Größe</th><th>Bedeutung</th></tr></thead>
+          <tbody>
+            <tr><td><b>Ausgang ändern</b></td><td><span class="eq">f<sub>outcome</sub>(τ′) = robustness(τ′, ψ)</span></td><td>Robustheit maximieren, bis die Trajektorie kein Fehler mehr ist</td></tr>
+            <tr><td><b>Nah bleiben</b></td><td><span class="eq">f<sub>close</sub>(τ′) = −‖τ′ − τ‖<sub>p</sub></span></td><td>kleine Änderung</td></tr>
+            <tr><td><b>Wenig ändern</b></td><td><span class="eq">f<sub>sparsity</sub>(τ′) = −‖τ′ − τ‖<sub>0</sub></span></td><td>nur wenige Merkmale anfassen; für Gradientenverfahren ersetzt man die Zählnorm durch <span class="m">p = 1</span></td></tr>
+            <tr><td><b>Plausibel bleiben</b></td><td><span class="eq">f<sub>plaus</sub>(τ′) = p(τ′)</span></td><td>die neue Trajektorie muss unter dem Modell vorkommen können</td></tr>
+          </tbody>
+        </table></div>
+        <p>Die Ziele widersprechen sich: Eine winzige Änderung kippt den Ausgang selten. <b>Algorithmus 11.5</b> bildet eine gewichtete Summe aus Ausgang, Nähe (L1) und Log-Plausibilität und übergibt sie einem Optimierer aus Kapitel 4. Genetische Algorithmen liefern alternativ eine ganze Menge verschiedener Kontrafakta.</p>
+        <figure class="book"><img src="bilder/buch/fig-11-13.svg" alt="Vier Pendel-Trajektorien untereinander: Original mit schwarzen Störungen, dann Kontrafakta mit 6, 7 und 8 geänderten Störungen in Blau; erst mit 8 bleibt der Winkel klein" loading="lazy" style="max-width:527px"><figcaption><b>Abbildung 11.13</b> aus dem Buch: Kontrafakta für eine Pendel-Fehlertrajektorie durch Änderung der Messstörungen (blau). Das Gewicht der Nähe wird gesenkt, bis die Trajektorie kein Fehler mehr ist: hier bei acht geänderten Störungen, alle am Anfang. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: der nächste Zustand mit anderer Aktion<span class="oneline">Für einen Zustand das Kontrafaktum suchen: L1 oder L2, mit oder ohne Plausibilität.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Dieselbe Drei-Aktionen-Policy wie im Baum-Labor, Krümmung <span class="m">c = 1</span>. Gesucht ist der Zustand mit anderer Aktion, der dem gewählten am nächsten liegt. Die gestrichelte Ellipse markiert die Zustände, die das System in den Daten erreicht; „plausibel“ heißt hier: innerhalb der Ellipse. Eigenes, vereinfachtes Modell, Suche auf einem feinen Gitter.</p>
+            <div class="lab" id="cf">
+              <div class="row">
+                <label class="toggle" for="cf-l1"><input type="checkbox" id="cf-l1"> L1-Abstand statt L2 (begünstigt wenige geänderte Merkmale)</label>
+                <label class="toggle" for="cf-plaus"><input type="checkbox" id="cf-plaus" checked> nur plausible Zustände</label>
+              </div>
+              <div class="controls">
+                <label for="cf-th">Zustand <span class="m">θ</span> = <output id="cf-th-out">0,30</output><input id="cf-th" type="range" min="-1" max="1" step="0.05" value="0.3"></label>
+                <label for="cf-w">Zustand <span class="m">ω</span> = <output id="cf-w-out">−0,50</output><input id="cf-w" type="range" min="-1" max="1" step="0.05" value="-0.5"></label>
+              </div>
+              <div class="fig"><svg id="cf-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Policy-Karte mit dem gewählten Zustand, dem gefundenen Kontrafaktum und der Verbindungslinie"></svg></div>
+              <div class="readout">
+                <div><b id="cf-a0">–</b><span>Aktion im Zustand</span></div>
+                <div><b id="cf-a1">–</b><span>Aktion im Kontrafaktum</span></div>
+                <div><b id="cf-dist">0</b><span>Abstand</span></div>
+                <div><b id="cf-k">0</b><span>geänderte Merkmale</span></div>
+              </div>
+              <p id="cf-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Mit L2 läuft das Kontrafaktum senkrecht auf die nächste Grenze zu und ändert meist beide Merkmale. Mit L1 wird die Änderung dünn besetzt: oft bewegt sich nur <span class="m">θ</span> oder nur <span class="m">ω</span>, so wie das Buch die Zählnorm durch <span class="m">p = 1</span> ersetzt. Ohne Plausibilität kann das nächste Kontrafaktum außerhalb der Ellipse liegen, in einem Zustand, den das System nie erreicht; mit Plausibilität ist es weiter weg, aber ein echtes „hätte passieren können“. Für einen Zustand außerhalb der Ellipse führt das plausible Kontrafaktum erst wieder in die Daten zurück.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Kontrafakta über Aktionen und der Kaskadeneffekt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nützlich sind Kontrafakta über Größen, die man <b>steuern</b> kann. Für einen Kredit ist „bei höherem Einkommen“ hilfreicher als „bei geringerem Alter“ (Übung 11.6). Beim Agenten steuern wir die Aktionen, nicht die Störungen. Die einfachste Variante ändert die Aktion an einem Zeitschritt und hält alle anderen fest. Das nimmt an, die Eingänge seien unabhängig, und genau das stimmt nicht: Eine andere Aktion ändert den nächsten Zustand, der die nächste Aktion ändert. Dieser <b>Kaskadeneffekt</b> macht das Kontrafaktum unplausibel.</p>
+            <p>Abhilfe: Nach der geänderten Aktion die Policy für die restlichen Schritte <b>weiterrollen</b>, also die erwartete Änderung des Ausgangs über alle künftigen Aktionen und Störungen betrachten. Für mehrere geänderte Aktionen braucht es aufwendigere Verfahren.</p>
+            <figure class="book"><img src="bilder/buch/fig-11-14.svg" alt="Zwei Diagramme der Höhe über der Zeit bis zur Kollision: schwarze Originaltrajektorie mit Pfeilen für die Ratschläge, blaue Kontrafakta; links eine, rechts viele blaue Trajektorien" loading="lazy" style="max-width:618px"><figcaption><b>Abbildung 11.14</b> aus dem Buch: Kontrafakta für einen Fehler der Kollisionsvermeidung. Links wird nur eine Aktion geändert und alles andere festgehalten, rechts wird danach weitergerollt. Schluss: ein paar Schritte früher „sinken“ hätte den Fehler verhindert. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: die Zielfunktion aus Algorithmus 11.5</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>import numpy as np
+
+def counterfactual_objective(x, sys, psi, x0, ws=(1.0, 1.0, 1.0)):
+    tau = sys.rollout(x)                                  # x: Startzustand und Störungen
+    f_outcome = psi.robustness(tau)                       # soll positiv werden
+    f_close   = -np.abs(x - x0).sum()                     # L1: nah und dünn besetzt
+    f_plaus   = sys.nominal_logpdf(tau)                   # Logarithmus wegen Stabilität
+    return np.dot(ws, [f_outcome, f_close, f_plaus])</pre>
+                <p>Senkt man das Gewicht von <span class="m">f<sub>close</sub></span> schrittweise, bekommt man die Folge aus Abbildung 11.13: erst sechs, dann sieben, dann acht geänderte Störungen, bis die Robustheit positiv wird.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Fehlermoden charakterisieren<span class="oneline">Viele Fehlertrajektorien in Gruppen sortieren: k-Means, Prototypen, temporallogische Merkmale.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Kapitel 4 bis 6 liefern Hunderte Fehlertrajektorien. Statt jede einzeln zu lesen, gruppiert man ähnliche: Gemeinsamkeiten und Unterschiede der Gruppen zeigen die Ursachen. Dafür zieht eine Funktion <span class="m">φ</span> aus jeder Trajektorie einen reellen Merkmalsvektor <span class="m">x = φ(τ)</span>, und <b>k-Means</b> (Algorithmus 11.6) sortiert die Vektoren in <span class="m">k</span> Gruppen.</p>
+        <ol>
+          <li>Zentren <span class="m">μ<sub>1:k</sub></span> auf die Merkmale von <span class="m">k</span> zufälligen Trajektorien setzen.</li>
+          <li>Jede Trajektorie dem nächsten Zentrum zuordnen, meist mit der L2-Norm: <span class="eq">j = argmin<sub>j</sub> d(x<sub>i</sub>, μ<sub>j</sub>)</span></li>
+          <li>Jedes Zentrum auf den Mittelwert seiner Gruppe setzen. Wiederholen, bis sich nichts mehr ändert.</li>
+        </ol>
+        <figure class="book"><img src="bilder/buch/fig-11-15.svg" alt="Oben vier Streudiagramme über mittlerem Winkel und mittlerer Winkelgeschwindigkeit mit zwei Farben und schwarzen Kreuzen, von der Initialisierung bis zur Konvergenz; unten die Trajektorien in den Clusterfarben" loading="lazy" style="max-width:659px"><figcaption><b>Abbildung 11.15</b> aus dem Buch: k-Means mit <span class="m">k = 2</span> auf Pendel-Fehlern, Merkmale sind mittlerer Winkel und mittlere Winkelgeschwindigkeit. Nach zwei Iterationen stehen die Gruppen: fällt nach links, fällt nach rechts. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <div class="cols">
+        <figure class="book"><img src="bilder/buch/fig-11-16.svg" alt="Zwei Pendel-Trajektorien, eine blau nach oben, eine lila nach unten kippend" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 11.16</b> aus dem Buch: der <b>Prototyp</b> jeder Gruppe, also die Trajektorie, die ihrem Zentrum am nächsten liegt. Im Betrieb ordnet man neue Fehler dem nächsten Zentrum zu und zeigt den Prototyp als Erklärung. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/fig-11-17.svg" alt="Drei Felder mit Pendel-Trajektorien in zwei Farben: nach Zustands- und Aktionsmerkmalen sauber getrennt, nach Störungsmerkmalen durchmischt" loading="lazy" style="max-width:425px"><figcaption><b>Abbildung 11.17</b> aus dem Buch: dieselben Fehler mit allen Zuständen, allen Aktionen oder allen Störungen als Merkmalsvektor. Zustände und Aktionen trennen lesbar, die Störungen nicht. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+        </div>
+        <details>
+          <summary><span class="ttl">Was man wählen muss: k, Abstand, Merkmale</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b><span class="m">k</span>:</b> Mehrere Werte probieren und den nehmen, der lesbare Gruppen ergibt oder die Summe der quadrierten Abstände zu den Zentren klein macht. Ein subjektiver Schritt, der Fachwissen braucht.</li>
+              <li><b>Startwerte:</b> k-Means findet lokale Minima; mehrmals mit anderen Startzentren laufen lassen.</li>
+              <li><b>Merkmale:</b> Alle Zustände aneinanderhängen ist einfach, aber hochdimensional; bei langen Horizonten werden die Gruppen unlesbar (Übung 11.7). Dann vorher die Dimension reduzieren, etwa mit Hauptkomponentenanalyse, oder Merkmale aus Fachwissen bauen.</li>
+            </ul>
+            <p><b>Temporallogische Merkmale:</b> Eine parametrische STL-Formel <span class="en">(PSTL)</span> hat statt fester Zeit- und Schwellenwerte Parameter. Für jede Trajektorie sucht man die Parameter, bei denen sie die Formel <b>gerade noch</b> erfüllt, also Robustheit null hat. Diese Parameter sind die Merkmale. Jede Gruppe lässt sich dann als Formel aussprechen.</p>
+            <div class="cols">
+            <figure class="book"><img src="bilder/buch/bsp-11-6.svg" alt="Drei Pendel-Diagramme mit farbigem Zeitfenster bis φ = 2,45, 3,85 und 4,05: erfüllt, gerade noch erfüllt, nicht erfüllt" loading="lazy" style="max-width:589px"><figcaption><b>Beispiel 11.6</b> aus dem Buch: die Schablone „in <span class="m">[0, φ]</span> bleibt <span class="m">θ &lt; π/4</span>“. Bei <span class="m">φ = 2,45</span> erfüllt, bei 3,85 gerade noch, bei 4,05 verletzt. Das gesuchte Merkmal ist der Zeitpunkt kurz vor dem Umkippen. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            <figure class="book"><img src="bilder/buch/fig-11-18.svg" alt="Pendel-Fehlertrajektorien in zwei Farben: blaue kippen früh, lila kippen spät" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 11.18</b> aus dem Buch: Clustering mit dem PSTL-Merkmal und <span class="m">k = 2</span>. Blau kippt früher, lila später. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+            </div>
+            <p>Für komplexe Fehlermoden ist eine Schablone von Hand schwer zu finden; dann baut man Entscheidungsbäume über einer Grammatik aus temporaler Logik.</p>
+            <details>
+              <summary><span class="ttl">Code und Rechnung: k-Means, Übung 11.8</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre>import numpy as np
+
+def kmeans(X, k, iters=50, rng=np.random.default_rng(0)):
+    mu = X[rng.choice(len(X), k, replace=False)].copy()
+    for _ in range(iters):
+        labels = np.argmin(((X[:, None, :] - mu[None, :, :]) ** 2).sum(-1), axis=1)   # nächstes Zentrum
+        for j in range(k):
+            if np.any(labels == j): mu[j] = X[labels == j].mean(0)
+    return labels, mu
+
+proto = [np.argmin(((X - mu[j]) ** 2).sum(1)) for j in range(k)]   # Prototyp je Gruppe</pre>
+                <p><b>Übung 11.8:</b> Schablone <span class="m">ψ<sub>φ</sub></span> = „in [40, 41] gilt <span class="m">|h| ≥ φ</span>“ für eine Trajektorie der Kollisionsvermeidung. Gerade noch erfüllt heißt: <span class="m">φ</span> gleich dem größten <span class="m">|h|</span> in diesem Zeitfenster. Im Bild sind das rund 300 m, also <span class="m">φ = 300</span> m.</p>
+                <figure class="book"><img src="bilder/buch/ue-11-8.svg" alt="Höhe über der Zeit von 1 bis 41 Sekunden, Kurve steigt von 0 auf etwa 300 m" loading="lazy" style="max-width:223px"><figcaption><b>Übung 11.8</b> aus dem Buch: die Trajektorie, deren größtes <span class="m">|h|</span> im Fenster [40, 41] das Merkmal liefert. <span class="src">Quelle: Buch (MIT-Lizenz).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Ausblick: ins Modell hineinschauen<span class="oneline">Was Vorlesung 14 über das Buch hinaus zeigt: Grad-CAM, Kausalität, mechanistische Interpretierbarkeit.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Verfahren des Buchs arbeiten am Eingang oder am Ausgang. Die Bank aus Vorlesung 14 zeigt die Grenze: Das verbotene Merkmal Ethnie wird aus den Eingaben gestrichen, aber das Modell rekonstruiert es intern aus der Postleitzahl. Keine Saliency-Karte und kein Surrogat sieht das. Man muss <b>ins Modell</b> schauen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Grad-CAM</h4><p>Den Gradienten nicht bis in die Pixel, sondern nur bis zu späten Merkmalskarten eines Faltungsnetzes zurückführen. Grob, aber auf Konzeptebene: Das Modell schaut auf den Kopf des Hundes.</p></div>
+          <div class="tile"><h4>Kausalität</h4><p>Saliency und Shapley sind Assoziation. Eine Frage wie „Was passiert, wenn wir das Merkmal erzwingen?“ braucht eine Intervention, also ein kausales Modell oder eine echte Neusimulation.</p></div>
+          <div class="tile"><h4>Mechanistische Interpretierbarkeit</h4><p>Konzepte als Richtungen im Aktivierungsraum finden (Sparse Autoencoder), daraus einen Graphen bauen, die Kanten kausal belegen (Circuit Tracing). Jeder Schritt ist offen; das Buch nennt das Feld in einer Fußnote.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Was davon für Robotik heute trägt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eigene Einordnung: Grad-CAM-artige Karten und der Sanity-Check mit Zufallsgewichten sind heute für die Bildeingänge einer Roboter-Policy anwendbar. Sparse Autoencoder und Circuit Tracing sind an Sprachmodellen entwickelt; für Vision-Language-Action-Policies gibt es erste Arbeiten, die die inneren Darstellungen der Policy lesen, um Fehler vorherzusagen (die Übersicht „No Free Checker“ nennt sie modell-intrinsische Prüfer). Das ist Laufzeitüberwachung, Kapitel 12, nicht Erklärung. Der Gastdozent nennt als offene Fragen die Skalierung der Schaltkreise und ihre Verbindung zur formalen Verifikation aus Kapitel 8 bis 10.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Meine Einordnung auf Basis von Buch, beiden Vorlesungen und den Übersichtsarbeiten.</p>
+    <div class="note limit"><b class="h">Die Erklärung hängt womöglich nicht vom Modell ab</b><p>Manche Saliency-Verfahren liefern für ein zufällig initialisiertes Netz dieselbe Karte wie für das trainierte. Das Buch nennt das Problem nur in einer Fußnote; beide Vorlesungen widmen ihm Minuten. Ohne Sanity-Check ist eine Karte kein Beleg.</p></div>
+    <div class="note limit"><b class="h">Menschen deuten alles</b><p>Jedes Verfahren liefert ein Bild, und wer lange genug hinsieht, findet eine Geschichte. „Frühe Störungen zählen mehr“ klingt plausibel, wäre aber auch bei einer gleichmäßig wirkenden Störung so erzählt worden. Die Vorlesung empfiehlt, mehrere Verfahren zu vergleichen; ein Kriterium, wann eine Erklärung reicht, gibt es nicht.</p></div>
+    <div class="note limit"><b class="h">Shapley-Werte sind unbezahlbar und setzen Unabhängigkeit voraus</b><p>Sampling macht sie rechenbar, aber die Schätzung streut. Außerdem mischt Algorithmus 11.4 Störungen zweier Trajektorien, was nur gilt, wenn die Störungen nicht von Zustand oder Aktion abhängen. Für Störungen mit Rückkopplung fehlt das Verfahren.</p></div>
+    <div class="note limit"><b class="h">Treue wird selten gemessen</b><p>Ein Surrogat erklärt nur, was es nachbildet. Das Buch misst die Treue nicht als Zahl, sondern zeigt Bilder. Welche Treue für eine Erklärung ausreicht und wie man sie für hochdimensionale Policies prüft, bleibt offen.</p></div>
+    <div class="note limit"><b class="h">Kontrafakta über Störungen kann niemand umsetzen</b><p>Die Pendelbeispiele ändern Messstörungen. Steuerbar sind nur Aktionen, und dort bricht die Unabhängigkeitsannahme wegen der Kaskade. Für mehrere geänderte Aktionen verweist das Buch auf weiterführende Literatur.</p></div>
+    <div class="note limit"><b class="h">Clustering hängt an drei Wahlen</b><p><span class="m">k</span>, Abstand und Merkmale bestimmen das Ergebnis, und alle drei sind subjektiv. PSTL-Schablonen helfen, müssen aber von Hand entworfen werden. Ob die gefundenen Gruppen Ursachen oder nur Symptome trennen, prüft das Verfahren nicht.</p></div>
+    <div class="note limit"><b class="h">Erklärung ist kein Nachweis</b><p>Keines der Verfahren liefert eine Garantie. Für die dritte Frage der Chefin, „wie belegen wir, dass es nicht wieder passiert“, braucht es die Kapitel 7 bis 10 oder die Laufzeitüberwachung aus Kapitel 12.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Vergleichskurse sind <a href="https://icontrol.ri.cmu.edu/course/16-883spring2025.html">CMU 16-883 „Provably Safe Robotics“</a> von Changliu Liu und <a href="https://abajcsy.github.io/embodied-ai-safety/">CMU 16-886 „Embodied AI Safety“</a> von Andrea Bajcsy, dazu die Übersichtsarbeit von Hsu, Hu und Fisac. In den lokal vorliegenden Folien beider Kurse gibt es keine eigene Vorlesung zu Erklärbarkeit; die Zuordnung unten ist eigene Einordnung.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Frage</th><th>AA228V, Kapitel 11</th><th>Liu, 16-883</th><th>Bajcsy, 16-886 / Hsu-Hu-Fisac</th></tr></thead>
+      <tbody>
+        <tr><td><b>Was wird erklärt?</b></td><td>Die Policy, einzelne Entscheidungen, Fehlertrajektorien</td><td>Der Sicherheitsfilter. Die Aufgaben-Policy darf Blackbox bleiben; erklärbar ist der Eingriff über den Index <span class="m">φ</span> und seine Ableitung</td><td>Die Wertfunktion <span class="m">V(x)</span>: Der Filter greift ein, weil <span class="m">V</span> die Grenze erreicht. Hsu, Hu und Fisac nennen Filter auf gelernten latenten Darstellungen als offene Frage</td></tr>
+        <tr><td><b>Form der Erklärung</b></td><td>Farbkarte, Balken, Baum, Kontrafaktum, Cluster: für Menschen nach der Tat</td><td>Eine skalare Zahl pro Zustand, lesbar im Betrieb</td><td>Eine Wertfunktion plus Rückfallpolicy: „sicher, weil dieser Plan existiert“</td></tr>
+        <tr><td><b>Rolle des Surrogats</b></td><td>Zum Verstehen; Treue ist die Qualität der Erklärung</td><td>Vereinfachte Dynamik zum Beweisen; Treue wird zur Störschranke (Lektion 2)</td><td>Gelernte Wertfunktion als Surrogat der Hamilton-Jacobi-Lösung (Lektion 9)</td></tr>
+        <tr><td><b>Fehlermoden</b></td><td>Nachträglich gruppieren und verstehen</td><td>Vorab ausschließen: Menge, die der Regler nie verlässt</td><td>Laufzeitüberwachung und Rückfallstrategien, wenn das Modell nicht mehr stimmt</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Roboterkurse anders machen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Erklärung durch Konstruktion</b><p>Lius Sicherheitsindex ist eine Zahl, die jeder lesen kann: negativ sicher, null am Rand, positiv verletzt. Warum der Filter eingriff, steht im Log als <span class="m">φ</span> und <span class="m">φ̇</span>. AA228V erklärt nachträglich, was eine gelernte Policy getan hat; 16-883 baut das System so, dass die sicherheitsrelevante Entscheidung von vornherein lesbar ist.</p></div>
+        <div class="note robot"><b class="h">Surrogat zum Beweisen, nicht zum Verstehen</b><p>Beide Kurse arbeiten mit vereinfachten Modellen des Roboters. Der Unterschied liegt im Zweck: Bei Liu und Bajcsy muss der Modellfehler als Störschranke in den Beweis eingehen. Beim Surrogat dieses Kapitels muss die Treue gut genug sein, dass ein Mensch nicht in die Irre geführt wird. Die Treue-Messung von hier und die Störschranke von dort sind dieselbe Frage mit zwei Antworten.</p></div>
+        <div class="note robot"><b class="h">Die Policy bleibt Blackbox, der Filter nicht</b><p>Im Rahmen von Hsu, Hu und Fisac darf die Aufgaben-Policy ein großes Netz sein; der Filter mit Monitor, Eingriff und Rückfallpolicy ist das erklärbare Stück. Das verschiebt die Frage „warum tut der Roboter das?“ auf „warum hat der Filter (nicht) eingegriffen?“. Für die zweite Frage reicht die Wertfunktion. Für die erste braucht man dieses Kapitel.</p></div>
+        <div class="note robot"><b class="h">Was AA228V der Robotik voraus hat</b><p>Werkzeuge für gelernte Policies, die niemand mehr von Hand entwirft: Fehlermoden aus Flottendaten clustern, Shapley-Werte über Störungen, Kontrafakta mit Weiterrollen. Die Übersicht von Manganaris nennt mangelnde Interpretierbarkeit tiefer Policies als Kernproblem und verweist auf programmatische Policies als lesbare Surrogate mit nachweisbarer Korrektheit.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Die Bausteine am Humanoiden</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Konzept</th><th>Übertragung</th><th>Wo es hakt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Policy-Visualisierung</b></td><td>Schnitte durch den Zustandsraum einer Gangphase, Mittelung über Rollouts je Region</td><td>Über 40 Zustandsgrößen; Schnitte zeigen wenig, Hauptkomponenten sind physikalisch schwer zu lesen</td></tr>
+            <tr><td><b>Sensitivität, Saliency</b></td><td>Auf Kamerabilder einer VLA-Policy anwendbar; integrierte Gradienten, Grad-CAM</td><td>Kluger Hans: Hintergrund, Beleuchtung, Zeitstempel. Ohne Sanity-Check kein Beleg</td></tr>
+            <tr><td><b>Shapley über Störungen</b></td><td>Welche Kontaktkräfte oder Messfehler entlang eines Sturzes zählen</td><td>Störungen am Kontakt hängen vom Zustand ab; die Unabhängigkeitsannahme von Algorithmus 11.4 ist verletzt</td></tr>
+            <tr><td><b>Surrogatmodell</b></td><td>Entscheidungsbaum über Schrittentscheidungen, lineares Modell lokal um einen Griff</td><td>Treue muss gemessen werden; die Übersicht „No Free Checker“ fordert für jeden Prüfer nachprüfbare Kennzahlen</td></tr>
+            <tr><td><b>Kontrafaktische Erklärung</b></td><td>Welche Aktion ein paar Schritte früher den Sturz verhindert hätte, mit Weiterrollen</td><td>Plausibilität: Kontakte und Gelenkgrenzen machen viele Kontrafakta physikalisch unmöglich</td></tr>
+            <tr><td><b>Fehlermoden clustern</b></td><td>Flottenlogs mit PSTL-Merkmalen: „Sturz innerhalb von <span class="m">φ</span> Sekunden nach Kontaktverlust“</td><td>Schablonen von Hand; welche Merkmale Ursachen trennen, weiß man erst hinterher</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </details>
+    <div class="note def"><b class="h">Dazu passt aus Teil II</b><p><a href="teil2-lektion-10.html">Lektion 10 · Sicherheit im latenten Raum</a>: Sichere Mengen und Filter auf gelernten Zustandsdarstellungen. Was eine gelernte Darstellung bedeutet, muss man erst verstehen, bevor man sie absichert. Dieses Kapitel liefert die Werkzeuge dafür, Lektion 10 die Absicherung.</p></div>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Fehlermoden eines Humanoiden aus Flottendaten</b><p>PSTL-Schablonen für Stürze und Griffverluste entwerfen, die Parameter je Vorfall per Robustheit null bestimmen und clustern. Jede Gruppe wäre eine Formel, die man einem Regulierer vorlegen kann. Offen ist, wie man Schablonen automatisch aus einer Grammatik lernt, statt sie zu erraten.</p></div>
+    <div class="note idea"><b class="h">Treue als Zulassungskennzahl</b><p>Ein Surrogat ist nur so viel wert wie seine Treue, und niemand misst sie standardisiert. Eine Methode, die Treue lokal um sicherheitsrelevante Zustände schätzt und eine Schranke dafür angibt, würde Erklärung und Nachweis verbinden.</p></div>
+    <div class="note idea"><b class="h">Shapley-Werte mit Rückkopplung</b><p>Algorithmus 11.4 braucht unabhängige Störungen. Am Kontakt hängen sie vom Zustand ab. Ein Schätzer, der Störungen bedingt auf den Zustand neu zieht, wäre direkt auf Sturzanalysen anwendbar.</p></div>
+    <div class="note idea"><b class="h">Kontrafakta, die der Filter umsetzen kann</b><p>Statt „welche Störung hätte gefehlt“ zu fragen: Welche kleinste Änderung der Filterparameter oder der Rückfallpolicy hätte den Sturz verhindert? Das Kontrafaktum wird dann zur Entwurfsregel für Teil II.</p></div>
+    <div class="note idea"><b class="h">Sanity-Checks für VLA-Erklärungen</b><p>Die Zufallsgewicht-Tests gibt es für Bildklassifikatoren. Für Policies, die Bild und Sprache in Aktionen übersetzen, fehlen sie. Ein Prüfprotokoll, das jede Erklärkarte gegen ein zufälliges und ein mit gemischten Labels trainiertes Modell testet, wäre eine kleine, klar abgrenzbare Arbeit.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Sensitivität am Sigmoid (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p><span class="m">f(x) = σ(4x)</span>. (a) Berechne die Sensitivität bei <span class="m">x = 1,5</span> als Ableitung. (b) Berechne integrierte Gradienten mit Basislinie 0 und fünf Stützstellen <span class="m">x = 0</span>; 0,375; 0,75; 1,125; 1,5. (c) Welche der beiden Zahlen würdest du einer Kollegin nennen, die wissen will, ob <span class="m">x</span> den Ausgang bestimmt? Die Aufgabe entspricht den Übungen 11.2 und 11.3 im Buch mit anderen Zahlen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m">f′(x) = 4σ(4x)(1 − σ(4x))</span>; bei <span class="m">x = 1,5</span> ist <span class="m">σ(6) ≈ 0,9975</span>, also <span class="m m-wrap">f′ ≈ 4 · 0,9975 · 0,0025 ≈ 0,0099</span>. (b) Die fünf Ableitungen sind etwa 1,0; 0,66; 0,18; 0,043; 0,0099; Mittel ≈ 0,38. (c) Die zweite: <span class="m">f</span> ändert sich zwischen 0 und 1,5 von 0,5 auf fast 1, das Merkmal bestimmt den Ausgang, nur ist es bei 1,5 gesättigt.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Surrogatbaum für das Pendel (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Nimm die Pendel-Policy aus Kapitel 1 (oder einen beliebigen PD-Regler mit Sättigung) und erzeuge 5000 Zustände <span class="m">(θ, ω)</span> mit ihrer Aktion, diskretisiert in drei Klassen. (1) Trainiere Entscheidungsbäume der Tiefe 1 bis 8 und miss die Treue auf einem Gitter mit 100 mal 100 Zuständen. (2) Zeichne Treue und Blätterzahl über der Tiefe. (3) Fitte zusätzlich ein lokales lineares Modell um einen Zustand nahe der Entscheidungsgrenze und lies die Gewichte ab. Ab welcher Tiefe würdest du den Baum noch jemandem zeigen?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Treue steigt schnell bis Tiefe 3 oder 4 und dann nur noch langsam, weil die Grenze diagonal läuft und achsenparallele Schnitte nur Treppen bauen. Die Blätter verdoppeln sich pro Stufe. Ein lineares Modell trifft die Grenze lokal in einem Zug und sagt mit zwei Gewichten, dass <span class="m">ω</span> mit dem Faktor <span class="m">k<sub>ω</sub>/k<sub>θ</sub></span> zählt. Das ist Abbildung 11.10 am eigenen Beispiel.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Erklärplan für einen Sturz (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid ist beim Umsetzen einer Kiste gestürzt; es gibt Logs von 60 ähnlichen Stürzen und 4000 gelungenen Läufen. Entwirf einen Plan mit den drei Fragen aus Vorlesung 14: Welche Verfahren aus diesem Kapitel beantworten „warum“, welche „was tun“, welche „wie belegen“? Nenne für jedes Verfahren die Merkmale, die du wählst, und den Sanity-Check, mit dem du die Erklärung prüfst.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Eine vertretbare Antwort: „Warum“ mit Clustering der 60 Stürze über PSTL-Merkmale (Zeit bis Kontaktverlust, größte Schwerpunktabweichung) plus Prototyp je Gruppe, dann Shapley-Werte über Kontaktkräfte am Prototyp. „Was tun“ mit Kontrafakta über Aktionen mit Weiterrollen: Welche frühere Schrittänderung hätte gereicht? „Wie belegen“ gehört nicht in dieses Kapitel: Fehlerrate neu schätzen (Kapitel 7) und im Betrieb überwachen (Kapitel 12). Sanity-Checks: Shapley gegen zufällig vertauschte Labels, Cluster gegen andere <span class="m">k</span> und Startwerte.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Erklärung</td><td>explanation</td><td>Beschreibung des Verhaltens, die ein Mensch nachvollziehen und zur Vorhersage nutzen kann</td></tr>
+        <tr><td>die Interpretierbarkeit</td><td>interpretability</td><td>wie leicht sich eine Beschreibung lesen lässt</td></tr>
+        <tr><td>die Erklärbarkeit</td><td>explainability</td><td>wie sehr eine Beschreibung das Warum klärt</td></tr>
+        <tr><td>die Policy-Visualisierung</td><td>policy visualization</td><td>Rollouts oder Aktionen je Zustand als Bild</td></tr>
+        <tr><td>die Merkmalswichtigkeit</td><td>feature importance</td><td>Beitrag eines Eingangs zum Ausgang</td></tr>
+        <tr><td>die Sensitivitätsanalyse</td><td>sensitivity analysis</td><td>ein Merkmal allein ändern, Streuung des Ausgangs messen</td></tr>
+        <tr><td>die Saliency-Karte</td><td>saliency map</td><td>Betrag des Gradienten je Eingang</td></tr>
+        <tr><td>die integrierten Gradienten</td><td>integrated gradients</td><td>Gradienten von einer Basislinie bis zum Eingang gemittelt</td></tr>
+        <tr><td>der Shapley-Wert</td><td>Shapley value</td><td>mittlerer Grenzbeitrag über alle Teilmengen der anderen Merkmale</td></tr>
+        <tr><td>das Surrogatmodell</td><td>surrogate model</td><td>einfaches Modell, das die Policy nachbildet</td></tr>
+        <tr><td>die Treue</td><td>fidelity</td><td>wie genau das Surrogat die Policy trifft</td></tr>
+        <tr><td>der Entscheidungsbaum</td><td>decision tree</td><td>Folge von Schwellenfragen, Blätter sind Aktionen</td></tr>
+        <tr><td>die kontrafaktische Erklärung</td><td>counterfactual explanation</td><td>kleinste plausible Änderung, die den Ausgang kippt</td></tr>
+        <tr><td>die Plausibilität</td><td>plausibility</td><td>Likelihood des Kontrafaktums unter dem Modell</td></tr>
+        <tr><td>der Fehlermodus</td><td>failure mode</td><td>Gruppe ähnlicher Fehlertrajektorien</td></tr>
+        <tr><td>der Prototyp</td><td>prototypical example</td><td>Trajektorie, die ihrem Clusterzentrum am nächsten liegt</td></tr>
+        <tr><td>die parametrische Signal-Temporallogik</td><td>parametric signal temporal logic (PSTL)</td><td>STL-Schablone mit Parametern statt fester Zahlen</td></tr>
+        <tr><td>die Scheinkorrelation</td><td>spurious correlation</td><td>Merkmal, das im Training mit dem Ziel zusammenfällt, ohne es zu verursachen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 11 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-10.html">← Kapitel 10</a>
+    <span class="eyebrow">Als Nächstes: Kapitel 12 · Laufzeitüberwachung</span>
+  </nav>
+
+  <footer>Quellen: <i>Algorithms for Validation</i>, Kapitel 11 · Vorlesung 13 „Explainability“ und Vorlesung 14 (Gastvorlesung; Transkripte gelesen) · Kursseiten CMU 16-883 und CMU 16-886 · Hsu, Hu, Fisac „The Safety Filter“ (2023) · Manganaris et al. (TMLR 2026) · „No Free Checker“ 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Die Saliency-Karte der Kamera-Policy deines Humanoiden leuchtet genau auf den Kistenkanten. Ein Kollege sagt: „Damit ist belegt, dass das Netz die Kiste erkennt.“ Was folgt?', opts: ['Die Karte reicht, wenn integrierte Gradienten dieselben Kanten zeigen wie der Gradient', 'Belegt ist nichts, solange die gemessene Treue der Karte nicht über 90 % liegt', 'Erst Gewichte zufällig setzen: Bleibt die Karte gleich, erklärt sie nur das Bild', 'Die Karte gilt, sobald ein Kantendetektor ohne Modell dieselben Kanten liefert'], a: 2, why: 'Eine Erklärung ist eine Hypothese über das Modell. Liefert ein zufällig initialisiertes Netz dieselbe Karte, hängt sie nicht vom Modell ab; dass ein Kantendetektor ohne Modell dasselbe zeigt, spricht gegen die Karte, nicht für sie.' },
+  { q: 'Ein Baum der Tiefe 2 erklärt die Schrittentscheidung eurer Policy in drei lesbaren Fragen, Treue 61 %. Eine Kollegin will ihn dem Prüfer als Erklärung vorlegen. Was folgt?', opts: ['Zwei von fünf Entscheidungen erklärt er falsch; erst Treue erhöhen oder lokal fitten', 'Tiefe 2 ist das Buchbeispiel; bei lesbaren Bäumen zählt die Lesbarkeit, nicht die Treue', 'Den Baum auf Tiefe 6 bringen und dem Prüfer alle 64 Blätter als Tabelle geben', 'Die Treue auf den Trainingszuständen messen; dort liegt sie sicher deutlich höher'], a: 0, why: 'Treue ist Pflicht: Ein Surrogat erklärt nur, was es nachbildet. Zu niedrig führt es in die Irre, zu tief ist es unlesbar. Ausweg sind mehr Tiefe mit gemessener Treue oder ein lokales Modell um die relevanten Zustände; Treue misst man nie auf den Trainingsdaten.' },
+  { q: 'Beim Vertauschen der Spalten kommt heraus: Der Fußkraftsensor hat Wichtigkeit null. Er ist aber fast perfekt mit der IMU korreliert. Was folgt?', opts: ['Der Sensor ist entbehrlich; die Policy nutzt nachweislich nur die IMU', 'Die Wichtigkeit stimmt, denn Vertauschen bricht Korrelationen gerade gezielt auf', 'Mit dem Gradienten nachrechnen; er ist bei korrelierten Merkmalen exakt', 'Redundanz: die IMU vertritt ihn; Teilmengen prüfen, also Shapley-Werte rechnen'], a: 3, why: 'Wichtigkeit allein betrachtet übersieht Wechselwirkungen, wie die zwei brennenden Nachbarzellen im Waldbrand. Zwei redundante Merkmale bekommen je null, obwohl beide zusammen alles tragen. Shapley-Werte oder gemeinsames Stören zeigen den Beitrag; das Vertauschen erzeugt außerdem unmögliche Zustandspaare.' },
+  { q: 'Der Optimierer liefert ein Kontrafaktum: Hätte das Kniegelenk in Schritt 3 um 12 rad/s schneller gedreht, wäre der Sturz ausgeblieben. In den Daten kommen höchstens 4 rad/s vor. Was folgt?', opts: ['Annehmen; das Ziel „Ausgang ändern“ ist erfüllt und der Abstand klein', 'Unplausibel: 12 rad/s liegt außerhalb der Daten; Plausibilität stärker gewichten', 'Das Gewicht der Nähe senken, dann findet der Optimierer eine kleinere Änderung', 'Die Zählnorm statt L1 verwenden, dann ändert sich nur noch ein Merkmal'], a: 1, why: 'Vier Ziele: Ausgang ändern, nah bleiben, wenig ändern, plausibel bleiben. Ein Kontrafaktum, das das System nie erreichen kann, erklärt nichts. Die Likelihood p(τ′) gehört in die Zielfunktion; danach wird das Kontrafaktum weiter weg, aber umsetzbar.' },
+  { q: 'Aus der Flotte liegen 340 Sturz-Logs vor. Ein Kollege plant, jeden Sturz einzeln mit Rollout-Plots durchzusehen, rund 20 Minuten pro Log. Was folgt?', opts: ['Durchsehen, aber mit Saliency-Karten statt Rollout-Plots, das geht schneller', 'Nur die 20 jüngsten Logs ansehen; ältere Stürze stammen von alten Policies', 'Merkmale wählen, k-Means laufen lassen, nur die Prototypen je Gruppe ansehen', 'Shapley-Werte für jeden Zeitschritt aller 340 Logs berechnen und sortieren'], a: 2, why: 'Fehlermoden charakterisiert man durch Gruppieren: Merkmale aus Fachwissen oder PSTL, k-Means, Prototyp je Cluster. 340 Logs werden zu einer Handvoll Moden; erst die liest man einzeln. Shapley pro Log wäre teurer und beantwortet eine andere Frage.' },
+  { q: 'Für f(x) = σ(10x) misst ein Kollege die Ableitung bei x = 1: 0,00045. Er schließt, x sei unwichtig. Was folgt?', opts: ['Sättigung: integrierte Gradienten von der Basislinie 0 geben 0,57; x ist wichtig', 'Er hat recht; bei x = 1 ist f fast konstant, also hängt f nicht von x ab', 'Die Ableitung bei x = 0 nehmen, 2,5, und als Wichtigkeit von x angeben', 'Shapley-Werte berechnen; Gradienten sind für Sigmoide grundsätzlich ungeeignet'], a: 0, why: 'Der Gradient ist lokal. Auf dem flachen Teil der S-Kurve ist er fast null, obwohl f zwischen 0 und 1 von 0,5 auf 1 steigt. Integrierte Gradienten mitteln entlang des Wegs von der Basislinie (Übung 11.3: 0,575). Die Ableitung bei 0 allein wäre nur ein anderer Einzelpunkt.' },
+  { q: 'Eine Sturztrajektorie hat 40 Zeitschritte. Ein Kollege will exakte Shapley-Werte: pro Schritt alle 2³⁹ ≈ 5·10¹¹ Teilmengen simulieren. Was folgt?', opts: ['Das geht über Nacht auf dem Cluster; 5·10¹¹ Simulationen sind machbar', 'Nur die ersten 10 Schritte exakt rechnen; spätere Störungen zählen ohnehin nie', 'Sensitivitätsanalyse statt Shapley; sie liefert bei Trajektorien dasselbe Ergebnis', 'Permutationen sampeln (Algorithmus 11.4); etwa 30 je Schritt geben schon ein Bild'], a: 3, why: 'Shapley-Werte sind exakt unbezahlbar; das Buch nennt 6,3·10²⁹ Teilmengen bei 100 Merkmalen, die Vorlesung 40! bei 40 Schritten. Die Permutationsform erlaubt Stichproben. Sensitivität ist kein Ersatz, weil sie Wechselwirkungen nicht sieht.' },
+  { q: 'Die Policy-Karte eurer per Verhaltensklonen gelernten Gang-Policy zeigt eine Region, in der die Aktionen zufällig wirken; die Demonstrationen haben sie nie betreten. Was folgt?', opts: ['Die Region aus dem Zustandsraum ausschließen und die Karte als Nachweis ablegen', 'Dort Daten sammeln, neu lernen, dieselbe Karte danach als Beleg zeigen', 'Einen tieferen Baum als Surrogat trainieren, damit die Region lesbar wird', 'Die Totzone mit Shapley-Werten erklären, bevor man die Policy verändert'], a: 1, why: 'Die Totzone aus Vorlesung 14 beantwortet alle drei Fragen: warum (keine Daten dort), was tun (Daten sammeln oder einfacheres Modell), wie belegen (die Karte nach der Reparatur). Das ist zugleich der Kaskadenfehler aus Kapitel 2.' },
+  { q: 'Dein Kontrafaktum ändert die Aktion in Schritt 5 und hält alle späteren Aktionen fest wie im Original. Danach stürzt der Roboter nicht. Was folgt?', opts: ['Das Kontrafaktum gilt; genau so definiert Algorithmus 11.5 die Änderung', 'Zusätzlich die Störungen ab Schritt 5 auf null setzen, dann ist es plausibel', 'Nach Schritt 5 weiterrollen: spätere Aktionen folgen aus den neuen Zuständen', 'Die Änderung auf Schritt 4 und 6 ausdehnen, damit die Kaskade ausbleibt'], a: 2, why: 'Eine geänderte Aktion ändert den nächsten Zustand und damit die nächste Aktion. Festgehaltene spätere Aktionen verletzen diese Kaskade und machen das Kontrafaktum unplausibel. Das Buch rollt die Policy für die restlichen Schritte neu aus und wählt die Aktion mit der größten erwarteten Änderung.' },
+  { q: 'Ein Kollege will die VLA-Policy des Humanoiden mit Grad-CAM-Karten für den Einsatz freigeben: „Sie schaut auf die richtigen Objekte, also ist sie sicher.“ Was folgt?', opts: ['Erklärung kalibriert Vertrauen; der Nachweis bleibt Fehlerrate und Erreichbarkeit', 'Freigeben, wenn zusätzlich Shapley-Werte dieselben Objekte als wichtig ausweisen', 'Freigeben, sobald ein Surrogatbaum mit hoher Treue dieselben Objekte abfragt', 'Nicht freigeben, weil Grad-CAM nur für Faltungsnetze definiert ist'], a: 0, why: 'Keines der Verfahren liefert eine Garantie. Erklärungen beantworten „warum“ und „was tun“; „wie belegen“ braucht Fehlerrate, Erreichbarkeit oder Laufzeitüberwachung. Mehr Erklärverfahren übereinander machen daraus keinen Nachweis.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labore dieses Kapitels: eigene, vereinfachte Modelle. Reines JS und SVG, keine Abhängigkeiten. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const clip = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Labor 1: Wichtigkeit durch Vertauschen (permutation importance) gegen Gradienten --- */
+  const perm = $('#perm');
+  if (perm) {
+    const svg = $('#perm-svg'), N = 300; let seed = 17;
+    const draw = () => {
+      const kw = +$('#perm-kw').value, rho = +$('#perm-rho').value, umax = +$('#perm-umax').value;
+      $('#perm-kw-out').textContent = de(kw, 1); $('#perm-rho-out').textContent = de(rho, 1); $('#perm-umax-out').textContent = de(umax, 1);
+      const r = mkRng(seed);
+      // Daten: θ ~ N(0, 0,5²), θ̇ korreliert mit θ (Standardabweichung 1)
+      const th = [], w = [];
+      for (let i = 0; i < N; i++) { const g1 = r.g(), g2 = r.g(); th.push(0.5 * g1); w.push(rho * g1 + Math.sqrt(1 - rho * rho) * g2); }
+      const pol = (t, v) => umax * Math.tanh((-4 * t - kw * v) / umax);
+      const grad = (t, v) => { const z = (-4 * t - kw * v) / umax, c = Math.cosh(z); return [4 / (c * c), kw / (c * c)]; };
+      const a0 = th.map((t, i) => pol(t, w[i]));
+      // Vertauschen: 5 Permutationen je Merkmal, mittlere Änderung der Aktion
+      const shuffle = arr => { const p = arr.slice(); for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; } return p; };
+      let ith = 0, iw = 0, bad = 0, gth = 0, gw = 0;
+      for (let k = 0; k < 5; k++) {
+        const pt = shuffle(th), pw = shuffle(w);
+        for (let i = 0; i < N; i++) {
+          ith += Math.abs(pol(pt[i], w[i]) - a0[i]); iw += Math.abs(pol(th[i], pw[i]) - a0[i]);
+          // Paar (θ, vertauschtes θ̇) außerhalb des 2-σ-Bands der bedingten Verteilung
+          if (Math.abs(pw[i] - rho * th[i] / 0.5) > 2 * Math.sqrt(1 - rho * rho)) bad++;
+        }
+      }
+      ith /= 5 * N; iw /= 5 * N; bad /= 5 * N;
+      for (let i = 0; i < N; i++) { const g = grad(th[i], w[i]); gth += Math.abs(g[0]); gw += Math.abs(g[1]); }
+      gth /= N; gw /= N;
+      const sat = a0.reduce((s, a) => s + Math.abs(a), 0) / N / umax;
+      // Zeichnung: links Streudiagramm, rechts Balken
+      const W = 640, H = 300, L = 40, T = 16, B = 30, SW = 300;
+      const X = t => L + (SW - L) * (t + 1.5) / 3, Y = v => T + (H - T - B) * (1 - (v + 3) / 6);
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: SW, y1: H - B, y2: H - B, class: 'axis' }), el('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'axis' }),
+        el('text', { x: SW, y: H - 10, 'text-anchor': 'end', class: 't-sm s-muted' }, 'θ'), el('text', { x: L + 6, y: T + 10, class: 't-sm s-muted' }, 'θ̇'),
+        el('text', { x: (L + SW) / 2, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Zustände, Farbe = Aktion'));
+      for (let i = 0; i < N; i++) svg.append(el('circle', { cx: X(clip(th[i], -1.5, 1.5)).toFixed(1), cy: Y(clip(w[i], -3, 3)).toFixed(1), r: 3, fill: a0[i] >= 0 ? 'var(--accent)' : 'var(--fail)', opacity: (0.15 + 0.85 * Math.abs(a0[i]) / umax).toFixed(2) }));
+      const bx = 360, bw = 44, by0 = H - B, bh = H - T - B - 30, mx = Math.max(ith, iw, gth, gw, 1e-9);
+      const bar = (x, v, cls, lbl) => { const h = bh * v / mx; svg.append(el('rect', { x, y: by0 - h, width: bw, height: h, class: cls }), el('text', { x: x + bw / 2, y: by0 - h - 4, 'text-anchor': 'middle', class: 't-sm' }, de(v, 2)), el('text', { x: x + bw / 2, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, lbl)); };
+      bar(bx, ith, 's-acc', 'θ Vert.'); bar(bx + bw + 6, gth, 's-box', 'θ Grad.');
+      bar(bx + 2 * bw + 40, iw, 's-acc', 'θ̇ Vert.'); bar(bx + 3 * bw + 46, gw, 's-box', 'θ̇ Grad.');
+      svg.append(el('line', { x1: bx - 10, x2: W - 10, y1: by0, y2: by0, class: 'axis' }), el('text', { x: bx - 10, y: T + 10, class: 't-sm s-muted' }, 'blau: Vertauschen, weiß: mittlerer |Gradient|'));
+      $('#perm-ith').textContent = de(ith, 2); $('#perm-iw').textContent = de(iw, 2); $('#perm-bad').textContent = Math.round(100 * bad) + ' %';
+      let msg;
+      if (sat > 0.8) msg = 'Die Policy ist zu ' + Math.round(100 * sat) + ' % gesättigt (|a| nahe u_max). Weitab der Grenze ist der Gradient null, nur im schmalen Band dazwischen groß; sein Mittel (' + de(gth, 2) + ', ' + de(gw, 2) + ') hängt an wenigen Zuständen, während Vertauschen (' + de(ith, 2) + ', ' + de(iw, 2) + ') jeden Zustand zählt. Das ist die Sättigungsfalle; integrierte Gradienten rechnen jedem Zustand den Weg bis zur Grenze an.';
+      else if (Math.abs(rho) >= 0.6) msg = Math.round(100 * bad) + ' % der vertauschten Paare liegen außerhalb des Bands, das die Daten je erreichen. Die Wichtigkeit ' + de(iw, 2) + ' von θ̇ ist über Zustände gemittelt, die das System nie sieht; bei stark korrelierten Merkmalen braucht man Teilmengen (Shapley) oder bedingtes Neuziehen.';
+      else msg = 'Wichtigkeit von θ̇ steigt mit k_ω (jetzt ' + de(iw, 2) + ' gegen ' + de(ith, 2) + ' für θ). Vertauschen und Gradient ordnen die Merkmale gleich; das ändert sich erst bei Sättigung (u_max klein) oder starker Korrelation.';
+      $('#perm-msg').textContent = msg;
+    };
+    ['kw', 'rho', 'umax'].forEach(i => $('#perm-' + i).addEventListener('input', draw));
+    $('#perm-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Gemeinsame Policy für Labor 2 und 3: drei Aktionen über (θ, ω), gekrümmte Grenze --- */
+  const policy = (t, w, c) => { const g = t + 0.7 * w + c * t * t * t; return g > 0.25 ? 1 : g < -0.25 ? -1 : 0; };
+  const ANAME = { '-1': 'nach links', '0': 'nichts', '1': 'nach rechts' };
+  const CELL = a => a > 0 ? 'var(--accent-soft)' : a < 0 ? 'var(--fail-soft)' : 'var(--surface)';
+  const G = 40;   // Gitterzellen je Achse
+  const gridMap = (svg, x0, y0, size, fn) => { const cs = size / G; for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const t = -1 + (i + 0.5) * 2 / G, w = 1 - (j + 0.5) * 2 / G; svg.append(el('rect', { x: (x0 + i * cs).toFixed(1), y: (y0 + j * cs).toFixed(1), width: (cs + 0.3).toFixed(1), height: (cs + 0.3).toFixed(1), fill: CELL(fn(t, w)) })); } };
+  const frame = (svg, x0, y0, size, title) => { svg.append(el('rect', { x: x0, y: y0, width: size, height: size, fill: 'none', stroke: 'var(--line)' }), el('text', { x: x0 + size / 2, y: y0 - 6, 'text-anchor': 'middle', class: 't-sm t-b' }, title), el('text', { x: x0 + size, y: y0 + size + 14, 'text-anchor': 'end', class: 't-sm s-muted' }, 'θ'), el('text', { x: x0 - 4, y: y0 + 10, 'text-anchor': 'end', class: 't-sm s-muted' }, 'ω')); };
+
+  /* --- Labor 2: Entscheidungsbaum als Surrogat (CART, Gini) --- */
+  const tree = $('#tree');
+  if (tree) {
+    const svg = $('#tree-svg'); let seed = 3;
+    const gini = cnt => { const n = cnt[0] + cnt[1] + cnt[2]; if (!n) return 0; return 1 - cnt.reduce((s, c) => s + (c / n) ** 2, 0); };
+    const majority = cnt => [-1, 0, 1][cnt.indexOf(Math.max(...cnt))];
+    const counts = idx => { const c = [0, 0, 0]; idx.forEach(i => c[D.a[i] + 1]++); return c; };
+    let D = { t: [], w: [], a: [] }, leaves = 0;
+    function build(idx, depth, maxd) {
+      const cnt = counts(idx), g0 = gini(cnt);
+      if (depth >= maxd || g0 === 0 || idx.length < 2) { leaves++; return { leaf: majority(cnt) }; }
+      let best = null;
+      for (const f of ['t', 'w']) {
+        const vals = idx.map(i => D[f][i]).sort((a, b) => a - b);
+        for (let q = 1; q < 24; q++) {
+          const thr = vals[Math.floor(vals.length * q / 24)];
+          const L = idx.filter(i => D[f][i] < thr), R = idx.filter(i => D[f][i] >= thr);
+          if (!L.length || !R.length) continue;
+          const score = (L.length * gini(counts(L)) + R.length * gini(counts(R))) / idx.length;
+          if (!best || score < best.score) best = { f, thr, L, R, score };
+        }
+      }
+      if (!best || best.score >= g0 - 1e-9) { leaves++; return { leaf: majority(cnt) }; }
+      return { f: best.f, thr: best.thr, left: build(best.L, depth + 1, maxd), right: build(best.R, depth + 1, maxd) };
+    }
+    const predict = (node, t, w) => { while (node.leaf === undefined) node = (node.f === 't' ? t : w) < node.thr ? node.left : node.right; return node.leaf; };
+    const draw = () => {
+      const maxd = +$('#tree-depth').value, c = +$('#tree-curve').value, n = +$('#tree-n').value;
+      $('#tree-depth-out').textContent = maxd; $('#tree-curve-out').textContent = de(c, 2); $('#tree-n-out').textContent = n;
+      const r = mkRng(seed); D = { t: [], w: [], a: [] };
+      for (let i = 0; i < n; i++) { const t = 2 * r() - 1, w = 2 * r() - 1; D.t.push(t); D.w.push(w); D.a.push(policy(t, w, c)); }
+      leaves = 0; const root = build(D.t.map((_, i) => i), 0, maxd);
+      // Treue auf dem Gitter
+      let agree = 0; const miss = [];
+      for (let i = 0; i < G; i++) for (let j = 0; j < G; j++) { const t = -1 + (i + 0.5) * 2 / G, w = 1 - (j + 0.5) * 2 / G; if (predict(root, t, w) === policy(t, w, c)) agree++; else miss.push([i, j]); }
+      const fid = agree / (G * G);
+      svg.replaceChildren();
+      const S = 236, y0 = 30, xa = 40, xb = 380;
+      gridMap(svg, xa, y0, S, (t, w) => policy(t, w, c)); frame(svg, xa, y0, S, 'Policy: rot links, blau rechts');
+      gridMap(svg, xb, y0, S, (t, w) => predict(root, t, w)); frame(svg, xb, y0, S, 'Baum, Tiefe ' + maxd);
+      const cs = S / G; miss.forEach(([i, j]) => svg.append(el('circle', { cx: (xb + (i + 0.5) * cs).toFixed(1), cy: (y0 + (j + 0.5) * cs).toFixed(1), r: 1.6, fill: 'var(--ink)' })));
+      svg.append(el('text', { x: 320, y: y0 + S + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Punkte: Zellen, in denen der Baum von der Policy abweicht'));
+      const rootQ = root.leaf === undefined ? (root.f === 't' ? 'θ' : 'ω') + ' < ' + de(root.thr, 2) + '?' : 'keine (nur ein Blatt)';
+      $('#tree-fid').textContent = de(100 * fid, 1) + ' %'; $('#tree-leaves').textContent = leaves; $('#tree-root').textContent = rootQ;
+      let msg;
+      if (maxd <= 2) msg = 'Mit Tiefe ' + maxd + ' stellt der Baum höchstens ' + (maxd === 1 ? 'eine Frage' : 'zwei Fragen') + ' hintereinander und hat ' + leaves + ' Blätter: lesbar. Treue ' + de(100 * fid, 1) + ' %, die ' + miss.length + ' Fehlzellen liegen entlang der Grenzen, deren Schräge und Krümmung kein achsenparalleler Schnitt trifft.';
+      else if (n < 200 && maxd >= 5) msg = 'Nur ' + n + ' Trainingszustände bei Tiefe ' + maxd + ': Der Baum lernt die Stichprobe, nicht die Policy. Treue ' + de(100 * fid, 1) + ' % trotz ' + leaves + ' Blättern. Mehr Daten oder weniger Tiefe.';
+      else msg = 'Tiefe ' + maxd + ', ' + leaves + ' Blätter, Treue ' + de(100 * fid, 1) + ' %. Jede Stufe Tiefe kauft Treue mit Lesbarkeit; die Treppen entlang der Diagonale bleiben, weil der Baum nur θ oder ω einzeln vergleicht. Ein lineares Surrogat träfe die Schräge in einem Zug, die Krümmung c = ' + de(c, 2) + ' aber nicht.';
+      $('#tree-msg').textContent = msg;
+    };
+    ['depth', 'curve', 'n'].forEach(i => $('#tree-' + i).addEventListener('input', draw));
+    $('#tree-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Labor 3: kontrafaktische Erklärung, nächster Zustand mit anderer Aktion --- */
+  const cf = $('#cf');
+  if (cf) {
+    const svg = $('#cf-svg'), C = 1, EA = 0.8, EB = 0.6, FINE = 161;
+    const plaus = (t, w) => (t / EA) ** 2 + (w / EB) ** 2 <= 1;
+    const draw = () => {
+      const t0 = +$('#cf-th').value, w0 = +$('#cf-w').value, l1 = $('#cf-l1').checked, onlyPlaus = $('#cf-plaus').checked;
+      $('#cf-th-out').textContent = de(t0, 2); $('#cf-w-out').textContent = de(w0, 2);
+      const a0 = policy(t0, w0, C);
+      let best = null;
+      for (let i = 0; i < FINE; i++) for (let j = 0; j < FINE; j++) {
+        const t = -1 + 2 * i / (FINE - 1), w = -1 + 2 * j / (FINE - 1);
+        if (policy(t, w, C) === a0) continue;
+        if (onlyPlaus && !plaus(t, w)) continue;
+        const d = l1 ? Math.abs(t - t0) + Math.abs(w - w0) : Math.hypot(t - t0, w - w0);
+        if (!best || d < best.d) best = { t, w, d, a: policy(t, w, C) };
+      }
+      svg.replaceChildren();
+      const S = 236, y0 = 30, x0 = 202;
+      const X = t => x0 + (t + 1) * S / 2, Y = w => y0 + (1 - w) * S / 2;
+      gridMap(svg, x0, y0, S, (t, w) => policy(t, w, C)); frame(svg, x0, y0, S, 'Policy: rot links, hell nichts, blau rechts');
+      svg.append(el('ellipse', { cx: X(0), cy: Y(0), rx: EA * S / 2, ry: EB * S / 2, fill: 'none', stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 1.5 }),
+        el('text', { x: X(0), y: Y(-EB) - 6, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'plausible Zustände'));
+      if (best) svg.append(el('line', { x1: X(t0), y1: Y(w0), x2: X(best.t), y2: Y(best.w), stroke: 'var(--accent)', 'stroke-width': 2 }),
+        el('circle', { cx: X(best.t), cy: Y(best.w), r: 5, fill: 'var(--accent)' }), el('text', { x: X(best.t) + 8, y: Y(best.w) - 6, class: 't-sm', fill: 'var(--accent)' }, 'Kontrafaktum'));
+      svg.append(el('circle', { cx: X(t0), cy: Y(w0), r: 5, fill: 'var(--ink)' }), el('text', { x: X(t0) + 8, y: Y(w0) + 14, class: 't-sm' }, 'Zustand'));
+      const k = best ? (Math.abs(best.t - t0) > 1e-6 ? 1 : 0) + (Math.abs(best.w - w0) > 1e-6 ? 1 : 0) : 0;
+      $('#cf-a0').textContent = ANAME[a0]; $('#cf-a1').textContent = best ? ANAME[best.a] : '–';
+      $('#cf-dist').textContent = best ? de(best.d, 2) + (l1 ? ' (L1)' : ' (L2)') : '–'; $('#cf-k').textContent = best ? k : '–';
+      let msg;
+      if (!best) msg = 'Kein plausibles Kontrafaktum: Von (' + de(t0, 2) + ', ' + de(w0, 2) + ') aus liegt jeder Zustand mit anderer Aktion außerhalb der Ellipse. Ohne Plausibilität fände die Suche einen, der das System nie erreicht.';
+      else if (l1) msg = 'L1-Abstand ' + de(best.d, 2) + ', ' + k + (k === 1 ? ' geändertes Merkmal' : ' geänderte Merkmale') + ': Die L1-Norm belohnt dünn besetzte Änderungen, meist bewegt sich nur eine Koordinate bis zur Grenze. Aktion „' + ANAME[a0] + '“ wird zu „' + ANAME[best.a] + '“.' + (onlyPlaus ? '' : ' Ohne Plausibilität darf das Kontrafaktum außerhalb der Ellipse liegen.');
+      else msg = 'L2-Abstand ' + de(best.d, 2) + ', ' + k + (k === 1 ? ' geändertes Merkmal' : ' geänderte Merkmale') + ': Die L2-Norm geht senkrecht auf die nächste Grenze zu und ändert in der Regel beide Koordinaten. Aktion „' + ANAME[a0] + '“ wird zu „' + ANAME[best.a] + '“.' + (onlyPlaus ? '' : ' Ohne Plausibilität darf das Kontrafaktum außerhalb der Ellipse liegen.');
+      $('#cf-msg').textContent = msg;
+    };
+    ['th', 'w'].forEach(i => $('#cf-' + i).addEventListener('input', draw));
+    ['l1', 'plaus'].forEach(i => $('#cf-' + i).addEventListener('change', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>
