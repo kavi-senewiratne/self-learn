@@ -111,15 +111,20 @@ def check_page(pw, page):
         else: fail(page, f"Quiz zählt falsch: {score!r}")
         why_hidden = pg.evaluate("() => [...document.querySelectorAll('#quiz .why')].filter(e => e.hidden).length")
         if why_hidden: fail(page, f"{why_hidden} Erklärungen bleiben verborgen")
-        # Anzahl Fragen
-        if n != 10: fail(page, f"Quiz hat {n} Fragen statt 10")
+        # Anzahl Fragen: 10 Szenario-Fragen + 5 Was-wäre-wenn-Fragen (2026-12-24, Auftrag Kavi)
+        if n != 15: fail(page, f"Quiz hat {n} Fragen statt 15")
+        whatif = pg.evaluate("() => window.QUIZ.map(q => /^Was wäre, wenn/.test(q.q))")
+        n_whatif = sum(whatif)
+        if n_whatif < 5: fail(page, f"Quiz hat nur {n_whatif} Was-wäre-wenn-Fragen statt 5")
+        elif whatif[:10].count(True): fail(page, "Was-wäre-wenn-Fragen gehören ans Ende (Frage 11–15)")
+        else: ok(f"Quiz: {n_whatif} Was-wäre-wenn-Fragen (11–15)")
         # Kein Längen- und kein Positionsmuster (2026-12-04: richtige Antwort war 18/20-mal die längste, Kap. 2 immer B)
         quiz = pg.evaluate("() => window.QUIZ.map(q => ({a: q.a, lens: q.opts.map(o => o.length)}))")
         longer = [i + 1 for i, q in enumerate(quiz) if q["lens"][q["a"]] > max(l for j, l in enumerate(q["lens"]) if j != q["a"]) + 4]
         if longer: fail(page, f"Richtige Antwort deutlich länger als alle falschen bei Frage {longer}")
         else: ok("Quiz: richtige Antwort nie deutlich länger als die falschen")
         pos = [sum(1 for q in quiz if q["a"] == k) for k in range(4)]
-        if max(pos) > 4: fail(page, f"Richtige Antwort zu oft an derselben Stelle (A/B/C/D = {pos})")
+        if max(pos) > 5: fail(page, f"Richtige Antwort zu oft an derselben Stelle (A/B/C/D = {pos})")
         else: ok(f"Quiz: Positionen A/B/C/D = {pos}")
 
         # Gelernt-Checkbox speichert

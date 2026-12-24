@@ -4,7 +4,15 @@ Ort: `~/self-learn/validierung-kurs/` (Symlink `~/validierung-kurs`). Start: `./
 Allgemeine Bauregeln stehen in `../CLAUDE.md`, Befehle in `README.md`. Diese Datei sagt, WO die Quellen liegen
 und WIE WEIT der Kurs ist. Beim Weiterbauen hier den Stand fortschreiben.
 
-## Stand (2026-12-15)
+## Stand (2026-12-24)
+
+- 2026-12-24: Was-wäre-wenn-Fragen (Auftrag Kavi: „zum Wissen testen sind What-if-Fragen sehr gut“). Jede der 25 Seiten hat jetzt
+  15 Quizfragen: die 10 Szenario-Fragen unverändert, dazu als Frage 11–15 fünf Fragen, die wörtlich mit „Was wäre, wenn“ beginnen
+  (eine Bedingung des Kapitels wird geändert, gefragt ist die Folge; `why` nennt Folge + Denkmuster). Regel ab jetzt für jede
+  neue Seite. `tools/pruefe.py` verlangt 15 Fragen, ≥5 Was-wäre-wenn am Ende, höchstens 5 richtige Antworten pro Position.
+  Gesamtlauf grün bis auf den Altfall Lektion 1 (Video-Überblick 6 Einträge). Fund nebenbei gefixt: Lektion 11, Balance-Labor,
+  „kleines h macht den Streifen schmaler“ war falsch (haltbare Geschwindigkeit = ω·L/2, also breiter).
+  Syflo-Fassung (`build_syflo.py` liest `window.QUIZ`, also generisch) NICHT neu gebaut/getauscht, nur auf Wunsch.
 
 - 2026-12-15: Alle restlichen Seiten gebaut (Auftrag Kavi: „den Rest der Vorlesungen bauen“): Teil I Kapitel 3–12 und
   `zusatz.html`, Teil II Lektion 3–11; je eine Seite pro Unteragent nach gemeinsamem Brief (Aufbau wie Kapitel 2 bzw.
