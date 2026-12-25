@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 2 · Der Transformer von innen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="2">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-01.html">← Kapitel 1 · Einführung</a>
+    <span><span class="eyebrow">Kapitel 2 von 12</span> · <a href="kapitel-03.html">Kapitel 3 · Verhalten und Eingabe-Attribution →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil A · Das Problem aufstellen</span>
+    <h1>Der Transformer von innen</h1>
+    <p class="lead">Bevor man ein Netz erklären kann, muss man wissen, welche Teile es hat und wie sie miteinander reden. Dieses Kapitel zeichnet den Transformer so, wie die Interpretierbarkeit ihn sieht: ein Residualstrom als gemeinsamer Bus, Köpfe, die Information zwischen Tokens bewegen, MLPs als Speicher, und das Unembedding, das man überall anlegen kann (Logit Lens).</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Der Residualstrom ist ein Bus.</b> Jede Schicht liest linear aus ihm, rechnet, und addiert ihr Ergebnis zurück. Der Strom selbst rechnet nichts; er ist die Summe aller Beiträge (Elhage et al. 2021). Deshalb hat er keine bevorzugte Basis, und deshalb kann man ihn an jeder Stelle anzapfen.</span></li>
+      <li><span class="n">2</span><span><b>Köpfe bewegen Information.</b> Ein Aufmerksamkeitskopf hat zwei getrennte Rechnungen: der <b>QK-Kreis</b> entscheidet, von welchem Token gelesen wird, der <b>OV-Kreis</b>, was gelesen und wie es geschrieben wird. Köpfe sind unabhängig und additiv.</span></li>
+      <li><span class="n">3</span><span><b>MLPs sind das Langzeitgedächtnis</b> (Bau). Zwei Schichten mit Nichtlinearität, rund zwei Drittel der Parameter, nur das aktuelle Token. Man liest sie als Schlüssel-Wert-Speicher: Eingabezeilen erkennen ein Muster, Ausgabespalten schreiben eine Richtung in den Strom.</span></li>
+      <li><span class="n">4</span><span><b>Logit Lens:</b> das Unembedding <span class="m">W<sub>U</sub></span> nicht erst am Ende, sondern nach jeder Schicht anlegen. So sieht man, wann die Vorhersage „Paris“ entsteht (nostalgebraist 2020). Die <b>Tuned Lens</b> lernt dazu eine kleine Korrektur pro Schicht, weil der Dekoder nur für die letzte Schicht trainiert wurde.</span></li>
+      <li><span class="n">5</span><span><b>Pfad-Zerlegung:</b> Ohne Schichten rechnet ein Transformer Bigramme, mit einer Schicht Skip-Trigramme, mit zwei Schichten entstehen durch <b>Komposition</b> von Köpfen Induction Heads (Kapitel 8). Werkzeuge dafür: TransformerLens und nnsight setzen Haken an jede Aktivierung.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Ein horizontaler Bus, der Residualstrom, läuft von der Einbettung links zum Unembedding rechts. Darüber hängen Aufmerksamkeitsköpfe und MLPs, die aus dem Bus lesen und ihr Ergebnis addieren. Darunter wird das Unembedding an vier Stellen früh angelegt und liefert nacheinander die Tokens der, London, Paris, Paris.">
+        <defs><marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="20" y="24" class="t-sm s-muted">LESEN, RECHNEN, ADDIEREN</text>
+        <rect x="130" y="40" width="100" height="56" rx="8" class="s-box"/><text x="180" y="62" text-anchor="middle" class="t-sm t-b">Köpfe 1.1 bis 1.h</text><text x="180" y="80" text-anchor="middle" class="t-sm s-muted">Attention, L1</text>
+        <rect x="250" y="40" width="80" height="56" rx="8" class="s-box"/><text x="290" y="62" text-anchor="middle" class="t-sm t-b">MLP 1</text><text x="290" y="80" text-anchor="middle" class="t-sm s-muted">Speicher</text>
+        <rect x="350" y="40" width="100" height="56" rx="8" class="s-box"/><text x="400" y="62" text-anchor="middle" class="t-sm t-b">Köpfe 2.1 bis 2.h</text><text x="400" y="80" text-anchor="middle" class="t-sm s-muted">Attention, L2</text>
+        <rect x="470" y="40" width="80" height="56" rx="8" class="s-box"/><text x="510" y="62" text-anchor="middle" class="t-sm t-b">MLP 2</text><text x="510" y="80" text-anchor="middle" class="t-sm s-muted">Speicher</text>
+        <text x="600" y="72" text-anchor="middle" class="t-b s-muted">…</text>
+        <!-- read arrows (up) and write arrows (down, +) -->
+        <path d="M150 140 L150 98" class="s-line" marker-end="url(#g1)"/><path d="M210 98 L210 140" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/>
+        <path d="M265 140 L265 98" class="s-line" marker-end="url(#g1)"/><path d="M315 98 L315 140" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/>
+        <path d="M370 140 L370 98" class="s-line" marker-end="url(#g1)"/><path d="M430 98 L430 140" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/>
+        <path d="M485 140 L485 98" class="s-line" marker-end="url(#g1)"/><path d="M535 98 L535 140" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/>
+        <text x="138" y="124" class="t-sm s-muted">liest</text><text x="216" y="124" class="t-sm" fill="var(--accent)">+ schreibt</text>
+        <!-- bus -->
+        <rect x="110" y="140" width="540" height="26" rx="6" class="s-acc"/><text x="380" y="158" text-anchor="middle" class="t-sm t-b">Residualstrom x, ein Vektor je Token, d_model Dimensionen</text>
+        <rect x="12" y="129" width="88" height="48" rx="8" class="s-box"/><text x="56" y="149" text-anchor="middle" class="t-sm t-b">Einbettung</text><text x="56" y="166" text-anchor="middle" class="t-sm s-muted">W_E · „in“</text>
+        <path d="M100 153 L108 153" class="s-line" marker-end="url(#g1)"/>
+        <rect x="660" y="129" width="90" height="48" rx="8" class="s-box"/><text x="705" y="149" text-anchor="middle" class="t-sm t-b">Unembedding</text><text x="705" y="166" text-anchor="middle" class="t-sm s-muted">W_U, Softmax</text>
+        <path d="M650 153 L658 153" class="s-line" marker-end="url(#g1)"/>
+        <!-- logit lens taps -->
+        <text x="20" y="226" class="t-sm s-muted">LOGIT LENS: W_U FRÜH ANLEGEN</text>
+        <g>
+          <path d="M240 166 L240 198" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#g1)"/><rect x="218" y="200" width="44" height="22" rx="5" class="s-safe"/><text x="240" y="215" text-anchor="middle" class="t-sm t-b">W_U</text><text x="240" y="244" text-anchor="middle" class="t-sm">„der“</text><text x="240" y="260" text-anchor="middle" class="t-sm s-muted">Schicht 0</text>
+          <path d="M340 166 L340 198" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#g1)"/><rect x="318" y="200" width="44" height="22" rx="5" class="s-safe"/><text x="340" y="215" text-anchor="middle" class="t-sm t-b">W_U</text><text x="340" y="244" text-anchor="middle" class="t-sm">„London“</text><text x="340" y="260" text-anchor="middle" class="t-sm s-muted">Schicht 1</text>
+          <path d="M455 166 L455 198" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#g1)"/><rect x="433" y="200" width="44" height="22" rx="5" class="s-safe"/><text x="455" y="215" text-anchor="middle" class="t-sm t-b">W_U</text><text x="455" y="244" text-anchor="middle" class="t-sm">„Paris“</text><text x="455" y="260" text-anchor="middle" class="t-sm s-muted">Schicht 2</text>
+          <path d="M560 166 L560 198" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#g1)"/><rect x="538" y="200" width="44" height="22" rx="5" class="s-safe"/><text x="560" y="215" text-anchor="middle" class="t-sm t-b">W_U</text><text x="560" y="244" text-anchor="middle" class="t-sm">„Paris“</text><text x="560" y="260" text-anchor="middle" class="t-sm s-muted">Schicht 3</text>
+        </g>
+        <text x="380" y="290" text-anchor="middle" class="t-sm s-muted">Prompt: „Der Eiffelturm steht in“ · jede Schicht ändert den Strom nur ein wenig, die Vorhersage reift</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels, nach Elhage et al. (2021) und Baus Folien der Woche 1. Köpfe und MLPs hängen seitlich am Strom: Nimmt man sie weg, läuft der Vektor unverändert durch. Weil jede Schicht nur einen kleinen Rest addiert, lässt sich das Unembedding auch früher anlegen; das ist der Logit Lens.</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>David Bau, „LLM Foundations and Logit Lens“, Northeastern CS 7180 <i>Neural Mechanics</i>, Woche 1, 1:35 h. <a href="https://www.youtube.com/watch?v=8_VlWphdQ-c"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Die erste Viertelstunde ist Forschungsgespräch (was zählt als wichtige Frage, Hypothese oder Experiment zuerst); der Stoff beginnt bei 13:05.</p>
+    <div id="player" data-video="8_VlWphdQ-c"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">22 Zeitmarken, zu jeder ein, zwei Sätze, was dort erklärt wird. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=785s" data-v="8_VlWphdQ-c" data-t="785"><span class="t">13:05</span></a><span><b>Rosenblatts Perzeptron, 1958.</b> Eingaben als Vektor, gewichtete Summen, eine Nichtlinearität, die Negatives auf null klemmt, Schicht auf Schicht gestapelt. Bau: „So machen wir es noch heute.“ Zwei Schichten reichen, um jede Funktion anzunähern (Cybenko 1989).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=1074s" data-v="8_VlWphdQ-c" data-t="1074"><span class="t">17:54</span></a><span><b>Was ein Sprachmodell ist.</b> Eine Funktion, die aus dem bisherigen Text die Wahrscheinlichkeit des nächsten Worts liefert. Die Überraschung der letzten Jahre: Diese „statistischen Glätter“ reden, denken und programmieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=1210s" data-v="8_VlWphdQ-c" data-t="1210"><span class="t">20:10</span></a><span><b>Tokenisierung.</b> Seltene Wörter werden zerlegt („token“ „ization“); nach jedem Schritt wird ein Token gezogen und wieder in den Kontext geschoben. Tokens sind eine Erfindung der Textleute, aber Bilder, Töne und Roboterdaten lassen sich ebenso in Tokens schneiden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=1526s" data-v="8_VlWphdQ-c" data-t="1526"><span class="t">25:26</span></a><span><b>Drei Phasen des Transformers.</b> Der Encoder ist eine Nachschlagetabelle von 50.000 bis 150.000 Zeilen mit je rund tausend Zahlen. Dann viele Schichten, die die Vektoren mischen. Am Ende macht eine Matrix plus Softmax aus tausend Zahlen 50.000 Wahrscheinlichkeiten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=2067s" data-v="8_VlWphdQ-c" data-t="2067"><span class="t">34:27</span></a><span><b>Encoder gegen Decoder.</b> Vaswani et al. bauten Leser und Schreiber; Google behielt den Leser (BERT), OpenAI den Schreiber (GPT). Der Decoder verschiebt alle Rollen um eins: Aus dem Vektor für „the“ muss das nächste Wort werden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=2530s" data-v="8_VlWphdQ-c" data-t="2530"><span class="t">42:10</span></a><span><b>Warum Decoder leichter zu deuten sind.</b> Baus Intuition: Ein autoregressives Modell muss ständig Entscheidungen treffen, wie ein Mensch; seine Innenwege ordnen sich um diese Entscheidungen. Encoder sammeln nur eine Gestalt und bleiben diffuser.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=2730s" data-v="8_VlWphdQ-c" data-t="2730"><span class="t">45:30</span></a><span><b>Warum Tiefe linear trennbar macht.</b> In Schicht 1 heißt der Vektor von „plays“ nur „das Wort plays stand hier“: Instrument, Kind oder Theater sind nicht trennbar. Tiefer im Netz liegen die Lesarten in verschiedenen Teilen des Raums.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=2867s" data-v="8_VlWphdQ-c" data-t="2867"><span class="t">47:47</span></a><span><b>Eine Vorhersage an jedem Token.</b> Weil parallel trainiert wird, rät das Modell nach „Miles“ schon „per“, obwohl „Davis“ folgt. Man kann alle diese Zwischenraten lesen. Die Sorge, das sei Verschwendung, hat die Wissenschaft nicht bestätigt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3067s" data-v="8_VlWphdQ-c" data-t="3067"><span class="t">51:07</span></a><span><b>Attention ist Kurzzeitgedächtnis.</b> Wer sich merkt, was vor zwei Sekunden gesagt wurde, verdrahtet keine Neuronen neu; es kreisen Signale. Attention tut dasselbe: Query trifft Key, Werte werden eingesammelt, eine Verbindung „für den Moment“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3188s" data-v="8_VlWphdQ-c" data-t="3188"><span class="t">53:08</span></a><span><b>MLP ist Langzeitgedächtnis.</b> Die meisten Parameter sitzen in den MLPs, dort landet das Training. „Der Eiffelturm steht in Paris“ weiß das Modell nicht aus dem Kontext, sondern aus einem MLP. „Attention is all you need“ war also eine Lüge, sagt Bau lachend.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3272s" data-v="8_VlWphdQ-c" data-t="3272"><span class="t">54:32</span></a><span><b>Der Residualstrom.</b> Attention und MLP hängen seitlich: Jede Schicht rechnet einen kleinen Restvektor und addiert ihn. Nullt man die Bauteile, läuft der Vektor unverändert durch. Die Beiträge ändern den Vektor typisch um weniger als zehn Prozent.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3445s" data-v="8_VlWphdQ-c" data-t="3445"><span class="t">57:25</span></a><span><b>Early Exit Decoding.</b> Panda (2016) und Elbayad (2020): Die letzten Vektoren ähneln einander, also kann man ein paar Schichten überspringen und früher dekodieren, um Strom zu sparen. Schält man zu viele ab, wird aus „trumpet“ „horn“, dann „Miles“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3531s" data-v="8_VlWphdQ-c" data-t="3531"><span class="t">58:51</span></a><span><b>Der Logit Lens.</b> 2020 schlug der Blogger nostalgebraist vor, das früh Dekodieren absichtlich zu tun, um zu sehen, wann das Modell zu einer Vorhersage bereit ist. Ein kleines Fenster, nicht mehr.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3619s" data-v="8_VlWphdQ-c" data-t="3619"><span class="t">60:19</span></a><span><b>Frühe Schichten raten Bigramme.</b> In GPT-2 sagt Schicht 1 nach „Miles“ schon „per“, die Grundrate ohne Kontext. In 80-Schicht-Modellen ist unklar, was frühe Schichten tun: Sie haben Zeit und müssen noch nicht raten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3771s" data-v="8_VlWphdQ-c" data-t="3771"><span class="t">62:51</span></a><span><b>Tuned Lens und andere Linsen.</b> Frühe Schichten direkt zu dekodieren ist „nicht ganz angemessen“. Die Tuned Lens lernt die mittlere Transformation von Schicht ℓ bis zum Ende und wendet sie vor dem Dekodieren an. Dazu Future Lens, Attribute Lens, Concept Lens.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3872s" data-v="8_VlWphdQ-c" data-t="3872"><span class="t">64:32</span></a><span><b>Das Logit-Lens-Raster.</b> Im NDIF-Workbench wird der Transformer zu einem Raster aus Vorhersagen, eine je Schicht und Token. Bei „Miles Davis plays the“ steht in Schicht 30 „horn“, davor „Miles“, davor „Stein“, am Ende „trumpet“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=3983s" data-v="8_VlWphdQ-c" data-t="3983"><span class="t">66:23</span></a><span><b>Zu selbstbewusste Sprache.</b> Eine Studentin fragt, woher die Paper wissen, dass mittlere Schichten „Konzepte“ sind. Bau stimmt zu: Das ist qualitativ, oft nicht quantitativ belegt; Informatiker sind als Ingenieure ausgebildet, nicht als Wissenschaftler.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=4148s" data-v="8_VlWphdQ-c" data-t="4148"><span class="t">69:08</span></a><span><b>Der Dekoder gilt nur für die letzte Schicht.</b> Dass er anderswo etwas Sinnvolles liefert, ist ein Zufall der Residualarchitektur. Baus Analogie: der Psychologe mit der Stoppuhr, der dich nach 100 Millisekunden antworten lässt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=4500s" data-v="8_VlWphdQ-c" data-t="4500"><span class="t">75:00</span></a><span><b>Was der Lens nicht sieht.</b> Eric Todd fand Vektoren, die zu „Müll-Tokens“ dekodieren. Ersetzt man sie durch den einfachsten Vektor mit denselben Top-100-Wörtern, verlieren sie ihre Wirkung. Es gibt Konzepte, die keine Wortvorhersage sind; der Logit Lens ist für sie blind.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=4805s" data-v="8_VlWphdQ-c" data-t="4805"><span class="t">80:05</span></a><span><b>Französisch zu Chinesisch über Englisch.</b> Wendlers Experiment: „fleur“ nach 中文 übersetzen, und in der Mitte steht „flower“, obwohl kein Englisch im Prompt ist. Die Diskussion: Artefakt des englischen Dekoders oder gemeinsamer Konzeptraum?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=4959s" data-v="8_VlWphdQ-c" data-t="4959"><span class="t">82:39</span></a><span><b>Von amore zu amour über love.</b> Baus Pointe: Egal welches Sprachpaar, die Mitte ist immer gleich dekodierbar. Offene Frage für ein Projekt: Geht Qwen durch Chinesisch? Das hat noch niemand veröffentlicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=8_VlWphdQ-c&t=5588s" data-v="8_VlWphdQ-c" data-t="5588"><span class="t">93:08</span></a><span><b>Das Notebook.</b> „Hauptstadt von Frankreich“: Innen steht Paris, Paris, Paris, am Ende sagt das Modell „<span class="m">a</span>“ (a famous city). Ein Wortspiel über Elektriker, die gut schwimmen, und ein Sicherheitsbeispiel, bei dem „<span class="m">exp</span>“ Explosion oder Experiment heißen kann.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Die Minuten 0 bis 13 und 28 bis 34 sind Rückfragen aus dem Kurs (Forschungsplanung, Tokenvokabulare). Das Workbench-Tutorial von Minute 64 an steht auch auf den Folien unten.</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Zwei Folien aus Stanford CS 221M, Vorlesung 2 „Review of language models“ (Icard, Geiger; 41 Folien, viele Animationsstufen), und zwei aus Baus Woche 1 (57 Folien). Die ganzen Dateien liegen lokal unter quellen/cs221m/02_slides.pdf und quellen/bau/week-1.pdf.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-02/folie-034.webp" alt="Folie: The residual stream. Drei Sätze mit dem Wort break (the glass might break, the ball might break the, let's go eat breakfast), daneben drei Pfeile im Raum und ein Diagramm: Kosinus-Ähnlichkeit der break-Vektoren fällt von 1 in Schicht 0 auf 0,7 bis 0,8 in Schicht 30" loading="lazy"><figcaption><b>Folie 34</b>: Derselbe Token „break“ in drei Kontexten. In Schicht 0 sind die drei Vektoren identisch, dann drehen sie langsam auseinander: Die Ähnlichkeit der Aktivierungen folgt der Ähnlichkeit der Bedeutung im Kontext. Früh syntaktisch, später semantisch, zuletzt Vorhersage. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 2.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-02/folie-037.webp" alt="Folie: Inside each layer: MLP. Ein Sanduhr-Diagramm mit W1 und W2, daneben die Verteilung der MLP-Aktivierungen mit einer schmalen Spitze bei null und wenigen Ausreißern bis 300, darunter drei Kästen: local, dense, sparse" loading="lazy"><figcaption><b>Folie 37</b>: Das MLP in einem Bild: lokal (nur das aktuelle Token), dicht (rund 70 Prozent der Parameter) und dünn besetzt (fast alle Aktivierungen bei null, wenige sehr groß). Die dritte Eigenschaft ist der Grund, warum man MLPs als Speicher mit wenigen aktiven Schlüsseln lesen kann. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 2.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w1/folie-024.webp" alt="Folie: Das Logit-Lens-Raster. Für jedes Token eine Spalte, für jede Schicht eine Zeile; jede Zelle zeigt das Token, das die Zwischenaktivierung dort vorhersagen würde, dunkle Zellen sind sicher." loading="lazy"><figcaption><b>Folie 22</b>: Der Logit Lens an „Miles Davis plays the“. Dekodiert man den Residualstrom nach jeder Schicht, sieht man die Vorhersage reifen: Stein, Miles, Miles, horn, am Ende trumpet. <span class="src">Quelle: Bau, CS 7180 Woche 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w1/folie-027.webp" alt="Folie: Do Llamas Work in English? Ein Diagramm über 31 Schichten: die Wahrscheinlichkeit des englischen Worts flower steigt ab Schicht 19 auf 0,85 und fällt am Ende, die des chinesischen Zeichens steigt erst in den letzten Schichten auf 0,75" loading="lazy"><figcaption><b>Folie 27</b>: Wendler et al. (2024) mit dem Logit Lens: Beim Übersetzen von Französisch nach Chinesisch steht in den mittleren Schichten das englische Wort, das chinesische kommt erst in den letzten drei Schichten. Was das bedeutet, ist Thema des Videos ab Minute 80. <span class="src">Quelle: Bau, CS 7180 Woche 1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Der Residualstrom: ein Bus, in den alle schreiben<span class="oneline">Warum Anthropic den Vektor zwischen den Schichten nicht „Embedding“ nennt, und was aus seiner Linearität folgt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Transformer beginnt mit einer Einbettung, dann folgen Residualblöcke (je ein Attention- und ein MLP-Teil), zuletzt das Unembedding. Jeder Teil liest seinen Eingang durch eine lineare Projektion aus dem Residualstrom und schreibt sein Ergebnis durch eine lineare Projektion zurück, als Addition:</p>
+        <span class="eq">x<sub>ℓ+1</sub> = x<sub>ℓ</sub> + Σ<sub>h</sub> h(x<sub>ℓ</sub>) + m(x<sub>ℓ</sub> + Σ<sub>h</sub> h(x<sub>ℓ</sub>))</span>
+        <p>Der Strom ist damit die Summe aller bisherigen Beiträge plus die ursprüngliche Einbettung. Er selbst rechnet nichts. Elhage et al. (2021) nennen ihn deshalb einen <b>Kommunikationskanal</b> und meiden das Wort „Embedding“: Der Vektor an Position <span class="m">i</span> trägt oft Information über andere Tokens, nicht nur über das eigene.</p>
+        <div class="cols">
+          <div class="tile"><h4>Gewichte gegen Aktivierungen</h4><p>Gewichte sind statisch, die „Hirnstruktur“, gelernte Matrizen. Aktivierungen hängen von der Eingabe ab, die „neuronale Aktivität“, Vektoren (CS 221M, Folie 27). Dieses Kapitel liest beides.</p></div>
+          <div class="tile"><h4>Keine bevorzugte Basis</h4><p>Dreht man den Strom und alle Matrizen, die ihn berühren, mit, ändert sich nichts. Die Koordinaten des Residualstroms („Neuron 317“) bedeuten also nichts; Richtungen bedeuten etwas.</p></div>
+          <div class="tile"><h4>Kleine Reste</h4><p>Bau: Eine Schicht ändert den Vektor typisch um weniger als zehn Prozent seiner Länge. Deshalb ähneln benachbarte Schichten einander, und deshalb funktioniert früh dekodieren überhaupt.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 270" width="760" height="270" role="img" aria-label="Der Residualstrom als vier übereinanderliegende Bahnen, Unterräume genannt. Links schreiben die Einbettung und ein Kopf der Schicht 1 in je eine Bahn, rechts lesen ein Kopf der Schicht 2 und das Unembedding aus Bahnen. Ein Kasten zeigt das virtuelle Gewicht als Produkt der Schreib- und Lesematrix.">
+            <defs><marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">SCHREIBER</text><text x="380" y="24" text-anchor="middle" class="t-sm s-muted">RESIDUALSTROM ALS BÜNDEL VON UNTERRÄUMEN</text><text x="740" y="24" text-anchor="end" class="t-sm s-muted">LESER</text>
+            <rect x="200" y="40" width="360" height="34" rx="6" class="s-acc"/><text x="380" y="62" text-anchor="middle" class="t-sm">Unterraum: Token-Identität („in“)</text>
+            <rect x="200" y="82" width="360" height="34" rx="6" class="s-acc"/><text x="380" y="104" text-anchor="middle" class="t-sm">Unterraum: Position</text>
+            <rect x="200" y="124" width="360" height="34" rx="6" class="s-safe"/><text x="380" y="146" text-anchor="middle" class="t-sm">Unterraum: „voriges Token war Eiffelturm“</text>
+            <rect x="200" y="166" width="360" height="34" rx="6" class="s-box" stroke-dasharray="4 3"/><text x="380" y="188" text-anchor="middle" class="t-sm s-muted">freie Dimensionen: Bandbreite für spätere Schichten</text>
+            <rect x="20" y="40" width="150" height="34" rx="6" class="s-box"/><text x="95" y="62" text-anchor="middle" class="t-sm">Einbettung W_E</text><path d="M170 57 L198 57" class="s-line" marker-end="url(#f1)"/>
+            <rect x="20" y="82" width="150" height="34" rx="6" class="s-box"/><text x="95" y="104" text-anchor="middle" class="t-sm">Positions-Einbettung</text><path d="M170 99 L198 99" class="s-line" marker-end="url(#f1)"/>
+            <rect x="20" y="124" width="150" height="34" rx="6" class="s-box"/><text x="95" y="146" text-anchor="middle" class="t-sm">Kopf 1.4 schreibt (W_O)</text><path d="M170 141 L198 141" class="s-line" marker-end="url(#f1)"/>
+            <rect x="590" y="124" width="150" height="34" rx="6" class="s-box"/><text x="665" y="146" text-anchor="middle" class="t-sm">Kopf 2.1 liest (W_K)</text><path d="M560 141 L588 141" class="s-line" marker-end="url(#f1)"/>
+            <rect x="590" y="40" width="150" height="34" rx="6" class="s-box"/><text x="665" y="62" text-anchor="middle" class="t-sm">Unembedding W_U liest</text><path d="M560 57 L588 57" class="s-line" marker-end="url(#f1)"/>
+            <rect x="200" y="216" width="360" height="40" rx="6" class="s-box"/><text x="380" y="233" text-anchor="middle" class="t-sm t-b">virtuelles Gewicht: W_K(2.1) · W_O(1.4)</text><text x="380" y="249" text-anchor="middle" class="t-sm s-muted">wie stark Schicht 2 liest, was Schicht 1 geschrieben hat</text>
+            <text x="95" y="236" text-anchor="middle" class="t-sm s-muted">d_model = 768</text><text x="95" y="252" text-anchor="middle" class="t-sm s-muted">ein Kopf: 64 Dimensionen</text>
+            <text x="665" y="236" text-anchor="middle" class="t-sm s-muted">Löschen = Negatives</text><text x="665" y="252" text-anchor="middle" class="t-sm s-muted">zurückschreiben</text>
+          </svg>
+          </div>
+          <figcaption>Der Strom als Bündel von Unterräumen, idealisiert (der ARENA-Vortrag warnt: In Wirklichkeit überlappen sie, fast orthogonal statt orthogonal). Ein Kopf von GPT-2 Small arbeitet in 64 von 768 Dimensionen; was er schreibt, liest ein späterer Kopf nur, wenn dessen Lesematrix denselben Unterraum trifft. Das Produkt beider Matrizen ist das „virtuelle Gewicht“ zwischen zwei Schichten, die sich nie direkt berühren.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Bandbreite, Speicherverwaltung und der Engpass</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Unterräume als Speicher.</b> Einmal geschrieben, bleibt Information in ihrem Unterraum, bis eine Schicht sie aktiv löscht. Dimensionen des Stroms sind daher „Speicher“ oder „Bandbreite“; Einbettung und Unembedding belegen davon nur einen kleinen Teil (PCA-Befund bei Elhage et al.).</li>
+              <li><b>Der Engpass.</b> Ein MLP hat viermal mehr Neuronen als der Strom Dimensionen. In Schicht 25 eines 50-Schicht-Modells reden 100-mal so viele Neuronen davor mit 100-mal so vielen danach, durch einen Strom, der das nur in Superposition schafft. Anthropic nennt solche Tensoren „Bottleneck-Aktivierungen“.</li>
+              <li><b>Speicherverwaltung.</b> Manche MLP-Neuronen haben stark negative Ähnlichkeit zwischen Eingangs- und Ausgangsgewicht, manche Köpfe negative Eigenwerte in <span class="m">W<sub>OV</sub></span> und schauen auf das eigene Token: Sie lesen eine Information und schreiben das Negative zurück, also löschen sie.</li>
+              <li><b>Folge für die Methode.</b> Statt den Strom direkt zu deuten, zerlegt man ihn in die Kanäle, die durch ihn laufen: Pfade von einem Schreiber zu einem Leser. Das ist der Kern des mathematischen Gerüsts in Abschnitt 5.</li>
+            </ul>
+            <div class="note def"><b class="h">Residualnetz ohne Nichtlinearität</b><p>Ein ganz linearer Residualstrom ist ungewöhnlich. Selbst ResNets legen Aktivierungsfunktionen auf ihren Strom. Beim Transformer stört nur die Layer-Norm, und die ist bis auf einen Skalar eine feste affine Abbildung, die man in die Nachbarmatrizen falten kann.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Ähnliche Tokens, ähnliche Vektoren: der Befund mit „break“</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>CS 221M zeigt dasselbe Token in drei Sätzen: „the glass might break“, „the ball might break the“, „let'<span class="m">s</span> go eat breakfast“. In Schicht 0 sind die drei Vektoren identisch (gleiche Einbettung). Mit jeder Schicht drehen sie auseinander; die Kosinus-Ähnlichkeit fällt bis Schicht 30 auf etwa 0,8 für die zwei Verben und 0,7 für das Frühstück.</p>
+            <ul>
+              <li><b>Frühe Schichten:</b> syntaktisch, nah an der Token-Identität.</li>
+              <li><b>Spätere Schichten:</b> semantisch, der Kontext hat den Vektor umgefärbt.</li>
+              <li><b>Letzte Schicht:</b> Vorhersage des nächsten Tokens; der Vektor „meint“ nicht mehr „break“, sondern „was kommt nach break“.</li>
+            </ul>
+            <p>Das ist Baus Antwort auf die Frage, warum Tiefe lineare Trennbarkeit erzeugt: Erst tief im Netz liegen die Lesarten eines Worts in verschiedenen Richtungen. Kapitel 4 (Probes) baut darauf.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Aufmerksamkeitsköpfe: wer fragt, wer antwortet, was wandert<span class="oneline">Die einzige Bauart, die Information zwischen Tokens bewegt, und ihre Zerlegung in QK- und OV-Kreis.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Attention ist der einzige Weg, Information zwischen Positionen zu bewegen (CS 221M, Folie 38). Die Standardbeschreibung: Jedes Token bildet aus seinem Vektor eine Query <span class="m">q</span>, einen Key <span class="m">k</span> und einen Value <span class="m">v</span>; Scores sind Skalarprodukte von Query und Key, Softmax macht daraus Gewichte, und die Ausgabe ist die gewichtete Summe der Values:</p>
+        <span class="eq">A<sub>ij</sub> = softmax<sub>j</sub>( q<sub>i</sub> · k<sub>j</sub> / √d<sub>head</sub> ),  j ≤ i (kausale Maske)</span>
+        <span class="eq">h(x)<sub>i</sub> = W<sub>O</sub> · Σ<sub>j</sub> A<sub>ij</sub> · W<sub>V</sub> x<sub>j</sub></span>
+        <p>Anthropic schreibt das anders, mathematisch gleichwertig, aber lesbarer. Zwei Beobachtungen tragen die ganze Umformung:</p>
+        <div class="cols">
+          <div class="tile"><h4>Köpfe sind unabhängig und additiv</h4><p>Die übliche Form „Ergebnisse aller Köpfe verketten, dann mit <span class="m">W<sub>O</sub></span> multiplizieren“ ist dasselbe wie: Jeder Kopf hat seine eigene Ausgangsmatrix, und die Beiträge werden addiert. Verketten ist nur schneller auf der GPU.</p></div>
+          <div class="tile"><h4>Zwei getrennte Rechnungen</h4><p>Das Muster <span class="m">A</span> (von wo nach wo) und die Matrix <span class="m">W<sub>OV</sub> = W<sub>OW</sub></span>_<span class="m">V</span> (was gelesen und wie geschrieben wird) wirken auf verschiedenen Achsen und sind voneinander unabhängig.</p></div>
+        </div>
+        <span class="eq">h(x) = (A ⊗ W<sub>OV</sub>) · x,   A = softmax*( x<sup>T</sup> W<sub>QK</sub> x ),   W<sub>QK</sub> = W<sub>Q</sub><sup>T</sup> W<sub>K</sub></span>
+        <p>Queries, Keys und Values sind in dieser Sicht Zwischenprodukte: Was zählt, sind die zwei niedrigrangigen Matrizen <span class="m">W<sub>QK</sub></span> und <span class="m">W<sub>OV</sub></span>. Friert man das Muster <span class="m">A</span> ein, ist der Kopf eine lineare Abbildung. Das ist der Trick, mit dem Abschnitt 5 ganze Modelle in Pfade zerlegt.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Zwei Kästen nebeneinander. Links der QK-Kreis: Query-Token und Key-Token laufen durch die Matrix W_E transponiert W_QK W_E und ergeben das Aufmerksamkeitsmuster, also woher gelesen wird. Rechts der OV-Kreis: das Quell-Token läuft durch W_U W_OV W_E und ergibt die Wirkung auf die Logits, also was geschrieben wird. Darunter ein Skip-Trigramm-Beispiel keep, in, mind.">
+            <defs><marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="20" width="350" height="150" rx="8" class="s-box"/><text x="195" y="44" text-anchor="middle" class="t-b">QK-Kreis: woher wird gelesen?</text>
+            <rect x="24" y="60" width="108" height="30" rx="6" class="s-acc"/><text x="78" y="80" text-anchor="middle" class="t-sm">Ziel-Token „in“</text>
+            <rect x="24" y="120" width="108" height="30" rx="6" class="s-acc"/><text x="78" y="140" text-anchor="middle" class="t-sm">Quell-Token „keep“</text>
+            <rect x="146" y="80" width="124" height="50" rx="6" class="s-box"/><text x="208" y="100" text-anchor="middle" class="t-sm t-b">W_E^T W_QK W_E</text><text x="208" y="118" text-anchor="middle" class="t-sm s-muted">Token × Token</text>
+            <path d="M132 75 L146 95" class="s-line" marker-end="url(#f2)"/><path d="M132 135 L146 115" class="s-line" marker-end="url(#f2)"/>
+            <rect x="286" y="80" width="70" height="50" rx="6" class="s-safe"/><text x="321" y="100" text-anchor="middle" class="t-sm t-b">Score</text><text x="321" y="118" text-anchor="middle" class="t-sm s-muted">Softmax: A</text>
+            <path d="M270 105 L284 105" class="s-line" marker-end="url(#f2)"/>
+            <rect x="390" y="20" width="350" height="150" rx="8" class="s-box"/><text x="565" y="44" text-anchor="middle" class="t-b">OV-Kreis: was wird geschrieben?</text>
+            <rect x="396" y="90" width="108" height="30" rx="6" class="s-acc"/><text x="450" y="110" text-anchor="middle" class="t-sm">Quell-Token „keep“</text>
+            <rect x="516" y="80" width="124" height="50" rx="6" class="s-box"/><text x="578" y="100" text-anchor="middle" class="t-sm t-b">W_U W_OV W_E</text><text x="578" y="118" text-anchor="middle" class="t-sm s-muted">Token × Token</text>
+            <path d="M504 105 L514 105" class="s-line" marker-end="url(#f2)"/>
+            <rect x="652" y="80" width="74" height="50" rx="6" class="s-safe"/><text x="689" y="100" text-anchor="middle" class="t-sm t-b">Logits</text><text x="689" y="118" text-anchor="middle" class="t-sm s-muted">„mind“ hoch</text>
+            <path d="M640 105 L650 105" class="s-line" marker-end="url(#f2)"/>
+            <rect x="20" y="186" width="720" height="48" rx="8" class="s-box"/>
+            <text x="380" y="206" text-anchor="middle" class="t-sm t-b">Skip-Trigramm [Quelle] … [Ziel] [Ausgabe]:  keep … in  mind,   keep … at  bay,   keep … under  wraps</text>
+            <text x="380" y="224" text-anchor="middle" class="t-sm s-muted">QK wählt das Paar (keep, in), OV sagt „nach keep kommt mind“; beide Teile kennen einander nicht</text>
+          </svg>
+          </div>
+          <figcaption>Die zwei Kreise eines Kopfes im Ein-Schicht-Modell (Elhage et al. 2021). Beide sind riesige Vokabular-mal-Vokabular-Matrizen, aber nur vom Rang <span class="m">d<sub>head</sub></span>. Zusammen lesen sie sich als Skip-Trigramme. Weil QK und OV getrennt sind, erzeugt ein Kopf, der „keep … in mind“ und „keep … at bay“ kann, auch „keep … in bay“: ein Fehler, den man den Gewichten direkt ansieht.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Labor: ein Spielzeug-Kopf mit sechs Tokens</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sechs Tokens, jedes mit einem Merkmalsvektor (Name, Verb, Rest). Der QK-Kreis ist hier „gleiches Token“: Der Score ist das Skalarprodukt der Merkmale, mal einer Schärfe. Dazu ein Positions-Bias für das vorige Token. Die Ausgabe des Kopfes am Query-Token ist die gewichtete Summe der Merkmale der Tokens, auf die er schaut.</p>
+            <div class="lab" id="kopf">
+              <div class="controls">
+                <label for="at-q">Query-Token, Position <output id="at-q-out">4</output><input id="at-q" type="range" min="1" max="6" step="1" value="4"></label>
+                <label for="at-s">QK-Schärfe <span class="m">β</span> = <output id="at-s-out">3,0</output><input id="at-s" type="range" min="0" max="8" step="0.5" value="3"></label>
+                <label for="at-p">Positions-Bias auf das vorige Token <span class="m">γ</span> = <output id="at-p-out">0,0</output><input id="at-p" type="range" min="0" max="6" step="0.5" value="0"></label>
+                <label class="toggle" for="at-mask"><input type="checkbox" id="at-mask" checked> Kausale Maske (nur nach links schauen)</label>
+              </div>
+              <div class="fig"><svg id="at-svg" viewBox="0 0 640 324" width="640" height="324" role="img" aria-label="Links die Aufmerksamkeitsmatrix sechs mal sechs als Heatmap, Zeilen sind Query-Tokens, Spalten Key-Tokens. Rechts der gemischte Ausgabevektor des gewählten Query-Tokens als drei Balken."></svg></div>
+              <div class="readout"><div><b id="at-top">–</b><span>stärkster Key des Query-Tokens</span></div><div><b id="at-w">–</b><span>sein Gewicht</span></div><div><b id="at-ent">–</b><span>Entropie der Zeile (Bit)</span></div><div><b id="at-out">–</b><span>Ausgabe: Name · Verb · Rest</span></div></div>
+              <p id="at-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: Merkmale Herr (1 · 0 · 0,2), Dursley (0,8 · 0 · 0,5), sagte (0 · 1 · 0,3), ist (0 · 0,9 · 0,5). Score = <span class="m">β</span> · (Merkmal Query · Merkmal Key) + <span class="m">γ</span> · [Key ist das vorige Token], Softmax über erlaubte Keys.</p><p class="en">Mit <span class="m">β = 0</span> und <span class="m">γ = 0</span> schaut der Kopf gleichmäßig; mit hoher Schärfe findet das zweite „Herr“ das erste; mit hohem <span class="m">γ</span> wird er zum Vorige-Token-Kopf. Beides zusammen in zwei Schichten ergibt einen Induction Head (Abschnitt 5).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Analogie aus ARENA: Fragen, Antworten, Mitbringsel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Query:</b> Jedes Token stellt eine Frage an die anderen: „Wer ist ein Verb?“, „Wer steht direkt links von mir?“ Die Frage kann vom Wort handeln (Token-Einbettung) oder vom Ort (Positions-Einbettung).</li>
+              <li><b>Key:</b> Jedes Token antwortet mit dem, was es über sich sagen kann: „Ich bin ein Eigenname“, „Ich stehe an Position 1“. Hoher Dot-Product heißt: Frage und Antwort passen.</li>
+              <li><b>Value:</b> Das, was tatsächlich mitgebracht wird, wenn die Antwort passt, etwa das Token selbst oder eine Zusammenfassung („ich weiß, in welchem Film diese Person war“). Keys entscheiden, ob Information fließt; Values sind die Information.</li>
+              <li><b>Kopfdimension klein:</b> <span class="m">d<sub>head</sub> = 64</span> bei 768 im Strom. Ein Kopf, der nur „ist das ein Name?“ fragt, braucht keine 768 Dimensionen. Mehr wäre teurer zu trainieren, ohne spürbaren Gewinn.</li>
+            </ul>
+            <div class="note def"><b class="h">Prüfstein der Vorträge</b><p>Callum McDougall: Wer versteht, warum ein Ein-Schicht-Kopf den Skip-Trigramm-Fehler „keep … at mind“ macht, hat Query, Key und Value verstanden. Der Grund: QK und OV sind getrennt gelernt, und beide Teile einer Schicht rechnen gleichzeitig, keiner kann auf den anderen warten.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · MLPs: das Langzeitgedächtnis<span class="oneline">Zwei Schichten, eine Nichtlinearität, zwei Drittel der Parameter, nur das eigene Token. Gelesen als Schlüssel-Wert-Speicher.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Attention allein wäre nur ein Mittelwertbilden von Values; ohne Nichtlinearität rechnet ein Stapel davon nichts Neues (Hewitt, in Baus Folien). Deshalb folgt auf jede Attention ein MLP, das jeden Token-Vektor für sich verarbeitet:</p>
+        <span class="eq">m(x) = W<sub>out</sub> · GeLU(W<sub>in</sub> x + b<sub>in</sub>) + b<sub>out</sub> = Σ<sub>i</sub> a<sub>i</sub>(x) · w<sub>out,i</sub></span>
+        <p>Die zweite Schreibweise ist die Speicher-Lesart: Jede Zeile von <span class="m">W<sub>in</sub></span> ist ein <b>Schlüssel</b>, der ein Muster im Strom erkennt; die Aktivierung <span class="m">a<sub>i</sub></span> sagt, wie gut.</p><p>Die zugehörige Spalte von <span class="m">W<sub>out</sub></span> ist der <b>Wert</b>, eine Richtung, die mit diesem Gewicht in den Strom addiert wird (Geva et al. 2021; Häon et al. 2025 nutzen genau diese Lesart an Roboter-Policies).</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Der Residualstrom läuft links in das MLP. Fünf Schlüsselzeilen prüfen den Vektor, nur die Zeile Eiffelturm feuert stark. Rechts stehen fünf Wertspalten, die Richtung Paris wird mit dem großen Gewicht zurück in den Strom addiert.">
+            <defs><marker id="f3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="f3a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+            <rect x="20" y="100" width="110" height="50" rx="8" class="s-acc"/><text x="75" y="121" text-anchor="middle" class="t-sm t-b">Strom x</text><text x="75" y="139" text-anchor="middle" class="t-sm s-muted">„…turm steht in“</text>
+            <path d="M130 125 L168 125" class="s-line" marker-end="url(#f3)"/>
+            <text x="270" y="30" text-anchor="middle" class="t-sm t-b">Schlüssel: Zeilen von W_in</text>
+            <rect x="170" y="42" width="200" height="30" rx="6" class="s-box"/><text x="270" y="62" text-anchor="middle" class="t-sm">„Big Ben, London“ · a = 0,0</text>
+            <rect x="170" y="78" width="200" height="30" rx="6" class="s-box"/><text x="270" y="98" text-anchor="middle" class="t-sm">„Zahl in Klammern“ · a = 0,1</text>
+            <rect x="170" y="114" width="200" height="30" rx="6" class="s-acc"/><text x="270" y="134" text-anchor="middle" class="t-sm t-b">„Eiffelturm, Ort“ · a = 2,7</text>
+            <rect x="170" y="150" width="200" height="30" rx="6" class="s-box"/><text x="270" y="170" text-anchor="middle" class="t-sm">„Python def (“ · a = 0,0</text>
+            <rect x="170" y="186" width="200" height="30" rx="6" class="s-box"/><text x="270" y="206" text-anchor="middle" class="t-sm">… 3 069 weitere · a ≈ 0</text>
+            <text x="400" y="30" text-anchor="middle" class="t-sm t-b">GeLU</text>
+            <rect x="385" y="42" width="30" height="174" rx="6" class="s-box"/>
+            <rect x="388" y="118" width="24" height="22" rx="3" fill="var(--accent)"/>
+            <text x="490" y="30" text-anchor="middle" class="t-sm t-b">Werte: Spalten von W_out</text>
+            <rect x="420" y="42" width="140" height="30" rx="6" class="s-box"/><text x="490" y="62" text-anchor="middle" class="t-sm s-muted">Richtung „London“</text>
+            <rect x="420" y="78" width="140" height="30" rx="6" class="s-box"/><text x="490" y="98" text-anchor="middle" class="t-sm s-muted">Richtung „)“</text>
+            <rect x="420" y="114" width="140" height="30" rx="6" class="s-acc"/><text x="490" y="134" text-anchor="middle" class="t-sm t-b">Richtung „Paris“ × 2,7</text>
+            <rect x="420" y="150" width="140" height="30" rx="6" class="s-box"/><text x="490" y="170" text-anchor="middle" class="t-sm s-muted">Richtung „self“</text>
+            <rect x="420" y="186" width="140" height="30" rx="6" class="s-box"/><text x="490" y="206" text-anchor="middle" class="t-sm s-muted">…</text>
+            <path d="M560 129 L598 129" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#f3a)"/>
+            <rect x="600" y="100" width="140" height="50" rx="8" class="s-acc"/><text x="670" y="121" text-anchor="middle" class="t-sm t-b">x + 2,7 · w_Paris</text><text x="670" y="139" text-anchor="middle" class="t-sm s-muted">zurück in den Strom</text>
+            <text x="380" y="240" text-anchor="middle" class="t-sm s-muted">GPT-2 Small: 3 072 Neuronen je MLP bei 768 Dimensionen im Strom; fast alle Aktivierungen liegen bei null</text>
+          </svg>
+          </div>
+          <figcaption>Das MLP als Schlüssel-Wert-Speicher, in eigener Darstellung nach Geva et al. (2021) und Baus „Langzeitgedächtnis“. Die Zahlen sind erfunden, das Bild nicht: Ein paar Schlüssel feuern, der Rest schweigt (Folie 37: dünn besetzt), und die Werte sind Richtungen im Strom, die man durch das Unembedding lesen kann (Abschnitt 4).</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Lokal</h4><p>Nur Information vom aktuellen Token; kein Blick auf andere Positionen. Alles, was aus dem Kontext kommt, muss vorher ein Kopf herangetragen haben.</p></div>
+          <div class="tile"><h4>Dicht</h4><p>Rund 70 Prozent der Parameter (CS 221M), „zwei Drittel“ bei Anthropic. Wer MLPs nicht versteht, versteht den größten Teil des Modells nicht.</p></div>
+          <div class="tile"><h4>Dünn besetzt</h4><p>Die Aktivierungen haben eine schmale Spitze bei null und wenige sehr große Ausreißer. Deshalb hat das MLP eine bevorzugte Basis: Nach der Nichtlinearität ist „Neuron 1 234“ ein sinnvolles Objekt.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Warum Anthropic 2021 die MLPs ausließ</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das mathematische Gerüst behandelt nur Modelle ohne MLPs. Der Grund ist ehrlich benannt: Mit Köpfen gab es früh Erfolge, mit MLP-Neuronen kaum. Die GeLU verhindert, dass man durch das MLP „hindurchlinearisiert“ wie durch einen Kopf mit eingefrorenem Muster.</p>
+            <ul>
+              <li><b>Was trotzdem geht:</b> Die Vor-Aktivierungen eines MLP in einem Ein-Schicht-Modell sind eine lineare Funktion der Tokens, mit denselben Pfadtermen wie die Logits: <span class="m">W<sub>in</sub> W<sub>E</sub></span> sagt, welche Tokens ein Neuron direkt anregen, <span class="m">W<sub>in</sub> W<sub>OV</sub> W<sub>E</sub></span>, welche es über einen Kopf anregen.</li>
+              <li><b>Nach dem Neuron:</b> <span class="m">W<sub>U</sub> W<sub>out</sub></span> sagt, wie jede Neuron-Aktivierung die Logits ändert. Eine einfache lineare Funktion, immer wahr für die letzte MLP-Schicht.</li>
+              <li><b>Das Hindernis:</b> Neuronen sind meist polysemantisch (Superposition, Kapitel 1). Ausnahme: Neuronen bei etwa fünf Prozent Tiefe, die auf Gruppen ähnlicher kurzer Phrasen ansprechen. Der Nachtrag von 2023 verweist auf Toy Models und Sparse Autoencoder (Kapitel 5).</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Logit Lens: Vorhersagen Schicht für Schicht ablesen<span class="oneline">Die erste Methode des Kurses, ihr Zufall, ihre Korrektur (Tuned Lens) und ihr blinder Fleck.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Weil der Strom linear ist und sich von Schicht zu Schicht nur wenig ändert, kann man das Unembedding an jeder Stelle anlegen. Man bekommt pro Schicht und Token eine Verteilung über das Vokabular, ein Raster aus Vorhersagen:</p>
+        <span class="eq">logits<sub>ℓ</sub> = W<sub>U</sub> · LN<sub>final</sub>(x<sub>ℓ</sub>)</span>
+        <p>Nostalgebraist (2020) hat das als Methode vorgeschlagen; die Vorgeschichte ist Early Exit Decoding, bei dem man Schichten überspringt, um Rechenzeit zu sparen. Bau: Das Modell wurde nie darauf trainiert, früh dekodierbar zu sein. Dass es trotzdem geht, ist ein „mathematischer Zufall“ der Residualarchitektur.</p>
+        <div class="cols">
+          <div class="tile"><h4>Was man sieht</h4><p>Wann eine Vorhersage entsteht („Paris“ ab Schicht 20), welche Zwischenraten vorkommen („horn“ vor „trumpet“), und in welcher Sprache die Mitte denkt (Wendler 2024: „flower“ zwischen fleur und 花).</p></div>
+          <div class="tile"><h4>Was man nicht sieht</h4><p>Vektoren, die keine Wortvorhersage sind. Todds Gegenprobe: Ersetzt man einen Konzeptvektor durch den einfachsten Vektor mit denselben Top-100-Wörtern, verliert er seine Wirkung. Dort ist der Lens blind.</p></div>
+          <div class="tile"><h4>Direkte Logit-Attribution</h4><p>Dasselbe <span class="m">W<sub>U</sub></span> auf den Beitrag eines einzelnen Bauteils statt auf den Strom: „Dieses MLP sagt: dreifache Wahrscheinlichkeit für Paris.“ Bau nennt es im Video, Anthropic nennt es den direkten Pfad.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor: Logit Lens an einem Spielzeug-Residualstrom</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Vier Schichten addieren je eine Richtung in einen Strom mit vier Dimensionen: Schicht 1 trägt „Stadt“ heran, Schicht 2 „Frankreich“, Schicht 3 ist das MLP mit dem Faktum „Eiffelturm, Paris“, Schicht 4 schärft nach. Vier Kandidaten werden durch das Unembedding gelesen. Der Regler wählt die Schicht, an der du den Lens anlegst.</p>
+            <div class="lab" id="lens">
+              <div class="controls">
+                <label for="ll-l">Lens nach Schicht <output id="ll-l-out">4</output><input id="ll-l" type="range" min="0" max="4" step="1" value="4"></label>
+                <label for="ll-s">Stärke des MLP-Beitrags in Schicht 3: <output id="ll-s-out">1,0</output><input id="ll-s" type="range" min="0" max="1.5" step="0.1" value="1"></label>
+                <label class="toggle" for="ll-tuned"><input type="checkbox" id="ll-tuned"> Tuned Lens (gelernte Korrektur pro Schicht)</label>
+              </div>
+              <div class="fig"><svg id="ll-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links ein Raster mit fünf Zeilen für die Schichten 0 bis 4 und vier Spalten für die Kandidaten Paris, London, Tokio und der; jede Zelle zeigt die Wahrscheinlichkeit als Füllung. Rechts die Logits der gewählten Schicht als Balken."></svg></div>
+              <div class="readout"><div><b id="ll-top">–</b><span>Top-Token an dieser Schicht</span></div><div><b id="ll-p">–</b><span>seine Wahrscheinlichkeit</span></div><div><b id="ll-first">–</b><span>erste Schicht mit „Paris“ oben</span></div><div><b id="ll-dla">–</b><span>Beitrag von Schicht 3 zum Paris-Logit</span></div></div>
+              <p id="ll-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug, Zahlen erfunden, Muster echt: Die Einbettung von „in“ sagt zuerst „der“ (Bigramm), Schicht 1 kennt nur „irgendeine Stadt“, erst das MLP in Schicht 3 macht Paris sicher.</p><p class="en">Die Tuned Lens addiert hier den gelernten Mittelwert der späteren Beiträge (0,6 mal ihre Summe), so wie das Original eine affine Abbildung pro Schicht lernt (Belrose et al. 2023). Der letzte Readout ist direkte Logit-Attribution: Unembedding-Zeile von Paris mal Beitrag der Schicht 3.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Tuned Lens und die Familie der Linsen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Dekoder wurde nur für die letzte Schicht trainiert. Die Tuned Lens (Belrose et al. 2023) lernt für jede Schicht ℓ eine affine Abbildung, die den Strom an ℓ so verschiebt, dass er dem Endzustand im Mittel gleicht, und dekodiert erst dann:</p>
+            <span class="eq">logits<sub>ℓ</sub><sup>tuned</sup> = W<sub>U</sub> · LN( A<sub>ℓ</sub> x<sub>ℓ</sub> + b<sub>ℓ</sub> )</span>
+            <ul>
+              <li><b>Folge:</b> Frühe Schichten liefern nicht mehr Müll-Tokens, sondern plausible Zwischenstände; die Vorhersagen werden über die Tiefe glatter und besser kalibriert.</li>
+              <li><b>Preis:</b> Die Abbildung ist gelernt, also ein Proxy. Was sie zeigt, ist teils ihre eigene Leistung, nicht die der Schicht (die Proxy-Warnung aus Kapitel 1).</li>
+              <li><b>Verwandte:</b> Future Lens (Pal et al. 2023) liest mehrere Tokens voraus; Attribute Lens und Concept Lens zielen auf Eigenschaften statt Wörter. Bau: „verschiedene Substantive vor dem Wort Lens“. Patchscopes (Kapitel 7) verallgemeinern das alles.</li>
+            </ul>
+            <div class="note def"><b class="h">Lesebeispiel: „<span class="m">exp</span>“</b><p>Im Sicherheitsbeispiel des Videos dekodiert eine mittlere Schicht „<span class="m">exp</span>“. Das kann der Anfang von „explosion“ oder von „experiment“ sein. Ein Ein-Token-Lens kann das nicht entscheiden; Future Lens oder ein Probe können es.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Das mathematische Gerüst: null, eine, zwei Schichten<span class="oneline">Elhage et al. 2021: Was ein Transformer ohne, mit einer und mit zwei Attention-Schichten rechnen kann, abgelesen aus den Gewichten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Anthropic beginnt mit dem einfachsten Modell und arbeitet sich hoch, mit Vereinfachungen: keine MLPs, keine Biases, Layer-Norm in die Nachbarmatrizen gefaltet. Der Lohn ist eine Formel, in der jeder Term ein Pfad durch das Modell ist.</p>
+        <div class="cols">
+          <div class="tile"><h4>Null Schichten</h4><p>Einbetten, sofort ausbetten. Das Modell kann nur vom aktuellen Token auf das nächste schließen: Es lernt die Bigramm-Statistik, ablesbar aus den Gewichten. Dieser Term bleibt in jedem größeren Modell als „direkter Pfad“ erhalten.</p><span class="eq">T = W<sub>U</sub> W<sub>E</sub></span></div>
+          <div class="tile"><h4>Eine Schicht</h4><p>Ein Bigramm-Modell plus ein Skip-Trigramm-Modell pro Kopf. Beide Tabellen stehen in den Gewichten, ohne das Modell laufen zu lassen. Die meisten Köpfe kopieren: Ein früheres Token wird dort wahrscheinlicher, wo es als nächstes plausibel ist.</p><span class="eq">T = Id ⊗ W<sub>U</sub>W<sub>E</sub> + Σ<sub>h</sub> A<sup>h</sup> ⊗ (W<sub>U</sub> W<sub>OV</sub><sup>h</sup> W<sub>E</sub>)</span></div>
+          <div class="tile"><h4>Zwei Schichten</h4><p>Köpfe können sich zusammensetzen: Ein Kopf der Schicht 2 liest, was ein Kopf der Schicht 1 geschrieben hat. Erst damit entsteht ein Algorithmus statt einer Nachschlagetabelle: der Induction Head.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 270" width="760" height="270" role="img" aria-label="Pfade durch ein Zwei-Schicht-Modell: Tokens gehen durch die Einbettung, dann durch Kopf 1 in Schicht 1 und Kopf 2 in Schicht 2, dann durch das Unembedding. Eingezeichnet sind der direkte Pfad, die zwei Einzelkopf-Pfade, der virtuelle Kopf aus beiden und die K-Komposition, bei der Kopf 1 den Key von Kopf 2 beschreibt.">
+            <defs><marker id="f5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="f5a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="f5r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker></defs>
+            <rect x="20" y="110" width="90" height="50" rx="8" class="s-box"/><text x="65" y="131" text-anchor="middle" class="t-sm t-b">Tokens t</text><text x="65" y="149" text-anchor="middle" class="t-sm s-muted">W_E</text>
+            <rect x="200" y="40" width="130" height="56" rx="8" class="s-acc"/><text x="265" y="62" text-anchor="middle" class="t-sm t-b">Kopf h1 (Schicht 1)</text><text x="265" y="82" text-anchor="middle" class="t-sm s-muted">voriges Token</text>
+            <rect x="430" y="40" width="130" height="56" rx="8" class="s-acc"/><text x="495" y="62" text-anchor="middle" class="t-sm t-b">Kopf h2 (Schicht 2)</text><text x="495" y="82" text-anchor="middle" class="t-sm s-muted">Induction Head</text>
+            <rect x="650" y="110" width="90" height="50" rx="8" class="s-box"/><text x="695" y="131" text-anchor="middle" class="t-sm t-b">Logits</text><text x="695" y="149" text-anchor="middle" class="t-sm s-muted">W_U</text>
+            <!-- direct path -->
+            <path d="M110 135 L648 135" class="s-line" marker-end="url(#f5)"/><text x="380" y="128" text-anchor="middle" class="t-sm s-muted">direkter Pfad: W_U W_E (Bigramme)</text>
+            <!-- head paths -->
+            <path d="M110 125 C150 125 150 68 198 68" class="s-line"/><path d="M330 68 C380 68 380 118 648 122" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#f5a)"/>
+            <path d="M110 118 C160 118 160 50 198 50" class="s-line"/><path d="M330 50 L428 50" class="s-line" marker-end="url(#f5)"/><path d="M560 68 C600 68 600 118 648 118" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#f5a)"/>
+            <text x="380" y="36" text-anchor="middle" class="t-sm s-muted">virtueller Kopf h2 ∘ h1 (V-Komposition): A2·A1 und W_OV2·W_OV1</text>
+            <!-- K composition -->
+            <path d="M300 96 C330 150 400 150 440 96" stroke="var(--robot)" stroke-width="1.8" fill="none" stroke-dasharray="5 3" marker-end="url(#f5r)"/>
+            <text x="380" y="162" text-anchor="middle" class="t-sm" fill="var(--robot)">K-Komposition: W_K von h2 liest den Unterraum, den h1 schrieb</text>
+            <rect x="20" y="190" width="720" height="76" rx="8" class="s-box"/>
+            <text x="380" y="210" text-anchor="middle" class="t-sm t-b">Term-Wichtigkeit im kleinen Zwei-Schicht-Modell (Elhage et al. 2021)</text>
+            <text x="380" y="227" text-anchor="middle" class="t-sm s-muted">virtuelle Köpfe: fast unwichtig · direkter Pfad: nur Bigramme · Schicht-2-Köpfe: tragen am meisten</text>
+            <text x="380" y="243" text-anchor="middle" class="t-sm s-muted">einzige nennenswerte Komposition: K</text>
+            <text x="380" y="259" text-anchor="middle" class="t-sm s-muted">Korrektur 2023: zwei Induction Heads nutzen zusätzlich einen Kopf, der die letzten paar Tokens liest</text>
+          </svg>
+          </div>
+          <figcaption>Die Pfad-Zerlegung eines Zwei-Schicht-Modells ohne MLPs. Drei Arten von Komposition: <span class="m">Q</span> und <span class="m">K</span> beeinflussen das Muster eines späteren Kopfes, <span class="m">V</span> erzeugt einen „virtuellen Kopf“, der sich wie ein normaler Kopf verhält. Im untersuchten Modell war nur K-Komposition mit einem Vorige-Token-Kopf wichtig, und genau sie baut den Induction Head.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Der Pfad-Entfaltungs-Trick und das Einfrieren der Muster</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Ein-Schicht-Modell ist ein Produkt aus drei Termen (Einbettung, Attention-Schicht, Unembedding). Multipliziert man das Produkt aus, wird aus „jeder Faktor eine Schicht“ die Summe „jeder Term ein Pfad von den Tokens zu den Logits“. Jeder Pfad lässt sich für sich verstehen; ihre Summe ist das Modell.</p>
+            <ul>
+              <li><b>Direkter Pfad</b> Id ⊗ <span class="m">W<sub>UW</sub></span>_<span class="m">E</span>: bewegt nichts zwischen Positionen, kann also nur Bigramme beitragen und füllt dort Lücken, die andere Terme lassen („Barack“, dann „Obama“).</li>
+              <li><b>Kopf-Terme</b> <span class="m">A<sup>h</sup></span> ⊗ <span class="m">W<sub>UW</sub></span>_OV^hW_<span class="m">E</span>: das Muster wählt Quelle und Ziel, die OV-Matrix sagt, wie die Quelle die Logits am Ziel ändert.</li>
+              <li><b>Einfrieren:</b> Lässt man das Modell einmal laufen, sammelt alle Muster ein und setzt sie im zweiten Lauf fest, sind die Logits eine lineare Funktion der Tokens. Anthropic nennt das „eine sehr mächtige Art, über Transformer zu denken“.</li>
+              <li><b>Grenze:</b> Die Matrizen sind riesig, 50.000 mal 50.000 Einträge je Kopf, vom Rang 64. „Ein komprimiertes chinesisches Zimmer, und wir stehen vor einem Berg Karten.“ Verstehen heißt hier: kein algorithmisches Rätsel mehr, aber zu viel, um es im Kopf zu halten.</li>
+            </ul>
+            <div class="note def"><b class="h">Kopieren erkennen</b><p>Ein Kopf kopiert, wenn seine OV-Matrix ein Token dessen eigene Wahrscheinlichkeit erhöhen lässt. Als Kennzahl nimmt Anthropic positive Eigenwerte von <span class="m">W<sub>UW</sub></span>_OVW_<span class="m">E</span>; im Ein-Schicht-Modell kopieren 10 von 12 Köpfen. Die Kennzahl ist unvollkommen (nicht-orthogonale Eigenvektoren), aber starker Hinweis.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Induction Heads als Vorgriff auf Kapitel 8</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Muster <span class="m">[A][B] … [A]</span>, dann <span class="m">[B]</span>: Ein Induction Head sucht im Kontext frühere Vorkommen des aktuellen Tokens, schaut auf das Token danach und kopiert es. Das funktioniert auch bei Zufallstokens, die nie im Training vorkamen, und ist der erste echte In-Context-Algorithmus.</p>
+            <ol>
+              <li><b>Schicht 1, Vorige-Token-Kopf:</b> jedes Token fragt „wer steht links von mir?“ (Query: eigene Position, um eins gedreht; Key: Position), Value ist das Token selbst. Ergebnis: Jede Position trägt jetzt „links von mir stand <span class="m">A</span>“ in einem Unterraum.</li>
+              <li><b>Schicht 2, Induction Head:</b> Query ist das eigene Token <span class="m">A</span>; der Key liest per K-Komposition den Unterraum „links von mir stand …“. Treffer an der Position nach dem früheren <span class="m">A</span>; Value kopiert <span class="m">B</span> in die Logit-Richtung.</li>
+              <li><b>Beleg:</b> Beide Köpfe haben kopierende OV-Matrizen und „gleich-passende“ QK-Matrizen (positive Eigenwerte); schneidet man einen der beiden heraus, bricht die Vorhersage bei wiederholten Zufallstokens zusammen (ARENA-Übung).</li>
+            </ol>
+            <p>Warum zwei Schichten? Ein „wenn <span class="m">A</span>, dann <span class="m">B</span>“ braucht eine Reihenfolge, und in einer Schicht rechnen alle Köpfe gleichzeitig. Deshalb haben Ein-Schicht-Modelle keine Induction Heads, Zwei-Schicht-Modelle fast immer, und große Modelle sehr viele (Olsson et al. 2022, Kapitel 8).</p>
+            <div class="note limit"><b class="h">Muster lesen reicht nicht</b><p>Das Muster eines Induction Heads ist sehr aufschlussreich; der Vorige-Token-Kopf davor sieht harmlos aus. Wer nur Muster liest, versteht den zweiten Kopf falsch und übersieht, wie der erste entscheidet, wohin er schaut.</p><p>Bei gesättigter Softmax ist zudem der Gradient auf den Key klein; gradientenbasierte Attribution (Kapitel 3) verfehlt dann das entscheidende Token.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Werkzeuge: TransformerLens und nnsight<span class="oneline">Haken an jeder Aktivierung, lokal oder auf einem entfernten 405B-Modell. Was die zwei Bibliotheken gleich machen und wo sie sich unterscheiden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Beide Bibliotheken tun dasselbe: Sie machen jede Zwischengröße eines Transformers lesbar und veränderbar.</p><p><b>TransformerLens</b> (Nanda, heute von anderen gepflegt) lädt GPT-2, Pythia, Gemma, Llama bis etwa 9 Milliarden Parameter mit benannten Haken.</p><p><b>nnsight</b> (Baus Labor) legt einen Tracing-Kontext um ein beliebiges PyTorch-Modell und kann denselben Code über NDIF auf einem entfernten Llama 3.1 405B ausführen.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Ein Transformer-Block als Kette von Kästen mit den Namen der TransformerLens-Haken: hook_resid_pre, dann Attention mit hook_q, hook_k, hook_v, hook_pattern, hook_z, dann hook_attn_out und hook_resid_mid, dann MLP mit hook_pre und hook_post, dann hook_mlp_out und hook_resid_post.">
+            <defs><marker id="f6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">EIN BLOCK VON GPT-2 SMALL, HAKEN VON TRANSFORMERLENS (blocks.L.…)</text>
+            <rect x="20" y="40" width="120" height="40" rx="6" class="s-acc"/><text x="80" y="65" text-anchor="middle" class="t-sm t-b">hook_resid_pre</text>
+            <rect x="170" y="40" width="300" height="76" rx="8" class="s-box"/><text x="320" y="58" text-anchor="middle" class="t-sm t-b">attn</text>
+            <rect x="180" y="66" width="60" height="22" rx="4" class="s-box"/><text x="210" y="81" text-anchor="middle" class="t-sm">hook_q</text>
+            <rect x="246" y="66" width="60" height="22" rx="4" class="s-box"/><text x="276" y="81" text-anchor="middle" class="t-sm">hook_k</text>
+            <rect x="312" y="66" width="60" height="22" rx="4" class="s-box"/><text x="342" y="81" text-anchor="middle" class="t-sm">hook_v</text>
+            <rect x="180" y="92" width="110" height="20" rx="4" class="s-safe"/><text x="235" y="106" text-anchor="middle" class="t-sm">hook_pattern</text>
+            <rect x="300" y="92" width="80" height="20" rx="4" class="s-box"/><text x="340" y="106" text-anchor="middle" class="t-sm">hook_z</text>
+            <rect x="390" y="66" width="70" height="46" rx="4" class="s-box"/><text x="425" y="85" text-anchor="middle" class="t-sm">hook_</text><text x="425" y="101" text-anchor="middle" class="t-sm">attn_out</text>
+            <rect x="500" y="40" width="120" height="40" rx="6" class="s-acc"/><text x="560" y="65" text-anchor="middle" class="t-sm t-b">hook_resid_mid</text>
+            <path d="M140 60 L168 60" class="s-line" marker-end="url(#f6)"/><path d="M470 60 L498 60" class="s-line" marker-end="url(#f6)"/>
+            <rect x="170" y="140" width="300" height="60" rx="8" class="s-box"/><text x="320" y="158" text-anchor="middle" class="t-sm t-b">mlp</text>
+            <rect x="180" y="168" width="100" height="22" rx="4" class="s-box"/><text x="230" y="183" text-anchor="middle" class="t-sm">hook_pre (3072)</text>
+            <rect x="290" y="168" width="100" height="22" rx="4" class="s-safe"/><text x="340" y="183" text-anchor="middle" class="t-sm">hook_post (3072)</text>
+            <rect x="400" y="168" width="60" height="22" rx="4" class="s-box"/><text x="430" y="183" text-anchor="middle" class="t-sm">mlp_out</text>
+            <path d="M560 80 L560 128 L150 128 L150 170 L168 170" class="s-line" marker-end="url(#f6)"/>
+            <rect x="500" y="150" width="120" height="40" rx="6" class="s-acc"/><text x="560" y="175" text-anchor="middle" class="t-sm t-b">hook_resid_post</text>
+            <path d="M470 170 L498 170" class="s-line" marker-end="url(#f6)"/>
+            <rect x="640" y="40" width="100" height="150" rx="8" class="s-box" stroke-dasharray="4 3"/><text x="690" y="64" text-anchor="middle" class="t-sm t-b">nnsight</text><text x="690" y="86" text-anchor="middle" class="t-sm s-muted">model.model.</text><text x="690" y="102" text-anchor="middle" class="t-sm s-muted">layers[L]</text><text x="690" y="124" text-anchor="middle" class="t-sm s-muted">.output[0]</text><text x="690" y="146" text-anchor="middle" class="t-sm s-muted">.self_attn</text><text x="690" y="162" text-anchor="middle" class="t-sm s-muted">.mlp</text><text x="690" y="182" text-anchor="middle" class="t-sm s-muted">.save() / =</text>
+            <text x="380" y="222" text-anchor="middle" class="t-sm s-muted">grün: die zwei Haken, die dieses Kapitel am häufigsten braucht (Muster lesen, Neuron abschalten)</text>
+          </svg>
+          </div>
+          <figcaption>Wo die Haken sitzen. In TransformerLens hat jede Aktivierung einen Namen, etwa <code>blocks.5.attn.hook_pattern</code> oder <code>blocks.5.mlp.hook_post</code>; in nnsight greift man denselben Ort über die Modulstruktur des Hugging-Face-Modells (<code>model.model.layers[5].mlp.output</code>). Die Residual-Haken sind die Stellen für den Logit Lens.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>TransformerLens</h4><pre>from transformer_lens import HookedTransformer
+model = HookedTransformer.from_pretrained("gpt2-small")
+logits, cache = model.run_with_cache(
+    "The Eiffel Tower is in")
+resid = cache["resid_post", 6]       # [batch, pos, 768]
+resid = cache.apply_ln_to_stack(
+    cache.accumulated_resid(layer=None))
+lens = model.unembed(resid)          # logits per layer</pre><p>Lesen: <code>run_with_cache</code>. Eingreifen: <code>run_with_hooks</code> mit einer Funktion, die den Tensor am Haken ersetzt. Muster: <code>cache["pattern", 5][0, head]</code>.</p></div>
+          <div class="tile"><h4>nnsight und NDIF</h4><pre>from nnsight import LanguageModel
+model = LanguageModel("meta-llama/Llama-3.1-8B")
+with model.trace("The Eiffel Tower is in",
+                 remote=True):          # runs on NDIF
+    hs = [l.output[0][0, -1].save()
+          for l in model.model.layers]
+    model.model.layers[20].mlp.output[0][:] = 0
+    out = model.lm_head.output.save()
+lens = [model.lm_head(model.model.norm(h)) for h in hs]</pre><p>Alles im <code>trace</code>-Block wird aufgezeichnet und als ein Auftrag ausgeführt, lokal oder auf dem Server. Baus Kurs nutzt das für Llama 3.1 8B bis 405B; Schlüssel kostenlos, Wartezeit einige Stunden.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Das NDIF-Workbench und Baus Übungsreihe</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Workbench</b> (workbench.ndif.us): drei Felder, Chart-Liste, Experiment-Entwurf, Ausgabe. Cloze-Prompt eingeben („Miles Davis plays the ___“), Modell wählen (Llama 3.1 8B), Heatmap lesen: dunkler heißt sicherer, jedes Feld ein dekodierter Vektor.</li>
+              <li><b>Line Plot:</b> Tokens zum Verfolgen hinzufügen, mit Leerzeichen („_horn“, „_Miles“). Die Geschichte bei „Miles Davis plays the“: Schichten 23 bis 29 denken „Miles“, Schicht 30 stimmt für „horn“, Schicht 31 wählt „trumpet“.</li>
+              <li><b>Reproduktionen im Notebook:</b> Wendler 2024 (Übersetzung über Englisch), „Hauptstadt von Frankreich“ mit „<span class="m">a</span>“ an der letzten Schicht, Wortspiele in neutralem und witzigem Kontext, Representation Hijacking (Yona et al. 2024: „bomb“ als „carrot“ umdeuten).</li>
+              <li><b>Offene Projektfragen aus dem Video:</b> Geht Qwen bei der Übersetzung durch Chinesisch? Wie quantifiziert man „die Mitte denkt in Konzepten“ statt es zu behaupten?</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieses Kapitel vereinfacht und wo seine Werkzeuge versagen. Eigene Einordnung auf Basis des Videos, der ARENA-Einführung und des Anthropic-Papiers samt Nachtrag von 2023.</p>
+    <div class="note limit"><b class="h">Der Dekoder gilt nur für die letzte Schicht</b><p>Der Logit Lens an Schicht 5 zeigt, was <span class="m">W<sub>U</sub></span> aus einem Vektor macht, für den es nie trainiert wurde. Bei GPT-2 ist das oft sinnvoll (Bigramm-Raten), bei 80 Schichten unklar. Was er zeigt, ist ein Ausschnitt mit Rauschen, kein „Gedanke“ der Schicht.</p></div>
+    <div class="note limit"><b class="h">Blind für Nicht-Wort-Vektoren</b><p>Todds Gegenprobe: Konzeptvektoren, die zu Müll-Tokens dekodieren, verlieren ihre Wirkung, wenn man sie auf ihre Top-100-Wörter reduziert. Es gibt also Inhalte, die keine Wortvorhersage sind. Dafür braucht man Probes (Kapitel 4) oder SAEs (Kapitel 5), als Ergänzung, nicht als Mischung.</p></div>
+    <div class="note limit"><b class="h">Spielzeugmodelle ohne MLPs</b><p>Das Gerüst von 2021 zerlegt nur Attention-Modelle mit höchstens zwei Schichten. MLPs sind zwei Drittel der Parameter, und viele Köpfe arbeiten mit MLPs zusammen; der Anteil, den man ohne sie versteht, ist „noch kleiner als ein Drittel“. Dazu kommt ein Fehler im Kompositionsdiagramm, 2023 korrigiert: mehr Komposition als gedacht.</p></div>
+    <div class="note limit"><b class="h">Layer-Norm und Biases sind weggedacht</b><p>Beide werden in die Nachbarmatrizen gefaltet. Die Varianz-Normierung bleibt ein variabler Skalar pro Pfad; Pfade durch verschiedene Schichten sind dadurch nicht direkt vergleichbar. Wer Logit-Beiträge über Schichten addiert, muss das mitdenken.</p></div>
+    <div class="note limit"><b class="h">Unterräume sind eine Idealisierung</b><p>Die Bilder zeigen disjunkte Bahnen. In Wirklichkeit überlappen Unterräume, Token- und Positions-Einbettung sind nicht orthogonal, und das Modell packt mehr hinein, als die Dimensionszahl erlaubt (Superposition). Die Abstraktion hilft beim Denken und täuscht bei Messungen.</p></div>
+    <div class="note limit"><b class="h">Zu selbstbewusste Sprache</b><p>„Frühe Schichten Syntax, mittlere Konzepte, späte Vorhersage“ ist eine qualitative Erfahrung vieler Leute, quantitativ wenig belegt. Bau: Informatiker schreiben wie Ingenieure über Systeme, die sie selbst gebaut haben; hier haben sie das Innere nicht gebaut und sollten vorsichtiger sein.</p></div>
+    <div class="note def"><b class="h">Was trotzdem trägt</b><p>Die Linearität des Stroms ist kein Zufall der Interpretation, sondern Architektur. Pfad-Zerlegung, virtuelle Gewichte, direkte Logit-Attribution und der Logit Lens nutzen dieselbe Eigenschaft. Was man am Ein-Schicht-Modell lernt (Kopieren, Skip-Trigramme, K-Komposition), findet man in großen Modellen wieder.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Eine VLA-Policy ist innen derselbe Transformer: OpenVLA baut auf Llama 2 7B, <span class="m">π0</span> und <span class="m">π0.5</span> auf PaliGemma 3B. Residualstrom, Köpfe, MLPs und Haken sind identisch.</p><p>Was sich ändert, ist das Ende: Statt eines Worts kommt eine Aktion heraus, und damit wackeln genau die Werkzeuge dieses Kapitels, die das Vokabular brauchen. Durchgehendes Beispiel bleibt der Humanoid, der Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy</th></tr></thead>
+      <tbody>
+        <tr><td><b>Residualstrom</b></td><td>ein Strom, ein Vektor je Text-Token</td><td>derselbe Strom, aber die Tokens sind Bildkacheln, Anweisung und Zustand; bei <span class="m">π0.5</span> ein zweiter Strom im Aktions-Experten, der mit dem Sprachteil nur über Attention spricht</td></tr>
+        <tr><td><b>Ausgabe-Token</b></td><td>ein Wort aus 50.000 bis 150.000</td><td>OpenVLA: 256 Bins je Gelenkdimension als selten genutzte VLM-Tokens; <span class="m">π0</span>: kontinuierlicher Aktionsblock aus Flow Matching, kein Vokabular</td></tr>
+        <tr><td><b>Logit Lens</b></td><td><span class="m">W<sub>U</sub></span> an jeder Schicht, Wörter ablesen</td><td>nur bei diskreten Aktions-Token sinnvoll (Projektion auf die 256 Aktionszeilen von <span class="m">W<sub>U</sub></span>); beim Flow-Matching-Experten gibt es nichts zum Ablesen (Jin et al. 2026)</td></tr>
+        <tr><td><b>MLP-Werte lesen</b></td><td>Wertvektoren durch <span class="m">W<sub>U</sub></span> projizieren (Geva)</td><td>dasselbe Rezept bei Häon et al. 2025: Wertvektoren von <span class="m">π0</span> und OpenVLA in den Token-Raum projiziert, Cluster „langsam“, „hoch“, „vorsichtig“</td></tr>
+        <tr><td><b>Haken setzen</b></td><td>TransformerLens, nnsight</td><td>Forward-Hook auf <code>down_proj</code> in OpenVLA (PyTorch); in <span class="m">π0</span> (JAX) ein umgeschriebenes FFN mit Index und Koeffizient als Argument</td></tr>
+        <tr><td><b>Was ein Beleg kostet</b></td><td>ein Vorwärtslauf, Millisekunden</td><td>ein Rollout; Häon et al.: 10 Aufgaben mal 10 Rollouts je Einstellung, gepaarter t-Test, Unterschiede ab 27,7 Prozent Verschiebung des Endeffektors</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was sich direkt überträgt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Aktions-Token in jeder Schicht</b><p>Häon et al. zählen, wie viele der Top-100-Tokens eines Wertvektors Aktions-Token sind: am meisten in der letzten Schicht, aber „mindestens ein paar Prozent in jeder Schicht“, bei OpenVLA wie bei <span class="m">π0</span>.</p><p>Es gibt keinen harten Übergang von „über die Aufgabe nachdenken“ zu „steuern“; die Policy verfeinert ihre Aktion von der ersten Schicht an. Das ist der Logit-Lens-Befund „die Vorhersage reift“, auf Gewichten statt Aktivierungen.</p></div>
+        <div class="note robot"><b class="h">Das Innere bleibt Sprache</b><p>Weniger als 25 Prozent der FFN-Neuronen werden für die Aktionsvorhersage umverdrahtet; der Rest trägt weiter lesbare Konzepte.</p><p>Fine-Tuning auf DROID ändert fast nur Aktions-Token: Die Verteilung wird spezialisierter, semantische Tokens kaum (1,2-fach bei den Anweisungswörtern). Das MLP-als-Speicher-Bild aus Abschnitt 3 gilt also unverändert.</p></div>
+        <div class="note robot"><b class="h">Steuern durch Werte setzen</b><p>Häon et al. überschreiben Aktivierungen eines Neuron-Clusters mit einem festen <span class="m">α</span>; der Residualstrom verschiebt sich um die Differenz der FFN-Ausgaben.</p><p>„Fast“-Cluster bewegen den Endeffektor im Mittel 27,7 Prozent weiter als „slow“-Cluster, über alle zehn LIBERO-Aufgaben signifikant; späte Schichten wirken stärker als frühe. Das ist Abschnitt 3 als Stellknopf, Kapitel 6 baut es aus.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Was bei Robotern anders ist</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Logit Lens auf Aktions-Token, eigene Einordnung</b><p>Bei OpenVLA sind Aktionen Tokens; man könnte also <span class="m">W<sub>U</sub></span> auf die 256 Aktionszeilen beschränken und nach jeder Schicht ablesen, welches Bin die Policy gerade bevorzugt: ein „Aktions-Lens“, der zeigt, wann sich die Policy auf eine Bewegung festlegt.</p><p>Jin et al. verneinen die Übertragung, weil Aktionen bei <span class="m">π0.5</span> „in einem Steuerraum, nicht im Vokabular“ leben: Der Flow-Matching-Experte hat keine Zeile, die man ablesen könnte. Beide Aussagen passen zusammen: Der Lens braucht ein diskretes Ende.</p></div>
+        <div class="note robot"><b class="h">Zwei Ströme, zwei Verhalten</b><p>Jin et al. setzen Haken in den PaliGemma-Rückgrat-Strom (Schichten 0, 5, 11, 16) und in den Aktions-Experten von <span class="m">π0.5</span>. Der Rückgrat-Strom reagiert auf einzelne Feature-Eingriffe kaum, der Experten-Strom bricht unter fast jedem zusammen.</p><p>Bei OpenVLA senken einzelne ereignisnahe Features die Erfolgsrate messbar. Der Hook-Ort ist nicht übertragbar; „Schicht 20“ bedeutet in jeder Architektur etwas anderes.</p></div>
+        <div class="note robot"><b class="h">MLP-Ausgang oder Residualstrom</b><p>Dieselbe Frage wie in Abschnitt 6, mit Zahlen: Jin et al. vergleichen in OpenVLA Schicht 31 einen SAE am MLP-Ausgang mit einem am Residualstrom.</p><p>Der MLP-Haken bewahrt die Treue (Erfolgsrate 83 gegen 67 Prozent), der Residual-Haken macht Eingriffe wirksamer (Nullen senkt auf 52 gegen 75 Prozent). Wer lesen will, hängt sich an den MLP-Ausgang; wer eingreifen will, an den Strom.</p></div>
+        <div class="note robot"><b class="h">Der Beleg ist ein Rollout</b><p>Ein geänderter Logit ist im Sprachmodell schon ein Befund. Eine geänderte Aktion sagt nichts, bevor sie durch Simulation oder Roboter gelaufen ist, und binärer Erfolg übersieht Bewegungsänderungen.</p><p>Für den Humanoiden kommt die Sicherheit dazu: Ein „Aktions-Lens“, der zeigt, dass die Policy sich in Schicht 10 auf eine Bahn festlegt, ist ein Kandidat für einen Frühwarn-Monitor, aber erst nach Validierung von außen (Validierungskurs, Teil II).</p></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Aktions-Lens für diskrete Policies</b><p>Für Policies mit Aktions-Token (OpenVLA-Bauart) das Unembedding auf die Aktionszeilen beschränken und je Schicht ablesen. Fragen: In welcher Schicht legt sich die Policy auf ein Bin fest, und ist diese Schicht bei Fehlgriffen später oder früher?</p><p>Ein Early-Exit-Monitor könnte daraus Latenz sparen und Unsicherheit anzeigen. Messen: Übereinstimmung Lens und Endausgabe je Schicht, über erfolgreiche und gescheiterte Rollouts getrennt.</p></div>
+    <div class="note idea"><b class="h">Tuned Lens für kontinuierliche Aktionsköpfe</b><p>Beim Flow-Matching-Experten gibt es kein Vokabular, aber man kann pro Schicht eine kleine affine Abbildung auf die Endausgabe (Aktionsblock) lernen, genau wie die Tuned Lens auf Logits.</p><p>Das gäbe eine „Aktions-Tuned-Lens“: wann im Netz steht die Bahn fest? Zu klären: Bleibt sie unter Verteilungsverschiebung kalibriert, oder zeigt sie nur ihre eigene Lernleistung?</p></div>
+    <div class="note idea"><b class="h">Virtuelle Gewichte zwischen Bild und Aktion</b><p>Pfad-Zerlegung vom Vision-Encoder über das Rückgrat zum Aktions-Experten: Welche Unterräume der Bildkacheln liest der Experte wirklich?</p><p>Grant et al. zeigen koordinatengebundene Bahnen; die Zerlegung könnte zeigen, ob die Objektposition überhaupt einen Pfad bis zur Aktion hat. Methode: Produkt der Schreib- und Lesematrizen über die Attention-Brücke, geprüft mit Term-Ablation wie bei Elhage et al.</p></div>
+    <div class="note idea"><b class="h">Speicherverwaltung als Sicherheitsmerkmal</b><p>Köpfe mit negativen OV-Eigenwerten löschen Information im Strom. Löscht eine Policy die Anweisung, bevor der Aktions-Experte sie liest?</p><p>Das wäre eine mechanistische Erklärung für „die Policy hört nicht hin“ (Kapitel 1) und ein Testpunkt für Sicherheitsprüfungen: Anweisungs-Unterraum nach jeder Schicht messen, Löschköpfe identifizieren, Löschen unterbinden und die Folge im Rollout messen.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Logit Lens an GPT-2 Small (45 Minuten, TransformerLens)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small, gib „The Eiffel Tower is in the city of“ ein und lies mit <code>accumulated_resid</code> den Residualstrom nach jeder der 12 Schichten an der letzten Position.</p><p>Lege die finale Layer-Norm und das Unembedding an. Zeichne für jede Schicht den Rang und die Wahrscheinlichkeit von „ Paris“ sowie das Top-Token. Wiederhole für „ Rome“ und für Baus Prompt „Miles Davis plays the“.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p><code>cache.accumulated_resid(layer=None, incl_mid=True)</code> gibt einen Stapel über Schichten; <code>cache.apply_ln_to_stack</code> normiert ihn, <code>model.unembed</code> liefert Logits.</p><p>Erwartung: Frühe Schichten raten Bigramme („the“), „Paris“ steigt in der zweiten Hälfte. Prüfe, ob der Rang monoton fällt; bei GPT-2 Small ist er es nicht immer.</p><p>Zusatz: Dekodiere den Beitrag der einzelnen MLP-Schichten (<code>cache["mlp_out", l]</code>) direkt; welche Schicht schiebt Paris am stärksten?</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · QK- und OV-Kreise eines Kopfes lesen (90 Minuten, TransformerLens)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade das Zwei-Schicht-Attention-Modell <code>attn-only-2l</code>. Füttere eine Folge aus 50 Zufallstokens, zweimal wiederholt, und finde über die Aufmerksamkeitsmuster den Vorige-Token-Kopf in Schicht 0 und die Induction Heads in Schicht 1 (Diagonale um eins beziehungsweise um 50 versetzt).</p><p>Berechne dann für jeden Kopf die OV-Matrix <span class="m">W<sub>U</sub> W<sub>OV</sub> W<sub>E</sub></span> in faktorisierter Form und prüfe, ob ihre Eigenwerte überwiegend positiv sind (kopierend). Schalte zuletzt den Vorige-Token-Kopf ab und miss den Verlust auf der zweiten Hälfte.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Muster: <code>cache["pattern", layer][0, head]</code>; ein Induction-Score ist der Mittelwert der Diagonale mit Versatz 49. Eigenwerte: nutze <code>FactoredMatrix</code> (<code>model.W_U @ model.OV[1, head] @ model.W_E</code>), dann <code>.eigenvalues</code>; die Rechnung läuft im 64-dimensionalen Raum.</p><p>Ablation: Hook auf <code>blocks.0.attn.hook_z</code>, Spalte des Kopfes nullen. Erwartung: Verlust der zweiten Hälfte steigt fast auf das Niveau der ersten; die Muster der Induction Heads verlieren ihre Diagonale, obwohl ihre Gewichte unverändert sind (K-Komposition).</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Wendlers Experiment auf Llama (60 Minuten, nnsight, optional NDIF)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Baue Baus Übersetzungsexperiment nach: Prompt „Français: "fleur" - 中文: "“ (oder Spanisch zu Italienisch: amor, amore).</p><p>Speichere in einem <code>trace</code>-Block den Residualstrom jeder Schicht an der letzten Position, lege <code>model.model.norm</code> und <code>lm_head</code> an und zeichne die Wahrscheinlichkeit des Zielworts, des englischen Worts und des Quellworts über die Schichten.</p><p>Dann Baus offene Frage: Wiederhole mit einem Qwen-Modell. Geht es durch Chinesisch?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <code>LanguageModel("meta-llama/Llama-3.1-8B")</code> und <code>remote=True</code> läuft es auf NDIF; lokal reicht ein 1B-Modell für die Form der Kurve. Achte auf Tokens mit Leerzeichen („_flower“).</p><p>Erwartung bei Llama: Englisch ab etwa Schicht 19, Ziel erst in den letzten drei. Für Qwen ist das Ergebnis nicht veröffentlicht; dokumentiere Prompt, Modell und Mittelung über mindestens 20 Wortpaare, sonst ist eine Kurve ein Einzelfall.</p><p>Prüfe mit einer Tuned-Lens-Bibliothek, ob der englische Buckel bleibt oder ein Artefakt des ungeeichten Dekoders ist.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Residualstrom</td><td>residual stream</td><td>Summe aus Einbettung und allen Schichtbeiträgen; Kommunikationskanal ohne eigene Rechnung</td></tr>
+        <tr><td>die Einbettung</td><td>embedding, <span class="m">W<sub>E</sub></span></td><td>Nachschlagetabelle von Token-Nummer zu Vektor</td></tr>
+        <tr><td>das Unembedding</td><td>unembedding, <span class="m">W<sub>U</sub></span></td><td>Matrix vom Strom zu den Logits; nicht die Umkehrung der Einbettung</td></tr>
+        <tr><td>der Logit</td><td>logit</td><td>Rohwert vor dem Softmax; Unterschiede der Logits sind Verhältnisse der Wahrscheinlichkeiten</td></tr>
+        <tr><td>der Logit Lens</td><td>logit lens</td><td>Unembedding an einer Zwischenschicht anlegen und Tokens ablesen (nostalgebraist 2020)</td></tr>
+        <tr><td>die Tuned Lens</td><td>tuned lens</td><td>Logit Lens mit gelernter affiner Korrektur pro Schicht (Belrose et al. 2023)</td></tr>
+        <tr><td>die direkte Logit-Attribution</td><td>direct logit attribution</td><td>Beitrag eines Bauteils zu einem Logit über den direkten Pfad: Unembedding-Zeile mal Ausgabe des Bauteils</td></tr>
+        <tr><td>der Aufmerksamkeitskopf</td><td>attention head</td><td>Bauteil, das Information von einer Position zu einer anderen bewegt; unabhängig, additiv</td></tr>
+        <tr><td>Query, Key, Value</td><td>query, key, value</td><td>Frage, Antwort und Mitbringsel eines Tokens; Zwischenprodukte der Matrizen <span class="m">W<sub>QK</sub></span> und <span class="m">W<sub>OV</sub></span></td></tr>
+        <tr><td>der QK-Kreis</td><td>QK circuit</td><td>bilineare Form, die den Score zwischen Ziel- und Quell-Token liefert: von wo wird gelesen</td></tr>
+        <tr><td>der OV-Kreis</td><td>OV circuit</td><td>lineare Abbildung, die sagt, wie ein gelesenes Token die Logits am Ziel ändert</td></tr>
+        <tr><td>die Pfad-Zerlegung</td><td>path expansion</td><td>Produkt der Schichten ausmultiplizieren; jeder Term ist ein Pfad von Tokens zu Logits</td></tr>
+        <tr><td>das virtuelle Gewicht</td><td>virtual weight</td><td>Produkt aus Schreibmatrix einer Schicht und Lesematrix einer späteren</td></tr>
+        <tr><td>das Skip-Trigramm</td><td>skip-trigram</td><td>Muster „<span class="m">A … B C</span>“, das ein Ein-Schicht-Kopf lernt; Quelle, Ziel, Ausgabe</td></tr>
+        <tr><td>die Komposition <span class="m">(Q, K, V)</span></td><td>Q-, K-, V-composition</td><td>ein späterer Kopf liest mit Query, Key oder Value, was ein früherer schrieb</td></tr>
+        <tr><td>der virtuelle Kopf</td><td>virtual attention head</td><td>V-Komposition zweier Köpfe; verhält sich wie ein Kopf mit zusammengesetztem Muster</td></tr>
+        <tr><td>der Induction Head</td><td>induction head</td><td>Kopf, der frühere Vorkommen des Tokens sucht und das Folgetoken kopiert; braucht zwei Schichten</td></tr>
+        <tr><td>der Schlüssel-Wert-Speicher</td><td>key-value memory</td><td>Lesart des MLP: Eingangszeilen erkennen, Ausgangsspalten schreiben</td></tr>
+        <tr><td>der Haken</td><td>hook, hook point</td><td>benannte Stelle, an der man eine Aktivierung lesen oder ersetzen kann</td></tr>
+        <tr><td>das Bigramm</td><td>bigram</td><td>Statistik „nächstes Token gegeben nur das aktuelle“; alles, was ein Null-Schicht-Modell kann</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 2 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-01.html">← Kapitel 1 · Einführung</a>
+    <a href="kapitel-03.html">Kapitel 3 · Verhalten und Eingabe-Attribution →</a>
+  </nav>
+
+  <footer>Quellen: Bau, CS 7180 Woche 1 „LLM Foundations and Logit Lens“ (Folien und Transkript vollständig gelesen) · Icard &amp; Geiger, CS 221M Vorlesung 2 (Folien) · Elhage et al. 2021, „<span class="m">A</span> Mathematical Framework for Transformer Circuits“ samt Nachträgen 2023 · ARENA-Einführungsvortrag zu TransformerLens (Transkript, <a href="https://www.youtube.com/watch?v=lfwT79Hgytc">YouTube</a>) · nostalgebraist 2020 · Belrose et al. 2023 · Geva et al. 2021 · Wendler et al. 2024 · Olsson et al. 2022 · Häon et al. 2025 · Jin et al. 2026 · Grant et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Du legst den Logit Lens an Schicht 2 eines 80-Schicht-Modells und siehst „roid“, „la“, „duh“. Ein Kollege sagt: „Schicht 2 denkt an diese Tokens.“ Was folgt?', opts: ['Schicht 2 ist defekt; so früh darf kein Modell Müll-Tokens bevorzugen', 'Der Dekoder ist nur für die letzte Schicht trainiert; früh sagt er wenig', 'Die Tokens sind die Bigramm-Grundrate und damit die wahre Absicht der Schicht', 'Das Modell wurde auf einer anderen Sprache trainiert, deshalb fremde Tokens'], a: 1, why: 'Bau: Dass der Dekoder an anderen Schichten überhaupt etwas Sinnvolles liefert, ist ein Zufall der Residualarchitektur. In tiefen Modellen ist unklar, was frühe Schichten tun. Das Denkmuster: Jede Messung mit einem Werkzeug prüfen, das für diesen Ort nicht gebaut wurde, ist erst einmal Rauschen.' },
+  { q: 'Du misst die Kosinus-Ähnlichkeit der Vektoren von „break“ in „glass might break“ und „eat breakfast“: 1,0 in Schicht 0, 0,7 in Schicht 28. Was zeigt das?', opts: ['Schicht 0 kennt nur das Token, spätere Schichten färben ihn nach Kontext', 'Die Layer-Norm schrumpft Vektoren; die Ähnlichkeit muss fallen', 'Das Modell vergisst das Token mit jeder Schicht ein wenig', 'Beide Vektoren liegen in orthogonalen Unterräumen, der Wert 0,7 ist Zufall'], a: 0, why: 'CS 221M, Folie 34: Gleiche Einbettung am Anfang, dann drehen die Vektoren auseinander; die Ähnlichkeit der Aktivierungen folgt der Ähnlichkeit der Bedeutung im Kontext. Das Denkmuster: Der Strom wird gedreht, nicht ersetzt, deshalb bleiben Nachbarn ähnlich.' },
+  { q: 'Du dekodierst den Ausgang des MLP in Schicht 5 mit dem Unembedding und bekommst +2,6 auf „Paris“. Ein Kollege notiert: „Das Paris-Neuron sitzt in Schicht 5.“ Was ist das Problem?', opts: ['Der Wert gilt dem ganzen MLP über den direkten Pfad, nicht einem Neuron', '+2,6 ist zu klein; erst ab +5 gilt ein Beitrag als Faktum', 'MLPs können keine Logits ändern, nur Köpfe schreiben in Richtung Vokabular', 'Direkte Logit-Attribution funktioniert nur an der letzten Schicht'], a: 0, why: 'Direkte Logit-Attribution misst den Beitrag eines Bauteils über den direkten Pfad zum Logit. Das MLP hat 3.072 Neuronen; welches schreibt, sagt die Zahl nicht, und indirekte Wirkungen über spätere Schichten fehlen. Das Denkmuster: Einen Beitrag der Einheit zuordnen, die man wirklich gemessen hat.' },
+  { q: 'Ein Kopf in einem Ein-Schicht-Modell hebt nach „keep … in“ das Token „mind“ und nach „keep … at“ das Token „bay“. Du findest, dass er nach „keep … at“ auch „mind“ hebt. Was ist passiert?', opts: ['Ein Trainingsfehler; der Kopf hat die Phrasen verwechselt', 'Die kausale Maske lässt „at“ nach vorn schauen und „mind“ sehen', 'Der Kopf ist ein Induction Head und kopiert „mind“ aus dem Kontext', 'QK und OV sind getrennt; die Dreierbeziehung ist nicht darstellbar'], a: 3, why: 'Skip-Trigramm-Fehler (Elhage et al. 2021): Die QK-Matrix wählt das Paar (keep, at), die OV-Matrix sagt „nach keep: mind oder bay“, beide kennen einander nicht. Das Denkmuster: Eine faktorisierte Funktion kann Dreierwechselwirkungen nicht darstellen; der Fehler steht in den Gewichten.' },
+  { q: 'Dein Ein-Schicht-Modell senkt den Verlust auf wiederholten Zufallstokens nicht. Ein Kollege schlägt vor, der Schicht 20 weitere Köpfe zu geben. Was folgt?', opts: ['Mehr Köpfe helfen, weil jeder Kopf ein weiteres Skip-Trigramm lernt', 'Mehr Köpfe helfen nur, wenn die Kopfdimension auf 768 steigt', 'Es hilft nichts; Induction braucht Komposition über zwei Schichten', 'Der Verlust sinkt nicht, weil Zufallstokens grundsätzlich unvorhersagbar sind'], a: 2, why: 'Induction Heads entstehen nur in Modellen mit mindestens zwei Attention-Schichten: „wenn A, dann B“ braucht eine Reihenfolge, und Köpfe einer Schicht rechnen gleichzeitig. Das Denkmuster: Erst fragen, ob ein Algorithmus Reihenfolge braucht, dann über Tiefe statt Breite entscheiden.' },
+  { q: 'Du schaltest einen Schicht-0-Kopf ab, der nur auf das vorige Token schaut. Danach versagen die Induction Heads in Schicht 1, obwohl deren Muster vorher „klar interpretierbar“ aussahen. Was lernst du?', opts: ['Die Muster von Schicht 1 waren ein Messfehler des Cache', 'Der Schicht-0-Kopf war der eigentliche Induction Head', 'Schicht 1 liest per K-Komposition, was Schicht 0 schrieb', 'Ablation zerstört immer alle Köpfe der nächsten Schicht'], a: 2, why: 'Elhage et al.: Der Induction Head ist über K-Komposition vollständig auf den Vorige-Token-Kopf angewiesen. Wer nur Muster liest, versteht beide falsch. Das Denkmuster: Ein Muster zeigt, wohin ein Kopf schaut, nicht, woher er weiß, wohin.' },
+  { q: 'Die OV-Matrix eines Kopfes hat große negative Eigenwerte, und der Kopf schaut fast nur auf das eigene Token. Wofür spricht das?', opts: ['Für Kopieren: negative Eigenwerte sind das Kennzeichen kopierender Köpfe', 'Für einen Fehler in der Initialisierung, der sich nie auflöst', 'Für einen Induction Head, der im Kontext rückwärts sucht', 'Für Speicherverwaltung: Der Kopf löscht Information aus dem Strom'], a: 3, why: 'Elhage et al. deuten solche Köpfe als „memory management“: Sie löschen eine Information aus einem Unterraum, um Bandbreite freizumachen. Kopieren hieße positive Eigenwerte. Das Denkmuster: Eigenwerte sagen, ob eine Matrix eine Richtung verstärkt oder auslöscht.' },
+  { q: 'GPT-2 Small hat 768 Dimensionen im Strom und 64 pro Kopf. Ein Kollege sagt, jeder Kopf „sieht alles im Residualstrom“. Was stimmt stattdessen?', opts: ['Richtig, weil W_Q, W_K und W_V aus allen 768 Dimensionen lesen', 'Der Kopf liest und schreibt einen 64-dimensionalen Unterraum', 'Der Kopf sieht nur die 64 Dimensionen der Einbettung, nie die der MLPs', 'Der Kopf sieht alles, aber nur bei eingefrorenem Muster'], a: 1, why: 'Die Lese- und Schreibmatrizen eines Kopfes haben Rang 64. Er kann in einen Unterraum schreiben, den kein anderer liest, oder nur den Unterraum „ist das ein Name?“ lesen. Das Denkmuster: Bandbreite des Stroms ist knapp, Köpfe sind absichtlich schmal.' },
+  { q: 'Beim Übersetzen von „fleur“ nach Chinesisch zeigt der Logit Lens in den mittleren Schichten „flower“. Ein Kollege folgert: „Llama übersetzt erst ins Englische.“ Wie bewertet Bau diesen Schluss?', opts: ['Zutreffend; Llama ist zu 90 Prozent auf Englisch trainiert und denkt Englisch', 'Falsch; der Lens kann in mittleren Schichten keine Wörter zeigen', 'Zu stark; interessant ist, dass die Mitte bei jedem Paar gleich dekodierbar ist', 'Zutreffend, aber nur für Sprachpaare mit lateinischer Schrift'], a: 2, why: 'Bau: Ob es „Englisch“ ist, ist weniger wichtig als die Tatsache, dass die Mitte unabhängig vom Sprachpaar gleich aussieht, also eine gemeinsame Repräsentation. Zu prüfen wäre Qwen. Das Denkmuster: Die stärkste Behauptung wählen, die alle Befunde tragen, nicht die eingängigste.' },
+  { q: 'Du willst den Logit Lens auf die Aktions-Token von OpenVLA anwenden. Ein Kollege sagt: „Mach dasselbe mit dem Aktions-Experten von π0.5.“ Was folgt?', opts: ['Geht genauso; beide Policies haben ein Vokabular aus 256 Aktions-Bins', 'Bei π0.5 geht es nur, wenn man das Rückgrat vorher einfriert', 'Bei π0.5 fehlt das Vokabular: Der Experte gibt kontinuierliche Blöcke aus', 'Geht bei keinem der beiden, weil VLAs keine Unembedding-Matrix haben'], a: 2, why: 'Jin et al. 2026: Der Logit Lens überträgt sich nicht, weil Aktionen in einem Steuerraum leben, nicht im Vokabular. OpenVLA diskretisiert in Tokens, der π0.5-Experte nutzt Flow Matching. Das Denkmuster: Jedes Werkzeug hat eine Voraussetzung; hier ist es ein diskretes Ende.' },
+  { q: 'Was wäre, wenn der Residualstrom wie bei ResNets zwischen den Schichten eine Nichtlinearität hätte?', opts: ['Nichts; die Pfad-Zerlegung gilt für jede Residualarchitektur', 'Virtuelle Gewichte und Logit Lens verlören ihre lineare Grundlage', 'Der Strom bekäme eine bevorzugte Basis, und Probes würden unmöglich', 'Köpfe könnten dann nicht mehr additiv sein'], a: 1, why: 'Elhage et al. betonen, dass der völlig lineare Strom ungewöhnlich ist. Virtuelle Gewichte, Pfad-Entfaltung und das frühe Anlegen von W_U nutzen genau diese Linearität. Das Denkmuster: Zu jeder Methode die Architektureigenschaft notieren, auf der sie steht.' },
+  { q: 'Was wäre, wenn die Kopfdimension so groß wäre wie der Strom, also 768 statt 64?', opts: ['Köpfe könnten den ganzen Strom überschreiben und sich gegenseitig stören', 'Induction Heads würden unmöglich, weil K-Komposition Rang 64 braucht', 'Der Logit Lens würde genauer, weil mehr Dimensionen gelesen werden', 'Nichts; die Softmax normiert jede Kopfdimension weg'], a: 0, why: 'ARENA: Köpfe sind schmal, weil sie eine eng umrissene Aufgabe haben; mit voller Breite würden sich Dinge „bekämpfen“, und das Netz lernte vermutlich implizit etwas Niedrigrangiges. Das Denkmuster: Die kleine Kopfdimension ist der Grund, warum Unterräume getrennt bleiben können.' },
+  { q: 'Was wäre, wenn man alle Aufmerksamkeitsmuster eines Laufs einfriert und das Modell damit ein zweites Mal rechnet?', opts: ['Das Modell würde andere Tokens ausgeben, weil die Muster nicht mehr passen', 'Die OV-Kreise würden wirkungslos, weil sie vom Muster abhängen', 'Der Residualstrom bekäme eine bevorzugte Basis', 'Die Logits wären linear in den Tokens, weil nur die Softmax nichtlinear war'], a: 3, why: 'Der Einfrier-Trick: Bei festem A ist jeder Kopf linear, und ein Attention-Modell wird zu einer Summe linearer Pfade. Das Denkmuster: Nichtlinearität an einer Stelle festhalten, um den Rest linear lesen zu können.' },
+  { q: 'Was wäre, wenn ein Transformer keine MLPs hätte, nur Attention und Einbettungen?', opts: ['Er könnte weiter Fakten wie „Eiffelturm, Paris“ speichern, nur langsamer', 'Er könnte kopieren und Induction, aber kaum Fakten nachschlagen', 'Er könnte keine Information mehr zwischen Positionen bewegen', 'Er wäre identisch, weil MLPs nur Rauschen glätten'], a: 1, why: 'Bau: MLPs sind das Langzeitgedächtnis, dort landet das Training. Attention-only-Modelle rechnen Bigramme (direkter Pfad), Skip-Trigramme und Induction, also Bewegen und Kopieren von Kontext. Das Denkmuster: Attention bewegt, MLPs speichern.' },
+  { q: 'Was wäre, wenn die Tuned Lens ihre Korrektur nur aus der letzten Schicht lernen dürfte?', opts: ['Sie lernte die Identität und dekodierte frühe Schichten so roh wie der Logit Lens', 'Sie würde frühe Schichten perfekt kalibrieren, weil die letzte Schicht alles enthält', 'Sie würde das Unembedding ersetzen und damit ein neues Modell bilden', 'Sie wäre dann nur noch für Encoder-Modelle anwendbar'], a: 0, why: 'Die Tuned Lens lernt pro Schicht eine affine Abbildung vom Strom an dieser Schicht zum Endzustand. Ohne Daten aus früheren Schichten gibt es nichts zu korrigieren; an der letzten Schicht ist die beste Abbildung die Identität. Das Denkmuster: Eine gelernte Korrektur ist nur so gut wie die Stellen, an denen sie gelernt wurde.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-02.js"></script>
+</body>
+</html>

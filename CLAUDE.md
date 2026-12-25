@@ -1,6 +1,6 @@
 # Self-Learn – Hinweise für Claude Code
 
-Zwei Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, Commits: Englisch.
+Mehrere Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, Commits: Englisch.
 
 ## validierung-kurs/ (Stanford AA228V + CMU Provably Safe Robotics)
 
@@ -26,6 +26,12 @@ Zwei Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, Com
   (`design/build-mockup-rechnung.py`). Teil I (Kapitel 1/2) hat noch 4 solche Absätze, erst nach OK.
 - Falle: `summary { background: inherit }` ist transparent; Ebenen-Farben explizit setzen.
 - Transkripte: venv `~/.venvs/kurs` mit youtube-transcript-api (`api.fetch(id)`).
+
+## mech-interp-kurs/ (Stanford CS 221M + Northeastern CS 7180 Bau + ARENA/Anthropic)
+
+- Quellen, Stand und Regeln: `mech-interp-kurs/CLAUDE.md` (zuerst lesen). Aufbau, Werkzeuge und Quiz-/Formelregeln wie im
+  Validierungskurs; Server `./start.sh` auf Port 8767; YouTube-Chips in EINEM Tab `mi-video`. Jedes Kapitel mit eigenen
+  SVG-Figuren und Laboren (Kavi 2026-12-24: „Visualisierungen sind sehr wichtig“) und einer Robotik-Brücke zu VLA-Policies.
 
 ## zero_to_hero/ (Karpathy)
 

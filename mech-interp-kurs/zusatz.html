@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zusatz · Trainingsdynamik, Patchscopes, offene Fragen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="zusatz">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-12.html">← Kapitel 12 · Roboter-Policies von innen</a>
+    <span><span class="eyebrow">Zusatz</span> · <a href="index.html#h-path">Zur Übersicht →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Zusatz · Nach den zwölf Kapiteln</span>
+    <h1>Trainingsdynamik, Patchscopes, offene Fragen</h1>
+    <p class="lead">Die zwölf Kapitel haben fertige Netze seziert. Dieser Zusatz fragt dreierlei: Wann entsteht ein Schaltkreis während des Trainings (Grokking, Induction-Head-Phasenwechsel)? Kann ein Modell seine eigenen Aktivierungen in Worte übersetzen (Patchscopes)? Und was fehlt dem Feld noch, auch für Roboter? Am Ende ein Rückblick auf den ganzen Kurs.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Grokking</b> <span class="en">(delayed generalisation)</span>: Ein kleines Netz lernt modulare Addition erst auswendig und generalisiert viele tausend Epochen später plötzlich. Nanda et al. (2023) zeigen: In der Plateauphase wächst der allgemeine Schaltkreis leise, der Umschlag ist nur das Aufräumen.</span></li>
+      <li><span class="n">2</span><span><b>Der Schaltkreis ist eine Fourier-Rechnung.</b> Embeddings sind periodisch, wenige Schlüsselfrequenzen tragen den Algorithmus, Additionstheoreme ersetzen die Addition. Entfernt man die Schlüsselfrequenzen, wird der Verlust schlechter; entfernt man alle anderen, wird er besser.</span></li>
+      <li><span class="n">3</span><span><b>Drei Phasen, drei Fortschrittsmaße:</b> Memorisieren, Schaltkreisbildung, Aufräumen. Eingeschränkter Verlust und Gewichtsnorm zeigen den Fortschritt lange vor dem Sprung der Testgenauigkeit. Weight Decay ist der Motor; der Induction-Head-Phasenwechsel (Kapitel 8) ist das Gegenstück im Vortraining.</span></li>
+      <li><span class="n">4</span><span><b>Patchscopes</b> (Ghandeharioun et al. 2024): eine Aktivierung aus Schicht ℓ in einen fragenden Prompt einsetzen und das Modell in Worten erklären lassen, was darin steht. Logit Lens und Future Lens sind Spezialfälle; Baus Frage dazu: Darf man einem Modell seine Selbsterklärung glauben?</span></li>
+      <li><span class="n">5</span><span><b>Was den Quellen fehlt:</b> keine feste Definition von „Feature“, keine Standardbewertung, unklare Skalierung, nur schwach belegte Universalität, und Roboter-Policies kommen in keinem der drei Kurse vor. Die Robotik-Brücke zeigt, dass Trainingsdynamik dort noch niemand gemessen hat.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Links eine Lernkurve über logarithmischen Epochen mit drei Phasen Memorisieren, Schaltkreisbildung und Aufräumen; die Trainingsgenauigkeit steigt früh, die Testgenauigkeit spät. Rechts das Patchscope: eine Aktivierung aus einem Quellmodell wird in einen Zielprompt eingesetzt, und das Zielmodell schreibt eine Beschreibung.">
+        <defs><marker id="g0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="20" y="22" class="t-b">Wann entsteht es?</text>
+        <rect x="50" y="40" width="80" height="190" class="s-box" stroke="none"/>
+        <rect x="130" y="40" width="170" height="190" class="s-acc" fill-opacity=".35" stroke="none"/>
+        <rect x="300" y="40" width="80" height="190" class="s-safe" fill-opacity=".35" stroke="none"/>
+        <text x="90" y="58" text-anchor="middle" class="t-sm s-muted">Memorisieren</text>
+        <text x="215" y="58" text-anchor="middle" class="t-sm s-muted">Schaltkreisbildung</text>
+        <text x="340" y="58" text-anchor="middle" class="t-sm s-muted">Aufräumen</text>
+        <line x1="50" y1="230" x2="380" y2="230" class="axis"/><line x1="50" y1="40" x2="50" y2="230" class="axis"/>
+        <path d="M50 228 C 70 228, 85 70, 110 66 L380 66" stroke="var(--safe)" stroke-width="2.2" fill="none"/>
+        <path d="M50 228 L270 228 C 290 228, 295 70, 320 66 L380 66" stroke="var(--accent)" stroke-width="2.2" fill="none"/>
+        <path d="M110 226 C 180 220, 240 140, 300 70" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="5 4" fill="none"/>
+        <text x="60" y="248" class="t-sm s-muted">Epochen, logarithmisch</text>
+        <text x="60" y="270" class="t-sm" fill="var(--safe)">Training</text><text x="130" y="270" class="t-sm" fill="var(--accent)">Test</text><text x="170" y="270" class="t-sm s-muted">gestrichelt: allgemeiner Schaltkreis</text>
+
+        <text x="430" y="22" class="t-b">Was sagt das Modell selbst dazu?</text>
+        <rect x="430" y="40" width="150" height="190" rx="8" class="s-box"/>
+        <text x="505" y="62" text-anchor="middle" class="t-sm t-b">Quellmodell</text>
+        <text x="505" y="80" text-anchor="middle" class="t-sm s-muted">„Der Eiffelturm steht in“</text>
+        <rect x="445" y="96" width="120" height="22" rx="4" class="s-box"/><text x="505" y="111" text-anchor="middle" class="t-sm s-muted">Schicht 12</text>
+        <rect x="445" y="124" width="120" height="22" rx="4" class="s-acc"/><text x="505" y="139" text-anchor="middle" class="t-sm t-b">Schicht 7: h</text>
+        <rect x="445" y="152" width="120" height="22" rx="4" class="s-box"/><text x="505" y="167" text-anchor="middle" class="t-sm s-muted">Schicht 1</text>
+        <text x="505" y="210" text-anchor="middle" class="t-sm s-muted">eine Aktivierung</text>
+        <path d="M565 135 L628 135" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0)"/>
+        <rect x="630" y="40" width="170" height="190" rx="8" class="s-rob"/>
+        <text x="715" y="62" text-anchor="middle" class="t-sm t-b">Zielmodell</text>
+        <text x="715" y="80" text-anchor="middle" class="t-sm s-muted">Prompt: „? ist …“</text>
+        <rect x="645" y="124" width="140" height="22" rx="4" class="s-acc"/><text x="715" y="139" text-anchor="middle" class="t-sm t-b">? = h eingesetzt</text>
+        <text x="715" y="180" text-anchor="middle" class="t-sm">„… ein Eisenturm</text>
+        <text x="715" y="196" text-anchor="middle" class="t-sm">in Paris.“</text>
+        <text x="715" y="220" text-anchor="middle" class="t-sm s-muted">Beschreibung in Worten</text>
+        <text x="430" y="270" class="t-sm s-muted">Patchscope: das Modell übersetzt seine eigene Aktivierung</text>
+      </svg>
+      </div>
+      <figcaption>Die zwei Fragen dieses Zusatzes. Links die Trainingsdynamik: Was in der Plateauphase leise wächst, sieht man erst mit Fortschrittsmaßen im Inneren. Rechts das Patchscope: Statt eine Aktivierung durch ein Probe oder den Logit Lens zu lesen, lässt man das Modell selbst erklären, was darin steht. Die dritte Frage, was dem Feld fehlt, steht am Ende als Landkarte.</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Neel Nanda und Jess Smith, „<span class="m">A</span> Walkthrough of Grokking: Training <span class="m">a</span> model to grok modular addition“, Teil 1, 34 Minuten. Die beiden programmieren live ein einschichtiges Modell, trainieren es 25.000 Epochen und sehen es grokken. <a href="https://www.youtube.com/watch?v=ob4vuiqG2Go"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="ob4vuiqG2Go"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">20 Zeitmarken, zu jeder ein, zwei Sätze, was dort erklärt wird. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=56s" data-v="ob4vuiqG2Go" data-t="56"><span class="t">0:56</span></a><span><b>Was Grokking ist.</b> Ein Ergebnis von OpenAI (Power et al. 2022): Modulare Addition mod 113, ein Drittel der 113² Paare als Training, sehr lange trainieren. Training wird schnell perfekt, Test bleibt schlecht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=120s" data-v="ob4vuiqG2Go" data-t="120"><span class="t">2:00</span></a><span><b>Der Sprung.</b> Zoomt man von 4.000 auf 25.000 Epochen heraus, findet das Modell plötzlich die richtige Antwort auf Daten, die es nie gesehen hat.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=138s" data-v="ob4vuiqG2Go" data-t="138"><span class="t">2:18</span></a><span><b>Das Hauptergebnis des Papers.</b> In der Phase, in der das Modell auf Trainingsdaten gut und auf Testdaten schlecht ist, lernt es langsam und stetig die allgemeine Lösung. Der Umschlag kommt, wenn es keine Parameter mehr fürs Auswendiglernen ausgeben will und das Rauschen loswird.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=207s" data-v="ob4vuiqG2Go" data-t="207"><span class="t">3:27</span></a><span><b>Jess fragt nach dem Trainingsverlust.</b> Warum steigt er beim Wechsel nicht an? Nanda: Das Modell verschiebt sein Gewicht glatt vom memorisierenden auf den allgemeinen Algorithmus und bleibt dabei auf den Trainingsdaten gut.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=285s" data-v="ob4vuiqG2Go" data-t="285"><span class="t">4:45</span></a><span><b>Achsen-Trick.</b> Logarithmische x-Achse und lineare y-Achse lassen Grokking dramatischer aussehen, als es ist. Auf einer linearen Achse ist der Wechsel kaum zu sehen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=309s" data-v="ob4vuiqG2Go" data-t="309"><span class="t">5:09</span></a><span><b>Der Plan.</b> Aufgabe definieren, Datensatz und Labels, Modell mit TransformerLens, Optimierer und Verlust, Trainingsschleife, Statistiken, prüfen, ob es grokkt. Am Anfang einer Untersuchung den Plan aufschreiben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=442s" data-v="ob4vuiqG2Go" data-t="442"><span class="t">7:22</span></a><span><b>30 % Trainingsdaten.</b> Die Eingabe ist die Folge <span class="m">a</span>, <span class="m">b</span>, „=“. 30 % ist willkürlich: der Punkt, an dem Grokking interessant ist, aber nicht ewig dauert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=461s" data-v="ob4vuiqG2Go" data-t="461"><span class="t">7:41</span></a><span><b>Datenanteil gegen Dauer.</b> Bei 0,25 grokkt es nach 25.000 Epochen, bei 0,3 nach etwa 10.000, bei 0,4 nach 3.500, bei 0,7 würde Nanda es gar nicht mehr Grokking nennen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=490s" data-v="ob4vuiqG2Go" data-t="490"><span class="t">8:10</span></a><span><b>Zwei Anreize.</b> Guter Trainingsverlust (durch Auswendiglernen oder Algorithmus) und Einfachheit (durch Weight Decay). Auswendiglernen wird mit mehr Daten komplizierter, der Algorithmus nicht. Grokking passiert, wenn das Modell den Algorithmus nur knapp bevorzugt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=612s" data-v="ob4vuiqG2Go" data-t="612"><span class="t">10:12</span></a><span><b>Das Modell.</b> Eine Schicht, vier Köpfe, Breite 128, Kopfdimension 32, 512 Neuronen, ReLU, kein LayerNorm, keine Biases. So einfach wie möglich, ohne dass das Problem langweilig wird.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=751s" data-v="ob4vuiqG2Go" data-t="751"><span class="t">12:31</span></a><span><b>Im Rückblick.</b> Es ginge sogar mit einem zweischichtigen MLP. Das Original (Power et al.) hatte zwei Transformer-Schichten und LayerNorm; beides war nicht nötig.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=881s" data-v="ob4vuiqG2Go" data-t="881"><span class="t">14:41</span></a><span><b>Optimierer.</b> Adam, Lernrate 10<sup>−3</sup>, Weight Decay 1 („lächerlich groß“, aber Grokking kommt viel schneller). Kleiner Weight Decay grokkt auch, dauert nur viel länger. Das zweite Beta von Adam ändert das Verhalten spürbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=962s" data-v="ob4vuiqG2Go" data-t="962"><span class="t">16:02</span></a><span><b>Verlust.</b> Eigene Kreuzentropie; vor dem Training liegt der Verlust bei etwa 4,73, also <span class="m">log</span> 113: Das Modell weiß nichts und rät gleichverteilt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1091s" data-v="ob4vuiqG2Go" data-t="1091"><span class="t">18:11</span></a><span><b>Volle Batches.</b> Jede Epoche ein Gradientenschritt über alle Daten, weil das Modell klein genug ist. Nandas Regel: den einfachsten, saubersten Aufbau wählen, der noch verwirrend ist, erst dann zu großen, unordentlichen Dingen übergehen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1170s" data-v="ob4vuiqG2Go" data-t="1170"><span class="t">19:30</span></a><span><b>Jess: Spielzeugmodelle reichen.</b> Grokking und Toy Models of Superposition zeigen echte Ergebnisse mit Modellen, die auf Colab trainierbar sind. Das Feld ist nicht rechenbegrenzt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1246s" data-v="ob4vuiqG2Go" data-t="1246"><span class="t">20:46</span></a><span><b>Warum das wichtig ist.</b> Wir verstehen nicht, warum Netze überhaupt generalisieren. Nanda kommt von der Sicherheitsseite: Man muss wissen, wie ein Modell zu seinen Lösungen kommt, und viele offene Fragen lassen sich in schönen Spielzeugsettings klären.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1338s" data-v="ob4vuiqG2Go" data-t="1338"><span class="t">22:18</span></a><span><b>Induction Heads als Beleg für Prinzipien.</b> Ein Schaltkreis aus einem zweischichtigen Modell, der wiederholten Text fortsetzt („Michael … Jordan“), taucht in Modellen bis 13 Milliarden Parameter auf und trägt Few-Shot-Lernen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1557s" data-v="ob4vuiqG2Go" data-t="1557"><span class="t">25:57</span></a><span><b>Die Überraschung.</b> Das winzige Modell rechnet modulare Addition mit diskreten Fourier-Transformationen und Additionstheoremen, nicht mit einer Rechenwerk-Logik. Netze sind für lineare Algebra gebaut, nicht für Binärlogik.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=1629s" data-v="ob4vuiqG2Go" data-t="1629"><span class="t">27:09</span></a><span><b>Float64 vor dem Log-Softmax.</b> Verlustspitzen („Slingshot“-Paper) kommen zum Teil vom Float32-Unterlauf: Bei Verlust nahe null sieht das Modell Gradient null und tut Dummheiten. Der Cast glättet die Kurve; mehrere Wochen Suche.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ob4vuiqG2Go&t=2017s" data-v="ob4vuiqG2Go" data-t="2017"><span class="t">33:37</span></a><span><b>Widerlegte Hypothese.</b> Grokking ist kein Zufallsspaziergang durch die Verlustlandschaft, bei dem das Modell irgendwann Glück hat. Schon zwischen Epoche 1.000 und 6.000 wird der Testverlust messbar besser; es lernt sichtbar.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Teil 2 des Walkthroughs (die eigentliche Rückübersetzung) ist nicht Teil der Kursquellen; die Fourier-Analyse unten folgt Baus Folien der Woche 9 und der Übersichtsarbeit.</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>David Bau, Woche 9 „Unexpected Knowledge Within Neural Networks: Grokking, Patchscopes, Bridging the Human-AI Knowledge Gap“ (19 Folien). Vier Folien, die Originalgrafiken zeigen, die die SVGs unten nur schematisch nachzeichnen; die ganze Datei liegt lokal unter quellen/bau/week-9.pdf.</p>
+    <figure class="slide"><img src="bilder/folien/bau-w9/folie-002.webp" alt="Folie mit dem Titel des Grokking-Papers von Power et al., einer Verknüpfungstafel, einer Lernkurve mit Memorize und Grok und einem Plot Schritte bis zur Generalisierung gegen Datenanteil" loading="lazy"><figcaption><b>Folie 2</b>: Das Originalergebnis von Power et al. 2022. Links die Verknüpfungstafel, von der nur ein Teil gezeigt wird; Mitte die Kurve mit Memorisieren (rot) und Grokking (grün); rechts: je mehr Daten, desto früher der Umschlag. <span class="src">Quelle: Bau, CS 7180 Woche 9.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w9/folie-006.webp" alt="Folie Training dynamics: key frequencies mit vier Plots: ausgeschlossener Verlust, eingeschränkter Verlust, Gini-Koeffizienten der Embedding-Matrix und Summe der quadrierten Gewichte über 30.000 Epochen" loading="lazy"><figcaption><b>Folie 6</b>: Die Fortschrittsmaße von Nanda et al. 2023. Filtert man die Schlüsselfrequenzen heraus, wird der Verlust schlechter (links oben); filtert man alle anderen heraus, wird er besser (rechts oben). Unten: Die Gewichte werden spärlicher und fallen in Stufen. <span class="src">Quelle: Bau, CS 7180 Woche 9.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w9/folie-007.webp" alt="Folie Is ICL a grokking phenomenon? mit drei Plots des In-Context-Learning-Scores über Trainings-Token für ein-, zwei- und dreischichtige Attention-only-Modelle; nur die mehrschichtigen zeigen einen plötzlichen Sprung" loading="lazy"><figcaption><b>Folie 7</b>: Olsson et al. 2022 als Gegenstück: Der In-Context-Learning-Score fällt bei zwei- und dreischichtigen Modellen in einem engen Fenster plötzlich ab, genau wenn Induction Heads entstehen. Ein einschichtiges Modell hat keinen Sprung, weil es keine Induction Heads bilden kann. <span class="src">Quelle: Bau, CS 7180 Woche 9.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w9/folie-010.webp" alt="Folie Patchscopes: generalization of Future Lens mit dem Vier-Schritte-Diagramm aus dem Paper: Quellprompt in Quellmodell, Hidden State transformieren, Zielprompt in Zielmodell, Ausführung auf dem gepatchten Ziel" loading="lazy"><figcaption><b>Folie 10</b>: Das Patchscope-Rezept von Ghandeharioun et al. 2024 in vier Schritten. Links die Präzision des Identitäts-Prompts über Schichten in vier Modellen, der Logit Lens und Tuned Lens ab Schicht 10 schlägt. <span class="src">Quelle: Bau, CS 7180 Woche 9.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Grokking: Generalisieren mit Verspätung<span class="oneline">Power et al. 2022 fanden es, Nanda et al. 2023 erklärten es: drei Phasen, zwei konkurrierende Schaltkreise, Weight Decay als Motor.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Setting ist winzig: <span class="m">a + b</span> mod 113, alle 12.769 Paare bekannt, 30 % davon als Training. Ein einschichtiger Transformer (vier Köpfe, Breite 128, 512 Neuronen, kein LayerNorm) lernt die Trainingsdaten in ein paar hundert Epochen perfekt. Auf den restlichen 70 % rät er weiter: Testgenauigkeit rund 1 %.</p>
+        <p>Dann passiert tausende Epochen lang scheinbar nichts, und irgendwo zwischen Epoche 10.000 und 25.000 springt die Testgenauigkeit auf 100 %. Das ist Grokking: verspätete Generalisierung lange nach dem Überanpassen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Memorisieren</h4><p>Das Netz erreicht Trainingsverlust nahe null, indem es die gesehenen Paare als Nachschlagetabelle speichert. Testverlust: schlechter als Raten. Die Gewichte wachsen.</p></div>
+          <div class="tile"><h4>Schaltkreisbildung</h4><p>Außen flach, innen Bewegung: Der allgemeine Schaltkreis wächst stetig, das Netz verlagert sein Gewicht glatt vom Auswendigwissen auf den Algorithmus. Der Trainingsverlust bleibt gut.</p></div>
+          <div class="tile"><h4>Aufräumen <span class="en">(cleanup)</span></h4><p>Sobald der Algorithmus allein reicht, baut Weight Decay die Nachschlagetabelle ab. Erst jetzt springt die Testgenauigkeit, weil das Rauschen der Tabelle verschwindet.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="Schema der drei Grokking-Phasen über logarithmischen Epochen: Memorisieren, Schaltkreisbildung, Aufräumen. Vier Kurven: Trainingsgenauigkeit früh oben, Testgenauigkeit spät oben, eingeschränkter Verlust fällt stetig während der Schaltkreisbildung, Gewichtsnorm fällt beim Aufräumen.">
+            <rect x="60" y="30" width="110" height="190" class="s-box" stroke="none"/>
+            <rect x="170" y="30" width="330" height="190" class="s-acc" fill-opacity=".3" stroke="none"/>
+            <rect x="500" y="30" width="200" height="190" class="s-safe" fill-opacity=".3" stroke="none"/>
+            <text x="115" y="48" text-anchor="middle" class="t-sm s-muted">Memorisieren</text>
+            <text x="335" y="48" text-anchor="middle" class="t-sm s-muted">Schaltkreisbildung</text>
+            <text x="600" y="48" text-anchor="middle" class="t-sm s-muted">Aufräumen</text>
+            <line x1="60" y1="220" x2="700" y2="220" class="axis"/><line x1="60" y1="30" x2="60" y2="220" class="axis"/>
+            <text x="60" y="236" text-anchor="middle" class="t-sm s-muted">10²</text><text x="235" y="236" text-anchor="middle" class="t-sm s-muted">10³</text><text x="430" y="236" text-anchor="middle" class="t-sm s-muted">10⁴</text><text x="700" y="236" text-anchor="middle" class="t-sm s-muted">10⁵ Epochen</text>
+            <path d="M60 218 C 90 218, 110 62, 150 60 L700 60" stroke="var(--safe)" stroke-width="2.2" fill="none"/>
+            <path d="M60 218 L470 218 C 495 218, 500 62, 530 60 L700 60" stroke="var(--accent)" stroke-width="2.2" fill="none"/>
+            <path d="M60 70 L170 68 C 300 72, 420 160, 500 200 L700 204" stroke="var(--muted)" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
+            <path d="M60 90 C 100 80, 140 72, 170 72 L470 76 C 490 80, 500 120, 520 130 L560 132 C 575 134, 580 160, 600 162 L700 166" stroke="var(--robot)" stroke-width="1.8" fill="none"/>
+            <text x="80" y="262" class="t-sm" fill="var(--safe)">Trainingsgenauigkeit</text>
+            <text x="230" y="262" class="t-sm" fill="var(--accent)">Testgenauigkeit</text>
+            <text x="350" y="262" class="t-sm s-muted">gestrichelt: eingeschränkter Verlust (nur Schlüsselfrequenzen)</text>
+            <text x="80" y="282" class="t-sm" fill="var(--robot)">Summe der quadrierten Gewichte: fällt in Stufen beim Aufräumen</text>
+          </svg>
+          </div>
+          <figcaption>Die drei Phasen nach Nanda et al. 2023, schematisch nach Baus Folie 6. Die beiden Genauigkeiten sieht man von außen; der eingeschränkte Verlust und die Gewichtsnorm sind Fortschrittsmaße aus dem Inneren. Sie bewegen sich lange vor dem Sprung.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Nandas Deutung in einem Satz</b><p>Das Modell hat zwei Anreize: guten Trainingsverlust (Auswendiglernen oder Algorithmus, beides geht) und kleine Gewichte (Weight Decay). Auswendiglernen wird mit mehr Daten teurer, der Algorithmus nicht. Grokking ist der Bereich, in dem der Algorithmus nur knapp gewinnt und deshalb langsam entsteht.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Grokking-Kurve aus einem Zwei-Schaltkreis-Modell</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwei Regler, ein Knopf. Weight Decay ist der Anreiz zur Einfachheit, der Datenanteil bestimmt, wie teuer Auswendiglernen ist. „Trainieren“ startet einen neuen Lauf mit anderem Zufallsstart.</p>
+            <div class="lab" id="grok">
+              <div class="controls">
+                <label for="gk-wd">Weight Decay <span class="m">λ</span> = <output id="gk-wd-out">1,0</output><input id="gk-wd" type="range" min="0" max="2" step="0.1" value="1"></label>
+                <label for="gk-frac">Datenanteil im Training = <output id="gk-frac-out">0,30</output><input id="gk-frac" type="range" min="0.2" max="0.8" step="0.05" value="0.3"></label>
+                <button type="button" id="gk-train">Trainieren (neuer Lauf)</button>
+              </div>
+              <div class="fig"><svg id="gk-svg" viewBox="0 0 700 270" width="700" height="270" role="img" aria-label="Trainings- und Testgenauigkeit über logarithmischen Epochen mit den drei Phasen und einer gestrichelten Linie für die Stärke des allgemeinen Schaltkreises; der Grokking-Punkt ist markiert."></svg></div>
+              <div class="readout"><div><b id="gk-mem">–</b><span>Epoche, ab der das Training memorisiert ist</span></div><div><b id="gk-grok">–</b><span>Epoche des Umschlags (Test 50 %)</span></div><div><b id="gk-delay">–</b><span>Verzögerung gegenüber dem Memorisieren</span></div></div>
+              <p id="gk-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: Der Memorisierungs-Schaltkreis ist nach wenigen hundert Epochen fertig; der allgemeine Schaltkreis wächst mit einer Rate, die mit Weight Decay und mit dem Abstand zum kritischen Datenanteil 0,2 steigt.</p>
+            <p class="en">Die Formel ist an Nandas Zahlen angepasst (0,25: 25.000; 0,3: 10.000; 0,4: 3.500 Epochen bei <span class="m">λ = 1</span>), nicht aus einem Training gewonnen.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: zwei Schaltkreise, ein Regularisierer</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Spielzeug folgt der Logik von Varma et al. 2023 („Schaltkreis-Effizienz“), die Nanda in der Vorlesung als Intuition gibt. Jeder Schaltkreis liefert denselben Trainingsverlust, aber zu unterschiedlichen Kosten in der Gewichtsnorm:</p>
+                <span class="eq">Verlust = L<sub>train</sub> + λ · ‖W‖²</span>
+                <span class="eq">‖W<sub>mem</sub>‖² wächst mit der Zahl der Trainingspaare; ‖W<sub>gen</sub>‖² ist konstant</span>
+                <p>Die Zeit bis zum Umschlag ist im Spielzeug umgekehrt proportional zum Anreiz, also zum Produkt aus Weight Decay und Kostenvorteil des Algorithmus:</p>
+                <span class="eq">t<sub>grok</sub> = t<sub>mem</sub> + 354 / (λ · (f − 0,2)<sup>1,42</sup>)</span>
+                <p>Zahlenbeispiel bei <span class="m">λ = 1</span>:</p>
+                <ul>
+                  <li><span class="m">f = 0,25</span>: 0,05^1,42 ≈ 0,0142, also rund 25.000 Epochen zusätzlich.</li>
+                  <li><span class="m">f = 0,4</span>: 0,2^1,42 ≈ 0,102, also rund 3.500 Epochen zusätzlich.</li>
+                  <li><span class="m">f = 0,7</span>: unter 1.000 Epochen, der Umschlag fällt fast mit dem Memorisieren zusammen.</li>
+                </ul>
+                <p>Die Exponenten sind eine Anpassung an drei Zahlen aus dem Transkript. Der echte Mechanismus (welche Frequenzen wann entstehen) steht in Abschnitt 2.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was Nanda an der Sache selbst gelernt hat: Aufbau, Optimierer, Verlustspitzen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Einfachster Aufbau, der noch verwirrt.</b> Das Original brauchte zwei Schichten, LayerNorm und ein anderes Eingabeformat; nichts davon ist nötig. Nanda streicht alles, was das Modell komplizierter macht, bis das Phänomen gerade noch da ist.</li>
+              <li><b>Weight Decay 1 ist absurd groß</b>, beschleunigt aber das Grokking. Kleiner Weight Decay grokkt ebenfalls, nur viel später. Das zweite Beta von Adam verändert das Verhalten spürbar; die Ergebnisse hängen am Optimierer.</li>
+              <li><b>Volle Batches</b> statt stochastischem Gradientenabstieg, weil das Modell klein genug ist: weniger Rauschen, saubereres Bild.</li>
+              <li><b>Verlustspitzen</b> („Slingshot“, Thilak et al. 2022) kommen zum Teil vom Float32-Unterlauf: Bei Verlust nahe 10⁻⁹ kann <span class="m">log</span>-softmax nichts unter 1,19 · 10⁻⁷ darstellen; das Modell sieht Gradient null und verschlechtert sich unbemerkt. Logits vorher nach float64 casten glättet die Kurve.</li>
+              <li><b>Widerlegte Hypothese.</b> Grokking ist kein Zufallsspaziergang bis zum Glücksfund: Zwischen Epoche 1.000 und 6.000 wird der Testverlust schon messbar besser.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Der Fourier-Schaltkreis und seine Fortschrittsmaße<span class="oneline">Wie ein Netz modulare Addition mit Sinus und Kosinus rechnet, und wie man daraus Messgrößen baut, die den Fortschritt vor dem Sprung zeigen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Nanda erwartete eine Art Rechenwerk mit Übertrag und fand etwas anderes: Die Embeddings der 113 Zahlen sind periodisch, und zwar in wenigen Frequenzen.</p>
+        <p>Das Netz rechnet die Addition als Drehung auf dem Kreis, weil Drehungen sich mit Produkten von Sinus und Kosinus ausdrücken lassen. Produkte sind genau das, was Attention und ReLU-MLP leicht bilden.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 320" width="760" height="320" role="img" aria-label="Fluss des Fourier-Schaltkreises: Eingabe a und b, Embedding als Kosinus und Sinus mit Frequenz omega, Attention und MLP bilden Produkte, Additionstheorem ergibt Kosinus und Sinus von omega mal a plus b, Unembedding bildet Logits als Summe über Frequenzen, Maximum bei c gleich a plus b mod 113.">
+            <defs><marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="70" width="110" height="80" rx="8" class="s-box"/><text x="75" y="96" text-anchor="middle" class="t-sm t-b">Eingabe</text><text x="75" y="116" text-anchor="middle" class="t-sm">a, b, „=“</text><text x="75" y="134" text-anchor="middle" class="t-sm s-muted">Zahlen mod 113</text>
+            <rect x="170" y="70" width="150" height="80" rx="8" class="s-acc"/><text x="245" y="92" text-anchor="middle" class="t-sm t-b">Embedding</text><text x="245" y="112" text-anchor="middle" class="t-sm">cos(ωa), sin(ωa)</text><text x="245" y="128" text-anchor="middle" class="t-sm">cos(ωb), sin(ωb)</text><text x="245" y="144" text-anchor="middle" class="t-sm s-muted">periodisch in a, b</text>
+            <rect x="360" y="70" width="170" height="80" rx="8" class="s-acc"/><text x="445" y="92" text-anchor="middle" class="t-sm t-b">Attention + MLP</text><text x="445" y="112" text-anchor="middle" class="t-sm">bilden Produkte</text><text x="445" y="128" text-anchor="middle" class="t-sm">cos(ωa)·cos(ωb), …</text><text x="445" y="144" text-anchor="middle" class="t-sm s-muted">ReLU trägt sie weiter</text>
+            <rect x="570" y="70" width="170" height="80" rx="8" class="s-acc"/><text x="655" y="92" text-anchor="middle" class="t-sm t-b">Additionstheorem</text><text x="655" y="112" text-anchor="middle" class="t-sm">cos(ω(a+b))</text><text x="655" y="128" text-anchor="middle" class="t-sm">sin(ω(a+b))</text><text x="655" y="144" text-anchor="middle" class="t-sm s-muted">Drehung um a+b</text>
+            <path d="M130 110 L168 110" class="s-line" marker-end="url(#g2)"/><path d="M320 110 L358 110" class="s-line" marker-end="url(#g2)"/><path d="M530 110 L568 110" class="s-line" marker-end="url(#g2)"/>
+            <path d="M655 150 L655 180 L455 180 L455 198" class="s-line" marker-end="url(#g2)"/>
+            <rect x="180" y="200" width="270" height="80" rx="8" class="s-acc"/><text x="315" y="222" text-anchor="middle" class="t-sm t-b">Unembedding: Logit für jedes c</text><text x="315" y="244" text-anchor="middle" class="t-sm">Σ<tspan baseline-shift="sub" font-size="9">ω</tspan> cos(ω(a + b − c))</text><text x="315" y="266" text-anchor="middle" class="t-sm s-muted">über die Schlüsselfrequenzen summiert</text>
+            <rect x="490" y="200" width="250" height="80" rx="8" class="s-safe"/><text x="615" y="222" text-anchor="middle" class="t-sm t-b">Ergebnis</text><text x="615" y="244" text-anchor="middle" class="t-sm">alle Kosinus gleich 1, wenn</text><text x="615" y="262" text-anchor="middle" class="t-sm">c = a + b mod 113</text>
+            <path d="M450 240 L488 240" class="s-line" marker-end="url(#g2)"/>
+            <text x="20" y="306" class="t-sm s-muted">ω = 2πk/113; das Netz nutzt nur eine Handvoll Frequenzen k (Schlüsselfrequenzen), alle anderen sind leer.</text>
+          </svg>
+          </div>
+          <figcaption>Der Fourier-Schaltkreis nach Nanda et al. 2023, aus Baus Folien 4 und 5 („embeddings are periodic“, „same periodicity in the output“). Jede Schlüsselfrequenz trägt eine eigene Drehung; die Summe über mehrere Frequenzen macht das Maximum scharf. Kein Mensch hat dem Netz eine Fourier-Basis gegeben.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Kausaler Beleg (Folie 5)</b><p>Setzt man gezielt einzelne Frequenzen in den Embeddings auf null, steigt der Verlust nur bei den Schlüsselfrequenzen deutlich an. Das ist das Lampen-Rezept aus Kapitel 1 in einer anderen Basis: abschalten, Differenz messen, sortieren.</p></div>
+
+        <details>
+          <summary><span class="ttl">Fortschrittsmaße: ausgeschlossener und eingeschränkter Verlust</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wer den Schaltkreis kennt, kann messen, wie viel davon zu jedem Zeitpunkt schon da ist. Nanda et al. definieren dazu zwei Verluste auf den Trainingsdaten:</p>
+            <div class="cols">
+              <div class="tile"><h4>Ausgeschlossener Verlust <span class="en">(excluded loss)</span></h4><p>Die Schlüsselfrequenzen aus den Logits herausfiltern, dann den Verlust messen. Er wird während der Schaltkreisbildung schlechter: Immer mehr Leistung hängt am Algorithmus, den man gerade entfernt hat.</p></div>
+              <div class="tile"><h4>Eingeschränkter Verlust <span class="en">(restricted loss)</span></h4><p>Alles außer den Schlüsselfrequenzen herausfiltern. Er wird in derselben Phase besser und erreicht den echten Verlust, lange bevor die Testgenauigkeit springt: Der Algorithmus ist fertig, nur das Rauschen stört noch.</p></div>
+              <div class="tile"><h4>Gewichte und Gini</h4><p>Die Summe der quadrierten Gewichte fällt in Stufen; der Gini-Koeffizient der Embedding-Matrix steigt. Beides heißt: Die Repräsentation wird spärlicher und konzentriert sich auf die Schlüsselfrequenzen.</p></div>
+            </div>
+            <p>Die Pointe für die Methode: Ein Fortschrittsmaß ist eine Vorhersage. Wer die Testgenauigkeit abwartet, sieht einen Sprung; wer den eingeschränkten Verlust misst, sieht eine Rampe.</p>
+            <p>Baus Frage für größere Modelle (Folie 8): Gibt es allgemeine Fortschrittsmaße, ohne den Schaltkreis vorher zu kennen? Sein Vorschlag: viele innere Metriken parallel verfolgen und Leistung auf vermuteten Teilaufgaben messen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: warum Produkte reichen</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Für eine Frequenz <span class="m">ω</span> gilt das Additionstheorem:</p>
+            <span class="eq">cos(ω(a + b)) = cos(ωa) · cos(ωb) − sin(ωa) · sin(ωb)</span>
+            <span class="eq">sin(ω(a + b)) = sin(ωa) · cos(ωb) + cos(ωa) · sin(ωb)</span>
+            <p>Das Netz hat also nur Produkte zu bilden; die ReLU-Neuronen approximieren sie. Für die Ausgabe gilt wieder ein Additionstheorem:</p>
+            <span class="eq">cos(ω(a + b − c)) = cos(ω(a + b)) · cos(ωc) + sin(ω(a + b)) · sin(ωc)</span>
+            <p>Zahlenbeispiel mit <span class="m">a = 40</span>, <span class="m">b = 90</span>, <span class="m">p = 113</span>, also <span class="m">a + b</span> mod <span class="m">p = 17</span>:</p>
+            <ul>
+              <li>Für <span class="m">c = 17</span> ist <span class="m">a + b − c = 113</span>, und <span class="m">cos(2πk · 113/113) = 1</span> für jedes <span class="m">k</span>: Jede Schlüsselfrequenz stimmt für dasselbe <span class="m">c</span>.</li>
+              <li>Für ein falsches <span class="m">c</span>, etwa 18, ist der Kosinus bei jeder Frequenz kleiner als 1 und mit verschiedenem Vorzeichen; die Summe über fünf Frequenzen bleibt deutlich unter 5.</li>
+              <li>Mehr Schlüsselfrequenzen machen den Abstand zwischen richtigem und falschem <span class="m">c</span> größer; Nanda zählt im Modell eine Handvoll.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Entwicklungs-Interpretierbarkeit: Phasenübergänge in echten Modellen<span class="oneline">Der Induction-Head-Phasenwechsel (Olsson et al. 2022), die Übersichtsarbeit zum Lernen über die Zeit, und Baus Fragen an größere Modelle.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Grokking ist ein Spielzeug, aber das Muster kommt in echten Sprachmodellen vor. Olsson et al. 2022 messen während des Vortrainings einen In-Context-Learning-Score (Verlust am 500. gegen den 50. Token).</p>
+        <p>Bei zwei- und dreischichtigen Modellen fällt er in einem engen Fenster plötzlich ab; genau dort entstehen Induction Heads (Kapitel 8). Ein einschichtiges Modell hat keinen Sprung, weil Induction Heads zwei Köpfe in zwei Schichten brauchen.</p>
+        <p>Die Übersichtsarbeit (Bereska &amp; Gavves 2024, Abschnitt 5.2) nennt das Entwicklungs-Interpretierbarkeit: Lernen über die Zeit untersuchen, Phasenübergänge als Entstehung von Schaltkreisen lesen, aus der Entstehungsgeschichte verstehen, was am fertigen Modell schwer zu erklären ist. Die Evolutionsbiologie-Perspektive auf Netze.</p>
+        <div class="cols">
+          <div class="tile"><h4>Warum das für Sicherheit zählt</h4><p>Wenn Fähigkeiten wie Täuschung als plötzliche Schaltkreisbildung entstehen, könnte man sie während des Trainings sehen, bevor sie fertig sind. Und: Wie tief sitzt ein Muster, wie widerstandsfähig ist es gegen Sicherheits-Feinabstimmung?</p></div>
+          <div class="tile"><h4>Singular Learning Theory</h4><p>Watanabes Theorie misst Modellkomplexität über den lokalen Lernkoeffizienten. Hoogland et al. 2024 finden damit Entwicklungsstufen in Transformern, ohne den Schaltkreis vorher zu kennen. Ein Kandidat für Baus „allgemeines Fortschrittsmaß“.</p></div>
+          <div class="tile"><h4>Baus Fragen (Folie 8)</h4><p>Gilt das in größeren Modellen? Gibt es Phasen wie beim Reinforcement Learning? Sein Rezept: viele innere Metriken neben Verlust und Gewichtsnorm verfolgen und vermutete Teilaufgaben einzeln messen.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Ist In-Context-Lernen ein Grokking-Phänomen? (Folie 7)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Baus Folie stellt die Frage, und die ehrliche Antwort ist: verwandt, nicht gleich. Beides sind Phasenübergänge, in denen ein Schaltkreis entsteht und ein makroskopisches Maß springt.</p>
+            <p>Aber beim Grokking geht das Modell vom Auswendiglernen zum Algorithmus über; beim Induction-Head-Wechsel gab es vorher keinen Konkurrenten, der ersetzt wird, sondern nur ein Modell ohne die Fähigkeit.</p>
+            <ul>
+              <li><b>Gemeinsam:</b> enge Zeitfenster, Schaltkreis als Ursache, Fortschrittsmaße aus dem Inneren (Induction-Score beziehungsweise eingeschränkter Verlust) schlagen vor dem Sprung an.</li>
+              <li><b>Verschieden:</b> Grokking braucht Weight Decay und einen Datenanteil nahe der Schwelle; der Induction-Head-Wechsel passiert in jedem Vortraining ab zwei Schichten, ohne besonderen Regularisierer.</li>
+              <li><b>Eigene Einordnung:</b> Varma et al. 2023 erklären Grokking als Wettbewerb um Effizienz; bei Induction Heads wäre die Frage, ob ein weniger effizienter Vorläufer (Skip-Trigramme) ersetzt wird. Das ist in den Quellen nicht ausgeführt.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Patchscopes: das Modell übersetzt seine eigenen Aktivierungen<span class="oneline">Vom Logit Lens über den Future Lens zum allgemeinen Rezept von Ghandeharioun et al. 2024, und Baus Frage, ob man der Selbsterklärung trauen darf.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der Logit Lens (Kapitel 2) projiziert eine Zwischenaktivierung mit der Unembedding-Matrix ins Vokabular. Das zeigt, welches Token das Modell an dieser Stelle schon vorhersagen würde, aber nichts darüber, was die Aktivierung sonst noch trägt.</p>
+        <p>Patchscopes drehen das um: Man setzt die Aktivierung in einen Prompt ein, der das Modell bittet, sie zu erklären.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Das Patchscope-Rezept in vier Schritten: Quellprompt in das Quellmodell, Hidden State an Schicht l nehmen und mit f transformieren, Zielprompt mit Platzhalter in das Zielmodell an Schicht l-Strich einsetzen, Zielmodell schreibt weiter. Darunter drei Zeilen, wie Logit Lens, Future Lens und Patchscopes die vier Schritte belegen.">
+            <defs><marker id="g4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="20" width="160" height="90" rx="8" class="s-box"/><text x="100" y="42" text-anchor="middle" class="t-sm t-b">1 · Quellprompt</text><text x="100" y="62" text-anchor="middle" class="t-sm">„Der Eiffelturm steht in“</text><text x="100" y="80" text-anchor="middle" class="t-sm s-muted">Quellmodell läuft,</text><text x="100" y="96" text-anchor="middle" class="t-sm s-muted">Schicht ℓ, Position i</text>
+            <rect x="210" y="20" width="160" height="90" rx="8" class="s-acc"/><text x="290" y="42" text-anchor="middle" class="t-sm t-b">2 · Zustand nehmen</text><text x="290" y="62" text-anchor="middle" class="t-sm">h = f(h<tspan baseline-shift="sub" font-size="9">ℓ,i</tspan>)</text><text x="290" y="80" text-anchor="middle" class="t-sm s-muted">f = Identität oder</text><text x="290" y="96" text-anchor="middle" class="t-sm s-muted">lineare Abbildung</text>
+            <rect x="400" y="20" width="160" height="90" rx="8" class="s-rob"/><text x="480" y="42" text-anchor="middle" class="t-sm t-b">3 · Zielprompt</text><text x="480" y="62" text-anchor="middle" class="t-sm">„? ist …“</text><text x="480" y="80" text-anchor="middle" class="t-sm s-muted">? bekommt h,</text><text x="480" y="96" text-anchor="middle" class="t-sm s-muted">Zielschicht ℓ′, früh</text>
+            <rect x="590" y="20" width="150" height="90" rx="8" class="s-safe"/><text x="665" y="42" text-anchor="middle" class="t-sm t-b">4 · Weiterschreiben</text><text x="665" y="62" text-anchor="middle" class="t-sm">„ein Eisenturm</text><text x="665" y="78" text-anchor="middle" class="t-sm">in Paris“</text><text x="665" y="96" text-anchor="middle" class="t-sm s-muted">Text als Erklärung</text>
+            <path d="M180 65 L208 65" class="s-line" marker-end="url(#g4)"/><path d="M370 65 L398 65" class="s-line" marker-end="url(#g4)"/><path d="M560 65 L588 65" class="s-line" marker-end="url(#g4)"/>
+            <text x="20" y="144" class="t-sm t-b">Dasselbe Rezept, drei Belegungen</text>
+            <rect x="20" y="156" width="720" height="38" rx="6" class="s-box"/><text x="32" y="172" class="t-sm t-b">Logit Lens</text><text x="32" y="188" class="t-sm s-muted">f = Unembedding · kein Zielmodell · liest nur das nächste Token · schwach in frühen Schichten</text>
+            <rect x="20" y="200" width="720" height="38" rx="6" class="s-box"/><text x="32" y="216" class="t-sm t-b">Future Lens (Pal et al. 2023)</text><text x="32" y="232" class="t-sm s-muted">Zustand in ein ganzes Modell mit festem, gelerntem Prompt patchen · gleiche Schicht · liest Folgetoken</text>
+            <rect x="20" y="244" width="720" height="38" rx="6" class="s-acc"/><text x="32" y="260" class="t-sm t-b">Patchscopes (Ghandeharioun et al. 2024)</text><text x="32" y="276" class="t-sm s-muted">freier Zielprompt · frühe Zielschicht · auch ein anderes, größeres Zielmodell · Beschreibung in Sätzen</text>
+          </svg>
+          </div>
+          <figcaption>Die vier Schritte nach Baus Folie 10. Zeile 1 bis 3 ordnen drei Werkzeuge in dasselbe Gerüst: Jedes ist eine Wahl von Transformation, Zielprompt, Zielschicht und Zielmodell. Patchscopes lassen alle vier frei.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Identitäts-Prompt</h4><p>„Katze ist Katze; 135 ist 135; hallo ist hallo; ? ist“. Das Zielmodell soll den eingesetzten Zustand wiederholen. In frühen Schichten holt das die Token-Identität zurück, wo der Logit Lens versagt (Folie 10, links).</p></div>
+          <div class="tile"><h4>Beschreibungs-Prompt</h4><p>„? ist …“ oder „Beschreibe ?“. Trägt der Zustand Entitäts-Wissen, schreibt das Modell einen Satz darüber. Das ist der Teil, den kein Probe leisten kann: eine Erklärung in offener Sprache statt eines Klassenlabels.</p></div>
+          <div class="tile"><h4>Verwandtschaft zum Patching</h4><p>Technisch ist es Activation Patching (Kapitel 7) mit einem Zielprompt, der nicht kontrafaktisch, sondern fragend ist. Der Beleg bleibt beobachtend: Was lesbar ist, muss nicht benutzt sein.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor: Patchscope an einem Spielzeug-Quellmodell</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Aktivierung des Quellmodells an Schicht ℓ trägt drei Inhalte in wechselnder Stärke: Token-Identität (früh), Eigenschaften der Entität (Mitte), Vorhersage des nächsten Tokens (spät). Der Zielprompt liest sie mit eigenen Gewichten aus.</p>
+            <div class="lab" id="patchscope">
+              <div class="controls">
+                <label for="ps-layer">Schicht der Quelle ℓ = <output id="ps-layer-out">4</output><input id="ps-layer" type="range" min="0" max="12" step="1" value="4"></label>
+                <label for="ps-target">Zielschicht ℓ′ = <output id="ps-target-out">1</output><input id="ps-target" type="range" min="0" max="12" step="1" value="1"></label>
+                <label class="toggle" for="ps-mode"><input type="checkbox" id="ps-mode"> Zielprompt „? ist …“ statt Identitäts-Prompt</label>
+              </div>
+              <div class="fig"><svg id="ps-svg" viewBox="0 0 640 325" width="640" height="325" role="img" aria-label="Links die Schichten des Quellmodells mit der gewählten Schicht, daneben drei Balken für den Inhalt der Aktivierung, rechts die vier Kandidaten-Beschreibungen des Zielmodells mit Wahrscheinlichkeitsbalken; unten ein Streifen mit der besten Beschreibung je Quellschicht."></svg></div>
+              <div class="readout"><div><b id="ps-best">–</b><span>beste Beschreibung</span></div><div><b id="ps-p">–</b><span>Wahrscheinlichkeit</span></div><div><b id="ps-content">–</b><span>dominanter Inhalt der Aktivierung</span></div></div>
+              <p id="ps-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: Drei Inhaltsanteile als Funktionen der Schicht, vier Kandidaten mit festen Lesegewichten, Softmax. Tiefe Zielschichten verflachen die Verteilung, weil Ghandeharioun et al. berichten, dass Patchen in frühe Zielschichten am besten funktioniert.</p>
+            <p class="en">Ein echtes Patchscope erzeugt freien Text; die vier Kandidaten stehen hier stellvertretend.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Baus Frage: Kann man einem Modell trauen, das sich selbst erklärt?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Auf Folie 10 steht die Studentenfrage: „Can we trust <span class="m">a</span> model to explain its own representations?“ Die Antwort des Kurses ist methodisch, nicht moralisch:</p>
+            <ul>
+              <li><b>Patchscopes beobachten.</b> Der Text sagt, was aus der Aktivierung <b>dekodierbar</b> ist, nicht, was das Modell im Vorhersagepfad <b>benutzt</b>. Ein Beleg für Verwendung braucht einen Eingriff (Kapitel 7, 9).</li>
+              <li><b>Das Zielmodell hat eigene Vorurteile.</b> Es vervollständigt plausibel, auch wenn der Zustand wenig trägt. Kontrollen: zufällige Zustände einsetzen, mehrere Zielprompts vergleichen, Antworten gegen bekannte Fakten prüfen.</li>
+              <li><b>Verwandte Frage aus Kapitel 1.</b> GPT-4 konnte das Zahlenmuster lösen, aber die Regel nicht nennen. Ein Patchscope fragt nicht das Modell nach seiner Regel, sondern lässt es eine einzelne Aktivierung lesen. Das ist enger und deshalb prüfbarer.</li>
+              <li><b>Eigene Einordnung:</b> Nandas Hinweis, dass Modelle inzwischen gute Erklärer sind (automatische Interpretation, Kapitel 10), gilt für das Beschreiben fremder Daten. Beim Beschreiben eigener Zustände ist das Modell Richter in eigener Sache.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Wissen jenseits der Wörter: Superhuman-Konzepte und pragmatische Inferenz<span class="oneline">Baus Schachbeispiel (AlphaZero), warum Funktionsvektoren das Thema abrunden, und das Extra „Pragmatic inference“ von CS 221M in Kürze.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der zweite Teil von Baus Woche 9 dreht die Patchscope-Frage um: Was, wenn ein Modell etwas weiß, wofür Menschen kein Wort haben? Sein Beispiel ist AlphaZero (Schut et al. 2023): Ein Konzept, das man nicht erraten, nicht wiedererkennen und nicht benennen kann. Wie bemerkt man es überhaupt, und wie lernt man es?</p>
+        <div class="cols">
+          <div class="tile"><h4>1 · Kandidaten bilden</h4><p>„Entscheidende Momente“ in Partien finden, in denen eine echte Wahl ansteht, und gute gegen schlechtere Stellungen kontrastieren. Jede Differenz ist ein Konzeptvektor-Kandidat.</p></div>
+          <div class="tile"><h4>2 · Neuheit filtern</h4><p>Jeden Vektor in den „menschlichen“ und den „KI“-Unterraum projizieren (SVD über Stellungen aus Menschen- beziehungsweise AlphaZero-Partien). Hoch bewertet, was weit vom Menschlichen und nah am KI-Unterraum liegt.</p></div>
+          <div class="tile"><h4>3 · Lehrbarkeit filtern</h4><p>Für jedes Konzept einen Prototypen-Datensatz bauen und einen früheren Checkpoint darauf trainieren. Nur die 2 % lehrbarsten bleiben. Dann an Großmeistern testen, ob sie den Zug danach finden.</p></div>
+        </div>
+        <p class="en">Baus Rangargument daneben: Die Dimension des Unterraums, den AlphaZero-Stellungen aufspannen, liegt über der menschlicher Stellungen. Mehr Dimensionen heißen nicht automatisch mehr Konzepte (Studentenfrage auf Folie 12), aber sie lassen Raum dafür.</p>
+
+        <details>
+          <summary><span class="ttl">Funktionsvektoren als Abschluss der Vorlesung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bau schließt mit Eric Todds Funktionsvektoren (Kapitel 6), weil sie dasselbe Muster zeigen: Die Aktivierungen auf dem Trennzeichen einer Few-Shot-Aufgabe tragen „mach Antonyme“, nicht „fast“. Mischt man die Beispiele, bleibt der Vektor derselbe; verpflanzt in „sad :“ liefert er „happy“.</p>
+            <p>Und zwei Funktionsvektoren lassen sich addieren: „wähle das letzte“ plus „übersetze“ ergibt eine Aufgabe, die das Modell nie im Kontext gesehen hat.</p>
+            <p>Für diesen Zusatz ist der Punkt: Ein Funktionsvektor ist Wissen, das man nur durch Verpflanzen sichtbar macht; ein Patchscope könnte ihn in Worte fassen („diese Aktivierung heißt: gib das Gegenteil“). Ob das Zielmodell das wirklich sagt, ist eine Übung wert.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">CS 221M Extra 1: Pragmatische Inferenz und Rational Speech Acts</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Stanford-Vorlesung führt zwei Extras: „Pragmatic inference and Rational Speech Acts“ (mit Notebook rsa-pragmatics) und „Sparse autoencoders“. In den lokalen Quellen steht vom ersten nur der Titel; was folgt, ist eine kurze Einordnung aus der Literatur, keine Zusammenfassung der Folien.</p>
+            <ul>
+              <li><b>Rational Speech Acts</b> (Frank &amp; Goodman 2012): Ein Sprecher wählt eine Äußerung, die für einen Zuhörer informativ ist; der Zuhörer schließt zurück, warum der Sprecher genau das gesagt hat. Beide modellieren einander rekursiv, als Bayes-Rechnung über Bedeutungen.</li>
+              <li><b>Warum in einem Interpretierbarkeitskurs?</b> Eigene Einordnung: Ein Sprachmodell ist Zuhörer (liest Prompts pragmatisch, nicht wörtlich) und Sprecher (seine Ausgabe hat einen Zweck). Eine Patchscope-Erklärung ist die Äußerung eines Sprechers, der plausibel sein will.</li>
+              <li><b>Verbindung zum Kurs:</b> Die rationale Analyse des In-Context-Lernens aus Kapitel 1 (Bayes-Mischung zweier Vorhersager) ist dieselbe Art Erklärung auf Verhaltensebene. RSA liefert dafür das Vokabular aus der Sprachwissenschaft.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Was den Quellen fehlt: offene Fragen und Rückblick<span class="oneline">Die Landkarte der Übersichtsarbeit, Nandas pragmatische Vision, und was von jedem der zwölf Kapitel offen bleibt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Übersichtsarbeit nennt das Feld vorparadigmatisch und zeichnet in Abschnitt 8 eine Landkarte mit vier Feldern: Begriffe klären, Standards setzen, Methoden skalieren, Reichweite erweitern.</p>
+        <p>Nanda (2025) geht weiter: Das Ziel, ein Modell vollständig zurückzuübersetzen, hält er für „im Grunde aussichtslos“; was funktioniert, sind pragmatische Fragen mit messbarem Nutzen.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 350" width="760" height="350" role="img" aria-label="Landkarte offener Fragen: in der Mitte der Stand des Feldes, vorparadigmatisch; darum fünf Felder: Begriffe klären, Standards setzen, Skalieren, Universalität, neue Gebiete mit Robotik. Jedes Feld nennt zwei, drei offene Punkte.">
+            <rect x="20" y="20" width="220" height="90" rx="8" class="s-box"/><text x="32" y="42" class="t-sm t-b">Begriffe klären</text><text x="32" y="62" class="t-sm s-muted">Was ist ein Feature? Richtung,</text><text x="32" y="78" class="t-sm s-muted">Polytop, oder etwas anderes?</text><text x="32" y="94" class="t-sm s-muted">Linearität: Architektur oder Natur?</text>
+            <rect x="270" y="20" width="220" height="90" rx="8" class="s-box"/><text x="282" y="42" class="t-sm t-b">Standards setzen</text><text x="282" y="62" class="t-sm s-muted">keine Metrik, kein Benchmark;</text><text x="282" y="78" class="t-sm s-muted">Prüfstände mit bekanntem</text><text x="282" y="94" class="t-sm s-muted">Mechanismus (Tracr, Trojaner)</text>
+            <rect x="520" y="20" width="220" height="90" rx="8" class="s-box"/><text x="532" y="42" class="t-sm t-b">Skalieren</text><text x="532" y="62" class="t-sm s-muted">Automatisierung statt Handarbeit;</text><text x="532" y="78" class="t-sm s-muted">Abdeckung ganzer Verhalten;</text><text x="532" y="94" class="t-sm s-muted">Hydra-Effekt, Modelle im Umfeld</text>
+            <rect x="280" y="150" width="200" height="60" rx="30" class="s-acc"/><text x="380" y="175" text-anchor="middle" class="t-sm t-b">Mech Interp 2026</text><text x="380" y="193" text-anchor="middle" class="t-sm s-muted">vorparadigmatisch</text>
+            <rect x="140" y="250" width="220" height="90" rx="8" class="s-box"/><text x="152" y="272" class="t-sm t-b">Universalität</text><text x="152" y="292" class="t-sm s-muted">ähnliche Motive, nicht gleiche</text><text x="152" y="308" class="t-sm s-muted">Schaltkreise; Theorien statt</text><text x="152" y="324" class="t-sm s-muted">Einzelfunde; Reasoning-Modelle</text>
+            <rect x="400" y="250" width="220" height="90" rx="8" class="s-rob"/><text x="412" y="272" class="t-sm t-b">Neue Gebiete</text><text x="412" y="292" class="t-sm s-muted">Vision, Multimodal, RL;</text><text x="412" y="308" class="t-sm s-muted">vor und während des Trainings;</text><text x="412" y="324" class="t-sm s-muted">Roboter-Policies: in keinem Kurs</text>
+            <line x1="130" y1="110" x2="300" y2="150" class="s-line"/><line x1="380" y1="110" x2="380" y2="150" class="s-line"/><line x1="630" y1="110" x2="460" y2="150" class="s-line"/><line x1="250" y1="250" x2="330" y2="210" class="s-line"/><line x1="510" y1="250" x2="430" y2="210" class="s-line"/>
+          </svg>
+          </div>
+          <figcaption>Die Landkarte nach Abbildung 12 der Übersichtsarbeit, ergänzt um die Robotik-Lücke (eigene Einordnung). Nandas Zusatz: Reasoning-Modelle, die vor der Antwort lange denken, brauchen neue Methoden, und das Feld vernachlässigt sie noch.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Fünf offene Fragen, je mit dem Kapitel, in dem sie zuerst auftauchten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Offene Frage</th><th>Was die Quellen sagen</th><th>Kapitel</th></tr></thead>
+              <tbody>
+                <tr><td><b>Feature-Definition</b></td><td>Lineare Richtung ist die Arbeitshypothese; Gegenbeispiele (Kreise, Polytope) existieren; Superposition kann auch zufällig durch Redundanz entstehen</td><td>1, 4, 5</td></tr>
+                <tr><td><b>Skalierung</b></td><td>Handarbeit skaliert nicht; Automatisierung ist nötig, aber Erklärungen aus Werkzeugen werden selbst unlesbar; Hydra-Effekt: Modelle reorganisieren sich nach Ablation</td><td>8, 10</td></tr>
+                <tr><td><b>Universalität</b></td><td>Induction Heads überall, aber Chughtai et al. 2023 finden nur „schwache“ Universalität: Familien von Schaltkreisen, nicht identische</td><td>8</td></tr>
+                <tr><td><b>Bewertungsstandards</b></td><td>Ohne Metriken kein Fortschritt; Goodhart droht; Prüfstände mit bekanntem Mechanismus (Tracr, implantierte Trojaner, Gewichte mit bekannten Schaltkreisen)</td><td>10, 11</td></tr>
+                <tr><td><b>Robotik</b></td><td>Kein Kurs behandelt Policies; die vier Papiere des Kurses zeigen Übertragbarkeit (SAEs, Steering) und Lücken (kein Vokabular, teure Rollouts, keine Trainingsdynamik)</td><td>12, Zusatz</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Rückblick: zwölf Kapitel, zwölf Werkzeuge, zwölf Restfragen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Kapitel</th><th>Werkzeug oder Begriff</th><th>Was offen bleibt</th></tr></thead>
+              <tbody>
+                <tr><td>1 Einführung</td><td>Marr-Ebenen, beobachten gegen eingreifen</td><td>Was zählt als Erklärung, wenn das Modell einfacher sein muss als das Erklärte?</td></tr>
+                <tr><td>2 Transformer von innen</td><td>Residualstrom, Logit Lens</td><td>Der Logit Lens versagt früh; Patchscopes (hier) schließen die Lücke nur zum Teil</td></tr>
+                <tr><td>3 Verhalten, Attribution</td><td>Minimalpaare, Gradienten</td><td>Attribution auf die Eingabe erklärt nicht, welcher Mechanismus rechnet</td></tr>
+                <tr><td>4 Probes</td><td>lineare Richtungen</td><td>Lesbar heißt nicht benutzt; nichtlineare Features bleiben unsichtbar</td></tr>
+                <tr><td>5 Superposition, SAEs</td><td>Wörterbuchlernen</td><td>Features hängen am Zufallsstart; was ein Feature ist, bleibt offen</td></tr>
+                <tr><td>6 Steuern</td><td>Steering- und Funktionsvektoren</td><td>Wann wirkt ein Vektor in jeder Szene gleich? Geometrie der Konzepte</td></tr>
+                <tr><td>7 Patching</td><td>kausale Mediation</td><td>Hydra-Effekt und Zweitpfade; Kosten der kontrafaktischen Datensätze</td></tr>
+                <tr><td>8 Schaltkreise</td><td>Induction Heads, IOI, Attributionsgraphen</td><td>Universalität nur schwach; Entstehung (hier) erst in Spielzeugen verstanden</td></tr>
+                <tr><td>9 Kausale Abstraktion</td><td>Interchange Interventions, DAS</td><td>Welche Abstraktion ist die richtige, wenn mehrere passen?</td></tr>
+                <tr><td>10 Automatisierung</td><td>Modelle erklären Modelle, Benchmarks</td><td>Erklärer sind selbst Modelle; Goodhart auf Benchmarks</td></tr>
+                <tr><td>11 Sicherheit</td><td>Schläfer, Lügendetektor, Monitoring</td><td>Nichts gefunden heißt nichts; gegnerischer Druck auf die Methoden</td></tr>
+                <tr><td>12 Roboter-Policies</td><td>Ereignisse statt Wörter, Koordinatenbindung</td><td>Keine Trainingsdynamik, keine Standards, Sicherheit beim Eingriff</td></tr>
+              </tbody>
+            </table></div>
+            <p class="en">Die Tabelle ist meine Zusammenfassung; die Restfragen stammen aus den Grenzen-Abschnitten der Kapitel und aus Abschnitt 7 und 8 der Übersichtsarbeit.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Nandas pragmatische Vision</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Ambitioniertes Zurückübersetzen ist aussichtslos.</b> Modelle haben eine verständliche Struktur für die wichtigen Entscheidungen und einen langen Schwanz immer nischigerer Heuristiken. Für Garantien reicht das nicht, für Nutzen schon.</li>
+              <li><b>Was gut lief:</b> lineare Probes als Monitor für Missbrauch, Modellorganismen mit eingebauten Zielen (Auditing Games), Verstehen von Fehlern (emergente Fehlausrichtung über SAE-Latente), automatische Interpretation mit Agenten.</li>
+              <li><b>Was vernachlässigt wird:</b> Reasoning-Modelle. Wer lange denkt, bevor er antwortet, braucht andere Werkzeuge, auch Black-Box-Methoden wie das Neu-Erzeugen halber Gedankenketten.</li>
+              <li><b>Forschungsgeschmack</b> lernt man durch Tun: Vorhersagen aufschreiben, bevor man den Mentor fragt oder ein Paper weiterliest; Nachbesprechung nach jedem Sprint; „jedes Ergebnis ist falsch, bis das Gegenteil belegt ist“.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieser Zusatz stillschweigend voraussetzt. Eigene Einordnung auf Basis des Transkripts, der Übersichtsarbeit und Nandas Leitfaden.</p>
+    <div class="note limit"><b class="h">Grokking ist ein Spielzeug</b><p>Ein einschichtiges Modell, 12.769 Beispiele, Weight Decay 1. Die Übersichtsarbeit nennt das Streetlight-Interpretierbarkeit: Man untersucht, wo das Licht ist. Ob Vortraining großer Modelle dieselben drei Phasen hat, ist bis auf den Induction-Head-Fall nicht gezeigt.</p></div>
+    <div class="note limit"><b class="h">Ergebnisse hängen am Optimierer</b><p>Nanda sagt selbst, dass Adams zweites Beta und die Gleitkommagenauigkeit das Verhalten spürbar ändern. Ein Phänomen, das vom Float32-Unterlauf abhängt, ist nicht nur eine Eigenschaft des Netzes.</p></div>
+    <div class="note limit"><b class="h">Fortschrittsmaße brauchen den Schaltkreis</b><p>Ausgeschlossener und eingeschränkter Verlust setzen voraus, dass man die Schlüsselfrequenzen schon kennt. Ein Maß, das vor der Rückübersetzung funktioniert (Lernkoeffizient, Baus Metrik-Bündel), ist erst ein Vorschlag.</p></div>
+    <div class="note limit"><b class="h">Patchscopes beobachten nur</b><p>Was ein Zielmodell aus einer Aktivierung liest, ist dekodierbar, nicht nachweislich benutzt. Dazu kommt die Vorurteilsgefahr: Das Zielmodell vervollständigt plausibel, auch aus Rauschen. Kontrollen mit zufälligen Zuständen sind Pflicht.</p></div>
+    <div class="note limit"><b class="h">Der Hydra-Effekt</b><p>McGrath et al. 2023: Nach dem Abschalten eines Kopfes übernehmen andere im selben Vorwärtsdurchlauf. Erklärungen, die feste Schaltkreise annehmen, sind davon betroffen, und Entwicklungs-Interpretierbarkeit muss klären, ob solche Reserven mit trainiert werden.</p></div>
+    <div class="note limit"><b class="h">RSA nur als Titel belegt</b><p>Zum Extra „Pragmatic inference“ liegen lokal keine Folien vor. Die Einordnung in Abschnitt 5 stammt aus der Literatur zu Rational Speech Acts, nicht aus der Vorlesung.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Trainingsdynamik und Selbsterklärung sind in den Robotik-Papieren des Kurses fast nicht vorhanden. Was es gibt, steht hier; der Rest ist eigene Einordnung. Durchgehendes Beispiel bleibt der Humanoid mit VLA-Policy, der in einer Fabrikhalle Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Lernkurve</b></td><td>Verlust pro Schritt, Testverlust gratis; Fortschrittsmaße aus Checkpoints in Minuten</td><td>Erfolgsrate pro Checkpoint kostet Rollouts; 50 Läufe je Aufgabe sind üblich, also nur wenige Checkpoints messbar</td></tr>
+        <tr><td><b>Phasenübergang</b></td><td>Induction Heads entstehen in einem engen Fenster, sichtbar im ICL-Score</td><td>Wann die Koordinatenbindung entsteht, hat niemand gemessen; Grant et al. zeigen nur, dass sie in den letzten Schichten sitzt und schon bei 10 % der Daten da ist</td></tr>
+        <tr><td><b>Zwei konkurrierende Lösungen</b></td><td>Auswendiglernen gegen Algorithmus, Weight Decay entscheidet</td><td>Koordinatenprogramm gegen objektrelatives Programm; welcher Anreiz das zweite begünstigt, ist offen (Datenvielfalt, nicht Datenmenge, nach App. <span class="m">N</span>)</td></tr>
+        <tr><td><b>Selbsterklärung</b></td><td>Patchscope: Aktivierung in Prompt einsetzen, Text lesen</td><td>Der Sprachteil der VLA bleibt lesbar (Häon et al.: unter 25 % der FFN-Neuronen umverdrahtet); der Aktionsexperte hat kein Vokabular, Jin et al. benennen über Ereignisse mit einem VLM</td></tr>
+        <tr><td><b>Fortschrittsmaß</b></td><td>eingeschränkter Verlust, Induction-Score</td><td>Kandidaten: Override-Rate beim Einspritzen, Probe-Genauigkeit für Objektposition gegen Koordinate, je Checkpoint</td></tr>
+        <tr><td><b>Datenmenge</b></td><td>Milliarden Token</td><td>168 bis 1.693 Episoden bei Grant et al.; Grokking-artige Regimes mit knappem Datenanteil sind hier der Normalfall, nicht die Ausnahme</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Papiere zur Trainingsdynamik hergeben</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Wo die Bindung entsteht: im letzten Drittel</b><p>Grant et al. (Anhang F.4) vergleichen das Basismodell OpenVLA mit der feinabgestimmten OFT-Fassung auf denselben Bildern: Schichten 1 bis 15 bleiben mit Kosinus-Ähnlichkeit über 0,999 praktisch gleich, Schichten 16 bis 28 fallen auf 0,997 bis 0,980, die letzte Schicht auf 0,917 bis 0,938.</p><p>Die koordinatengebundenen Programme sitzen in den Schichten, die sich am stärksten ändern. Das ist Entwicklungs-Interpretierbarkeit mit zwei Zeitpunkten: vorher und nachher.</p></div>
+        <div class="note robot"><b class="h">Nicht die Datenmenge: Anhang N</b><p>Feinabstimmung von <span class="m">π0.5</span> mit 10 %, 30 % und 100 % der Daten (168, 512, 1.693 Episoden) ergibt dieselbe Override-Rate 54 von 54 bei gleicher Erfolgsrate 97 bis 98 %. Die Bindung ist also kein Artefakt von zu wenig Daten.</p><p>Eigene Einordnung: Im Grokking-Bild fehlt hier der Anreiz zur zweiten Lösung; mehr Daten derselben Art machen das Auswendiglernen nicht teurer, wenn die Kisten immer an derselben Stelle stehen.</p></div>
+        <div class="note robot"><b class="h">Goal-Information wächst über die Tiefe, nicht über die Zeit</b><p>Grant et al. (Anhang F.1) messen, wie gut sich das Ziel aus Aktivierungen klassifizieren lässt: im Sprachteil von 56,4 % (Schicht 0) auf 76,4 % (Schicht 13), im Aktionsexperten flach um 64 %. Das ist eine Kurve über Schichten.</p><p>Eine Kurve über Trainingsschritte, also wann der Sprachteil das Ziel kodieren lernt, gibt es in keinem der vier Papiere.</p></div>
+        <div class="note robot"><b class="h">Patchscope für Aktions-Features: eine Idee</b><p>Jin et al. beschriften Ereignis-Cluster mit einem VLM (Prompt mit festen Phasen: pre_grasp, contact, detach …) und nennen als Grenze, dass die Bedeutung einzelner SAE-Features unklar bleibt.</p><p>Eigene Einordnung: Ein Patchscope könnte eine Experten-Aktivierung in den Sprachteil der VLA einsetzen („Der Roboter wird jetzt …“). Ob der Sprachteil fremde Zustände des Experten lesen kann, ist offen; bei <span class="m">π0.5</span> sind beide Ströme getrennt, bei OpenVLA ist es ein Strom.</p></div>
+        <div class="note robot"><b class="h">Der Beleg bleibt der Rollout</b><p>Jin et al.: Die Erfolgsrate reagiert auf die Eingriffsstärke <span class="m">α</span> wie ein Schalter, nicht wie ein Regler, und sagt nichts darüber, wie sich die Bewegung ändert.</p><p>Für Trainingsdynamik heißt das: Ein Checkpoint, der „fast“ grokkt, ist mit Erfolgsraten nicht von einem zu unterscheiden, der nichts gelernt hat. Feinere Maße (Hubhöhe, Anfahrdistanz) sind nötig.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zum Validierungskurs</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Der Validierungskurs prüft eine fertige Policy. Entwicklungs-Interpretierbarkeit verschiebt die Prüfung nach vorn: Zeigt ein Fortschrittsmaß, dass eine Policy gerade ein koordinatengebundenes Programm aufbaut, kann man die Feinabstimmung ändern, bevor man Rollouts am echten Roboter braucht.</p>
+        <p>Das wäre ein Sicherheitsnachweis aus dem Training heraus, zusätzlich zur Falsifikation von außen.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Zusatz für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Fortschrittsmaß für Zerbrechlichkeit</b><p>Grant et al. messen die Koordinatenbindung nur am Ende. Idee: Alle 500 Schritte der Feinabstimmung einen Checkpoint ziehen und die Override-Rate beim Einspritzen sowie ein Probe „Objektposition gegen gespeicherte Koordinate“ messen.</p><p>Entsteht die Bindung plötzlich wie ein Induction Head oder von Anfang an? Das Maß wäre ein Frühwarner im Training.</p></div>
+    <div class="note idea"><b class="h">Weight Decay und Datenvielfalt als Anreiz zur zweiten Lösung</b><p>Im Grokking-Bild gewinnt der Algorithmus, wenn Auswendiglernen teurer wird. Für Policies: Macht Datenvielfalt (Objekte an vielen Orten) das Koordinatenprogramm teuer genug, dass ein objektrelatives Programm entsteht, und sieht man den Umschlag an einem Fortschrittsmaß? Anhang N (Datenmenge ändert nichts) ist die Nullhypothese.</p></div>
+    <div class="note idea"><b class="h">Patchscope für den Aktionsexperten</b><p>Experten-Aktivierungen von <span class="m">π0.5</span> in den Sprachteil einsetzen und beschreiben lassen, mit zufälligen Zuständen als Kontrolle und Jin et al.<span class="m">s</span> Ereignis-Labels als Wahrheit. Gelingt das, hat man Benennen ohne Rollouts; misslingt es, weiß man, dass die zwei Ströme keine gemeinsame Sprache haben.</p></div>
+    <div class="note idea"><b class="h">Ein Prüfstand mit bekannter Dynamik</b><p>Die Übersichtsarbeit fordert Prüfstände mit bekanntem Mechanismus. Für Trainingsdynamik: eine kleine Policy auf einer Aufgabe, bei der man den Wechsel von Koordinate zu Objekt gezielt erzwingen kann (etwa durch späte Verschiebung der Objekte). Daran lassen sich Fortschrittsmaße eichen, bevor man sie an <span class="m">π0.5</span> anlegt.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Grokking nachbauen und ein Fortschrittsmaß messen (90 Minuten, TransformerLens)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue Nandas Modell nach und miss, was von außen unsichtbar ist:</p>
+        <ul>
+          <li><b>Modell:</b> <span class="m">p = 113</span>, Eingabe <span class="m">a</span>, <span class="m">b</span>, =, eine Schicht, vier Köpfe, Breite 128, 512 Neuronen, ReLU, kein LayerNorm, keine Biases.</li>
+          <li><b>Training:</b> AdamW mit Lernrate 10⁻³, Weight Decay 1, 30 % Trainingsdaten, volle Batches, 25.000 Epochen, Logits vor dem <span class="m">log</span>-softmax nach float64. Trainings- und Testverlust logarithmisch zeichnen.</li>
+          <li><b>Analyse:</b> Fourier-Transformation der Embedding-Matrix über die Zahlenachse; welche Frequenzen ragen heraus? Dann den eingeschränkten Verlust je Checkpoint messen.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <p><code>HookedTransformerConfig(n_layers=1, n_heads=4, d_model=128, d_head=32, d_mlp=512, act_fn="relu", normalization_type=None)</code>. Checkpoints alle 100 Epochen speichern.</p>
+          <p>Für die Fourier-Basis eine Matrix aus <span class="m">cos(2πk·x/113)</span> und <span class="m">sin(2πk·x/113)</span> bauen und die Embeddings darauf projizieren; die Norm pro Frequenz zeigt die Schlüsselfrequenzen.</p>
+          <p>Eingeschränkter Verlust: Logits durch die Projektion auf diese Frequenzen ersetzen und den Verlust auf den Trainingsdaten je Checkpoint messen. Erwartung: Die Kurve fällt lange vor dem Testsprung.</p>
+        </div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Ein Patchscope mit nnsight (45 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>GPT-2 Small. Quellprompt „The Eiffel Tower is in“, Residualstrom an der letzten Position für jede Schicht ℓ. Zielprompt „cat is cat; 135 is 135; hello is hello; ? is“; setze den Zustand an der Position von „?“ in Schicht 1 ein und lass fünf Token erzeugen.</p>
+        <p>Wiederhole für alle zwölf Schichten, dann mit dem Zielprompt „? is <span class="m">a</span>“. Ab welcher Schicht beschreibt das Modell den Turm statt das Wort „in“? Vergleiche mit dem Logit Lens derselben Schichten.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <p>Mit nnsight: erster <code>trace</code> auf dem Quellprompt, <code>model.transformer.h[l].output[0][0, -1].save()</code>; zweiter <code>trace</code> auf dem Zielprompt, dort <code>model.transformer.h[1].output[0][0, pos] = h</code>, dann <code>generate</code>.</p>
+          <p>Kontrolle: einen zufälligen Vektor gleicher Norm einsetzen; liefert das Modell trotzdem Paris, taugt der Prompt nicht.</p>
+          <p>Erwartung: frühe Schichten geben „in“ zurück, mittlere „<span class="m">a</span> tower“ oder „France“, späte das nächste Token; der Logit Lens ist in frühen Schichten unbrauchbar.</p>
+        </div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Trainingsdynamik einer Policy entwerfen (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Dein Humanoid wird auf 500 Demonstrationen „Kiste auf den Wagen“ feinabgestimmt. Entwirf ein Experiment, das klärt, <b>wann</b> während der Feinabstimmung die Koordinatenbindung (Grant et al.) entsteht.</p>
+        <p>Zu klären: Welche Checkpoints, welches Fortschrittsmaß aus dem Inneren, welche Außenmessung, wie viele Rollouts, und welche Kontrolle trennt „Bindung entsteht“ von „Policy kann noch nichts“?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <ul>
+            <li><b>Checkpoints</b> logarithmisch (100, 300, 1.000, 3.000, 6.000 Schritte), weil Phasenübergänge auf der Log-Achse sichtbar sind.</li>
+            <li><b>Innen:</b> ein lineares Probe im letzten Drittel des Backbones auf „Wagenposition aus dem Bild“ gegen „Trainingskoordinate“; Override-Rate beim Einspritzen eines fremden Rollouts (Grant et al., 54 Läufe je Bedingung).</li>
+            <li><b>Außen:</b> Erfolgsrate bei verschobenem Wagen, 20 Läufe je Checkpoint.</li>
+            <li><b>Kontrolle:</b> Die Erfolgsrate bei unverschobenem Wagen muss schon hoch sein, sonst misst du Unfähigkeit, nicht Bindung.</li>
+            <li><b>Erwartung</b> aus Anhang N: Bindung früh und unabhängig von der Datenmenge; eine Rampe statt eines Sprungs wäre selbst ein Befund.</li>
+          </ul>
+        </div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Grokking, die verspätete Generalisierung</td><td>grokking, delayed generalisation</td><td>Testleistung springt lange nach dem Überanpassen auf die Trainingsdaten</td></tr>
+        <tr><td>die Gewichtsabnahme</td><td>weight decay</td><td>Regularisierer, der große Gewichte bestraft; Anreiz zur Einfachheit</td></tr>
+        <tr><td>die Schaltkreisbildung</td><td>circuit formation</td><td>zweite Grokking-Phase: der allgemeine Schaltkreis wächst, außen passiert nichts</td></tr>
+        <tr><td>das Aufräumen</td><td>cleanup</td><td>dritte Phase: Weight Decay baut die Nachschlagetabelle ab, der Test springt</td></tr>
+        <tr><td>die Schlüsselfrequenz</td><td>key frequency</td><td>eine der wenigen Fourier-Frequenzen, in denen das Modell die Addition rechnet</td></tr>
+        <tr><td>der ausgeschlossene Verlust</td><td>excluded loss</td><td>Verlust ohne die Schlüsselfrequenzen; wird während der Schaltkreisbildung schlechter</td></tr>
+        <tr><td>der eingeschränkte Verlust</td><td>restricted loss</td><td>Verlust nur mit den Schlüsselfrequenzen; wird vor dem Sprung gut</td></tr>
+        <tr><td>das Fortschrittsmaß</td><td>progress measure</td><td>innere Messgröße, die den Fortschritt vor dem sichtbaren Sprung zeigt</td></tr>
+        <tr><td>der Phasenübergang</td><td>phase transition</td><td>enges Zeitfenster, in dem ein makroskopisches Maß springt und ein Schaltkreis entsteht</td></tr>
+        <tr><td>die Entwicklungs-Interpretierbarkeit</td><td>developmental interpretability</td><td>Lernen über die Zeit untersuchen; Entstehung statt Endzustand</td></tr>
+        <tr><td>der Lernkoeffizient</td><td>local learning coefficient (SLT)</td><td>Komplexitätsmaß aus der Singular Learning Theory, markiert Entwicklungsstufen</td></tr>
+        <tr><td>der Patchscope</td><td>patchscope</td><td>Aktivierung in einen fragenden Prompt einsetzen, das Modell erklärt sie in Text</td></tr>
+        <tr><td>der Identitäts-Prompt</td><td>identity prompt</td><td>Zielprompt, der den eingesetzten Zustand nur wiederholen soll</td></tr>
+        <tr><td>der Future Lens</td><td>future lens</td><td>Zustand in ein Modell mit festem gelerntem Prompt patchen, um Folgetoken zu lesen</td></tr>
+        <tr><td>die Verlustspitze</td><td>loss spike, slingshot</td><td>plötzlicher Anstieg des Verlusts, zum Teil vom Float32-Unterlauf</td></tr>
+        <tr><td>die pragmatische Inferenz</td><td>pragmatic inference, RSA</td><td>Zuhörer schließt zurück, warum der Sprecher genau das gesagt hat</td></tr>
+        <tr><td>der Prüfstand</td><td>testbed</td><td>Modell mit bekanntem Mechanismus, an dem man Methoden bewertet</td></tr>
+        <tr><td>die Universalität</td><td>universality</td><td>verschiedene Modelle lernen ähnliche Features und Schaltkreise; nur schwach belegt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Zusatz als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-12.html">← Kapitel 12 · Roboter-Policies von innen</a>
+    <a href="index.html#h-path">Zur Übersicht →</a>
+  </nav>
+
+  <footer>Quellen: Nanda &amp; Smith, Grokking-Walkthrough Teil 1 (Transkript vollständig gelesen) · Bau, CS 7180 Woche 9 (Folien) · Icard &amp; Geiger, CS 221M Extras (nur Titel) · Bereska &amp; Gavves 2024, Abschnitte 5.2, 7, 8 · Nanda 2025 · Power et al. 2022 · Nanda et al. 2023 · Varma et al. 2023 · Olsson et al. 2022 · Pal et al. 2023 · Ghandeharioun et al. 2024 · Schut et al. 2023 · Todd et al. 2024 · Häon et al. 2025 · Grant et al. 2026 · Jin et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege trainiert das mod-113-Modell mit 30 % der Daten. Nach 4.000 Epochen: Training 100 %, Test 1 %. Er sagt: „Überangepasst, abbrechen.“ Was folgt aus Nandas Befund?', opts: ['Abbrechen; ein Modell, das überangepasst ist, generalisiert nie mehr', 'Weitertrainieren: Mit Weight Decay kann der allgemeine Schaltkreis noch wachsen', 'Lernrate verzehnfachen, damit die Testgenauigkeit sofort nachzieht', 'Mehr Schichten einbauen, weil ein einschichtiges Modell nicht generalisieren kann'], a: 1, why: 'Bei 0,3 kommt der Umschlag nach rund 10.000 Epochen, und in der Plateauphase wächst der allgemeine Schaltkreis schon. Das Denkmuster: Außen flach heißt nicht innen still; ein Fortschrittsmaß aus dem Inneren entscheidet, ob man abbricht.' },
+  { q: 'Du filterst in Nandas Modell die Schlüsselfrequenzen aus den Logits: Der Verlust wird schlechter. Dann filterst du alle anderen Frequenzen: Der Verlust wird besser. Was folgt?', opts: ['Das Modell ist kaputt, weil Entfernen von Gewichten den Verlust nie verbessern darf', 'Die Fourier-Basis ist ein Artefakt der Analyse; das Modell rechnet in einer anderen Basis', 'Weight Decay hat die übrigen Frequenzen schon auf null gesetzt, das Filtern ändert nichts', 'Die Schlüsselfrequenzen tragen den Algorithmus, der Rest ist Rauschen vom Auswendiglernen'], a: 3, why: 'Genau so definieren Nanda et al. den ausgeschlossenen und den eingeschränkten Verlust. Dass Entfernen verbessert, zeigt: Der Rest stört nur noch. Das Denkmuster: abschalten, Differenz messen, sortieren, hier in der Fourier-Basis statt in Neuronen.' },
+  { q: 'Bei Datenanteil 0,7 steigen Trainings- und Testgenauigkeit fast gleichzeitig. Ein Kollege: „Damit ist Grokking widerlegt.“ Was folgt?', opts: ['Grokking braucht den Bereich, in dem Auswendiglernen nur wenig teurer ist als der Algorithmus', 'Grokking tritt nur bei Datenanteilen unter 0,1 auf, der Versuch war falsch eingestellt', 'Das Modell hat die Testdaten gesehen; bei 0,7 überlappen Trainings- und Testmenge', 'Bei 0,7 greift Weight Decay nicht mehr, weil die Gewichte dann zu klein sind, um zu zerfallen'], a: 0, why: 'Nanda: Mit mehr Daten wird Auswendiglernen so viel teurer, dass das Modell sofort generalisiert; bei 0,7 würde er es nicht mehr Grokking nennen. Das Denkmuster: Ein Phänomen hat einen Gültigkeitsbereich; außerhalb davon ist sein Fehlen keine Widerlegung.' },
+  { q: 'Ein Patchscope liest aus Schicht 2 „ein Wort“, aus Schicht 7 „ein Eisenturm in Paris“. Ein Kollege: „Schicht 2 weiß nichts über den Eiffelturm.“ Was ist das Problem?', opts: ['Das Zielmodell ist zu schwach; mit einem größeren Zielmodell liest man aus Schicht 2 dasselbe wie aus 7', 'Schicht 2 und 7 speichern dieselbe Information, nur der Zufall der Textgenerierung unterscheidet sie', 'Frühe Schichten tragen vor allem die Token-Identität; die Entität ist noch nicht aufgebaut oder nicht lesbar', 'Der Beschreibungs-Prompt ist falsch; nur der Identitäts-Prompt darf an frühen Schichten verwendet werden'], a: 2, why: 'Patchscopes zeigen, was dekodierbar ist. Frühe Schichten tragen vor allem die Token-Identität; ob Entitäts-Wissen fehlt oder nur dieser Prompt es nicht liest, trennt der Versuch nicht. Das Denkmuster: Nichts gelesen ist kein Beleg für nichts vorhanden.' },
+  { q: 'Ein Patchscope schreibt aus einer Aktivierung flüssig „Jeff Bezos ist Gründer von Amazon“. Ein Kollege folgert: „Also benutzt das Modell diese Information bei seiner Vorhersage.“ Was folgt?', opts: ['Ja, Textausgabe des Modells ist der direkteste Beleg für Verwendung', 'Nein; lesbar heißt nicht benutzt, Verwendung belegt erst ein Eingriff im Vorhersagepfad', 'Nein; Patchscopes funktionieren nur an der letzten Schicht, davor ist die Ausgabe erfunden', 'Ja, sofern das Zielmodell dasselbe Modell ist wie die Quelle'], a: 1, why: 'Patchscopes sind eine beobachtende Methode mit Patching-Technik: Sie zeigen, was ein Zielmodell aus dem Zustand liest. Ob der Vorhersagepfad die Information nutzt, zeigt nur Ablation oder Patching im Originalkontext. Das Denkmuster aus Kapitel 1: beobachten belegt Korrelation.' },
+  { q: 'Beim Vortraining zeigt der In-Context-Learning-Score des einschichtigen Modells keinen Sprung, der des zweischichtigen einen scharfen Abfall. Ein Kollege sagt: „Das ist Grokking.“ Was stimmt?', opts: ['Ein Phasenübergang wie Grokking: Induction Heads brauchen zwei Schichten und entstehen plötzlich', 'Kein Zusammenhang: Grokking gibt es nur bei algorithmischen Aufgaben, nicht bei Sprache', 'Das einschichtige Modell hat die Phase schon vor dem ersten Messpunkt durchlaufen', 'Das zweischichtige Modell wurde mit mehr Weight Decay trainiert, das erklärt den Sprung allein'], a: 0, why: 'Olsson et al. 2022: Der Sprung fällt mit der Entstehung von Induction Heads zusammen, die zwei Köpfe in zwei Schichten brauchen. Verwandt mit Grokking (Schaltkreis entsteht, Maß springt), aber ohne Wettbewerb mit einer Memorisierung. Das Denkmuster: gleiche Form, anderer Mechanismus.' },
+  { q: 'Grant et al. stimmen π0.5 mit 10 % der Daten (168 Episoden) fein: Override beim Einspritzen bleibt 54 von 54. Ein Kollege: „Koordinatenbindung kommt von zu wenig Daten; mehr Daten lösen das.“ Was folgt?', opts: ['Richtig, ab 10.000 Episoden verschwindet die Bindung laut Grant et al. vollständig', 'Die Bindung ist ein Messfehler, weil 54 Rollouts pro Bedingung zu wenige sind', 'Die Bindung kommt vom Simulator; am echten Roboter tritt sie nicht auf', 'Daten allein erklären es nicht: über eine Zehnerpotenz bleibt sie bei 54 von 54'], a: 3, why: 'Anhang N: 10 %, 30 % und 100 % der Daten geben dieselbe Override-Rate bei gleicher Erfolgsrate. Die Menge gleichartiger Daten macht das Koordinatenprogramm nicht teurer. Das Denkmuster aus dem Grokking: Erst ein Anreiz, der die alte Lösung verteuert, erzwingt die neue.' },
+  { q: 'Nach der Feinabstimmung sind die Schichten 1 bis 15 von OpenVLA mit Kosinus-Ähnlichkeit über 0,999 unverändert, Schicht 31 liegt bei 0,92. Wo suchst du das koordinatengebundene Motorprogramm zuerst?', opts: ['In den frühen Schichten, weil dort die Bildverarbeitung sitzt', 'Gleichmäßig überall, weil Feinabstimmung alle Schichten gleich stark verändert', 'Im letzten Drittel, wo die Feinabstimmung die Repräsentation am stärksten umbaut', 'In der Eingabeeinbettung, deren Ähnlichkeit mit 0,97 am niedrigsten liegt'], a: 2, why: 'Grant et al., Anhang F.4: Die Feinabstimmung formt das letzte Drittel des Backbones um, und dort sitzen die Programme aus Abschnitt 4.3. Das Denkmuster der Entwicklungs-Interpretierbarkeit: Vergleiche Vorher und Nachher, und suche, wo sich etwas bewegt hat.' },
+  { q: 'Ein Kollege will SAE-Features einer VLA mit einem Patchscope benennen: die Aktivierung in den Sprachteil einsetzen, Prompt „Der Roboter wird jetzt …“. Was folgt aus Häon et al. und Jin et al.?', opts: ['Unmöglich: Eine VLA hat kein Sprachmodell mehr, sobald sie Aktionen ausgibt', 'Denkbar im Sprachteil, der lesbar bleibt; Aktionsexperten-Features brauchen trotzdem Rollouts', 'Überflüssig: Der Logit Lens benennt Features von VLAs bereits ohne Zielprompt', 'Nur mit einem zweiten, größeren Sprachmodell, das die Aktionen in Sätze übersetzt und benennt'], a: 1, why: 'Häon et al.: Unter 25 % der FFN-Neuronen sind umverdrahtet, der Sprachteil bleibt lesbar. Jin et al.: Der Logit Lens überträgt nicht auf den Aktionsraum, und ein Eingriff muss im Rollout geprüft werden. Das Denkmuster: Werkzeug und Ausgabe-Raum müssen zusammenpassen.' },
+  { q: 'Zwei Teams erklären denselben Befund, eines über Neuronen, eines über SAE-Features; die Erklärungen widersprechen sich. Wer hat recht?', opts: ['Das Neuronen-Team, weil Neuronen die Bauteile des Netzes sind und SAEs nur Proxys', 'Das SAE-Team, weil Features per Definition die richtigen Einheiten sind', 'Beide, weil zwei Erklärungen desselben Netzes nie widersprüchlich sein können', 'Ohne Standard unentscheidbar; der Ausweg sind Prüfstände mit bekanntem Mechanismus'], a: 3, why: 'Die Übersichtsarbeit nennt fehlende Metriken und Benchmarks das zentrale Problem und schlägt Prüfstände mit bekanntem Mechanismus vor (Tracr, implantierte Trojaner). Das Denkmuster: Eine Methode bewertet man dort, wo man die Wahrheit kennt.' },
+  { q: 'Was wäre, wenn man beim Grokking-Modell den Weight Decay auf null setzte?', opts: ['Der Anreiz zur Einfachheit fiele weg; das Auswendiglernen bliebe stehen', 'Der Umschlag käme früher, weil nichts mehr die Gewichte bremst', 'Nichts änderte sich, weil Grokking von der Datenmenge allein abhängt', 'Das Modell könnte gar nicht mehr auswendig lernen'], a: 0, why: 'Nanda: Weight Decay ist der Anreiz, einfacher zu werden; kleiner Weight Decay grokkt noch, nur viel später. Ohne ihn gibt es keinen Grund, die fertige Nachschlagetabelle aufzugeben. Das Denkmuster: Welcher Term der Verlustfunktion bezahlt die zweite Lösung?' },
+  { q: 'Was wäre, wenn der allgemeine Schaltkreis nicht leise während des Plateaus, sondern erst im Moment des Umschlags entstünde?', opts: ['Nichts; Fortschrittsmaße messen ohnehin nur die Trainingsgenauigkeit', 'Grokking wäre dann unmöglich, weil ein Schaltkreis nicht plötzlich entstehen kann', 'Fortschrittsmaße blieben vorher flach; die Zufallssuche wäre wieder plausibel', 'Weight Decay würde dann überflüssig, weil der Umschlag ohnehin spontan geschähe'], a: 2, why: 'Der eingeschränkte Verlust fällt im echten Modell lange vor dem Sprung; das widerlegt die Hypothese vom Zufallsspaziergang. Bliebe er flach, wäre sie wieder offen. Das Denkmuster: Ein Fortschrittsmaß ist eine Vorhersage, die man widerlegen kann.' },
+  { q: 'Was wäre, wenn Patchscopes nur mit demselben Modell als Ziel funktionierten?', opts: ['Nichts, weil Patchscopes ohnehin nur innerhalb eines Modells definiert sind', 'Ein stärkeres Modell könnte dann nicht die Zustände eines schwächeren erklären', 'Der Logit Lens wäre dann ebenfalls unbrauchbar, da er dieselbe Abbildung nutzt', 'Dann könnte man keine frühen Schichten mehr untersuchen'], a: 1, why: 'Ghandeharioun et al. erlauben ein anderes Zielmodell mit einer gelernten Abbildung f; damit kann ein größeres Modell die Zustände eines kleineren in Worte fassen. Das Denkmuster: Die vier freien Stellen des Rezepts (f, Prompt, Schicht, Modell) sind je ein Hebel.' },
+  { q: 'Was wäre, wenn eine Roboter-Policy ihre Motorprogramme an das sichtbare Objekt statt an Koordinaten bände?', opts: ['Nichts änderte sich; Grant et al. zeigen, dass Einspritzen immer die Quellbahn erzwingt', 'Die Policy könnte keine Aufgaben mehr unterscheiden, weil Koordinaten die Aufgabe kodieren', 'Der Aktionsexperte würde unter jedem Eingriff zusammenbrechen', 'Die eingespritzte Bahn liefe zum sichtbaren Objekt; 10 cm Verschiebung schadeten nicht mehr'], a: 3, why: 'Grant et al. sehen die Zerbrechlichkeit (Greifen an der alten Stelle in 50 von 50 Läufen) als Folge der Koordinatenbindung. Objektrelative Programme würden die Verschiebung mitmachen. Das Denkmuster: Der Mechanismus sagt voraus, welche Störung schadet.' },
+  { q: 'Was wäre, wenn das Feld eine feste, geprüfte Definition von „Feature“ hätte?', opts: ['Superposition wäre damit erklärt und SAEs überflüssig', 'Jedes Neuron entspräche dann genau einem Feature', 'Erklärungen verschiedener Teams würden vergleichbar und messbar', 'Alle Modelle hätten dieselben Features, Universalität wäre bewiesen'], a: 2, why: 'Die Übersichtsarbeit nennt die Feature-Definition die erste offene Frage, weil ohne sie Erklärungen nicht vergleichbar sind und Benchmarks nichts zählen können. Das Denkmuster: Standards beginnen bei den Einheiten.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="zusatz.js"></script>
+</body>
+</html>

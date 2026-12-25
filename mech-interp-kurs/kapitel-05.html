@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 5 · Superposition und Sparse Autoencoder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="05">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-04.html">← Kapitel 4 · Probes und lineare Richtungen</a>
+    <span><span class="eyebrow">Kapitel 5 von 12</span> · <a href="kapitel-06.html">Kapitel 6 · Steuern: Interventionen auf Aktivierungen →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Repräsentationen</span>
+    <h1>Superposition und Sparse Autoencoder</h1>
+    <p class="lead">Ein Netz hat mehr Dinge zu merken, als es Neuronen hat. Es packt sie als fast orthogonale Richtungen übereinander (Superposition), und deshalb antwortet ein einzelnes Neuron auf Katzen, Autofronten und arabische Schrift zugleich. Dieses Kapitel zeigt, wann ein Modell das tut, welche Formen dabei entstehen und wie ein Sparse Autoencoder die Überlagerung wieder auseinandernimmt, samt den Fallen dieses Werkzeugs.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Superposition</b> heißt: ein Modell stellt <span class="m">n</span> Features in <span class="m">m &lt; n</span> Dimensionen dar, als Richtungen, die sich nur fast nicht überlappen. Das lohnt sich, weil hochdimensionale Räume exponentiell viele fast orthogonale Richtungen haben und Features selten gleichzeitig aktiv sind.</span></li>
+      <li><span class="n">2</span><span><b>Zwei Regler entscheiden</b> (Elhage et al. 2022): Dünnbesetztheit bestimmt, <i>wie viel</i> überlagert wird, Wichtigkeit, <i>welche</i> Features einen eigenen Platz bekommen. Der Übergang ist ein Phasenwechsel, kein sanftes Gleiten.</span></li>
+      <li><span class="n">3</span><span><b>Die Geometrie ist regelmäßig:</b> Gegensatzpaare, Dreiecke, Fünfecke, Tetraeder. Jedes Feature bekommt eine „Dimensionalität“ zwischen 0 und 1, und die Werte 1, ½, ⅖ sind klebrig.</span></li>
+      <li><span class="n">4</span><span><b>Polysemantische Neuronen</b> sind die Folge, sobald ein Neuron selbst (durch seine ReLU) eine bevorzugte Basis hat: in dünn besetzten Daten teilen sich zwei Features ein Neuron, weil der Fehler selten eintritt.</span></li>
+      <li><span class="n">5</span><span><b>Sparse Autoencoder</b> <span class="en">(SAEs)</span> lernen ein überzähliges Wörterbuch aus Richtungen, in dem jede Aktivierung als dünn besetzte Summe dasteht (Bricken et al. 2023). Sie finden monosemantische Features, aber sie spalten, absorbieren und hängen von Größe und Zufallsstart ab.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Drei Kästen: links fünf Feature-Pfeile in einem zweidimensionalen Raum, in der Mitte ein Neuron, das auf drei verschiedene Dinge anspricht, rechts ein Sparse Autoencoder, der die Aktivierung in fünf Features auseinanderzieht, von denen zwei aktiv sind">
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2563eb"/></marker></defs>
+        <!-- left: 5 features in 2 dims -->
+        <rect x="10" y="12" width="230" height="226" rx="10" class="s-box"/>
+        <text x="125" y="34" text-anchor="middle" class="t-b">5 Features, 2 Neuronen</text>
+        <line x1="40" y1="140" x2="210" y2="140" class="axis"/><line x1="125" y1="60" x2="125" y2="222" class="axis"/>
+        <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#a2)">
+          <line x1="125" y1="140" x2="125" y2="78"/><line x1="125" y1="140" x2="66" y2="121"/><line x1="125" y1="140" x2="89" y2="190"/><line x1="125" y1="140" x2="161" y2="190"/><line x1="125" y1="140" x2="184" y2="121"/>
+        </g>
+        <text x="125" y="70" text-anchor="middle" class="t-sm">Katze</text><text x="52" y="116" text-anchor="middle" class="t-sm">Auto</text><text x="80" y="206" text-anchor="middle" class="t-sm">Hund</text><text x="170" y="206" text-anchor="middle" class="t-sm">Arabisch</text><text x="200" y="116" text-anchor="middle" class="t-sm">DNA</text>
+        <text x="125" y="230" text-anchor="middle" class="t-sm">72° Abstand, fast orthogonal</text>
+        <!-- middle: polysemantic neuron -->
+        <rect x="265" y="12" width="230" height="226" rx="10" class="s-box"/>
+        <text x="380" y="34" text-anchor="middle" class="t-b">Ein Neuron, drei Bedeutungen</text>
+        <circle cx="420" cy="130" r="26" class="s-acc"/>
+        <text x="420" y="135" text-anchor="middle" class="t-sm">Neuron</text>
+        <g class="s-line" marker-end="url(#a1)">
+          <line x1="362" y1="80" x2="396" y2="116"/><line x1="362" y1="130" x2="392" y2="130"/><line x1="362" y1="180" x2="396" y2="144"/>
+        </g>
+        <text x="276" y="84" class="t-sm">Katzengesicht</text><text x="276" y="134" class="t-sm">Autofront</text><text x="276" y="180" class="t-sm">Katzenbein</text>
+        <line x1="448" y1="130" x2="484" y2="130" class="s-line" marker-end="url(#a1)"/>
+        <text x="380" y="208" text-anchor="middle" class="t-sm">feuert auf alles drei</text>
+        <text x="380" y="226" text-anchor="middle" class="t-sm">(Olah et al. 2020, InceptionV1)</text>
+        <!-- right: SAE -->
+        <rect x="520" y="12" width="230" height="226" rx="10" class="s-box"/>
+        <text x="635" y="34" text-anchor="middle" class="t-b">SAE zieht auseinander</text>
+        <rect x="540" y="90" width="34" height="90" rx="6" class="s-box"/>
+        <text x="557" y="140" text-anchor="middle" class="t-sm">x</text>
+        <text x="557" y="200" text-anchor="middle" class="t-sm">dicht</text>
+        <line x1="578" y1="135" x2="628" y2="135" class="s-line" marker-end="url(#a1)"/>
+        <text x="603" y="126" text-anchor="middle" class="t-sm">Enc.</text>
+        <g>
+          <rect x="636" y="60" width="30" height="22" rx="4" class="s-box"/><rect x="636" y="88" width="30" height="22" rx="4" fill="#2563eb" opacity="0.85"/><rect x="636" y="116" width="30" height="22" rx="4" class="s-box"/><rect x="636" y="144" width="30" height="22" rx="4" fill="#2563eb" opacity="0.85"/><rect x="636" y="172" width="30" height="22" rx="4" class="s-box"/>
+        </g>
+        <text x="651" y="212" text-anchor="middle" class="t-sm">f: dünn besetzt</text>
+        <line x1="672" y1="135" x2="712" y2="135" class="s-line" marker-end="url(#a1)"/>
+        <text x="692" y="126" text-anchor="middle" class="t-sm">Dec.</text>
+        <rect x="716" y="90" width="24" height="90" rx="6" class="s-box"/>
+        <text x="728" y="140" text-anchor="middle" class="t-sm">x̂</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels. Links der Grund: fünf Richtungen passen in zwei Dimensionen, wenn selten zwei zugleich aktiv sind. In der Mitte die Folge: ein Neuron mit mehreren Bedeutungen. Rechts das Werkzeug: ein Sparse Autoencoder schreibt die dichte Aktivierung <span class="m">x</span> als Summe weniger Wörterbuch-Features und baut sie als <span class="m">x̂</span> wieder zusammen.</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Erklärvideo „Mechanistic Interpretability“ (YouTube, 68 min; in den Kursquellen als „Science of Neural Networks“ geführt). Die Minuten 9 bis 51 bauen Superposition und polysemantische Neuronen entlang von „Toy Models of Superposition“ auf; ab Minute 54 folgt eine Vorschau auf Sparse Autoencoder.</p>
+    <p><a href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="ZCxQ_IhMHPY"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">20 Zeitmarken zu den Teilen, die dieses Kapitel betreffen. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=579s" data-v="ZCxQ_IhMHPY" data-t="579"><span class="t">9:39</span></a><span><b>Die Hoffnung: ein Neuron, ein Konzept.</b> Wäre jedes Neuron monosemantisch, könnte man ein Netz Neuron für Neuron lesen. Die nächsten Minuten zeigen, warum das nur manchmal stimmt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=626s" data-v="ZCxQ_IhMHPY" data-t="626"><span class="t">10:26</span></a><span><b>Das Kurven-Neuron.</b> Olahs Team fand in InceptionV1 Neuronen, die auf Kurven einer bestimmten Richtung reagieren, und konnte ein solches Neuron sogar von Hand aus Gewichten nachbauen. Das Musterbeispiel für ein monosemantisches Neuron.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=703s" data-v="ZCxQ_IhMHPY" data-t="703"><span class="t">11:43</span></a><span><b>Katzengesichter, Autofronten, Katzenbeine.</b> Ein anderes Neuron feuert auf drei unverwandte Dinge: polysemantisch. Die Frage des Kapitels ist, warum ein Netz das überhaupt tut.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=778s" data-v="ZCxQ_IhMHPY" data-t="778"><span class="t">12:58</span></a><span><b>Konzepte als Richtungen.</b> Nicht das Neuron, sondern eine Richtung im Aktivierungsraum trägt das Konzept. Ein Neuron ist nur eine besondere Richtung, die Achse.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=902s" data-v="ZCxQ_IhMHPY" data-t="902"><span class="t">15:02</span></a><span><b>Zwei Features in einer Zahl.</b> Das kleinste Spielzeug: zwei Merkmale, ein Neuron. Eines bekommt +1, das andere −1 (Gegensatzpaar). Solange nur eines aktiv ist, lässt sich der Wert verlustfrei zurücklesen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=1024s" data-v="ZCxQ_IhMHPY" data-t="1024"><span class="t">17:04</span></a><span><b>Linear gegen ReLU.</b> Ein lineares Auslesen gibt für beide Merkmale 0,4 und 0,4 zurück, das ReLU-Auslesen 0,81 und 0. Erst die Nichtlinearität macht die Überlagerung rückgängig.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=1195s" data-v="ZCxQ_IhMHPY" data-t="1195"><span class="t">19:55</span></a><span><b>Knick in der Verlustkurve.</b> Beim Training springt die Lösung von „ein Merkmal verwerfen“ zu „beide als Gegensatzpaar“. Der Knick ist der Phasenwechsel aus Elhage et al. 2022.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=1277s" data-v="ZCxQ_IhMHPY" data-t="1277"><span class="t">21:17</span></a><span><b>Fünf Merkmale, zwei Neuronen.</b> Das Beispiel, das Labor 1 nachbaut: die Richtungen ordnen sich zum regelmäßigen Fünfeck mit 72° Abstand; die Verlustkurve zeigt erst ein Plateau, dann den Absturz.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=1657s" data-v="ZCxQ_IhMHPY" data-t="1657"><span class="t">27:37</span></a><span><b>Interferenz hat ein Vorzeichen.</b> Zwei Richtungen mit 144° Winkel stören sich negativ, mit 72° positiv. Negative Störung ist harmlos: die ReLU schneidet sie ab.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=1811s" data-v="ZCxQ_IhMHPY" data-t="1811"><span class="t">30:11</span></a><span><b>Der negative Bias.</b> Eine Schwelle von etwa −0,25 unterdrückt kleine positive Störungen; dafür werden die Pfeile länger, um das eigene Signal auszugleichen. Genau so erklärt das Paper die Bias-Terme.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2065s" data-v="ZCxQ_IhMHPY" data-t="2065"><span class="t">34:25</span></a><span><b>Hohe Dimensionen.</b> In 1024 Dimensionen werden 100.000 zufällige Richtungen gezogen: fast alle Paare sind nahezu orthogonal. Deshalb skaliert Superposition in echten Modellen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2155s" data-v="ZCxQ_IhMHPY" data-t="2155"><span class="t">35:55</span></a><span><b>Dünnbesetztheit in echten Daten.</b> Die meisten Merkmale (eine Sprache, ein Thema, ein Fachwort) sind in einem gegebenen Satz nicht aktiv. Das ist die Voraussetzung, die Superposition erst bezahlbar macht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2276s" data-v="ZCxQ_IhMHPY" data-t="2276"><span class="t">37:56</span></a><span><b>Wichtigkeit ordnet.</b> Fällt die Wichtigkeit flach (1 bis 0,52), bleibt das Fünfeck. Fällt sie steil (1; 0,5; 0,25; … 0,06), kippt die Lösung zu zwei Gegensatzpaaren, das unwichtigste Merkmal wird verworfen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2386s" data-v="ZCxQ_IhMHPY" data-t="2386"><span class="t">39:46</span></a><span><b>Die Dünnbesetztheit durchfahren.</b> Bei 5 %, 20 % und 100 % aktiven Merkmalen entstehen verschiedene Anordnungen. Das Fazit: Dünnbesetztheit entscheidet, wie viel überlagert wird, Wichtigkeit, welche Merkmale Platz bekommen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2543s" data-v="ZCxQ_IhMHPY" data-t="2543"><span class="t">42:23</span></a><span><b>ReLU auf den verborgenen Neuronen.</b> Bisher hatte der Zwischenraum keine bevorzugte Basis; jede Drehung war gleich gut. Mit einer ReLU auf den beiden Neuronen ändert sich das.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2693s" data-v="ZCxQ_IhMHPY" data-t="2693"><span class="t">44:53</span></a><span><b>Der Quadrant.</b> Mit ReLU bleiben nur Richtungen im positiven Quadranten; das Modell behält drei Merkmale, und die beiden Neuronen werden polysemantisch. Ohne Dünnbesetztheit liegen die Merkmale wieder auf den Achsen: monosemantisch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=2857s" data-v="ZCxQ_IhMHPY" data-t="2857"><span class="t">47:37</span></a><span><b>Zehn Merkmale, fünf Neuronen.</b> Das Gewichtsgitter: dichte Daten geben fünf saubere Neuronen; bei 30 % Aktivität teilen sich die Neuronen 4 und 5 je zwei Merkmale; bei 10 % trägt jedes Neuron drei bis vier. Wichtige Merkmale behalten ihr eigenes Neuron.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=3451s" data-v="ZCxQ_IhMHPY" data-t="3451"><span class="t">57:31</span></a><span><b>400 Personen, 64 Neuronen.</b> Ein kleines Faktennetz: 26 der 64 Neuronen feuern für Michael Jordan, und ein einzelnes Neuron feuert für 111 der 400 Personen. Superposition in einem Modell, das man ganz ansehen kann.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=3814s" data-v="ZCxQ_IhMHPY" data-t="3814"><span class="t">63:34</span></a><span><b>Breiter und mit Sparsamkeits-Strafe.</b> Mit 600 Neuronen und einer Strafe auf viele aktive Neuronen entsteht ein einzelnes Michael-Jordan-Neuron. Das ist die Idee hinter Sparse Autoencodern in Miniatur.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZCxQ_IhMHPY&t=3902s" data-v="ZCxQ_IhMHPY" data-t="3902"><span class="t">65:02</span></a><span><b>Noch kein echter SAE.</b> Der Sprecher sagt selbst: Das Beispiel trainiert das Netz breiter, ein SAE dagegen wird nachträglich auf die Aktivierungen eines fertigen Modells gesetzt. Genau das macht Abschnitt 5.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Die Minuten 0 bis 9 und 51 bis 57 gehören zu anderen Kapiteln (Einführung, Gewichte und Rollen von Schichten). Zu Sparse Autoencodern gibt es keine Vorlesungsaufzeichnung in den Kursquellen; der Stoff dazu kommt aus „Towards Monosemanticity“ (Bricken et al. 2023).</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>CS 221M hat zu Superposition keinen eigenen Foliensatz; die erste Vorlesung streift SAEs am Ende als Werkzeug der Feature-Entdeckung. Drei Folien daraus passen zu diesem Kapitel.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-096.webp" alt="Folie: Feature Discovery via SAEs. Links ein Modell (Behavior) über einem Stern aus acht Richtungen (Representation), in der Mitte ein Attributionsgraph aus Lindsey et al. 2025, rechts ein Encoder-Decoder-Schema. Kasten: Linear Representation Hypothesis, v ungefähr D z, Null-Norm von z kleiner K" loading="lazy"><figcaption><b>Folie 96</b>: Die lineare Repräsentationshypothese in einer Zeile: eine Aktivierung <span class="m">v</span> ist ungefähr Dz mit einem Wörterbuch <span class="m">D</span> und einem dünn besetzten Code <span class="m">z</span>. Der SAE rechts lernt beides; der Graph in der Mitte (Kapitel 8) baut auf solchen Features auf. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-099.webp" alt="Folie: Geometry Mismatch Yields Weird Phenomenology in SAEs. Links ein Kreis aus Punkten mit Tangentialraum, rechts der Titel des Papers A is for Absorption von Chanin et al. 2024 und ein Schema: das Feature Starts with L wird in Starts with uppercase L und Starts with lowercase L gespalten" loading="lazy"><figcaption><b>Folie 99</b>: Wenn die wahre Geometrie kein dünn besetztes Wörterbuch ist (hier ein Kreis), nähert der SAE sie stückweise an. Die Folge sind Artefakte wie Feature-Splitting und Absorption (Chanin et al. 2024): „beginnt mit <span class="m">L</span>“ zerfällt in Groß- und Kleinbuchstaben-Fassungen. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-104.webp" alt="Folie: No Free Lunch in Feature Discovery. Vier Streudiagramme: SAEs gegen SpaDE auf Wortarten, SAEs gegen Temporal Feature Analysis auf dem Token and; unten eine Kugel mit Text- und Bildregionen" loading="lazy"><figcaption><b>Folie 104</b>: Jede Zerlegungsmethode bringt eine geometrische Annahme mit. SAEs setzen auf wenige aktive Richtungen; SpaDE und Temporal Feature Analysis (Lubana und Kollegen 2025, 2026) auf andere Strukturen und finden andere Features. Keine Methode ist „die richtige“. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Mehr Merkmale als Dimensionen<span class="oneline">Warum ein Netz Richtungen übereinanderpackt, und was das mit Johnson und Lindenstrauss zu tun hat.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 1 hat die Begriffe eingeführt: Ein Feature ist eine Richtung, nicht ein Neuron. Hier kommt die Frage, wie viele Richtungen in einen Raum passen. Die lineare Antwort lautet: höchstens so viele orthogonale, wie der Raum Dimensionen hat. Die Antwort der Netze ist eine andere.</p>
+        <div class="note def"><b class="h">Superposition (Elhage et al. 2022)</b><p>Ein Modell stellt mehr Features dar, als es Dimensionen hat, indem es sie als <i>fast</i> orthogonale Richtungen kodiert. Es simuliert damit ein größeres, dünn besetztes Modell. Der Preis ist Interferenz: Features stören sich ein wenig, und nichtlineare Filter (ReLU, Bias) müssen die Störung wieder abschneiden.</p></div>
+        <p>Drei Beobachtungen machen das plausibel:</p>
+        <ul>
+          <li><b>Fast orthogonal reicht.</b> Nach dem Lemma von Johnson und Lindenstrauss gibt es in m Dimensionen exponentiell viele Richtungen, die paarweise fast senkrecht stehen. Im Video werden in 1024 Dimensionen 100.000 zufällige Richtungen gezogen: fast alle Paare haben Winkel nahe 90°.</li>
+          <li><b>Features sind dünn besetzt.</b> In einem Satz sind die meisten Merkmale (Sprache, Thema, Schriftart, Fachbegriff) nicht aktiv. Dann liegt in der Aktivierung selten mehr als ein Feature pro Richtungsbündel, und die Interferenz tritt selten ein.</li>
+          <li><b>Die Störung lässt sich abschneiden.</b> Eine ReLU mit negativem Bias verwirft kleine positive Störungen. Compressed Sensing sagt dasselbe anders: ein dünn besetzter Vektor lässt sich aus viel weniger Messungen zurückgewinnen, als er Einträge hat.</li>
+        </ul>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 210" width="760" height="210" role="img" aria-label="Das Spielzeugmodell: fünf Eingaben x werden durch W auf zwei verborgene Werte h abgebildet, mit W transponiert und einem Bias zurückprojiziert und durch eine ReLU geschickt; das Ergebnis x Strich wird mit x verglichen, gewichtet mit der Wichtigkeit I">
+            <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <g class="s-box"><rect x="30" y="40" width="34" height="24" rx="4"/><rect x="30" y="68" width="34" height="24" rx="4"/><rect x="30" y="96" width="34" height="24" rx="4"/><rect x="30" y="124" width="34" height="24" rx="4"/><rect x="30" y="152" width="34" height="24" rx="4"/></g>
+            <text x="47" y="30" text-anchor="middle" class="t-b">x</text>
+            <text x="47" y="196" text-anchor="middle" class="t-sm">n = 5, meist 0</text>
+            <line x1="70" y1="108" x2="150" y2="108" class="s-line" marker-end="url(#a3)"/>
+            <text x="110" y="98" text-anchor="middle" class="t-sm">W</text>
+            <g fill="#2563eb" opacity="0.85"><rect x="156" y="82" width="34" height="24" rx="4"/><rect x="156" y="110" width="34" height="24" rx="4"/></g>
+            <text x="173" y="70" text-anchor="middle" class="t-b">h</text>
+            <text x="173" y="196" text-anchor="middle" class="t-sm">m = 2 Neuronen</text>
+            <line x1="196" y1="108" x2="280" y2="108" class="s-line" marker-end="url(#a3)"/>
+            <text x="238" y="98" text-anchor="middle" class="t-sm">Wᵀ + b</text>
+            <rect x="286" y="78" width="76" height="60" rx="8" class="s-acc"/>
+            <text x="324" y="104" text-anchor="middle" class="t-b">ReLU</text>
+            <text x="324" y="124" text-anchor="middle" class="t-sm">schneidet ab</text>
+            <line x1="368" y1="108" x2="430" y2="108" class="s-line" marker-end="url(#a3)"/>
+            <g class="s-box"><rect x="436" y="40" width="34" height="24" rx="4"/><rect x="436" y="68" width="34" height="24" rx="4"/><rect x="436" y="96" width="34" height="24" rx="4"/><rect x="436" y="124" width="34" height="24" rx="4"/><rect x="436" y="152" width="34" height="24" rx="4"/></g>
+            <text x="453" y="30" text-anchor="middle" class="t-b">x′</text>
+            <text x="453" y="196" text-anchor="middle" class="t-sm">Rekonstruktion</text>
+            <rect x="510" y="52" width="230" height="110" rx="10" class="s-box"/>
+            <text x="625" y="76" text-anchor="middle" class="t-b">Verlust</text>
+            <text x="625" y="102" text-anchor="middle" class="t-sm">Σ über Daten und Features i:</text>
+            <text x="625" y="124" text-anchor="middle" class="t-sm">I_i · (x_i − x′_i)²</text>
+            <text x="625" y="148" text-anchor="middle" class="t-sm">I_i = Wichtigkeit, fällt mit i</text>
+          </svg>
+          </div>
+          <figcaption>Das Spielzeugmodell aus „Toy Models of Superposition“. Dieselbe Matrix <span class="m">W</span> komprimiert und dekomprimiert; die Frage ist nur, welche Spalten von <span class="m">W</span> das Training wählt. Ein lineares Modell ohne ReLU würde immer die m wichtigsten Features auf die Achsen legen (das ist PCA) und den Rest verwerfen.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Das Spielzeugmodell als Formel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Elhage et al. 2022 brauchen nur vier Zeilen. Jede Eingabe <span class="m">x</span> hat <span class="m">n</span> Features; Feature <span class="m">i</span> ist mit Wahrscheinlichkeit <span class="m">S</span> gleich null und sonst gleichverteilt in [0, 1]. Es hat eine Wichtigkeit <span class="m">I<sub>i</sub></span>.</p>
+            <span class="eq">h = W x        (W ist m × n, m &lt; n)</span>
+            <span class="eq">x′ = ReLU(W<sup>T</sup> h + b)</span>
+            <span class="eq">L = Σ<sub>x</sub> Σ<sub>i</sub> I<sub>i</sub> · (x<sub>i</sub> − x′<sub>i</sub>)²</span>
+            <p>Die Spalte <span class="m">W<sub>i</sub></span> ist die Richtung von Feature <span class="m">i</span> im verborgenen Raum. Alles, was man über das Modell wissen will, steht in der Matrix <span class="m">W<sup>T</sup> W</span>: Die Diagonale sagt, wie stark ein Feature dargestellt ist, die Nebendiagonale, wie sehr sich zwei Features stören.</p>
+            <ul>
+              <li><b>Linear (ohne ReLU):</b> die Lösung ist immer PCA, nie Superposition. Die m wichtigsten Features liegen orthogonal, alle anderen bekommen die Nullrichtung.</li>
+              <li><b>Mit ReLU und dichten Daten</b> <span class="m">(S = 0)</span>: dasselbe Bild. Interferenz würde jedes Mal auftreten, also lohnt sie sich nicht.</li>
+              <li><b>Mit ReLU und dünn besetzten Daten:</b> das Modell beginnt, Features zu überlagern, zuerst die unwichtigsten, zuerst als Gegensatzpaare <span class="m">(W<sub>i</sub> = −W<sub>j</sub>)</span>.</li>
+            </ul>
+            <p>Im Original: <span class="m">n = 20</span>, <span class="m">m = 5</span>, <span class="m">I<sub>i</sub> = r<sup>i</sup></span> mit <span class="m">r = 0,7</span>. Bei <span class="m">S = 0</span> fünf Features auf den Achsen, bei <span class="m">1 − S = 0,1</span> schon neun Features in fünf Dimensionen, bei <span class="m">1 − S = 0,01</span> sind alle zwanzig dargestellt.</p>
+            <details>
+              <summary><span class="ttl">Ebene 3: Der Verlust, nach Zahl aktiver Features zerlegt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Weil die Features unabhängig sind, zerfällt der Verlust nach der Zahl <span class="m">k</span> gleichzeitig aktiver Features:</p>
+                <span class="eq">L = (1 − S)<sup>n</sup> · L<sub>n</sub> + … + S<sup>n−1</sup>(1 − S) · L<sub>1</sub> + S<sup>n</sup> · L<sub>0</sub></span>
+                <p>Bei hoher Dünnbesetztheit zählt fast nur <span class="m">L<sub>1</sub></span>: ein einziges Feature ist aktiv, alle anderen müssen null bleiben. Das Modell soll dann jede Richtung so wählen, dass ihre positiven Überlappungen mit allen anderen klein sind.</p>
+                <p>Elhage et al. nennen das ein verallgemeinertes Thomson-Problem: Punkte auf einer Kugel so verteilen, dass sie sich abstoßen.</p>
+                <ul>
+                  <li><b>Negative Überlappung kostet nichts:</b> die ReLU schneidet sie ab. Deshalb sind Gegensatzpaare (Winkel 180°) die erste Form von Superposition.</li>
+                  <li><b>Kleine positive Überlappung</b> wird durch den negativen Bias <span class="m">b<sub>i</sub></span> in negative umgewandelt; dafür wächst die Norm der Richtung auf etwa <span class="m">1 / (1 − b<sub>i</sub>)</span>.</li>
+                  <li><b>Der Übergang ist erster Ordnung:</b> bei zwei Features in einer Dimension springt die beste Lösung von <span class="m">W = (1, 0)</span> zu <span class="m">W = (1, −1)</span>, ohne Zwischenstufe. Das ist der Knick in der Verlustkurve bei Minute 20 des Videos.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Das Phasendiagramm<span class="oneline">Dünnbesetztheit entscheidet, wie viel überlagert wird; Wichtigkeit, welche Features Platz bekommen. Labor 1 zeigt beides.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 1 hat mit dem Labor „Superposition“ verglichen, ob sich das Überlagern gleich wichtiger Features überhaupt lohnt. Hier geht es weiter: Die Features sind verschieden wichtig, und das Modell darf zwischen fünf Anordnungen wählen. Zwei Regler, eine Landkarte.</p>
+        <div class="lab" id="phase">
+          <div class="controls">
+            <label for="ph-s">Dünnbesetztheit <span class="m">S</span> = <output id="ph-s-out">0,70</output> (jedes Feature ist mit Wahrscheinlichkeit <span class="m">1 − S</span> aktiv)<input id="ph-s" type="range" min="0.1" max="0.9" step="0.05" value="0.7"></label>
+            <label for="ph-r">Wichtigkeitsabfall <span class="m">r</span> = <output id="ph-r-out">0,80</output> (Wichtigkeit <span class="m">r<sup>i</sup></span>)<input id="ph-r" type="range" min="0.35" max="1" step="0.05" value="0.8"></label>
+          </div>
+          <div class="fig"><svg id="ph-svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Links die gewinnende Anordnung der fünf Feature-Richtungen in zwei Dimensionen, in der Mitte Balken mit dem erwarteten Verlust jeder Anordnung, rechts das Phasendiagramm über Dünnbesetztheit und Wichtigkeitsabfall mit Markierung der aktuellen Einstellung"></svg></div>
+          <div class="readout"><div><b id="ph-win">–</b><span>beste Anordnung</span></div><div><b id="ph-loss">–</b><span>erwarteter Verlust</span></div><div><b id="ph-k">–</b><span>Features mit eigener Richtung</span></div><div><b id="ph-dstar">–</b><span>Dimensionen pro Feature <span class="m">(D*)</span></span></div></div>
+          <p id="ph-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Modell nach Elhage et al. 2022: fünf Features, zwei Neuronen, ReLU-Rekonstruktion mit Bias, Verlust mit Wichtigkeiten <span class="m">r<sup>i</sup></span>. Statt zu trainieren vergleicht das Labor fünf feste Anordnungen und optimiert je Anordnung nur Skalierung und Bias (Monte Carlo mit 1500 festen Stichproben).</p>
+        <p class="en">Features ohne Richtung werden durch die beste Konstante geschätzt.</p>
+        <p class="en">Im Original kommen die Formen durch Gradientenabstieg von selbst heraus; dort gibt es auch Zwischenformen wie ein Fünfeck mit einer gestreckten Seite, wenn nur ein Feature seltener ist.</p>
+
+        <details>
+          <summary><span class="ttl">Was das Original zeigt, und was das Labor weglässt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Zwei Features, eine Dimension:</b> das kleinste Phasendiagramm. Achsen sind die Dünnbesetztheit und die relative Wichtigkeit des zweiten Features. Drei Phasen: nur das wichtigere Feature, nur das zweite, oder beide als Gegensatzpaar. Die Grenzen sind scharf.</li>
+              <li><b>Drei Features, zwei Dimensionen:</b> vier Lösungen, je nachdem, welches Feature verworfen wird oder ob zwei ein Gegensatzpaar bilden. Das Labor oben hat denselben Aufbau mit fünf Features.</li>
+              <li><b>Nicht gleichförmig:</b> Macht man bei fünf gleich wichtigen Features ein einziges seltener, dehnt sich das Fünfeck zu dessen Gunsten, bis es in zwei Gegensatzpaare zerfällt (ein „Tegum-Produkt“ zweier Digons).</li>
+              <li><b>Korrelierte Features</b> (treten zusammen auf) wollen orthogonal sein oder zu einer PCA-Richtung <span class="m">(a + b) / √2</span> verschmelzen. <b>Antikorrelierte</b> Features (nie zusammen) bilden bevorzugt Gegensatzpaare. Das ist der Hebel, den Abschnitt 3 ausnutzt.</li>
+            </ul>
+            <p>Der Satz aus dem Video, der das Diagramm zusammenfasst: Dünnbesetztheit entscheidet, <i>wie viel</i> überlagert wird, Wichtigkeit, <i>welche</i> Features einen eigenen Platz behalten.</p>
+            <details>
+              <summary><span class="ttl">Ebene 3: Dimensionen pro Feature und klebrige Werte</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Elhage et al. messen, wie viele Dimensionen ein Modell im Mittel pro Feature ausgibt:</p>
+                <span class="eq">D* = m / ‖W‖<sub>F</sub>²</span>
+                <p>Trainiert man 400 gleich wichtige Features in 30 Dimensionen und fährt die Dünnbesetztheit durch, fällt <span class="m">D*</span> von 1 (jedes Feature eine eigene Dimension) über ein Plateau bei ½ (lauter Gegensatzpaare) in Richtung 0. Die Werte 1 und ½ sind klebrig: Das Modell bleibt dort lange, bevor es springt.</p>
+                <p>Für ein einzelnes Feature definieren sie:</p>
+                <span class="eq">D<sub>i</sub> = ‖W<sub>i</sub>‖² / Σ<sub>j</sub> (Ŵ<sub>i</sub> · W<sub>j</sub>)²</span>
+                <p>Ein Feature allein auf einer Achse hat <span class="m">D<sub>i</sub> = 1</span>, in einem Gegensatzpaar ½, im Dreieck ⅔, im Fünfeck ⅖, im Tetraeder ¾. Diese Brüche sind die Linien im Dimensionalitäts-Diagramm des Papers, und Abschnitt 3 erklärt, welche Form hinter jedem Bruch steckt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Geometrie: Polytope und Korrelation<span class="oneline">Die Lösungen des Spielzeugmodells sind regelmäßige Körper. Was dahintersteckt, und warum korrelierte Features anders sitzen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Wenn man die gelernten Richtungen zeichnet, erscheinen keine zufälligen Winkel, sondern Figuren: Gegensatzpaar (Digon), Dreieck, Fünfeck, in drei Dimensionen Tetraeder, quadratisches Antiprisma.</p>
+        <p>Elhage et al. zeigen, dass jede dieser Figuren einer Matrix <span class="m">W<sup>T</sup> W</span> mit lauter gleichen Nebendiagonal-Einträgen entspricht, und dass das Training sie bevorzugt.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Vier Kacheln mit regelmäßigen Anordnungen von Feature-Richtungen: Digon mit Dimensionalität ein Halb, Dreieck mit zwei Drittel, Fünfeck mit zwei Fünftel, Tetraeder mit drei Viertel; jeweils die Zahl der Features und Dimensionen darunter">
+            <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2563eb"/></marker></defs>
+            <g>
+              <rect x="10" y="12" width="175" height="206" rx="10" class="s-box"/>
+              <text x="97" y="34" text-anchor="middle" class="t-b">Digon</text>
+              <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#a4)"><line x1="97" y1="120" x2="97" y2="62"/><line x1="97" y1="120" x2="97" y2="178"/></g>
+              <circle cx="97" cy="120" r="3" fill="currentColor"/>
+              <text x="97" y="200" text-anchor="middle" class="t-sm">2 Features, 1 Dim., D = ½</text>
+            </g>
+            <g>
+              <rect x="200" y="12" width="175" height="206" rx="10" class="s-box"/>
+              <text x="287" y="34" text-anchor="middle" class="t-b">Dreieck</text>
+              <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#a4)"><line x1="287" y1="120" x2="287" y2="62"/><line x1="287" y1="120" x2="237" y2="149"/><line x1="287" y1="120" x2="337" y2="149"/></g>
+              <circle cx="287" cy="120" r="3" fill="currentColor"/>
+              <text x="287" y="200" text-anchor="middle" class="t-sm">3 Features, 2 Dim., D = ⅔</text>
+            </g>
+            <g>
+              <rect x="390" y="12" width="175" height="206" rx="10" class="s-box"/>
+              <text x="477" y="34" text-anchor="middle" class="t-b">Fünfeck</text>
+              <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#a4)"><line x1="477" y1="120" x2="477" y2="62"/><line x1="477" y1="120" x2="422" y2="102"/><line x1="477" y1="120" x2="443" y2="167"/><line x1="477" y1="120" x2="511" y2="167"/><line x1="477" y1="120" x2="532" y2="102"/></g>
+              <circle cx="477" cy="120" r="3" fill="currentColor"/>
+              <text x="477" y="200" text-anchor="middle" class="t-sm">5 Features, 2 Dim., D = ⅖</text>
+            </g>
+            <g>
+              <rect x="580" y="12" width="170" height="206" rx="10" class="s-box"/>
+              <text x="665" y="34" text-anchor="middle" class="t-b">Tetraeder</text>
+              <g stroke="#2563eb" stroke-width="2.5" marker-end="url(#a4)"><line x1="665" y1="118" x2="665" y2="62"/><line x1="665" y1="118" x2="618" y2="146"/><line x1="665" y1="118" x2="712" y2="146"/><line x1="665" y1="118" x2="672" y2="172"/></g>
+              <g class="s-line" opacity="0.5"><line x1="665" y1="62" x2="618" y2="146"/><line x1="665" y1="62" x2="712" y2="146"/><line x1="618" y1="146" x2="712" y2="146"/><line x1="665" y1="62" x2="672" y2="172"/><line x1="618" y1="146" x2="672" y2="172"/><line x1="712" y1="146" x2="672" y2="172"/></g>
+              <circle cx="665" cy="118" r="3" fill="currentColor"/>
+              <text x="665" y="200" text-anchor="middle" class="t-sm">4 Features, 3 Dim., D = ¾</text>
+            </g>
+          </svg>
+          </div>
+          <figcaption>Vier Grundformen aus „Toy Models of Superposition“. <span class="m">D</span> ist die Dimensionalität pro Feature. Größere Lösungen sind Zusammensetzungen: zwei Digons in orthogonalen Ebenen ergeben ein Quadrat als „Tegum-Produkt“, viele Digons geben <span class="m">D</span> = ½ für alle.</figcaption>
+        </figure>
+        <ul>
+          <li><b>Gleich wichtige, unabhängige Features</b> landen auf den gleichmäßigen Polytopen; welches, bestimmt die Dünnbesetztheit.</li>
+          <li><b>Korrelierte Features</b> (etwa „Python“ und „Code“) vermeiden die Überlagerung untereinander: sie wollen orthogonal sein, bilden eigene Tegum-Faktoren und verschmelzen bei zu wenig Platz zu einer PCA-Richtung.</li>
+          <li><b>Antikorrelierte Features</b> (etwa „Englisch“ und „Deutsch“ im selben Token) sind ideale Gegensatzpaare: sie treten nie zusammen auf, also stören sie sich nie.</li>
+        </ul>
+
+        <details>
+          <summary><span class="ttl">Lokale Basen und Sprünge im Training</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Lokale fast-orthogonale Basen:</b> In großen Modellen bilden korrelierte Features Gruppen, die untereinander fast orthogonal sind und erst mit fremden Gruppen in Superposition gehen. Elhage et al. vermuten, dass echte Modelle so aussehen: viele kleine Basen, zwischen denen es Interferenz gibt.</li>
+              <li><b>Energieniveaus:</b> Während des Trainings bleibt der Verlust lange auf einem Plateau und fällt dann sprunghaft, wenn die Geometrie von einer Form in die nächste springt (etwa von einem Dreieck zu zwei Digons). Die Verlustkurve sieht aus wie eine Treppe.</li>
+              <li><b>Verwundbarkeit:</b> Ein Modell in Superposition ist anfälliger für gezielte Störungen: Im Spielzeug steigt der Schaden eines adversarialen Eingriffs um mehr als das Dreifache, sobald Superposition einsetzt. Interferenz ist eine Angriffsfläche.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Ebene 3: Warum Polytope?</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für den Fall, dass genau ein Feature aktiv ist, muss das Modell Richtungen so wählen, dass für jedes Paar <span class="m">i ≠ j</span> die positive Überlappung minimal ist:</p>
+                <span class="eq">L<sub>1</sub> ≈ Σ<sub>i</sub> Σ<sub>j≠i</sub> I<sub>i</sub> · ReLU(Ŵ<sub>i</sub> · W<sub>j</sub> + b<sub>i</sub>)²</span>
+                <p>Das ist eine Abstoßung zwischen Punkten auf einer Kugel, das Thomson-Problem der Elektrostatik. Seine Lösungen sind symmetrische Körper. Dass Features auch die Richtung (1, 1, …, 1) ausblenden können (W ⊥ (1, 1, …)), erklärt, warum <span class="m">n</span> Features in <span class="m">n − 1</span> Dimensionen stets einen regulären Simplex bilden.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Polysemantische Neuronen und die bevorzugte Basis<span class="oneline">Sobald Neuronen eine ReLU tragen, ist die Basis nicht mehr beliebig. Dann wird Superposition zu Mehrdeutigkeit einzelner Neuronen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Im Modell aus Abschnitt 1 hat der verborgene Raum keine bevorzugte Basis: Man könnte alle Richtungen drehen, ohne dass sich etwas ändert, und es gibt keine Neuronen im eigentlichen Sinn. Setzt man eine ReLU auf die verborgenen Werte, ändert sich das:</p>
+        <span class="eq">h = ReLU(W x),   x′ = ReLU(W<sup>T</sup> h + b)</span>
+        <p>Jetzt sind die Achsen ausgezeichnet, und das Modell muss entscheiden, was ein Neuron tut.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Zwei Gewichtsgitter mit zehn Features in Spalten und fünf Neuronen in Zeilen. Links dichte Daten: jede Zeile hat genau eine helle Zelle, fünf Features haben je ein eigenes Neuron, fünf gar keines. Rechts dünn besetzte Daten: die unteren Zeilen haben zwei bis vier helle Zellen, die wichtigsten Features behalten ihr eigenes Neuron">
+            <text x="190" y="26" text-anchor="middle" class="t-b">dichte Daten: monosemantisch</text>
+            <text x="570" y="26" text-anchor="middle" class="t-b">10 % aktiv: polysemantisch</text>
+            <text x="190" y="46" text-anchor="middle" class="t-sm">Features 1 bis 10 (nach Wichtigkeit)</text>
+            <text x="570" y="46" text-anchor="middle" class="t-sm">Features 1 bis 10 (nach Wichtigkeit)</text>
+            <g>
+              <text x="52" y="76" text-anchor="end" class="t-sm">N1</text><text x="52" y="106" text-anchor="end" class="t-sm">N2</text><text x="52" y="136" text-anchor="end" class="t-sm">N3</text><text x="52" y="166" text-anchor="end" class="t-sm">N4</text><text x="52" y="196" text-anchor="end" class="t-sm">N5</text>
+              <g fill="#2563eb"><rect x="60" y="58" width="26" height="26" rx="3"/><rect x="88" y="88" width="26" height="26" rx="3"/><rect x="116" y="118" width="26" height="26" rx="3"/><rect x="144" y="148" width="26" height="26" rx="3"/><rect x="172" y="178" width="26" height="26" rx="3"/></g>
+              <g fill="currentColor" opacity="0.08">
+                <rect x="88" y="58" width="26" height="26" rx="3"/><rect x="116" y="58" width="26" height="26" rx="3"/><rect x="144" y="58" width="26" height="26" rx="3"/><rect x="172" y="58" width="26" height="26" rx="3"/><rect x="200" y="58" width="26" height="26" rx="3"/><rect x="228" y="58" width="26" height="26" rx="3"/><rect x="256" y="58" width="26" height="26" rx="3"/><rect x="284" y="58" width="26" height="26" rx="3"/><rect x="312" y="58" width="26" height="26" rx="3"/>
+                <rect x="60" y="88" width="26" height="26" rx="3"/><rect x="116" y="88" width="26" height="26" rx="3"/><rect x="144" y="88" width="26" height="26" rx="3"/><rect x="172" y="88" width="26" height="26" rx="3"/><rect x="200" y="88" width="26" height="26" rx="3"/><rect x="228" y="88" width="26" height="26" rx="3"/><rect x="256" y="88" width="26" height="26" rx="3"/><rect x="284" y="88" width="26" height="26" rx="3"/><rect x="312" y="88" width="26" height="26" rx="3"/>
+                <rect x="60" y="118" width="26" height="26" rx="3"/><rect x="88" y="118" width="26" height="26" rx="3"/><rect x="144" y="118" width="26" height="26" rx="3"/><rect x="172" y="118" width="26" height="26" rx="3"/><rect x="200" y="118" width="26" height="26" rx="3"/><rect x="228" y="118" width="26" height="26" rx="3"/><rect x="256" y="118" width="26" height="26" rx="3"/><rect x="284" y="118" width="26" height="26" rx="3"/><rect x="312" y="118" width="26" height="26" rx="3"/>
+                <rect x="60" y="148" width="26" height="26" rx="3"/><rect x="88" y="148" width="26" height="26" rx="3"/><rect x="116" y="148" width="26" height="26" rx="3"/><rect x="172" y="148" width="26" height="26" rx="3"/><rect x="200" y="148" width="26" height="26" rx="3"/><rect x="228" y="148" width="26" height="26" rx="3"/><rect x="256" y="148" width="26" height="26" rx="3"/><rect x="284" y="148" width="26" height="26" rx="3"/><rect x="312" y="148" width="26" height="26" rx="3"/>
+                <rect x="60" y="178" width="26" height="26" rx="3"/><rect x="88" y="178" width="26" height="26" rx="3"/><rect x="116" y="178" width="26" height="26" rx="3"/><rect x="144" y="178" width="26" height="26" rx="3"/><rect x="200" y="178" width="26" height="26" rx="3"/><rect x="228" y="178" width="26" height="26" rx="3"/><rect x="256" y="178" width="26" height="26" rx="3"/><rect x="284" y="178" width="26" height="26" rx="3"/><rect x="312" y="178" width="26" height="26" rx="3"/>
+              </g>
+              <text x="199" y="228" text-anchor="middle" class="t-sm">Features 6 bis 10 werden verworfen</text>
+            </g>
+            <g>
+              <text x="432" y="76" text-anchor="end" class="t-sm">N1</text><text x="432" y="106" text-anchor="end" class="t-sm">N2</text><text x="432" y="136" text-anchor="end" class="t-sm">N3</text><text x="432" y="166" text-anchor="end" class="t-sm">N4</text><text x="432" y="196" text-anchor="end" class="t-sm">N5</text>
+              <g fill="#2563eb"><rect x="440" y="58" width="26" height="26" rx="3"/><rect x="468" y="88" width="26" height="26" rx="3"/></g>
+              <g fill="#2563eb" opacity="0.7"><rect x="496" y="118" width="26" height="26" rx="3"/><rect x="608" y="118" width="26" height="26" rx="3"/><rect x="524" y="148" width="26" height="26" rx="3"/><rect x="636" y="148" width="26" height="26" rx="3"/><rect x="552" y="178" width="26" height="26" rx="3"/></g>
+              <g fill="#d97706" opacity="0.7"><rect x="664" y="148" width="26" height="26" rx="3"/><rect x="580" y="178" width="26" height="26" rx="3"/><rect x="692" y="178" width="26" height="26" rx="3"/></g>
+              <g fill="currentColor" opacity="0.08">
+                <rect x="468" y="58" width="26" height="26" rx="3"/><rect x="496" y="58" width="26" height="26" rx="3"/><rect x="524" y="58" width="26" height="26" rx="3"/><rect x="552" y="58" width="26" height="26" rx="3"/><rect x="580" y="58" width="26" height="26" rx="3"/><rect x="608" y="58" width="26" height="26" rx="3"/><rect x="636" y="58" width="26" height="26" rx="3"/><rect x="664" y="58" width="26" height="26" rx="3"/><rect x="692" y="58" width="26" height="26" rx="3"/>
+                <rect x="440" y="88" width="26" height="26" rx="3"/><rect x="496" y="88" width="26" height="26" rx="3"/><rect x="524" y="88" width="26" height="26" rx="3"/><rect x="552" y="88" width="26" height="26" rx="3"/><rect x="580" y="88" width="26" height="26" rx="3"/><rect x="608" y="88" width="26" height="26" rx="3"/><rect x="636" y="88" width="26" height="26" rx="3"/><rect x="664" y="88" width="26" height="26" rx="3"/><rect x="692" y="88" width="26" height="26" rx="3"/>
+                <rect x="440" y="118" width="26" height="26" rx="3"/><rect x="468" y="118" width="26" height="26" rx="3"/><rect x="524" y="118" width="26" height="26" rx="3"/><rect x="552" y="118" width="26" height="26" rx="3"/><rect x="580" y="118" width="26" height="26" rx="3"/><rect x="636" y="118" width="26" height="26" rx="3"/><rect x="664" y="118" width="26" height="26" rx="3"/><rect x="692" y="118" width="26" height="26" rx="3"/>
+                <rect x="440" y="148" width="26" height="26" rx="3"/><rect x="468" y="148" width="26" height="26" rx="3"/><rect x="496" y="148" width="26" height="26" rx="3"/><rect x="552" y="148" width="26" height="26" rx="3"/><rect x="580" y="148" width="26" height="26" rx="3"/><rect x="608" y="148" width="26" height="26" rx="3"/><rect x="692" y="148" width="26" height="26" rx="3"/>
+                <rect x="440" y="178" width="26" height="26" rx="3"/><rect x="468" y="178" width="26" height="26" rx="3"/><rect x="496" y="178" width="26" height="26" rx="3"/><rect x="524" y="178" width="26" height="26" rx="3"/><rect x="608" y="178" width="26" height="26" rx="3"/><rect x="636" y="178" width="26" height="26" rx="3"/><rect x="664" y="178" width="26" height="26" rx="3"/>
+              </g>
+              <text x="579" y="228" text-anchor="middle" class="t-sm">N3 bis N5 tragen je zwei bis drei Features</text>
+            </g>
+            <text x="380" y="252" text-anchor="middle" class="t-sm">Schema nach dem Gewichtsgitter im Video (Minute 47); exakte Werte dort</text>
+          </svg>
+          </div>
+          <figcaption>Zehn Features, fünf Neuronen mit ReLU (Elhage et al. 2022, Wichtigkeit <span class="m">r<sup>i</sup></span> mit <span class="m">r = 0,75</span>). Dichte Daten: jedes Neuron ein Feature, der Rest wird verworfen. Dünn besetzte Daten: die wichtigsten Features behalten ein eigenes Neuron, die weniger wichtigen teilen sich Neuronen mit positiven (blau) und negativen (orange) Gewichten. Das ist Polysemantik, erzeugt im Labor.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Polysemantisches Neuron</b><p>Ein Neuron, das auf mehrere unverwandte Features anspricht, weil diese Features sich in der bevorzugten Basis ein Neuron teilen. Die Ursache ist Superposition plus eine Nichtlinearität, die die Achsen auszeichnet. Ohne Dünnbesetztheit der Daten entsteht sie im Spielzeug nicht.</p></div>
+        <ul>
+          <li><b>Das Modell wählt, nicht der Zufall:</b> Mit sparsamen Daten lohnt es sich, zwei Features auf ein Neuron zu legen, weil der Fehler nur eintritt, wenn beide zugleich aktiv sind.</li>
+          <li><b>Rechnen in Superposition:</b> Elhage et al. zeigen ein Modell, das den Betrag <span class="m">|x|</span> von 100 Eingaben mit 40 Neuronen berechnet. Das Netz rechnet also nicht nur gespeichert, sondern auch verarbeitet in Superposition, mit Neuronen, die mehrere Aufgaben tragen.</li>
+        </ul>
+
+        <details>
+          <summary><span class="ttl">Warum man Polysemantik nicht einfach wegtrainiert</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bricken et al. 2023 haben versucht, das Modell selbst monosemantisch zu machen, mit einer Strafe auf viele gleichzeitig aktive Neuronen. Das Ergebnis: Die Aktivierungen wurden dünn besetzt, die Neuronen blieben polysemantisch. Ihr Argument in einem Zahlenbeispiel:</p>
+            <ul>
+              <li><b>Vier Features <span class="m">A</span>, <span class="m">B</span>, <span class="m">C</span>, <span class="m">D</span>,</b> die ein Modell mit einem einzigen Neuron unterscheiden soll. Das Neuron kann nur eine Schwelle setzen.</li>
+              <li><b>Ein monosemantisches Neuron</b> („feuert für <span class="m">A</span>“) hilft nur in einem von vier Fällen: mittlerer Fehler ungefähr ¾ · ln 3 ≈ 0,8.</li>
+              <li><b>Ein polysemantisches Neuron</b> („feuert für <span class="m">A</span> oder <span class="m">B</span>“) halbiert in jedem Fall die Unsicherheit: Fehler ln 2 ≈ 0,7. Das Training nimmt die zweite Lösung.</li>
+            </ul>
+            <p>Die Folgerung: Nicht die Neuronen des Modells müssen sich ändern, sondern das Lesegerät. Statt die Basis des Modells zu lesen, lernt man eine neue, überzählige Basis, in der die Aktivierungen dünn besetzt werden. Das ist der Schritt zu Abschnitt 5.</p>
+            <details>
+              <summary><span class="ttl">Ebene 3: Drei Auswege (Elhage et al. 2022)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <ul>
+                  <li><b>Modelle ohne Superposition bauen:</b> etwa mit L1-Strafen auf Aktivierungen oder Mixture-of-Experts-Architekturen, in denen jeder Experte wenige Features trägt. Teuer in Leistung und bislang nicht erreicht.</li>
+                  <li><b>Die überzählige Basis im Nachhinein finden:</b> Wörterbuchlernen auf den Aktivierungen eines fertigen Modells. Das ist der Weg, den Anthropic 2023 gegangen ist und den dieses Kapitel ausführt.</li>
+                  <li><b>Hybrid:</b> das Modell so trainieren, dass seine Superposition leichter zu entwirren ist, und dann ein Wörterbuch lernen.</li>
+                </ul>
+                <p>Ein Nebensatz des Papers ist für Robotik wichtig: Sie vermuten, dass Superposition zunimmt, wenn Modelle mit begrenzter Breite auf vielfältigen Daten trainiert werden. VLA-Policies sind klein gegen Sprachmodelle und sehen Bilder, Sprache und Zustände zugleich (eigene Einordnung, Abschnitt Robotik).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Wörterbuchlernen mit Sparse Autoencodern<span class="oneline">Ein zweites Netz lernt, die Aktivierungen als dünn besetzte Summe von Richtungen zu schreiben. Architektur, Verlust, Training, Bewertung, Labor 2.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bricken et al. 2023 nehmen einen Transformer mit einer Schicht und 512 MLP-Neuronen, sammeln die MLP-Aktivierungen auf acht Milliarden Textstellen und trainieren darauf einen Autoencoder mit 512 bis 131.072 verborgenen Einheiten. Die Einheiten heißen Features, ihre Decoder-Spalten sind die Richtungen.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Schema eines Sparse Autoencoders: links die Aktivierung x mit 512 Einträgen, Pfeil zum Encoder mit ReLU, in der Mitte der Feature-Vektor f mit 4096 Einträgen, von denen wenige aktiv sind, Pfeil zum Decoder, rechts die Rekonstruktion x Dach; darunter der Verlust aus Rekonstruktionsfehler und L1-Strafe">
+            <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="30" y="50" width="60" height="100" rx="8" class="s-box"/>
+            <text x="60" y="38" text-anchor="middle" class="t-b">x</text>
+            <text x="60" y="104" text-anchor="middle" class="t-sm">512</text>
+            <text x="60" y="168" text-anchor="middle" class="t-sm">MLP-Aktivierung</text>
+            <line x1="96" y1="100" x2="186" y2="100" class="s-line" marker-end="url(#a5)"/>
+            <rect x="120" y="76" width="56" height="48" rx="8" class="s-acc"/>
+            <text x="148" y="96" text-anchor="middle" class="t-sm">W_e, b_e</text>
+            <text x="148" y="114" text-anchor="middle" class="t-sm">ReLU</text>
+            <g>
+              <rect x="192" y="25" width="60" height="157" rx="8" class="s-box"/>
+              <g fill="#2563eb" opacity="0.85"><rect x="200" y="58" width="44" height="8" rx="2"/><rect x="200" y="126" width="44" height="8" rx="2"/><rect x="200" y="150" width="44" height="8" rx="2"/></g>
+              <g fill="currentColor" opacity="0.12"><rect x="200" y="30" width="44" height="8" rx="2"/><rect x="200" y="44" width="44" height="8" rx="2"/><rect x="200" y="72" width="44" height="8" rx="2"/><rect x="200" y="86" width="44" height="8" rx="2"/><rect x="200" y="100" width="44" height="8" rx="2"/><rect x="200" y="112" width="44" height="8" rx="2"/><rect x="200" y="138" width="44" height="8" rx="2"/><rect x="200" y="164" width="44" height="8" rx="2"/></g>
+            </g>
+            <text x="222" y="19" text-anchor="middle" class="t-b">f</text>
+            <text x="222" y="200" text-anchor="middle" class="t-sm">4.096 Features, L0 unter 20</text>
+            <line x1="258" y1="100" x2="348" y2="100" class="s-line" marker-end="url(#a5)"/>
+            <rect x="282" y="76" width="56" height="48" rx="8" class="s-acc"/>
+            <text x="310" y="96" text-anchor="middle" class="t-sm">W_d, b_d</text>
+            <text x="310" y="114" text-anchor="middle" class="t-sm">‖d_i‖ = 1</text>
+            <rect x="354" y="50" width="60" height="100" rx="8" class="s-box"/>
+            <text x="384" y="38" text-anchor="middle" class="t-b">x̂</text>
+            <text x="384" y="104" text-anchor="middle" class="t-sm">512</text>
+            <text x="384" y="168" text-anchor="middle" class="t-sm">Rekonstruktion</text>
+            <rect x="440" y="30" width="300" height="170" rx="10" class="s-box"/>
+            <text x="590" y="56" text-anchor="middle" class="t-b">Verlust je Aktivierung</text>
+            <text x="590" y="84" text-anchor="middle" class="t-sm">‖x − x̂‖²  +  λ · Σ_i f_i</text>
+            <text x="590" y="110" text-anchor="middle" class="t-sm">links: Rekonstruktion, rechts: L1-Strafe</text>
+            <text x="590" y="140" text-anchor="middle" class="t-sm">λ regelt Sparsamkeit gegen Treue;</text>
+            <text x="590" y="158" text-anchor="middle" class="t-sm">die Zerlegung x ≈ b + Σ_i f_i(x) · d_i</text>
+            <text x="590" y="184" text-anchor="middle" class="t-sm">wird mit 8 Milliarden Datenpunkten trainiert</text>
+          </svg>
+          </div>
+          <figcaption>Der Sparse Autoencoder aus „Towards Monosemanticity“ (Bricken et al. 2023), Lauf <span class="m">A/1</span>: 512 Neuronen, 4.096 Features. Encoder und Decoder sind nicht gekoppelt; die Decoder-Spalten haben Norm 1, damit die L1-Strafe nicht durch Verkleinern umgangen wird.</figcaption>
+        </figure>
+        <span class="eq">f<sub>i</sub>(x) = ReLU( W<sub>e</sub> (x − b<sub>d</sub>) + b<sub>e</sub> )<sub>i</sub></span>
+        <span class="eq">x̂ = b<sub>d</sub> + Σ<sub>i</sub> f<sub>i</sub>(x) · d<sub>i</sub></span>
+        <span class="eq">L = (1/|X|) Σ<sub>x</sub> ‖x − x̂‖² + λ ‖f(x)‖<sub>1</sub></span>
+        <p>Das Labor trainiert genau diesen Autoencoder im Browser, auf Aktivierungen, deren wahre Features bekannt sind: drei Richtungen im Abstand von 120° in zwei Dimensionen, also ein Fall von Superposition. Die Frage ist, ob das Wörterbuch die drei Richtungen wiederfindet.</p>
+        <div class="lab" id="sae">
+          <div class="controls">
+            <label for="sae-l1">L1-Gewicht <span class="m">λ</span> = <output id="sae-l1-out">0,10</output><input id="sae-l1" type="range" min="0" max="0.3" step="0.02" value="0.1"></label>
+            <label for="sae-m">Wörterbuchgröße m = <output id="sae-m-out">3</output> Features<input id="sae-m" type="range" min="2" max="6" step="1" value="3"></label>
+            <label for="sae-s">Dünnbesetztheit der Daten <span class="m">S</span> = <output id="sae-s-out">0,85</output><input id="sae-s" type="range" min="0.6" max="0.95" step="0.05" value="0.85"></label>
+            <button type="button" id="sae-seed">Neuer Zufallsstart</button>
+          </div>
+          <div class="fig"><svg id="sae-svg" viewBox="0 0 760 272" width="760" height="272" role="img" aria-label="Links die Datenwolke in zwei Dimensionen mit den drei wahren Feature-Richtungen in Grün und den gelernten Decoder-Richtungen gestrichelt, rechts die Kurve Rekonstruktionsfehler gegen mittlere Zahl aktiver Features über alle L1-Gewichte, mit dem aktuellen Punkt markiert"></svg></div>
+          <div class="readout"><div><b id="sae-match">–</b><span>wahre Richtungen getroffen (Kosinus über 0,97)</span></div><div><b id="sae-dead">–</b><span>tote Features (unter 2 % der Daten aktiv)</span></div><div><b id="sae-mse">–</b><span>Rekonstruktionsfehler</span></div><div><b id="sae-l0">–</b><span>aktive Features pro Datenpunkt (L0)</span></div></div>
+          <p id="sae-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug nach Bricken et al. 2023: 240 Datenpunkte, drei wahre Features mit Stärke 0,4 bis 1, jedes mit Wahrscheinlichkeit <span class="m">1 − S</span> aktiv. Der SAE hat ungekoppelte Gewichte, Decoder-Spalten mit Norm 1 und einen Vor-Encoder-Bias.</p>
+        <p class="en">Training: Adam mit 300 Schritten, Resampling toter Features nach 100 Schritten, der bessere von zwei Zufallsstarten gewinnt.</p>
+        <p class="en">Was das Original anders macht: Milliarden Datenpunkte, 512 statt 2 Dimensionen, bis zu 256-fache Überzahl an Features, und niemand kennt die wahren Richtungen. Alles unten in Ebene 2 dient dazu, ohne diese Kenntnis zu urteilen.</p>
+
+        <details>
+          <summary><span class="ttl">Features bewerten: Sind sie echt, und sind sie besser als Neuronen?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ohne bekannte Wahrheit braucht man Prüfsteine. Bricken et al. legen für jedes Feature fünf Behauptungen vor, die sie einzeln belegen; das arabische Feature <span class="m">A/1/3450</span> ist das durchgehende Beispiel.</p>
+            <div class="cols">
+              <div class="tile"><b>Spezifität</b><p>Wenn das Feature stark feuert, liegt fast immer arabische Schrift vor: 98 % der Stellen mit Aktivierung über 5. Ein Proxy (Unicode-Block) bestätigt die Korrelation (0,74).</p></div>
+              <div class="tile"><b>Sensitivität</b><p>Umgekehrt: 81 % aller arabischen Tokens aktivieren das Feature, obwohl Arabisch nur 0,13 % der Daten ausmacht. Hohe Dichte wäre ein Warnsignal.</p></div>
+              <div class="tile"><b>Wirkung nach unten</b><p>Die Decoder-Richtung, durch die restlichen Gewichte projiziert, hebt die Logits arabischer Tokens. Das Feature an- und abschalten (Ablation, festgehaltenes Sampling) ändert die Ausgabe entsprechend.</p></div>
+              <div class="tile"><b>Kein Neuron</b><p>Das Feature liegt in 27 Neuronen mit Gewicht über 0,1, die drei größten negativ. Das bestkorrelierte Neuron (A/neurons/489) ist eine Mischung aus Sprachen.</p></div>
+              <div class="tile"><b>Universell</b><p>In einem zweiten, unabhängig trainierten Transformer findet der SAE ein Feature mit Korrelation 0,91 zum ersten. Median über alle Feature-Paare: 0,72, für Neuronen 0,46.</p></div>
+              <div class="tile"><b>Mensch und Modell als Richter</b><p>Nach einer Rubrik erhalten SAE-Features im Median 12 von 14 Punkten, Neuronen 0. Claude, gebeten, Features zu beschreiben, sagt Aktivierungen zu 74 % richtig voraus, bei Neuronen zu 58 % (Zufall: 50 %). Das ist die Vorschau auf Kapitel 10.</p></div>
+            </div>
+            <ul>
+              <li><b>Dichte-Histogramme:</b> Wie oft feuert jedes Feature? Es gibt eine Gruppe mit extrem niedriger Dichte (etwa einmal in zehn Millionen Tokens, meist Artefakte) und die eigentlichen Features (ab etwa einmal in hunderttausend). Lauf <span class="m">A/1</span>: 168 tote und 292 ultraniedrige unter 4.096.</li>
+              <li><b>Wie viel vom Modell ist drin?</b> Ersetzt man die MLP-Aktivierungen durch die Rekonstruktion, bleiben bei 4.096 Features 79 % des Verlustgewinns der MLP erhalten, bei 131.072 Features 94,5 %.</li>
+              <li><b>Modell oder Daten?</b> Trainiert man denselben SAE auf einem Transformer mit zufälligen Gewichten, sind die Features deutlich uninterpretierbarer. Die Features kommen also aus dem Modell, nicht nur aus den Daten.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Ebene 3: Trainingsrezepte, die den Unterschied machen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <ul>
+                  <li><b>Tote Features neu setzen</b> <span class="en">(resampling)</span>: Features, die 12.500 Schritte nicht gefeuert haben, werden bei Schritt 25k, 50k, 75k und 100k auf Eingaben mit hohem Verlust gesetzt; Encoder-Norm 0,2 des Mittels, Bias 0, Adam-Zustand zurückgesetzt. Ohne das sterben viele Features endgültig.</li>
+                  <li><b>Ungekoppelte Gewichte:</b> Der Encoder darf von der Decoder-Richtung abweichen, um Übersprechen fast paralleler Features zu vermeiden. Nanda misst in seiner Replikation einen mittleren Kosinus von nur 0,5 zwischen Encoder- und Decoder-Richtung.</li>
+                  <li><b>Vor-Encoder-Bias, Decoder-Norm, Adam-Korrektur:</b> der Bias wird vor dem Encoder abgezogen; Decoder-Spalten auf Norm 1 gehalten, und die Adam-Updates werden um den Gradientenanteil entlang der Spalte bereinigt. Kleinere Lernraten helfen.</li>
+                  <li><b>Jenseits von L1:</b> die L1-Strafe lässt Aktivierungen schrumpfen. Gated SAEs (Rajamanoharan et al. 2024) trennen „ob“ und „wie stark“; TopK und BatchTopK halten genau <span class="m">k</span> Features aktiv und ersetzen <span class="m">λ</span> durch <span class="m">k</span>. Jin et al. 2026 benutzen BatchTopK mit <span class="m">k = 64</span> plus einem Hilfsverlust gegen tote Features.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Fallstricke und Transcoder<span class="oneline">Rekonstruktion ist nicht Treue, Features spalten und absorbieren, und die Größe des Wörterbuchs bestimmt, was man sieht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein SAE ist ein zweites Modell über dem ersten. Alles, was er zeigt, kann sein eigenes Artefakt sein. Fünf Fallen, die in jeder Arbeit mit SAEs wiederkehren:</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Links Feature-Splitting: ein Feature base64 in einem Wörterbuch mit 512 Features spaltet sich bei 4096 in drei (Buchstaben, Ziffern, ASCII-Kodierung) und bei 16384 in viele. Rechts Absorption: das Feature beginnt mit L deckt die meisten Wörter ab, aber das Wort lion wird von einem eigenen Token-Feature geschluckt und löst das L-Feature nicht aus">
+            <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="10" y="12" width="370" height="216" rx="10" class="s-box"/>
+            <text x="195" y="34" text-anchor="middle" class="t-b">Feature-Splitting (Bricken et al. 2023)</text>
+            <rect x="30" y="100" width="80" height="30" rx="6" fill="#2563eb" opacity="0.85"/>
+            <text x="70" y="120" text-anchor="middle" class="t-sm" fill="#fff">base64</text>
+            <text x="70" y="150" text-anchor="middle" class="t-sm">512 Features</text>
+            <g class="s-line" marker-end="url(#a6)"><line x1="114" y1="110" x2="166" y2="70"/><line x1="114" y1="115" x2="166" y2="115"/><line x1="114" y1="120" x2="166" y2="160"/></g>
+            <rect x="170" y="55" width="110" height="28" rx="6" class="s-acc"/><text x="225" y="74" text-anchor="middle" class="t-sm">Buchstaben</text>
+            <rect x="170" y="101" width="110" height="28" rx="6" class="s-acc"/><text x="225" y="120" text-anchor="middle" class="t-sm">Ziffern</text>
+            <rect x="170" y="147" width="110" height="28" rx="6" class="s-acc"/><text x="225" y="166" text-anchor="middle" class="t-sm">ASCII-Kodierung</text>
+            <text x="225" y="200" text-anchor="middle" class="t-sm">4.096 Features</text>
+            <g class="s-line" marker-end="url(#a6)"><line x1="284" y1="69" x2="316" y2="60"/><line x1="284" y1="69" x2="316" y2="78"/><line x1="284" y1="115" x2="316" y2="106"/><line x1="284" y1="115" x2="316" y2="124"/><line x1="284" y1="161" x2="316" y2="152"/><line x1="284" y1="161" x2="316" y2="170"/></g>
+            <g class="s-box"><rect x="320" y="52" width="40" height="14" rx="4"/><rect x="320" y="72" width="40" height="14" rx="4"/><rect x="320" y="98" width="40" height="14" rx="4"/><rect x="320" y="118" width="40" height="14" rx="4"/><rect x="320" y="144" width="40" height="14" rx="4"/><rect x="320" y="164" width="40" height="14" rx="4"/></g>
+            <text x="340" y="200" text-anchor="middle" class="t-sm">16.384</text>
+            <rect x="395" y="12" width="355" height="216" rx="10" class="s-box"/>
+            <text x="572" y="34" text-anchor="middle" class="t-b">Absorption (Chanin et al. 2024)</text>
+            <rect x="415" y="60" width="130" height="30" rx="6" fill="#2563eb" opacity="0.85"/>
+            <text x="480" y="80" text-anchor="middle" class="t-sm" fill="#fff">„beginnt mit L“</text>
+            <g class="s-line" marker-end="url(#a6)"><line x1="549" y1="75" x2="612" y2="75"/></g>
+            <text x="652" y="70" text-anchor="middle" class="t-sm">lamp, letter,</text>
+            <text x="652" y="86" text-anchor="middle" class="t-sm">lake: feuert</text>
+            <rect x="415" y="140" width="130" height="30" rx="6" fill="#d97706" opacity="0.85"/>
+            <text x="480" y="160" text-anchor="middle" class="t-sm" fill="#fff">Token-Feature „lion“</text>
+            <g class="s-line" marker-end="url(#a6)"><line x1="549" y1="155" x2="612" y2="155"/></g>
+            <text x="652" y="150" text-anchor="middle" class="t-sm">lion: L-Feature</text>
+            <text x="652" y="166" text-anchor="middle" class="t-sm">bleibt stumm</text>
+            <text x="572" y="208" text-anchor="middle" class="t-sm">Das Konzept ist da, aber nicht mehr am erwarteten Ort.</text>
+          </svg>
+          </div>
+          <figcaption>Zwei Artefakte derselben Ursache: Das Wörterbuch kann Konzepte auf verschiedene Arten aufteilen, und die L1-Strafe belohnt die sparsamste, nicht die menschlichste. Beim Splitting wird ein Feature mit wachsender Wörterbuchgröße feiner; bei der Absorption übernimmt ein spezifisches Feature die Fälle eines allgemeinen und macht das allgemeine unvollständig.</figcaption>
+        </figure>
+        <ul>
+          <li><b>Rekonstruktion ist nicht Treue.</b> Jin et al. 2026 berichten für OpenVLA SAEs, die 91 bis 99,9 % der Varianz erklären, und trotzdem fällt die Erfolgsrate des Roboters mit angeschlossenem SAE in tiefen Schichten von 68 % auf 0 %. Der kleine Rest trug die Entscheidung.</li>
+          <li><b>Feature-Splitting:</b> ein base64-Feature bei 512 wird zu drei bei 4.096 und zu vielen bei 16.384. Welche Körnung „richtig“ ist, sagt der SAE nicht; sie hängt von der Wörterbuchgröße ab.</li>
+          <li><b>Absorption:</b> ein allgemeines Feature („beginnt mit <span class="m">L</span>“) verliert Fälle an spezifische Token-Features („lion“). Wer das L-Feature als Probe benutzt, misst zu niedrige Sensitivität, ohne es zu merken.</li>
+          <li><b>Zufallsstart und Daten:</b> zwei SAEs mit anderem Startwert finden teils andere Features; Features können aus dem Datensatz statt aus dem Modell stammen. Universalität (Abschnitt 5) ist deshalb ein Prüfstein, kein Nebenbefund.</li>
+          <li><b>Lokale Codes:</b> Bricken et al. finden hunderte Features für das Wort „the“ in verschiedenen Kontexten. Ein Wörterbuch kann Konzepte einzeln auflisten statt sie zusammenzusetzen; das ist nützlich zum Suchen, aber keine Garantie für eine kompositionelle Beschreibung.</li>
+        </ul>
+        <div class="note def"><b class="h">Transcoder (Dunefsky et al. 2024)</b><p>Ein Transcoder ist ein breiter, dünn besetzter Ersatz für eine ganze MLP-Schicht: Er lernt nicht, die Aktivierung zu rekonstruieren, sondern die <i>Ausgabe</i> der MLP aus ihrer <i>Eingabe</i> vorherzusagen, mit derselben Sparsamkeits-Strafe.</p><p>Damit lassen sich Schaltkreise durch die Schicht hindurch verfolgen, nicht nur Features an einer Stelle. Bereska und Gavves nennen es „sparse distillation“; Kapitel 8 baut darauf Attributionsgraphen.</p></div>
+
+        <details>
+          <summary><span class="ttl">Kein kostenloses Mittagessen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Folie 104 bringt es auf den Punkt: Jede Zerlegung setzt eine Geometrie voraus. Der SAE nimmt an, dass Aktivierungen Summen weniger fester Richtungen sind.</p>
+            <p>Wo das stimmt, findet er Features; wo die wahre Struktur ein Kreis (Wochentage), eine Hierarchie oder eine Bahn durch die Zeit ist, zerhackt er sie in Stücke, die sauber aussehen und doch Artefakte sind.</p>
+            <ul>
+              <li><b>Kreis:</b> Folie 99 zeigt Punkte auf einem Kreis; ein SAE lernt viele Tangentialrichtungen und tut so, als wären es getrennte Konzepte.</li>
+              <li><b>Andere Annahmen, andere Features:</b> SpaDE und Temporal Feature Analysis (Lubana und Kollegen) finden auf denselben Aktivierungen andere Strukturen. Die Wahl des Werkzeugs ist eine Hypothese über das Modell.</li>
+              <li><b>Was man tun kann:</b> mehrere Wörterbuchgrößen und Startwerte vergleichen, Features mit Eingriffen prüfen (Kapitel 6 und 7), und für Konzepte mit bekannter Struktur die Struktur direkt testen statt den SAE zu befragen.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <div class="note limit"><b class="h">Spielzeug ist Spielzeug</b><p>Alle Phasendiagramme stammen aus Modellen mit synthetischen, unabhängigen Features. Ob echte Features so verteilt sind und ob die Polytope in Sprachmodellen vorkommen, ist offen; Elhage et al. sagen das selbst. Die Labore dieses Kapitels sind noch kleiner als das Original.</p></div>
+    <div class="note limit"><b class="h">Der Feature-Begriff bleibt unscharf</b><p>Ein SAE-Feature ist das, was der SAE bei dieser Größe und diesem <span class="m">λ</span> findet. Splitting und Absorption zeigen, dass es keine kanonische Liste gibt. Die Übersichtsarbeit nennt das Feld deshalb vorparadigmatisch (Kapitel 1).</p></div>
+    <div class="note limit"><b class="h">Treue ist nicht messbar durch Rekonstruktion</b><p>Varianzerklärung und Rekonstruktionsverlust sagen nicht, ob das Modell mit dem SAE im Kreis noch dasselbe tut. Die ehrliche Messung ist die Wirkung auf das Verhalten (Verlust des Sprachmodells, Erfolgsrate des Roboters), und die ist teuer.</p></div>
+    <div class="note limit"><b class="h">Kosten</b><p>Bricken et al. rechnen vor, dass ein SAE mit 100-facher Überzahl auf einer 10.000 breiten MLP etwa 20 Milliarden Parameter hätte, so groß wie manche Sprachmodelle. Für Roboterdaten kommen die Rollouts hinzu, die man braucht, um Features überhaupt zu benennen.</p></div>
+    <div class="note limit"><b class="h">Nichtlineare Features</b><p>Superposition über fast orthogonale Richtungen ist die lineare Form. Elhage et al. zeigen im Anhang auch nichtlineare Kompression (ein Bit im Vorzeichen, eines im Betrag). Lineare Werkzeuge, SAE eingeschlossen, sehen solche Codes nicht.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Superposition betrifft jede Policy mit begrenzter Breite. Was sich ändert, wenn man SAEs auf die Aktivierungen eines Vision-Language-Action-Modells setzt: Es gibt kein Vokabular, in das man ein Feature projizieren könnte, und jeder Beleg kostet einen Rollout. Durchgehendes Beispiel bleibt ein Humanoid, der Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell (Bricken et al. 2023)</th><th>In der VLA-Policy (Jin et al. 2026, Grant et al. 2026)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Trainingsdaten des SAE</b></td><td>8 Milliarden Textstellen aus dem Pile</td><td>Aktivierungen aus 50 Rollouts pro Aufgabe (Jin), bis 420.000 Rollouts und 4,3 TB Aktivierungen für 520 SAEs (Grant)</td></tr>
+        <tr><td><b>SAE-Typ und Größe</b></td><td>L1-SAE, 512 Neuronen, 4.096 bis 131.072 Features</td><td>BatchTopK mit <span class="m">k = 64</span> und Hilfsverlust; OpenVLA 4.096 auf 32.768, <span class="m">π0.5</span>-Sprachteil 2.048 auf 2.048, Aktionsexperte 1.024 auf 1.024</td></tr>
+        <tr><td><b>Feature benennen</b></td><td>Textstellen mit höchster Aktivierung, Logit-Gewichte, Autointerp durch Claude</td><td>Ereignisse der Endeffektor-Bahn (Keyframes, Greifen, Anheben); Features werden danach gerankt, wie genau sie einem Ereignis folgen</td></tr>
+        <tr><td><b>Treue prüfen</b></td><td>Verlust des Sprachmodells mit SAE im Kreis (79 % bis 94,5 % des MLP-Gewinns)</td><td>Erfolgsrate mit SAE im Kreis: OpenVLA-Schicht 31 fällt von 68 % auf 35 %, Mean-Pooling bei <span class="m">π0.5</span> von 81 % auf 3 %, obwohl der Fehler unter 5 % liegt</td></tr>
+        <tr><td><b>Wirkung prüfen</b></td><td>Ablation oder festgehaltenes Feature, Logit-Verschiebung in Millisekunden</td><td>Feature nullen oder mit Faktor <span class="m">α</span> verstärken, dann 5 Rollouts pro Stärke; Schüssel hebt 6 bis 7 cm höher bei <span class="m">α = 1,5</span></td></tr>
+        <tr><td><b>Tote Features</b></td><td>168 von 4.096 tot, 292 ultraniedrig <span class="m">(A/1)</span></td><td>3 bis 8 % lebendig in tiefen OpenVLA-Schichten, fast 100 % im <span class="m">π0.5</span>-Sprachteil; Aktionsexperte 15 bis 97 % je nach Schicht</td></tr>
+        <tr><td><b>Rechenkosten</b></td><td>1 Million Schritte, Batch 8.192 auf GPUs; größte Läufe wochenlang</td><td>wenige A100-Stunden pro SAE (Jin); rund 10.000 A100-Stunden gesamt mit allen Rollouts (Grant)</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Features ohne Vokabular, und was sie kosten</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Ereignisse statt Wörter</b><p>Jin et al. zeichnen pro Aufgabe 50 Rollouts auf, finden Schlüsselbilder der Endeffektor-Bahn (Richtungswechsel, Greifer auf/zu) und bündeln sie zu Ereignissen, die in mindestens der Hälfte der Episoden vorkommen. Ein Feature heißt dann „Annäherung an die Schüssel“, wenn seine Aktivierung genau in diesem Fenster steigt.</p><p>Das ersetzt Textbeispiele und Logit Lens zugleich. Eigene Einordnung: Für einen Humanoiden wären die Ereignisse Fußaufsatz, Kontakt mit der Kiste, Lastwechsel; die Pipeline bleibt dieselbe, das Ereignis-Vokabular ist größer.</p></div>
+        <div class="note robot"><b class="h">Gleicher SAE, andere Architektur, andere Wirkung</b><p>Bei OpenVLA senkt das Nullen eines einzigen ereignisgebundenen Features in Schicht 31 die Erfolgsrate um 19 Punkte (zufällige Features: plus 0,7). Beim Sprachteil von <span class="m">π0.5</span> bewegt dasselbe Vorgehen fast nichts (minus 0,7 bis 2,8), beim Aktionsexperten bricht alles auf etwa 0 % ein, auch bei zufälligen Features.</p><p>Grant et al. sehen dasselbe Muster: in Aktionsexperten und Diffusionsköpfen sind 40 % der Schichten „Kill-Switches“, und bei 28 bis 92 % der Konzept-Aufgabe-Paare bewirkt eine einzelne Feature-Ablation nichts.</p><p>Eigene Einordnung: Superposition plus Redundanz, genau wie das Spielzeugmodell es vorhersagt, nur dass der Beleg hier Rollouts kostet.</p></div>
+        <div class="note robot"><b class="h">Die Rechnung für Roboterdaten</b><p>Ein SAE auf Textaktivierungen ist billig, weil Text billig ist. Am Roboter braucht jede Aktivierung einen Rollout in Simulation oder am Arm; Grant et al. kommen auf über 420.000 Episoden, 4,3 TB Aktivierungen und 152 GB SAE-Gewichte. Jin et al. brauchen zusätzlich 5 Rollouts je Feature und Stärke, um Wirkung zu zeigen.</p><p>Eigene Einordnung: Für ein Promotionsprojekt heißt das, SAEs auf wenige Schichten und Aufgaben zu beschränken und die Treue (Erfolgsrate mit SAE im Kreis) vor jeder Interpretation zu messen; Jin et al. begrenzen zudem den Verstärkungsfaktor <span class="m">α</span> am echten Roboter aus Sicherheitsgründen.</p></div>
+        <div class="note robot"><b class="h">Ein Feature ist kein Regler</b><p>Jin et al. zeigen an <span class="m">π0.5</span> auf Mobile ALOHA ein Feature (Schicht 17, f3844), dessen Verstärkung die Annäherung an einen Chip verändert. Aber die <span class="m">α</span>-Kurve ist steil: kleine Änderung, Umschalten des Verhaltens.</p><p>Für eine Sicherheitsarchitektur ist ein solcher Hebel ohne Treuebeleg nicht einsetzbar (eigene Einordnung; der Validierungskurs behandelt, wie man Eingriffe absichert).</p></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Phasendiagramm einer Policy</b><p>Elhage et al. vermuten mehr Superposition bei schmalen Modellen auf vielfältigen Daten. Eine VLA-Policy ist genau das. Messbar wäre: Wie ändert sich die Zahl lebendiger SAE-Features und die Treue, wenn man die Breite des Aktionsexperten oder die Vielfalt der Aufgaben variiert? Ein Phasendiagramm für Policies gibt es noch nicht.</p></div>
+    <div class="note idea"><b class="h">Ereignis-Wörterbuch für Humanoide</b><p>Die Pipeline von Jin et al. nutzt Endeffektor-Ereignisse. Für einen Humanoiden mit Kisten sind Fußkontakte, Lastwechsel und Griffkontakte die natürlichen Ereignisse. Frage: Finden SAEs Features, die einem Lastwechsel vorauslaufen, und wie weit im Voraus? Das wäre ein Frühwarnsignal für Stürze.</p></div>
+    <div class="note idea"><b class="h">Treue vor Interpretation</b><p>Grant et al. zeigen, dass ein SAE mit 5 % Fehler eine Policy von 81 % auf 3 % Erfolg bringen kann. Ein Benchmark, der SAE-Varianten (L1, TopK, Transcoder) nach Erfolgsrate mit SAE im Kreis vergleicht, fehlt für Roboter vollständig. Das ist eine klar abgegrenzte, publizierbare Studie.</p></div>
+    <div class="note idea"><b class="h">Absorption im Sicherheits-Probe</b><p>Wenn ein allgemeines Feature („Mensch im Arbeitsraum“) Fälle an spezifische Features abgibt, misst ein Probe darauf zu niedrige Sensitivität, und zwar ohne Warnung. Zu prüfen: Tritt Absorption in VLA-SAEs auf, und wie entdeckt man sie, wenn es kein Vokabular gibt, das die Fälle aufzählt?</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Phasen lesen (15 Minuten, nur Labor 1)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Stell im Labor „Phasendiagramm“ den Wichtigkeitsabfall auf <span class="m">r = 1</span> und fahre die Dünnbesetztheit von 0,1 bis 0,9. Notiere, bei welchem <span class="m">S</span> die Anordnung springt und welche Formen dabei vorkommen. Wiederhole das mit <span class="m">r = 0,5</span>.</p>
+        <ol type="a">
+          <li>Warum erscheint bei <span class="m">r = 1</span> das Fünfeck, bei <span class="m">r = 0,5</span> aber Gegensatzpaare?</li>
+          <li>Welche Anordnung gewinnt bei dichten Daten, egal wie <span class="m">r</span> steht? Erkläre das mit dem linearen Grenzfall.</li>
+          <li>Warum taucht das Dreieck fast nie als Sieger auf?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) Gleich wichtige Features haben keinen Grund, eines zu verwerfen; also alle fünf mit gleichem Abstand. Bei steilem Abfall ist das fünfte Feature fast wertlos, und vier Features passen ohne positive Interferenz als zwei Gegensatzpaare.</p><p>(b) Zwei Achsen: Bei dichten Daten kostet jede Überlagerung dauernd, und die Lösung wird zur PCA.</p><p>(c) Das Dreieck hat Kosinus −½ zwischen allen Paaren, also keine positive Störung, aber Achse plus Gegensatzpaar stellt genauso drei Features dar und hat bei einem aktiven Feature gar keine Störung.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Pareto-Kurve verstehen (20 Minuten, Labor 2)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Stell im Labor „Sparse Autoencoder“ die Wörterbuchgröße auf 6 und fahre <span class="m">λ</span> von 0 bis 0,3. Beobachte die Kurve rechts und die Richtungen links.</p>
+        <ol type="a">
+          <li>Wo auf der Kurve liegen die Punkte mit drei getroffenen Richtungen? Was passiert bei <span class="m">λ = 0</span> mit den gelernten Richtungen?</li>
+          <li>Welche Richtungen nehmen die überzähligen Features ein, wenn die Daten dichter werden <span class="m">(S = 0,6)</span>? Benenne das Artefakt.</li>
+          <li>Was ändert ein neuer Zufallsstart, und was sagt das über die Verlässlichkeit einzelner Features?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) Meist im Knie der Kurve, bei mittlerem <span class="m">λ</span>; bei <span class="m">λ = 0</span> gibt es keinen Druck zur Sparsamkeit, die Richtungen sind beliebige Drehungen mit vielen aktiven Features.</p><p>(b) Summen zweier wahrer Features (Richtungen zwischen zwei grünen Pfeilen): das ist Feature-Splitting beziehungsweise Absorption.</p><p>(c) Andere Starts finden teils andere Zerlegungen; Bricken et al. verlangen deshalb Universalität über unabhängige Läufe als Prüfstein.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein SAE auf GPT-2 (90 Minuten, TransformerLens oder SAELens)</span><span class="lv">schwer</span></summary>
+      <div class="body">
+        <p>Lade mit SAELens einen vortrainierten SAE für den Residualstrom von GPT-2 small (etwa die Gemma-Scope- oder GPT-2-Res-Wörterbücher) und prüfe ein Feature nach dem Rezept von Bricken et al.:</p>
+        <ol type="a">
+          <li>Sammle die 20 Textstellen mit der höchsten Aktivierung und formuliere eine Hypothese („feuert auf Jahreszahlen“).</li>
+          <li>Spezifität: Wie viele der stark aktivierten Stellen passen zur Hypothese? Sensitivität: Wie viele passende Stellen aktivieren es?</li>
+          <li>Wirkung: Projiziere die Decoder-Richtung durch die Unembedding-Matrix und lies die zehn Tokens mit dem höchsten Logit-Gewicht. Dann halte das Feature auf einem Prompt bei 0 beziehungsweise auf dem Fünffachen fest und vergleiche die Ausgabe.</li>
+          <li>Treue: Ersetze die Residualstrom-Aktivierung durch die Rekonstruktion und miss den Verlust auf 100 Texten gegen das Original und gegen Nullen.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>In TransformerLens: <code>run_with_hooks</code> mit einem Hook auf <code>blocks.L.hook_resid_pre</code>, der die Aktivierung durch <code>sae.decode(sae.encode(x))</code> ersetzt (Treue) oder einen Feature-Eintrag vor dem Decodieren festhält (Wirkung). Logit-Gewichte: <code>sae.W_dec[i] @ model.W_U</code>.</p><p>Erwartung: Treue-Verlust liegt zwischen Original und Nullen; ein gutes Feature hat Spezifität über 90 % und sichtbare Logit-Verschiebung. Wenn die Sensitivität niedrig ist, suche nach Absorption durch Token-Features.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Superposition</td><td>superposition</td><td>mehr Features als Dimensionen, als fast orthogonale Richtungen gepackt</td></tr>
+        <tr><td>die Dünnbesetztheit</td><td>sparsity</td><td>Anteil der Features, die in einer Eingabe nicht aktiv sind</td></tr>
+        <tr><td>die Wichtigkeit</td><td>feature importance</td><td>Gewicht eines Features im Verlust; entscheidet, wer einen eigenen Platz bekommt</td></tr>
+        <tr><td>das Phasendiagramm</td><td>phase diagram</td><td>Karte, welche Anordnung bei welcher Dünnbesetztheit und Wichtigkeit gewinnt</td></tr>
+        <tr><td>die Interferenz</td><td>interference</td><td>Störung zwischen zwei nicht orthogonalen Feature-Richtungen</td></tr>
+        <tr><td>das Gegensatzpaar, Digon</td><td>antipodal pair, digon</td><td>zwei Features mit entgegengesetzten Richtungen; erste Form der Superposition</td></tr>
+        <tr><td>das Tegum-Produkt</td><td>tegum product</td><td>Zusammensetzung von Polytopen in orthogonalen Unterräumen</td></tr>
+        <tr><td>die Dimensionalität eines Features</td><td>feature dimensionality</td><td>Anteil einer Dimension, den ein Feature belegt; 1, ½, ⅔, ⅖, ¾ sind typische Werte</td></tr>
+        <tr><td>die bevorzugte Basis</td><td>privileged basis</td><td>Achsen, die eine Nichtlinearität auszeichnet; macht Neuronen zu echten Einheiten</td></tr>
+        <tr><td>polysemantisch, monosemantisch</td><td>polysemantic, monosemantic</td><td>Neuron mit mehreren beziehungsweise einer Bedeutung</td></tr>
+        <tr><td>das Wörterbuchlernen</td><td>dictionary learning</td><td>Aktivierungen als dünn besetzte Summe gelernter Richtungen schreiben</td></tr>
+        <tr><td>der Sparse Autoencoder</td><td>sparse autoencoder, SAE</td><td>Autoencoder mit überzähliger verborgener Schicht und Sparsamkeits-Strafe</td></tr>
+        <tr><td>die L1-Strafe</td><td>L1 penalty</td><td>Summe der Feature-Aktivierungen, gewichtet mit <span class="m">λ</span>; erzwingt Sparsamkeit</td></tr>
+        <tr><td>die L0-Zahl</td><td>L0</td><td>mittlere Zahl aktiver Features pro Datenpunkt</td></tr>
+        <tr><td>das tote Feature</td><td>dead feature</td><td>Feature, das auf keiner Eingabe mehr feuert; wird neu gesetzt (resampling)</td></tr>
+        <tr><td>das Feature-Splitting</td><td>feature splitting</td><td>ein Feature zerfällt bei größerem Wörterbuch in feinere Features</td></tr>
+        <tr><td>die Absorption</td><td>feature absorption</td><td>ein spezifisches Feature übernimmt Fälle eines allgemeinen und macht es lückenhaft</td></tr>
+        <tr><td>die Treue</td><td>faithfulness</td><td>ob das Modell mit SAE im Kreis noch dasselbe tut; nicht gleich Rekonstruktion</td></tr>
+        <tr><td>die automatische Interpretation</td><td>autointerp</td><td>ein Sprachmodell beschreibt Features und sagt Aktivierungen voraus (Kapitel 10)</td></tr>
+        <tr><td>der Transcoder</td><td>transcoder</td><td>dünn besetzter Ersatz einer MLP-Schicht, der ihre Ausgabe aus der Eingabe vorhersagt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 5 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-04.html">← Kapitel 4 · Probes und lineare Richtungen</a>
+    <a href="kapitel-06.html">Kapitel 6 · Steuern: Interventionen auf Aktivierungen →</a>
+  </nav>
+
+  <footer>Quellen: Elhage et al. 2022, „Toy Models of Superposition“ (vollständig gelesen) · Bricken et al. 2023, „Towards Monosemanticity“ (vollständig gelesen) · Bereska &amp; Gavves 2024 (Abschnitte Superposition und Sparse Dictionary Learning) · Erklärvideo ZCxQ_IhMHPY (Transkript) · Lubana &amp; Geiger, CS 221M Vorlesung 1 (Folien 96, 99, 104) · Chanin et al. 2024 · Dunefsky et al. 2024 · Rajamanoharan et al. 2024 · Sharkey et al. 2022 · Olah et al. 2020 · Jin et al. 2026 · Grant et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Du trainierst ein kleines Netz mit 64 Neuronen auf 400 Personen-Fakten. 26 Neuronen feuern für eine einzige Person, und ein Neuron feuert für 111 Personen. Ein Kollege sagt: „Das Netz ist kaputt.“ Was stimmt?', opts: ['Superposition: mehr Features als Neuronen, als Richtungen verteilt', 'Das Netz ist kaputt; jedes Konzept sollte genau ein eigenes Neuron haben', 'Das Netz hat zu wenig Daten gesehen, die Fakten sind noch gar nicht gelernt', 'Das Netz ist linear und kann deshalb überhaupt keine Fakten speichern'], a: 0, why: 'Folge: Lies Richtungen, nicht Neuronen. Muster: Mehr Features als Dimensionen führen zu verteilten, polysemantischen Neuronen; das ist die erwartete Lösung, kein Defekt.' },
+  { q: 'Im Spielzeugmodell schaltest du die ReLU in der Rekonstruktion ab und trainierst neu. Die Daten sind sehr dünn besetzt. Was findet das Training?', opts: ['Ein Fünfeck, weil Dünnbesetztheit allein schon Superposition erzeugt', 'Gegensatzpaare, weil negative Interferenz immer kostenlos bleibt', 'Zufällige Richtungen, weil es ohne ReLU kein Minimum mehr gibt', 'PCA: die wichtigsten Features auf Achsen, der Rest wird verworfen'], a: 3, why: 'Folge: Ohne Nichtlinearität keine Superposition. Muster: Ein lineares Modell kann Interferenz nicht abschneiden, also lohnt sie sich nie; die Lösung ist die Hauptkomponentenanalyse.' },
+  { q: 'Bei fünf gleich wichtigen Features und zwei Neuronen siehst du im Labor ein Fünfeck. Du setzt die Wichtigkeit auf 1; 0,5; 0,25; 0,125; 0,06. Was passiert?', opts: ['Das Fünfeck bleibt; Wichtigkeit ändert nur noch die Pfeillängen', 'Zwei Gegensatzpaare, das unwichtigste Feature wird verworfen', 'Alle fünf Features landen gemeinsam auf den beiden Achsen', 'Das Modell gibt alle Features auf und sagt nur Konstanten voraus'], a: 1, why: 'Folge: Wichtigkeit entscheidet, welche Features Platz bekommen. Muster: Ein fast wertloses Feature rechtfertigt keine Interferenz mit den anderen vier, die als zwei Digons störungsfrei passen.' },
+  { q: 'Zwei Features treten in deinen Daten fast immer gemeinsam auf (etwa „Greifer offen“ und „Objekt nahe“). Wie legt das Spielzeugmodell sie ab?', opts: ['Als Gegensatzpaar, weil das von allen Lösungen am wenigsten Platz braucht', 'Als Fünfeck zusammen mit drei weiteren, zufällig gewählten Features', 'Orthogonal oder als eine verschmolzene PCA-Richtung, nie als Gegensatzpaar', 'Es verwirft beide Features, weil korrelierte Features redundant sind'], a: 2, why: 'Folge: Korrelation verbietet Überlagerung. Muster: Interferenz kostet nur, wenn beide Features zugleich aktiv sind; bei korrelierten Features ist das die Regel, also halten sie Abstand oder verschmelzen.' },
+  { q: 'Du setzt eine ReLU auf die beiden verborgenen Neuronen des Spielzeugmodells und trainierst mit dichten Daten (jedes Feature immer aktiv). Wie sehen die Neuronen aus?', opts: ['Monosemantisch: jedes Neuron trägt genau ein Feature', 'Polysemantisch, weil die ReLU die Basis auszeichnet', 'Tot, weil die ReLU alle negativen Werte abschneidet', 'Identisch, weil dichte Daten keine Trennung zulassen'], a: 0, why: 'Folge: Polysemantik braucht Dünnbesetztheit. Muster: Mit immer aktiven Features kostet jede geteilte Nutzung dauernd; das Modell legt pro Neuron ein Feature ab und verwirft den Rest.' },
+  { q: 'Du trainierst dein Modell mit einer Strafe auf viele gleichzeitig aktive Neuronen, um es monosemantisch zu machen. Die Aktivierungen werden dünn besetzt. Was zeigt die Nachprüfung?', opts: ['Die Neuronen sind jetzt monosemantisch; das Problem ist damit gelöst', 'Das Modell verliert alle seine Features, weil die Strafe viel zu stark ist', 'Die Strafe wirkt nur auf die Attention-Schichten, nicht auf die MLPs', 'Die Neuronen bleiben polysemantisch; ein geteiltes Neuron hilft in jedem Fall'], a: 3, why: 'Folge: Ändere das Lesegerät, nicht das Modell. Muster: Bricken et al. zeigen mit dem A/B/C/D-Beispiel, dass ein „A oder B“-Neuron (Fehler ln 2) ein „nur A“-Neuron (Fehler ¾ ln 3) schlägt.' },
+  { q: 'Dein SAE auf 512 Neuronen hat 4.096 Features. Im Dichte-Histogramm siehst du eine Gruppe bei etwa 10 hoch minus 7 und eine bei 10 hoch minus 5. Wie gehst du mit der ersten Gruppe um?', opts: ['Das sind die wertvollsten Features, weil sie so selten feuern', 'Meist Artefakte: ausschließen oder beim Training neu setzen', 'Das sind die Features der Attention-Schicht, nicht der MLP', 'Das zeigt, dass der SAE zu klein ist und vergrößert werden muss'], a: 1, why: 'Folge: Dichte prüfen, bevor man interpretiert. Muster: Bricken et al. finden eine ultraniedrige Dichtegruppe, die kaum interpretierbar ist; Resampling und Ausschluss sind die Antwort.' },
+  { q: 'Du vergrößerst das Wörterbuch von 512 auf 4.096 Features. Das eine base64-Feature wird zu drei (Buchstaben, Ziffern, ASCII-Kodierung). Welche Körnung ist die richtige?', opts: ['4.096, weil eine feinere Zerlegung immer genauer ist', '512, weil ein Konzept genau einem Feature entsprechen sollte', 'Keine ist kanonisch; die Körnung hängt vom Wörterbuch ab', 'Keine; ein SAE, der spaltet, muss verworfen werden'], a: 2, why: 'Folge: Immer mehrere Größen vergleichen. Muster: Feature-Splitting zeigt, dass ein SAE eine Beschreibung in einer gewählten Auflösung liefert, keine kanonische Feature-Liste.' },
+  { q: 'Ein SAE auf einer VLA-Policy erklärt 99,9 % der Varianz. Mit dem SAE im Kreis fällt die Erfolgsrate von 68 % auf 0 %. Ein Kollege will die Features trotzdem interpretieren. Was sagst du?', opts: ['Einverstanden, 99,9 % erklärte Varianz ist als Treue-Nachweis genug', 'Die Policy selbst ist defekt, nicht der SAE; also weiter interpretieren', 'Erst ein größeres Wörterbuch macht die Features interpretierbar', 'Erst die Treue anders belegen (Verhalten), dann interpretieren'], a: 3, why: 'Folge: Treue über Verhalten messen. Muster: Rekonstruktionsfehler und Treue sind verschiedene Größen; der kleine Rest kann die Entscheidung tragen (Jin et al. 2026, Grant et al. 2026).' },
+  { q: 'Du nutzt ein SAE-Feature „beginnt mit L“ als Probe. Auf dem Wort „lion“ bleibt es stumm, obwohl ein eigenes Token-Feature für „lion“ feuert. Welcher Effekt liegt vor und was folgt für die Probe?', opts: ['Absorption; die Probe unterschätzt die Sensitivität', 'Feature-Splitting; die Probe bleibt trotzdem vollständig', 'Ein totes Feature; die Probe ist damit ungültig', 'Superposition; die Probe misst zwei Konzepte zugleich'], a: 0, why: 'Folge: Spezifische Features schlucken Fälle allgemeiner. Muster: Absorption (Chanin et al. 2024) lässt das Konzept im Modell bestehen, nur nicht mehr am erwarteten Feature; Sensitivität ist dann zu niedrig.' },
+  { q: 'Was wäre, wenn Features in den Daten nie dünn besetzt wären, also jedes Feature in jeder Eingabe aktiv?', opts: ['Superposition würde stärker, weil mehr Information durch das Netz fließt', 'Die Features würden ausnahmslos zu Gegensatzpaaren zusammengelegt', 'Superposition lohnte sich nicht; das Modell bliebe bei orthogonalen Features', 'Nur noch die Wichtigkeit entschiede über die gelernte Anordnung'], a: 2, why: 'Folge: Dünnbesetztheit ist die Voraussetzung. Muster: Interferenz kostet bei jeder Eingabe, wenn alle Features aktiv sind; dann ist PCA die beste Lösung, egal mit oder ohne ReLU.' },
+  { q: 'Was wäre, wenn der Aktivierungsraum nur zwei statt tausend Dimensionen hätte, bei gleich vielen Features?', opts: ['Nichts; Superposition hängt überhaupt nicht von der Zahl der Dimensionen des Raums ab', 'Superposition wäre leichter, weil weniger Richtungen zu lernen wären', 'Das Modell würde nichtlinear komprimieren und dabei nichts verlieren', 'Viel teurer: fast orthogonale Richtungen gibt es in Menge nur in hohen Dimensionen'], a: 3, why: 'Folge: Hochdimensionale Räume sind die Ressource. Muster: Nach Johnson und Lindenstrauss wächst die Zahl fast orthogonaler Richtungen exponentiell mit der Dimension; in zwei Dimensionen bleibt nur ein Fünfeck mit spürbarer Interferenz.' },
+  { q: 'Was wäre, wenn du die L1-Strafe im SAE auf null setzt?', opts: ['Die Features würden monosemantischer, weil keine Aktivierung mehr schrumpft', 'Nur eine beliebige Drehung ohne Sparsamkeit; die Richtungen trügen keine Bedeutung', 'Alle Features würden nach wenigen Schritten sterben, weil nichts sie antreibt', 'Die Rekonstruktion würde schlechter, weil die Strafe das Training stabilisiert'], a: 1, why: 'Folge: Ohne Sparsamkeit kein Wörterbuch. Muster: Der Rekonstruktionsverlust allein ist unter Drehungen invariant; erst die L1-Strafe (oder TopK) zeichnet eine dünn besetzte Basis aus.' },
+  { q: 'Was wäre, wenn eine VLA-Policy ihre Aktionen als Tokens aus einem Vokabular ausgäbe, so wie ein Sprachmodell Wörter?', opts: ['SAEs wären überflüssig, weil Tokens schon von sich aus interpretierbar sind', 'Superposition verschwände, weil diskrete Tokens keine Richtungen brauchen', 'Benennen über Logit-Gewichte ginge; Rollouts blieben für die Wirkung nötig', 'Die Erfolgsrate wäre kein brauchbares Maß mehr für die Treue des SAE'], a: 2, why: 'Folge: Ein Vokabular gibt ein billiges Benennungswerkzeug zurück. Muster: Das Benennungsproblem von Jin et al. entsteht durch kontinuierliche Aktionen; die Treue-Prüfung bleibt ein Rollout-Problem.' },
+  { q: 'Was wäre, wenn die wahre Struktur eines Konzepts ein Kreis wäre (Wochentage) und du einen SAE darauf setzt?', opts: ['Viele Tangential-Features, die wie getrennte Konzepte aussehen', 'Ein einziges Feature „Wochentag“, das den ganzen Kreis trägt', 'Der SAE würde nicht konvergieren, weil Kreise nicht linear sind', 'Genau sieben Features, eines pro Tag, und damit die wahre Struktur'], a: 0, why: 'Folge: Die Annahme des Werkzeugs prüfen. Muster: Kein kostenloses Mittagessen (Folie 104): ein Wörterbuch aus festen Richtungen zerhackt eine Kreisstruktur in Stücke, die sauber aussehen und Artefakte sind.' }
+];
+</script>
+<script src="course.js"></script><script src="kapitel-05.js"></script>
+</body>
+</html>

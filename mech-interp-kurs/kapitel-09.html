@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 9 · Kausale Abstraktion und Kontrafaktische</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="9">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-08.html">← Kapitel 8 · Schaltkreise</a>
+    <span><span class="eyebrow">Kapitel 9 von 12</span> · <a href="kapitel-10.html">Kapitel 10 · Automatisierte Interpretation und Bewertung →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Kausale Methoden</span>
+    <h1>Kausale Abstraktion und Kontrafaktische</h1>
+    <p class="lead">Wann darf man sagen, ein Netz „implementiert“ einen Algorithmus? Die Antwort von Geiger und Icard: wenn eine Abbildung von Netz-Zuständen auf die Variablen eines Kausalmodells jeden Eingriff überlebt. Dieses Kapitel zeigt die Abbildung <span class="m">τ</span>, den Tausch-Test (Interchange Intervention), wie man die Eingabepaare dafür entwirft, und wie DAS die Variablen in verteilten Richtungen findet.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Zwei Kausalmodelle, eine Frage.</b> Ein Algorithmus ist ein Kausalmodell (Variablen, Werte, Mechanismen); ein Netz auch (Aktivierungen, Werte, Schichten). „Implementieren“ heißt: Der Algorithmus ist eine <b>kausale Abstraktion</b> des Netzes (Geiger et al. 2021, 2025).</span></li>
+      <li><span class="n">2</span><span><b>Die Abbildung <span class="m">τ</span></b> ordnet Netz-Zuständen Variablenwerte zu. Sie ist treu, wenn der Weg „erst im Netz eingreifen, dann abbilden“ dasselbe ergibt wie „erst abbilden, dann im Modell eingreifen“. Das Diagramm unten muss kommutieren.</span></li>
+      <li><span class="n">3</span><span><b>Der Test heißt Interchange Intervention:</b> Quelle und Basis laufen lassen, eine Komponente der Basis durch den Wert aus der Quelle ersetzen, Ausgabe mit der Vorhersage des Kausalmodells vergleichen. Der Anteil der Treffer über viele Paare ist die <b>Interchange Intervention Accuracy</b> (IIA).</span></li>
+      <li><span class="n">4</span><span><b>Die Paare entscheiden.</b> Ein gutes Kontrafaktisches ändert die Variable, kippt die Ausgabe und lässt sich nicht durch eine andere Variable erklären. Zufällige Paare lassen falsche Abbildungen gut aussehen (Vorlesung 9).</span></li>
+      <li><span class="n">5</span><span><b>Variablen sind selten Neuronen.</b> Distributed Alignment Search (DAS) lernt eine Rotation und tauscht nur in einem Unterraum; Boundless DAS lernt auch dessen Größe. Im MIB-Benchmark findet DAS Variablen zuverlässiger als Neuronen oder SAE-Features (Mueller et al. 2025).</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 310" width="760" height="310" role="img" aria-label="Ein kommutierendes Quadrat. Links oben das Netz, rechts oben das Kausalmodell, verbunden durch die Abbildung tau. Darunter das Netz nach einem Eingriff und das Kausalmodell nach dem entsprechenden Eingriff, wieder durch tau verbunden. Beide Wege müssen im selben Zustand enden.">
+        <defs><marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="30" y="26" class="t-sm s-muted">FEIN: DAS NETZ N</text>
+        <text x="730" y="26" text-anchor="end" class="t-sm s-muted">GROB: DAS KAUSALMODELL A</text>
+        <rect x="40" y="44" width="220" height="56" rx="8" class="s-acc"/><text x="150" y="67" text-anchor="middle" class="t-b">Netz N</text><text x="150" y="86" text-anchor="middle" class="t-sm s-muted">Eingabe x, alle Aktivierungen</text>
+        <rect x="500" y="44" width="220" height="56" rx="8" class="s-box"/><text x="610" y="67" text-anchor="middle" class="t-b">Kausalmodell A</text><text x="610" y="86" text-anchor="middle" class="t-sm s-muted">Variablen L, R, Out</text>
+        <rect x="40" y="206" width="220" height="56" rx="8" class="s-acc"/><text x="150" y="229" text-anchor="middle" class="t-b">Netz nach Eingriff</text><text x="150" y="248" text-anchor="middle" class="t-sm s-muted">Aktivierung X auf x gesetzt</text>
+        <rect x="500" y="206" width="220" height="56" rx="8" class="s-box"/><text x="610" y="229" text-anchor="middle" class="t-b">Modell nach Eingriff</text><text x="610" y="248" text-anchor="middle" class="t-sm s-muted">Variable auf ω(x) gesetzt</text>
+        <path d="M262 72 L496 72" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/><text x="380" y="62" text-anchor="middle" class="t-sm t-b">τ: Zustände auf Variablen abbilden</text>
+        <path d="M262 234 L496 234" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g1a)"/><text x="380" y="224" text-anchor="middle" class="t-sm t-b">τ, dieselbe Abbildung</text>
+        <path d="M150 102 L150 202" class="s-line" marker-end="url(#g1)"/><text x="160" y="140" class="t-sm">Eingriff im Netz</text><text x="160" y="156" class="t-sm s-muted">Komponente ersetzen</text>
+        <path d="M610 102 L610 202" class="s-line" marker-end="url(#g1)"/><text x="620" y="140" class="t-sm">Eingriff im Modell</text><text x="620" y="156" class="t-sm s-muted">Variable setzen</text>
+        <rect x="300" y="118" width="160" height="56" rx="8" class="s-safe"/><text x="380" y="141" text-anchor="middle" class="t-sm t-b">Abstraktion heißt:</text><text x="380" y="160" text-anchor="middle" class="t-sm">beide Wege enden gleich</text>
+        <text x="380" y="296" text-anchor="middle" class="t-sm s-muted">τ(N mit X auf x) = A mit ω(X auf x), für jeden Eingriff, den die Hypothese erlaubt</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels, nach Folie 18 der Vorlesung 9. Oben die zwei Beschreibungen desselben Systems, unten beide nach einem Eingriff. Die Abbildung <span class="m">τ</span> ist eine Abstraktion, wenn das Quadrat für alle Eingriffe kommutiert. Der Tausch-Test (Interchange Intervention) prüft genau das, Paar für Paar.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Stanford CS 221M, Vorlesung 9 „Designing counterfactuals for causal abstraction“ (Icard, Geiger; 50 Folien). Drei Folien tragen das Gerüst, zwei weitere stehen in den Inhalten.</p>
+    <p class="en">Vorlesung 8 „Theory of causal abstraction“ hat auf der Kursseite keine Folien, nur Notebook und Lektüre; ihre Formalisierung steht als Wiederholung in Vorlesung 9 und als Rückblick in Vorlesung 7.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-09/folie-018.webp" alt="Folie: Formalizing causal abstraction. Ein Quadrat aus Netz N und Kausalmodell A, verbunden durch tau, mit Eingriffen X auf x links und omega(X auf x) rechts. Darunter die Formel IIA als Summe über Paare b, s aus D." loading="lazy"><figcaption><b>Folie 18</b>: Die Formalisierung. Links das Netz <span class="m">N</span>, rechts das Kausalmodell <span class="m">A</span>, dazwischen <span class="m">τ</span>. Die IIA zählt über einen Datensatz von Paaren, wie oft der Netz-Zustand nach dem Tausch auf den Modell-Zustand nach dem Eingriff abgebildet wird. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 9.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-09/folie-019.webp" alt="Folie: Criteria for counterfactuals. Drei Kästen: Change variable (b und s haben verschiedene Werte für X), Change value (der Eingriff soll die Ausgabe ändern), Rule out alternatives (kann nicht durch einen anderen Eingriff erklärt werden). Unten: this is only with respect to A." loading="lazy"><figcaption><b>Folie 19</b>: Die drei Kriterien für ein Paar aus Basis <span class="m">b</span> und Quelle <span class="m">s</span>. Alle drei lassen sich am Kausalmodell allein prüfen, bevor ein Netz läuft. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 9.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-09/folie-030.webp" alt="Folie: What happens if we try different pairs? Drei Heatmaps über Schichten und Positionen: random (kein Kriterium erfüllt) zeigt überall Werte um 0,5; target E (Kriterien 1 und 2) zeigt wenige Felder; isolate E (alle drei Kriterien) zeigt klar abgegrenzte Felder in der rechten Spalte." loading="lazy"><figcaption><b>Folie 30</b>: Dasselbe Netz, dieselbe Variable, drei Datensätze. Mit zufälligen Paaren liegt die IIA überall um 0,5 und sagt nichts; mit isolierenden Paaren hebt sich die Stelle ab, an der <span class="m">E</span> wirklich sitzt. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 9.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Wann implementiert ein Netz einen Algorithmus?<span class="oneline">Netz und Algorithmus als Kausalmodelle, Implementation als Abstraktion, die Abbildung τ.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 7 fragte, <b>wo</b> Information fließt (Mediation). Dieses Kapitel fragt, <b>welche Rolle</b> sie spielt: Rechnet das Netz den Algorithmus, den ich hypothetisch aufschreibe? Die Stanford-Vorlesung baut die Antwort aus drei Schritten (Folie 116 der Vorlesung 5, wiederholt in 9).</p>
+        <div class="cols">
+          <div class="tile"><h4>Algorithmen sind Kausalmodelle</h4><p>Ein Algorithmus hat Variablen, Werte und Mechanismen (jede Variable ist eine Funktion ihrer Eltern). Hierarchische Gleichheit: <span class="m">L = [a = b]</span>, <span class="m">R = [c = d]</span>, Out = <span class="m">[L = R]</span>.</p></div>
+          <div class="tile"><h4>Netze sind Kausalmodelle</h4><p>Jede Aktivierung ist eine Variable, ihre Werte sind Zahlen, ihr Mechanismus die Schicht davor. Der Rechengraph ist ein gerichteter azyklischer Graph wie das Modell, nur mit Millionen Knoten.</p></div>
+          <div class="tile"><h4>Implementation ist Abstraktion</h4><p>Eine Abbildung <span class="m">τ</span> von Netz-Zuständen auf Variablenwerte. Sie ist treu, wenn jeder Eingriff im Netz nach dem Abbilden dasselbe ergibt wie der entsprechende Eingriff im Modell.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/cs221m-07/folie-003.webp" alt="Folie: Recap Causal Abstraction. Links ein neuronales Netz mit Eingaben x, y, z, zwei Zwischenknoten L1 und L2 und Ausgabe O. Rechts ein symbolisches Kausalmodell mit X, Y, Z, S1 = X + Y, S2 = S1 + W. Gestrichelte Linien verbinden Netzknoten mit Modellvariablen. Geiger et al. 2021." loading="lazy"><figcaption><b>Vorlesung 7, Folie 3</b>: Das Urbild aus Geiger et al. (2021), „Causal Abstractions of Neural Networks“. Netzknoten werden Variablen zugeordnet; die gestrichelten Linien sind <span class="m">τ</span>. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 7.</span></figcaption></figure>
+        <div class="note def"><b class="h">Warum „Abstraktion“ und nicht „Erklärung“</b><p>Das Kausalmodell ist gröber als das Netz, nicht anders. Es fasst viele Netzzustände zu einem Variablenwert zusammen. Gröber heißt: weniger Details, aber dieselben Antworten auf alle Eingriffe, die das Modell kennt. Genau das macht eine Abstraktion zu einer Erklärung auf Algorithmus-Ebene (Kapitel 1, Marr).</p></div>
+
+        <details>
+          <summary><span class="ttl">Das Beispiel der Vorlesung: zweistellige Addition mit Übertrag</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Vorlesung 5 nimmt einen Transformer, der „17 + 25 =“ zu „42“ ergänzt. Die Hypothese ist ein Kausalmodell mit vier Eingabevariablen und einer Übertragsvariable:</p>
+            <span class="eq">C = [X<sub>1</sub> + Y<sub>1</sub> &gt; 10]</span>
+            <span class="eq">O<sub>1</sub> = (X<sub>1</sub> + Y<sub>1</sub>) mod 10</span>
+            <span class="eq">O<sub>10</sub> = X<sub>10</sub> + Y<sub>10</sub> + C</span>
+            <p>Die Frage lautet dann nicht „stimmt die Summe?“, sondern: Gibt es im Netz eine Stelle, die sich wie <span class="m">C</span> verhält? Der Test: Aus „30 + 47 =“ (kein Übertrag) die Stelle in den Lauf „17 + 25 =“ (Übertrag) kopieren. Verhält sich die Stelle wie <span class="m">C</span>, muss das Netz jetzt „32“ ausgeben, nicht „42“.</p>
+            <ul>
+              <li><b>Zahlenbeispiel:</b> Basis 17 + 25: <span class="m">X<sub>1</sub> + Y<sub>1</sub> = 12</span>, also <span class="m">C = 1</span>, Ausgabe 42. Quelle 30 + 47: 0 + 7 = 7, also <span class="m">C = 0</span>.</li>
+              <li><b>Vorhersage des Modells nach dem Tausch:</b> <span class="m">O<sub>10</sub> = 1 + 2 + 0 = 3</span>, <span class="m">O<sub>1</sub> = 2</span>, also 32. Liefert das Netz 32, ist die Stelle ein Kandidat für <span class="m">C</span>.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: Definition der Abstraktion</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">N</span> das Netz, <span class="m">A</span> das Kausalmodell. Ein Eingriff im Netz setzt eine Menge von Aktivierungen <span class="m">X</span> auf Werte <span class="m">x</span>; geschrieben <span class="m">N<sub>X←x</sub></span>. Die Abbildung <span class="m">ω</span> übersetzt den Eingriff ins Modell, <span class="m">τ</span> übersetzt Zustände. Abstraktion verlangt für alle erlaubten Eingriffe:</p>
+            <span class="eq">τ(N<sub>X←x</sub>) = A<sub>ω(X←x)</sub></span>
+            <p>Praktisch kann man nicht alle Eingriffe prüfen, nur solche, deren Werte das Netz selbst erzeugt: Werte aus einem anderen Lauf. Daraus wird die Interchange Intervention Accuracy über einen Datensatz <span class="m">D</span> von Paaren aus Basis <span class="m">b</span> und Quelle <span class="m">s</span>:</p>
+            <span class="eq">IIA(ω, τ; D) = (1/|D|) · Σ<sub>(b,s)∈D</sub> 1[ τ(N<sub>X←x<sub>s</sub></sub>(b)) = A<sub>ω(X←x<sub>s</sub>)</sub>(b) ]</span>
+            <p>Lies: Nimm den Wert <span class="m">x<sub>s</sub></span>, den die Komponente <span class="m">X</span> in der Quelle hat, setze ihn in den Basis-Lauf, bilde ab, und vergleiche mit dem Modell, in dem die zugehörige Variable auf ihren Quellwert gesetzt wurde.</p>
+            <p class="en">Lektüre der Vorlesung 8: Geiger et al. 2021, Geiger et al. 2025 („Causal Abstraction: <span class="m">A</span> Theoretical Foundation for Mechanistic Interpretability“), Beckers et al. 2019 (approximative Abstraktion), Rubenstein et al. 2017.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Der Tausch-Test: Interchange Interventions und IIA<span class="oneline">Das Rezept Schritt für Schritt, und ein Labor, in dem du die Abbildung richtig oder falsch wählst.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der Tausch-Test ist Activation Patching (Kapitel 7) mit einem Zusatz: Die Hypothese sagt vorher, was nach dem Tausch herauskommen muss. Patching misst eine Effektgröße; die Interchange Intervention hat ein Soll und zählt Treffer.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 270" width="760" height="270" role="img" aria-label="Drei Schritte des Tausch-Rezepts. Erstens: die Quelle laufen lassen und den Wert einer Komponente abgreifen. Zweitens: die Basis laufen lassen und dieselbe Komponente durch den Quellwert ersetzen. Drittens: die Netz-Ausgabe mit der Vorhersage des Kausalmodells vergleichen, in dem die zugehörige Variable auf den Quellwert gesetzt wurde.">
+            <defs><marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="20" width="220" height="230" rx="8" class="s-box"/>
+            <text x="130" y="44" text-anchor="middle" class="t-b">1 · Quelle laufen lassen</text>
+            <text x="130" y="66" text-anchor="middle" class="t-sm s-muted">Eingabe s = 5 8 13 21</text>
+            <rect x="60" y="80" width="140" height="30" rx="6" class="s-box"/><text x="130" y="100" text-anchor="middle" class="t-sm">Schicht 1</text>
+            <rect x="60" y="120" width="140" height="30" rx="6" class="s-acc"/><text x="130" y="140" text-anchor="middle" class="t-sm t-b">Komponente X: Wert 0</text>
+            <rect x="60" y="160" width="140" height="30" rx="6" class="s-box"/><text x="130" y="180" text-anchor="middle" class="t-sm">Schicht 3</text>
+            <text x="130" y="214" text-anchor="middle" class="t-sm s-muted">Ausgabe der Quelle:</text>
+            <text x="130" y="232" text-anchor="middle" class="t-sm s-muted">spielt keine Rolle</text>
+
+            <rect x="270" y="20" width="220" height="230" rx="8" class="s-box"/>
+            <text x="380" y="44" text-anchor="middle" class="t-b">2 · Basis mit Tausch</text>
+            <text x="380" y="66" text-anchor="middle" class="t-sm s-muted">Eingabe b = 1 1 2 3</text>
+            <rect x="310" y="80" width="140" height="30" rx="6" class="s-box"/><text x="380" y="100" text-anchor="middle" class="t-sm">Schicht 1</text>
+            <rect x="310" y="120" width="140" height="30" rx="6" class="s-acc"/><text x="380" y="140" text-anchor="middle" class="t-sm t-b">X ersetzt durch 0</text>
+            <rect x="310" y="160" width="140" height="30" rx="6" class="s-box"/><text x="380" y="180" text-anchor="middle" class="t-sm">Schicht 3</text>
+            <rect x="310" y="200" width="140" height="30" rx="6" class="s-safe"/><text x="380" y="220" text-anchor="middle" class="t-sm t-b">Netz liefert: 1</text>
+            <path d="M202 135 L306 135" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g2)"/>
+
+            <rect x="520" y="20" width="220" height="230" rx="8" class="s-box"/>
+            <text x="630" y="44" text-anchor="middle" class="t-b">3 · Modell befragen</text>
+            <text x="630" y="66" text-anchor="middle" class="t-sm s-muted">Hypothese: X ist L</text>
+            <rect x="560" y="80" width="140" height="30" rx="6" class="s-box"/><text x="630" y="100" text-anchor="middle" class="t-sm">Basis: L = 1, R = 0</text>
+            <rect x="560" y="120" width="140" height="30" rx="6" class="s-acc"/><text x="630" y="140" text-anchor="middle" class="t-sm t-b">L auf Quellwert 0</text>
+            <rect x="560" y="160" width="140" height="30" rx="6" class="s-box"/><text x="630" y="180" text-anchor="middle" class="t-sm">Out = [0 = 0] = 1</text>
+            <rect x="560" y="200" width="140" height="30" rx="6" class="s-safe"/><text x="630" y="220" text-anchor="middle" class="t-sm t-b">Treffer: 1 = 1</text>
+            <path d="M452 215 L556 215" class="s-line" marker-end="url(#g2)"/>
+          </svg>
+          </div>
+          <figcaption>Das Rezept am Beispiel der hierarchischen Gleichheit (Folie 28). Basis 1 1 2 3 liefert ohne Tausch 0, weil <span class="m">L = 1</span> und <span class="m">R = 0</span>. Nach dem Tausch von <span class="m">L</span> sagt das Modell 1 vorher. Stimmt das Netz zu, zählt das Paar als Treffer. Über 100 Paare ergibt das die IIA.</figcaption>
+        </figure>
+        <div class="lab" id="tausch">
+          <p class="en">Welche Netz-Komponente soll die Variable <span class="m">L</span> sein?</p>
+          <div class="controls">
+            <button type="button" id="ta-al-u1"><code>u1 = [a = b]</code></button>
+            <button type="button" id="ta-al-u2"><code>u2 = [c = d]</code></button>
+            <button type="button" id="ta-al-u3"><code>u3 = [a = c]</code></button>
+            <button type="button" id="ta-al-u4"><code>u4 = u1 + u2</code></button>
+            <button type="button" id="ta-al-a"><code>Eingabe a</code></button>
+          </div>
+          <p class="en">Welche Paare aus Basis und Quelle?</p>
+          <div class="controls">
+            <button type="button" id="ta-ds-random">zufällig</button>
+            <button type="button" id="ta-ds-target">Ziel <code>L</code>: nur <code>L</code> verschieden</button>
+            <button type="button" id="ta-ds-isolate">isoliere <code>L</code>: <code>L</code> verschieden, <code>R</code> gleich</button>
+            <label for="ta-k">Eingaben aus 1 bis <output id="ta-k-out">4</output><input id="ta-k" type="range" min="2" max="9" step="1" value="4"></label>
+            <button type="button" id="ta-run">100 Tausch-Paare testen</button>
+          </div>
+          <div class="fig"><svg id="ta-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links das Kausalmodell der hierarchischen Gleichheit mit den Werten der Basis und der getauschten Variable L. Rechts das Spielzeug-Netz mit fünf Einheiten; die gewählte Einheit ist hervorgehoben und mit einem Pfeil tau mit L verbunden. Unten die Trefferquote IIA als Balken."></svg></div>
+          <div class="readout"><div><b id="ta-iia">–</b><span>IIA über 100 Paare</span></div><div><b id="ta-hits">–</b><span>Treffer</span></div><div><b id="ta-align">–</b><span>als <span class="m">L</span> ausgerichtet</span></div><div><b id="ta-runs">0</b><span>Läufe</span></div></div>
+          <p id="ta-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug nach dem Aufbau der Vorlesung: ein Netz mit festen Gewichten rechnet hierarchische Gleichheit über Einheiten <span class="m">u<sub>1</sub></span> bis <span class="m">u<sub>5</sub></span> (u_1 = ReLU<span class="m">(1 − |a − b|)</span>, Ausgabe = ReLU<span class="m">(1 − |u<sub>4</sub> − 2u<sub>5</sub>|)</span>). Die IIA fällt heraus, sie ist nicht hinterlegt. Wechsle Ausrichtung und Datensatz: Welche Kombination entlarvt eine falsche Abbildung?</p>
+
+        <details>
+          <summary><span class="ttl">Was die Trefferquote wirklich bedeutet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>IIA = 100 %:</b> Auf diesen Paaren verhält sich die Komponente genau wie die Variable. Das beweist nicht, dass sie es auf allen Eingaben tut, nur auf denen, die der Datensatz abdeckt.</li>
+              <li><b>IIA um 50 %:</b> Bei binärer Ausgabe ist das Zufall. Eine Komponente, die gar nichts tut (u_3 im Labor), bekommt trotzdem Treffer, wenn die Vorhersage zufällig gleich der unveränderten Ausgabe ist.</li>
+              <li><b>IIA = 0 %:</b> Kein Zufall, sondern Information: Die Komponente trägt systematisch die <b>andere</b> Variable (u_2 unter „isoliere <span class="m">L</span>“). Auch das ist ein Fund.</li>
+              <li><b>Die Zahl gehört zum Datensatz.</b> Dieselbe Abbildung kann unter zufälligen Paaren 80 % und unter isolierenden Paaren 0 % erreichen. Deshalb berichtet man IIA immer mit dem Datensatz, auf dem sie gemessen wurde.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: warum u2 unter „isoliere L“ auf 0 % fällt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Unter „isoliere <span class="m">L</span>“ gilt für jedes Paar <span class="m">L<sub>s</sub> ≠ L<sub>b</sub></span> und <span class="m">R<sub>s</sub> = R<sub>b</sub></span>. Die Hypothese „<span class="m">u<sub>2</sub></span> ist <span class="m">L</span>“ sagt vorher:</p>
+                <span class="eq">Vorhersage = [L<sub>s</sub> = R<sub>b</sub>] = [¬L<sub>b</sub> = R<sub>b</sub>] = ¬[L<sub>b</sub> = R<sub>b</sub>]</span>
+                <p>Tatsächlich trägt <span class="m">u<sub>2</sub></span> aber <span class="m">R</span>; der Tausch setzt <span class="m">R</span> auf <span class="m">R<sub>s</sub> = R<sub>b</sub></span>, ändert also nichts:</p>
+                <span class="eq">Netz = [L<sub>b</sub> = R<sub>s</sub>] = [L<sub>b</sub> = R<sub>b</sub>]</span>
+                <p>Vorhersage und Netz sind auf jedem Paar das Gegenteil voneinander: IIA = 0. Unter zufälligen Paaren dagegen stimmen beide überein, wann immer <span class="m">L</span> und <span class="m">R</span> zwischen Basis und Quelle beide gleich oder beide verschieden sind, also in etwa der Hälfte der Fälle, bei seltenen Gleichheiten (große Zahlen) noch öfter.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Kontrafaktische entwerfen<span class="oneline">Drei Kriterien für ein Paar, drei Datensatzarten, und warum zufällige Paare täuschen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Vorlesung 9 ist eine Vorlesung über Versuchsplanung. Ihre Botschaft: Vor dem ersten Netz-Lauf entscheidet man am Kausalmodell, welche Paare eine Hypothese überhaupt prüfen können. Drei Kriterien, alle „nur in Bezug auf <span class="m">A</span>“, also ohne das Netz anzusehen (Folie 19).</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Drei Kästen nebeneinander für die drei Kriterien: Variable ändern, Wert ändern, Alternativen ausschließen. Darunter das Beispiel der hierarchischen Gleichheit mit Basis 1 1 2 3 und Quelle 5 8 13 21 und der Angabe, welches Kriterium jede Zahl erfüllt.">
+            <rect x="20" y="20" width="230" height="120" rx="8" class="s-acc"/>
+            <text x="135" y="44" text-anchor="middle" class="t-b">1 · Variable ändern</text>
+            <text x="135" y="66" text-anchor="middle" class="t-sm">L(b) ≠ L(s)</text>
+            <text x="135" y="88" text-anchor="middle" class="t-sm s-muted">Basis L = [1 = 1] = 1</text>
+            <text x="135" y="106" text-anchor="middle" class="t-sm s-muted">Quelle L = [5 = 8] = 0</text>
+            <text x="135" y="128" text-anchor="middle" class="t-sm s-muted">sonst tauscht man nichts</text>
+            <rect x="265" y="20" width="230" height="120" rx="8" class="s-acc"/>
+            <text x="380" y="44" text-anchor="middle" class="t-b">2 · Wert ändern</text>
+            <text x="380" y="66" text-anchor="middle" class="t-sm">Out nach Tausch ≠ Out(b)</text>
+            <text x="380" y="88" text-anchor="middle" class="t-sm s-muted">Basis Out = [1 = 0] = 0</text>
+            <text x="380" y="106" text-anchor="middle" class="t-sm s-muted">nach Tausch [0 = 0] = 1</text>
+            <text x="380" y="128" text-anchor="middle" class="t-sm s-muted">sonst sieht man keine Wirkung</text>
+            <rect x="510" y="20" width="230" height="120" rx="8" class="s-acc"/>
+            <text x="625" y="44" text-anchor="middle" class="t-b">3 · Alternativen ausschließen</text>
+            <text x="625" y="66" text-anchor="middle" class="t-sm">Tausch von R erklärt es nicht</text>
+            <text x="625" y="88" text-anchor="middle" class="t-sm s-muted">Basis R = [2 = 3] = 0</text>
+            <text x="625" y="106" text-anchor="middle" class="t-sm s-muted">Quelle R = [13 = 21] = 0</text>
+            <text x="625" y="128" text-anchor="middle" class="t-sm s-muted">R gleich: nur L kann es sein</text>
+            <rect x="20" y="160" width="720" height="70" rx="8" class="s-box"/>
+            <text x="40" y="184" class="t-sm t-b">Das Paar der Vorlesung: Basis b = 1 1 2 3 und Quelle s = 5 8 13 21</text>
+            <text x="40" y="204" class="t-sm">Ein Paar, das nur 1 und 2 erfüllt, heißt „Ziel L“ (target); ein Paar, das alle drei erfüllt, heißt „isoliere L“ (isolated).</text>
+            <text x="40" y="222" class="t-sm s-muted">Ein zufälliges Paar erfüllt oft keines: Dann misst die IIA nicht die Hypothese, sondern den Zufall.</text>
+          </svg>
+          </div>
+          <figcaption>Die drei Kriterien aus Folie 19 am Beispiel der Folien 20 bis 28. Jede Zeile lässt sich mit dem Kausalmodell allein nachrechnen. Erst wenn ein Paar alle drei erfüllt, kann ein Treffer nur von <span class="m">L</span> kommen.</figcaption>
+        </figure>
+        <figure class="slide"><img src="bilder/folien/cs221m-09/folie-028.webp" alt="Folie: Revisiting hierarchical equality. Links der Basis-Baum mit A=1, B=1, C=2, D=3, E=T, F=F, Ausgabe F. Rechts der Quell-Baum mit A=5, B=8, C=13, D=21, E=F, F=F, Ausgabe T. Ein Pfeil von E der Quelle nach E der Basis. Darunter die drei Kriterien." loading="lazy"><figcaption><b>Folie 28</b>: Das fertige Paar. In der Vorlesung heißen die Variablen <span class="m">E</span> und <span class="m">F</span>; hier im Kapitel <span class="m">L</span> und <span class="m">R</span>, damit sie nicht mit den Wahrheitswerten <span class="m">T</span> und <span class="m">F</span> kollidieren. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 9.</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Drei Datensätze, drei Aussagen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Datensatz</th><th>Wie gezogen</th><th>Kriterien</th><th>Was eine hohe IIA belegt</th></tr></thead>
+              <tbody>
+                <tr><td><b>zufällig</b> <span class="en">(random)</span></td><td>beliebige Paare aus der Aufgabenverteilung</td><td>keines garantiert</td><td>wenig: viele Tausche ändern nichts, und „nichts“ zählt oft als Treffer</td></tr>
+                <tr><td><b>Ziel <span class="m">L</span></b> <span class="en">(L targeted)</span></td><td>Paare mit verschiedenem <span class="m">L</span>; <span class="m">R</span> frei</td><td>1 und 2</td><td>die Komponente trägt <span class="m">L</span> oder eine Mischung aus <span class="m">L</span> und anderem</td></tr>
+                <tr><td><b>isoliere <span class="m">L</span></b> <span class="en">(L isolated)</span></td><td>Paare mit verschiedenem <span class="m">L</span> und gleichem <span class="m">R</span></td><td>1, 2 und 3</td><td>die Komponente trägt <span class="m">L</span>; eine Mischung bleibt verborgen, weil <span class="m">R</span> nie wechselt</td></tr>
+              </tbody>
+            </table></div>
+            <p>Folie 30 zeigt das als drei Heatmaps über Schichten und Positionen desselben Netzes: Mit zufälligen Paaren liegt jede Zelle bei 0,5; mit „Ziel <span class="m">E</span>“ tauchen einige Zellen auf; mit „isoliere <span class="m">E</span>“ hebt sich eine Spalte mit 0,77 klar ab.</p>
+            <p>Die Lernziele der Vorlesung nennen genau das: die drei Rollen unterscheiden und wissen, wofür jede ein Beleg ist.</p>
+            <div class="note limit"><b class="h">Die Verwechslungsgefahr</b><p>„Isoliere“ und „Ziel“ widersprechen sich scheinbar: Das isolierende Paar ist der sauberste Beleg für <span class="m">L</span>, aber es kann eine Komponente wie <span class="m">u<sub>4</sub> = u<sub>1</sub> + u<sub>2</sub></span> nicht von <span class="m">u<sub>1</sub></span> unterscheiden. Erst das Zielpaar mit wechselndem <span class="m">R</span> entlarvt die Mischung. Man braucht beide, und man sagt bei jeder Zahl, welches Paar sie gemessen hat.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Dasselbe Paar, mehrere Hypothesen: Mischung von Mechanismen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Paar prüft nicht nur eine Hypothese. Gur-Arieh et al. (2025, „Mixing Mechanisms“) fragen, wie ein Modell in „Ann loves ale. Joe loves jam. Pete loves pie. We know that Ann loves“ den Bezug findet. Drei Hypothesen, wo der Verweis gespeichert ist:</p>
+            <div class="cols">
+              <div class="tile"><h4>Positional</h4><p>Der Bezug steht an der <b>Position</b> von Ann (erster Satz). Nach dem Tausch mit „Joe loves ale. Ann loves pie. Pete loves jam.“ sagt diese Hypothese: Ausgabe „ale“.</p></div>
+              <div class="tile"><h4>Lexical</h4><p>Der Bezug steht am <b>Objekt, das Ann am nächsten</b> steht. Dieselbe Quelle, andere Vorhersage: „pie“.</p></div>
+              <div class="tile"><h4>Reflexive</h4><p>Der Bezug steht am <b>Token Ann selbst</b>. Dritte Vorhersage für dasselbe Paar: „jam“ über Verwechslung mit Pete, oder wieder „pie“, je nach Variante.</p></div>
+            </div>
+            <p>Die Pointe der Vorlesung: <b>Ein Paar unterscheidet Hypothesen, weil sie für denselben Eingriff verschiedene Ausgaben vorhersagen.</b> Man entwirft die Quelle so, dass alle drei Vorhersagen verschieden sind, und liest am Netz ab, welche eintrifft. Das Ergebnis des Papers: eine Mischung, die vom Kontext abhängt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Minimalpaare und die Verbindung zu Kapitel 3</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kapitel 3 hat Minimalpaare als Verhaltensmethode eingeführt: zwei Eingaben, die sich in einem Merkmal unterscheiden, und die Frage, ob die Ausgabe folgt.</p>
+            <p>Ein Kontrafaktisches ist ein Minimalpaar mit Innenleben: Es unterscheidet sich in einer <b>Variablen des Kausalmodells</b>, nicht nur in einem Wort. Vorlesung 7 nennt als Grenze der Mediation, dass man für jeden Aspekt des Verhaltens passende Minimalpaare braucht.</p>
+            <ul>
+              <li><b>Verhaltensebene:</b> „Alice and Bob … Bob gave <span class="m">a</span> book to“ gegen „Bob and Alice … Bob gave <span class="m">a</span> book to“: Kippt die Antwort? Das sieht nur Eingabe und Ausgabe.</li>
+              <li><b>Abstraktionsebene:</b> Dieselben Sätze als Basis und Quelle, Tausch der Komponente „Zeiger auf den ersten Namen“ an Position 3 in Position 1. Die Hypothese sagt „Alice“ vorher; das Netz liefert „Alice“ (Folie 12). Jetzt weiß man, <b>welche</b> Variable den Kipp verursacht.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Verteilte Abstraktion: DAS und Boundless DAS<span class="oneline">Wenn die Variable nicht in einem Neuron sitzt: eine Rotation lernen und nur im Unterraum tauschen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Neuronen in Sprachmodellen sind polysemantisch (Kapitel 1, 5). Eine Variable liegt deshalb selten auf einer Koordinate, sondern auf einer Richtung oder in einem Unterraum. Geiger et al. (2024, „Finding Alignments Between Interpretable Causal Variables and Distributed Neural Representations“) ziehen daraus zwei Schritte:</p>
+        <div class="cols">
+          <div class="tile"><h4>Featurisieren</h4><p>Eine umkehrbare Abbildung <span class="m">F</span> (hier eine Rotation) dreht den versteckten Vektor in neue Koordinaten. In diesen Koordinaten darf man einzelne Achsen tauschen und mit <span class="m">F<sup>−1</sup></span> zurückdrehen: eine <b>verteilte Interchange Intervention</b>.</p></div>
+          <div class="tile"><h4>Suchen</h4><p>Distributed Alignment Search: Die Rotation wird mit Gradientenabstieg so trainiert, dass die Netz-Ausgabe nach dem Tausch der Vorhersage des Kausalmodells entspricht. Das Kausalmodell unter Eingriff ist die Aufsicht; die Gewichte des Netzes bleiben eingefroren.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Links ein Aktivierungsraum mit zwei Neuronenachsen; die Variablen L und R liegen schräg dazu. Rechts derselbe Raum nach der Rotation: L und R liegen auf den neuen Achsen, und nur die L-Achse wird getauscht.">
+            <defs><marker id="g4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="g4m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="170" y="24" text-anchor="middle" class="t-b">Vor der Rotation: Neuronen-Basis</text>
+            <line x1="40" y1="200" x2="300" y2="200" class="axis"/><line x1="40" y1="200" x2="40" y2="50" class="axis"/>
+            <text x="300" y="216" text-anchor="end" class="t-sm s-muted">Neuron 1</text><text x="46" y="58" class="t-sm s-muted">Neuron 2</text>
+            <path d="M40 200 L230 100" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g4)"/><text x="236" y="98" class="t-sm">Richtung L</text>
+            <path d="M40 200 L110 70" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g4)"/><text x="112" y="66" class="t-sm">Richtung R</text>
+            <text x="170" y="238" text-anchor="middle" class="t-sm s-muted">Neuron 1 trägt L und R: Tausch eines Neurons mischt beide</text>
+
+            <path d="M330 130 L410 130" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g4)"/><text x="370" y="118" text-anchor="middle" class="t-sm t-b">F</text>
+            <text x="590" y="24" text-anchor="middle" class="t-b">Nach der Rotation: Variablen-Basis</text>
+            <line x1="460" y1="200" x2="720" y2="200" class="axis"/><line x1="460" y1="200" x2="460" y2="50" class="axis"/>
+            <path d="M460 200 L680 200" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#g4)"/><text x="720" y="216" text-anchor="end" class="t-sm">Achse L: tauschen</text>
+            <path d="M460 200 L460 70" stroke="var(--muted)" stroke-width="2" fill="none" marker-end="url(#g4m)"/><text x="466" y="66" class="t-sm s-muted">Achse R: lassen</text>
+            <rect x="550" y="100" width="190" height="56" rx="8" class="s-acc"/><text x="645" y="122" text-anchor="middle" class="t-sm t-b">DAS lernt F</text><text x="645" y="142" text-anchor="middle" class="t-sm">Aufsicht: Modell nach Eingriff</text>
+            <text x="590" y="238" text-anchor="middle" class="t-sm s-muted">Tausch nur entlang L, zurückdrehen, weiterrechnen</text>
+          </svg>
+          </div>
+          <figcaption>Verteilte Interchange Intervention nach Folie 124 bis 126 der Vorlesung 5. Die Rotation ändert die Rechnung des Netzes nicht (sie wird gleich wieder zurückgedreht); sie ändert nur, <b>was</b> man tauscht. DAS sucht die Rotation, bei der der Tausch die Vorhersage des Kausalmodells trifft.</figcaption>
+        </figure>
+        <div class="lab" id="rotation">
+          <div class="controls">
+            <label for="ro-phi">Winkel der Tausch-Achse <span class="m">φ</span> = <output id="ro-phi-out">20°</output><input id="ro-phi" type="range" min="0" max="179" step="1" value="20"></label>
+            <label for="ro-sig">Rauschen <span class="m">σ</span> = <output id="ro-sig-out">0,15</output><input id="ro-sig" type="range" min="0" max="0.4" step="0.05" value="0.15"></label>
+            <label class="toggle" for="ro-skew"><input type="checkbox" id="ro-skew" checked> Variablen schräg zu den Neuronen (Superposition)</label>
+            <button type="button" id="ro-das">DAS: neue Stichprobe, besten Winkel setzen</button>
+          </div>
+          <div class="fig"><svg id="ro-svg" viewBox="0 0 640 305" width="640" height="305" role="img" aria-label="Links der zweidimensionale Aktivierungsraum mit den versteckten Vektoren, der gewählten Tausch-Achse und der wahren Richtung der Variable L. Rechts die Trefferquote IIA als Kurve über dem Winkel der Tausch-Achse, mit Markierung des gewählten und des besten Winkels."></svg></div>
+          <div class="readout"><div><b id="ro-iia">–</b><span>IIA bei <span class="m">φ</span></span></div><div><b id="ro-best">–</b><span>bester Winkel</span></div><div><b id="ro-max">–</b><span>IIA dort</span></div><div><b id="ro-truth">–</b><span>wahre Richtung von <span class="m">L</span></span></div></div>
+          <p id="ro-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug: ein versteckter Vektor aus zwei Neuronen trägt <span class="m">L</span> und <span class="m">R</span> als zwei orthogonale Richtungen plus Rauschen; der Rest des Netzes liest beide durch Projektion und gibt <span class="m">[L = R]</span> aus. Der Tausch überträgt nur die Projektion auf die Achse <span class="m">φ</span> von der Quelle in die Basis.</p>
+        <p class="en">Die Kurve ist die IIA über 160 Paare für jeden Winkel. Das Plateau um den wahren Winkel kommt von der Schwelle 0,5 der Dekodierung: Einige Grad Abweichung kippen keine Entscheidung. DAS im Original findet den Winkel per Gradient, hier per Rastersuche.</p>
+
+        <details>
+          <summary><span class="ttl">Boundless DAS und das Alpaca-Beispiel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>DAS braucht die Größe des Unterraums als Vorgabe. Wu et al. (2023, „Interpretability at Scale: Identifying Causal Mechanisms in Alpaca“) lernen sie mit: <b>Boundless DAS</b> ersetzt die feste Zahl der getauschten Dimensionen durch eine weiche Grenze, die beim Training mitwandert. So lässt sich die Methode auf ein 7-Milliarden-Modell anwenden.</p>
+            <ul>
+              <li><b>Die Aufgabe:</b> Alpaca soll „Yes“ sagen, wenn ein Preis zwischen zwei Grenzen liegt, sonst „No“. Beispiel: „Say yes only if the cost is between 2.50 and 7.50 dollars. The cost is 5.10.“</li>
+              <li><b>Die Hypothesen:</b> Kausalmodelle mit Zwischenvariablen, etwa „Preis größer als untere Grenze“ und „Preis kleiner als obere Grenze“, die dann per Und verknüpft werden; daneben Modelle mit nur einer Grenzvariable.</li>
+              <li><b>Der Befund:</b> Für die beiden Grenz-Variablen findet Boundless DAS Unterräume im Residualstrom mit hoher IIA, und zwar an verschiedenen Schichten und Positionen. Das Modell rechnet die Aufgabe also als zwei Vergleiche plus Und, nicht als Nachschlagen.</li>
+            </ul>
+            <p>Das ist die erste Arbeit, die kausale Abstraktion auf ein Modell dieser Größe bringt. Die Übersichtsarbeit zählt sie als Fallstudie neben IOI und Docstrings, mit demselben Rezept: Vorlagen mit Platzhaltern, damit sich Paare gezielt bauen lassen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was die Benchmarks sagen: RAVEL und MIB</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Vorlesung 10 (hier Kapitel 10) nutzt DAS, um Wissen zu entwirren: Lässt sich „Paris liegt in Frankreich“ tauschen, ohne „in Paris spricht man Französisch“ mitzureißen? Dafür gibt es seit 2024 den Benchmark RAVEL (Huang et al.) und seit 2025 den Benchmark MIB (Mueller et al.) mit einer Spur „Causal Variable Localization“.</p>
+            <ul>
+              <li><b>DAS liegt vorn:</b> Nach Folie 130 der Vorlesung 1 ist DAS im MIB durchweg die beste Methode, um kausale Variablen zu lokalisieren.</li>
+              <li><b>Neuronen sind nicht die Basis:</b> Gelernte Richtungen schlagen die Standardkoordinaten der versteckten Vektoren.</li>
+              <li><b>SAE-Features sind nicht besser als Neuronen</b> auf dieser Aufgabe, ein Dämpfer für die Hoffnung, dass Wörterbuch-Features (Kapitel 5) automatisch die Variablen eines Algorithmus sind.</li>
+            </ul>
+            <div class="note def"><b class="h">Desiderata-Based Masking (DBM)</b><p>Die Schwester von DAS (Davies et al. 2023, Folie 127 der Vorlesung 5): statt einer Rotation lernt man eine Maske über einem festen Satz von Features (etwa SAE-Features). Dieselbe Aufsicht, dasselbe Ziel, nur ohne neue Richtungen. Was DBM findet, ist leichter zu lesen; was DAS findet, ist öfter richtig.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: verteilte Interchange Intervention</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">h</span> der versteckte Vektor an der untersuchten Stelle, <span class="m">F</span> eine orthogonale Matrix (Rotation) und <span class="m">P</span> die Projektion auf die ersten <span class="m">k</span> Koordinaten nach der Rotation. Der Tausch der Variable von der Quelle <span class="m">s</span> in die Basis <span class="m">b</span>:</p>
+            <span class="eq">h′ = F<sup>−1</sup> ( (1 − P) · F h<sub>b</sub> + P · F h<sub>s</sub> )</span>
+            <p>Der Vektor behält alle Koordinaten der Basis außer den <span class="m">k</span> getauschten. Trainiert wird <span class="m">F</span> mit dem Verlust zwischen Netz-Ausgabe nach dem Tausch und der Vorhersage des Kausalmodells; die Netzgewichte sind eingefroren.</p>
+            <ul>
+              <li><b>Im Labor</b> ist <span class="m">F</span> eine Drehung um <span class="m">φ</span> in zwei Dimensionen und <span class="m">k = 1</span>: Genau die Koordinate entlang der gedrehten ersten Achse wechselt.</li>
+              <li><b>Boundless DAS</b> ersetzt <span class="m">P</span> durch eine weiche Schranke: Koordinaten unterhalb einer gelernten Grenze werden getauscht, der Übergang ist differenzierbar, die Grenze wandert beim Training.</li>
+              <li><b>Was „treu“ hier heißt:</b> Eine hohe IIA zeigt, dass es <b>eine</b> Richtung gibt, in der die Variable lesbar und tauschbar ist. Dass das Netz die Variable genau so „benutzt“, ist damit noch nicht gesagt; dazu gehören die Grenzen unten.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Beispiele: Zeiger, Bindung und Antwortauswahl<span class="oneline">Was Vorlesung 9 am Transformer findet: Verweise auf Positionen, Rückblicke, und dasselbe Paar für mehrere Hypothesen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Vorlesung beginnt mit einer Behauptung aus der Informatik: Computer verwalten Variablen über <b>Zeiger</b> (eine Adresse, die auf den Ort eines Wertes verweist). Sie will zeigen, dass Transformer dasselbe tun. Das Beispiel ist die Aufgabe „indirektes Objekt“ (IOI, Wang et al. 2022, der Schaltkreis aus Kapitel 8).</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Zwei Token-Reihen. Basis: Alice and Bob ... Bob gave, Ausgabe Bob wird zu Alice. Quelle: Bob and Alice ... Bob gave. Ein Pfeil zeigt, dass der Zeiger an der Subjekt-Position von Position 3 auf Position 1 gesetzt wird, und ein zweiter, dass die Ausgabe kippt.">
+            <defs><marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="g5m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">BASIS: „Alice and Bob went to the library. Bob gave a book to“</text>
+            <rect x="20" y="40" width="60" height="30" rx="6" class="s-box"/><text x="50" y="60" text-anchor="middle" class="t-sm t-b">Alice</text><text x="50" y="86" text-anchor="middle" class="t-sm s-muted">#1</text>
+            <rect x="90" y="40" width="50" height="30" rx="6" class="s-box"/><text x="115" y="60" text-anchor="middle" class="t-sm">and</text><text x="115" y="86" text-anchor="middle" class="t-sm s-muted">#2</text>
+            <rect x="150" y="40" width="60" height="30" rx="6" class="s-box"/><text x="180" y="60" text-anchor="middle" class="t-sm t-b">Bob</text><text x="180" y="86" text-anchor="middle" class="t-sm s-muted">#3</text>
+            <text x="235" y="60" text-anchor="middle" class="t-b s-muted">…</text>
+            <rect x="260" y="40" width="60" height="30" rx="6" class="s-acc"/><text x="290" y="60" text-anchor="middle" class="t-sm t-b">Bob</text><text x="290" y="86" text-anchor="middle" class="t-sm s-muted">Subjekt, Zeiger auf #3</text>
+            <rect x="330" y="40" width="60" height="30" rx="6" class="s-box"/><text x="360" y="60" text-anchor="middle" class="t-sm">gave</text>
+            <rect x="420" y="40" width="130" height="30" rx="6" class="s-fail"/><text x="485" y="60" text-anchor="middle" class="t-sm t-b">Ausgabe: Alice</text>
+            <text x="485" y="86" text-anchor="middle" class="t-sm s-muted">der andere Name</text>
+
+            <text x="20" y="134" class="t-sm s-muted">QUELLE: „Bob and Alice went to the library. Bob gave a book to“</text>
+            <rect x="20" y="150" width="60" height="30" rx="6" class="s-box"/><text x="50" y="170" text-anchor="middle" class="t-sm t-b">Bob</text><text x="50" y="196" text-anchor="middle" class="t-sm s-muted">#1</text>
+            <rect x="90" y="150" width="50" height="30" rx="6" class="s-box"/><text x="115" y="170" text-anchor="middle" class="t-sm">and</text><text x="115" y="196" text-anchor="middle" class="t-sm s-muted">#2</text>
+            <rect x="150" y="150" width="60" height="30" rx="6" class="s-box"/><text x="180" y="170" text-anchor="middle" class="t-sm t-b">Alice</text><text x="180" y="196" text-anchor="middle" class="t-sm s-muted">#3</text>
+            <text x="235" y="170" text-anchor="middle" class="t-b s-muted">…</text>
+            <rect x="260" y="150" width="60" height="30" rx="6" class="s-acc"/><text x="290" y="170" text-anchor="middle" class="t-sm t-b">Bob</text><text x="290" y="196" text-anchor="middle" class="t-sm s-muted">Subjekt, Zeiger auf #1</text>
+            <path d="M290 148 L290 76" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="5 3" marker-end="url(#g5)"/>
+            <rect x="580" y="40" width="160" height="150" rx="8" class="s-box"/>
+            <text x="660" y="64" text-anchor="middle" class="t-sm t-b">Nach dem Tausch</text>
+            <text x="660" y="88" text-anchor="middle" class="t-sm">Zeiger zeigt auf #1,</text>
+            <text x="660" y="106" text-anchor="middle" class="t-sm">dort steht Alice.</text>
+            <text x="660" y="130" text-anchor="middle" class="t-sm">Hypothese sagt: der</text>
+            <text x="660" y="148" text-anchor="middle" class="t-sm">andere Name ist Bob.</text>
+            <text x="660" y="176" text-anchor="middle" class="t-sm t-b">Netz liefert: Bob</text>
+            <text x="380" y="240" text-anchor="middle" class="t-sm s-muted">Der Tausch ändert nur den Zeiger, nicht die Namen; die Ausgabe kippt trotzdem. Das Subjekt wird als Adresse gespeichert.</text>
+          </svg>
+          </div>
+          <figcaption>Folie 12 der Vorlesung 9 als Diagramm. Das Netz speichert am Subjekt nicht „Bob“, sondern „der Name an Position 3“. Tauscht man diese Adresse gegen „Position 1“ aus der Quelle, folgt die Ausgabe der Adresse, nicht dem Wort. Wang et al. 2022 beschreiben denselben Mechanismus als Schaltkreis.</figcaption>
+        </figure>
+        <details>
+          <summary><span class="ttl">Rückblicke: Bindung von Entitäten (Prakash et al. 2025)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>„Alice likes dogs. Bob likes cats. We know that Bob likes“: Das Modell speichert auch hier einen Zeiger auf die erste Nennung von Bob und blickt beim Antworten dorthin zurück. Prakash et al. (2025, „Language Models Use Lookbacks to Track Beliefs“) nennen das den <b>Lookback-Mechanismus</b> und finden ihn beim Verfolgen von Überzeugungen.</p>
+            <ul>
+              <li><b>Das Paar:</b> Quelle „We know that Bob likes“ ohne Kontext; Basis mit beiden Sätzen. Nach dem Tausch der Zeiger-Komponente kippt die Antwort von „cats“ zu „dogs“.</li>
+              <li><b>Die Lehre:</b> Die Zeiger-Hypothese sagt die Richtung des Kipps vorher; eine Hypothese „das Modell kopiert den Inhalt“ sagt etwas anderes vorher. Das Paar entscheidet.</li>
+              <li><b>Die Vorlesung reproduziert</b> den Lookback auf dem Workbench, in einer Heatmap der IIA über Schichten (Folie 41).</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Multiple-Choice-Fragen (MCQA)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das dritte Beispiel der Vorlesung ist eine Übung ohne Folien: „Welcher Buchstabe steht vor der richtigen Antwort?“</p>
+            <ul>
+              <li><b>Hypothese:</b> ein Kausalmodell mit einer Variable „Position der richtigen Antwort“.</li>
+              <li><b>Kontrafaktische:</b> die Reihenfolge der Antworten vertauschen, so dass der Buchstabe wechselt, der Inhalt aber bleibt.</li>
+              <li><b>Vorarbeit:</b> Lieberum et al. (2023) haben diesen Schaltkreis in Chinchilla untersucht; die Übersichtsarbeit zählt ihn zu den Standard-Fallstudien.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Beziehung zu Patching und Probes<span class="oneline">Abstraktion ist das Ziel, Patching das Werkzeug, Probes der Hinweis. Eine Rangordnung der Strenge.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Drei Stufen von links nach rechts: Probe mit der Frage, ob die Information vorhanden ist; Patching mit der Frage, wo sie wirkt; Abstraktion mit der Frage, welches Programm läuft und ob die Abbildung treu ist. Pfeile verbinden die Stufen.">
+            <defs><marker id="g6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="40" width="220" height="130" rx="8" class="s-box"/>
+            <text x="130" y="66" text-anchor="middle" class="t-b">Probe · Kapitel 4</text>
+            <text x="130" y="92" text-anchor="middle" class="t-sm">„Steht die Information drin?“</text>
+            <text x="130" y="114" text-anchor="middle" class="t-sm s-muted">Beleg: Korrelation</text>
+            <text x="130" y="136" text-anchor="middle" class="t-sm s-muted">Ergebnis: Genauigkeit</text>
+            <text x="130" y="156" text-anchor="middle" class="t-sm s-muted">Hypothese: keine nötig</text>
+            <path d="M242 105 L266 105" class="s-line" marker-end="url(#g6)"/>
+            <rect x="270" y="40" width="220" height="130" rx="8" class="s-box"/>
+            <text x="380" y="66" text-anchor="middle" class="t-b">Patching · Kapitel 7</text>
+            <text x="380" y="92" text-anchor="middle" class="t-sm">„Wo wirkt sie auf die Ausgabe?“</text>
+            <text x="380" y="114" text-anchor="middle" class="t-sm s-muted">Beleg: Ursache, Effektgröße</text>
+            <text x="380" y="136" text-anchor="middle" class="t-sm s-muted">Ergebnis: Logit-Differenz</text>
+            <text x="380" y="156" text-anchor="middle" class="t-sm s-muted">Hypothese: ein Ort</text>
+            <path d="M492 105 L516 105" class="s-line" marker-end="url(#g6)"/>
+            <rect x="520" y="40" width="220" height="130" rx="8" class="s-acc"/>
+            <text x="630" y="66" text-anchor="middle" class="t-b">Abstraktion · Kapitel 9</text>
+            <text x="630" y="92" text-anchor="middle" class="t-sm">„Welches Programm läuft?“</text>
+            <text x="630" y="114" text-anchor="middle" class="t-sm s-muted">Beleg: Vorhersage trifft ein</text>
+            <text x="630" y="136" text-anchor="middle" class="t-sm s-muted">Ergebnis: IIA je Datensatz</text>
+            <text x="630" y="156" text-anchor="middle" class="t-sm s-muted">Hypothese: ganzes Kausalmodell</text>
+            <text x="380" y="206" text-anchor="middle" class="t-sm">Jede Stufe rechts nutzt die Stufe links als Werkzeug: Probes zeigen Kandidaten, Patching misst sie, Abstraktion prüft die Erklärung.</text>
+          </svg>
+          </div>
+          <figcaption>Eigene Einordnung der drei Kapitel. Die Übersichtsarbeit beschreibt denselben Weg als „Integration von Beobachtung und Eingriff“: Probes finden kodierte Information, die dann der kausalen Abstraktion unterzogen wird, um zu verstehen, wie sie benutzt wird.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Probe gegen Tausch</h4><p>Ein Probe mit 99 % Genauigkeit sagt, dass eine Richtung die Variable <b>enthält</b>. Der Tausch entlang derselben Richtung sagt, ob das Netz sie <b>benutzt</b>. Beides kann auseinanderfallen: Grant et al. lesen die Anweisung aus einer VLA-Policy mit 99 % aus, und die Policy ignoriert sie trotzdem (Robotik-Brücke).</p></div>
+          <div class="tile"><h4>Patching gegen Tausch</h4><p>Patching (Kapitel 7) ist dieselbe Geste ohne Soll: Es misst, wie stark die Ausgabe sich verschiebt. Die Interchange Intervention fügt die Vorhersage eines Kausalmodells hinzu und macht aus der Effektgröße ein Ja oder Nein. Die Übersichtsarbeit nennt sie deshalb unter Activation Patching, aber als eigene Technik mit Hypothese.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Eine Rangordnung der Strenge: Scrubbing, lokal konsistente Abstraktion, volle Abstraktion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit ordnet die Prüfverfahren für Hypothesen nach Strenge (Abschnitt 4.3.3). Alle drei schreiben die Hypothese als Kausalgraph mit einer Abbildung auf das Netz und prüfen sie durch Ersetzen von Aktivierungen.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Verfahren</th><th>Was geprüft wird</th><th>Strenge</th></tr></thead>
+              <tbody>
+                <tr><td><b>Causal Scrubbing</b> (Chan et al. 2022)</td><td>Aktivierungen werden durch andere ersetzt, die laut Hypothese gleichwertig sein müssten; die Leistung des „gescrubbten“ Modells zählt</td><td>am freizügigsten</td></tr>
+                <tr><td><b>Lokal konsistente Abstraktion</b> (Jenner et al. 2023)</td><td>Konsistenz zwischen Netz und Erklärung nur einen Schritt vom Eingriffsknoten entfernt</td><td>Mittelweg</td></tr>
+                <tr><td><b>Volle kausale Abstraktion</b> (Geiger et al.)</td><td>Jeder erlaubte Eingriff muss im Netz und im Modell dasselbe ergeben, über alle Variablen</td><td>am strengsten</td></tr>
+              </tbody>
+            </table></div>
+            <p>Strenger heißt nicht automatisch besser: Je strenger, desto seltener findet man eine akzeptable Erklärung, desto besser verallgemeinert sie aber, und desto nützlicher ist sie für das Erkennen von Anomalien (Kapitel 11).</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was Vorlesung 7 und 9 und die Übersichtsarbeit selbst als Grenzen nennen, plus eigene Einordnung.</p>
+    <div class="note limit"><b class="h">Nur hinreichend, nie vollständig</b><p>Vorlesung 7 nennt es ausdrücklich: Ein gelungener Tausch ist eine Hinlänglichkeitsbedingung. Die IIA zählt nur Eingriffe, deren Werte das Netz selbst erzeugt hat, und nur auf dem gewählten Datensatz. Eine zweite Komponente, die dieselbe Variable trägt, bleibt unentdeckt, solange man sie nicht tauscht.</p></div>
+    <div class="note limit"><b class="h">Der Datensatz kann täuschen</b><p>Zufällige Paare geben falschen Abbildungen 50 bis 80 % IIA, isolierende Paare übersehen Mischungen. Die Zahl ist nur mit ihrem Datensatz lesbar; die Vorlesung nennt schlecht gebaute Paare „interpretability illusions“, die man am Kausalmodell vorab abfangen muss.</p></div>
+    <div class="note def"><b class="h">Gelernte Rotation = gelernte Freiheit</b><p>DAS optimiert eine Rotation auf die Vorhersage des Kausalmodells. Je größer der Unterraum, desto leichter findet man <b>irgendeine</b> Richtung, die das Soll trifft. Kontrollen: zufällige Kausalmodelle als Vergleich, kleiner Unterraum, Prüfung auf Paaren, die beim Training nicht vorkamen (eigene Einordnung).</p></div>
+    <div class="note limit"><b class="h">Das Kausalmodell muss man erst haben</b><p>Abstraktion prüft eine Hypothese, sie erzeugt keine. Für IOI, Addition und Preisvergleich lässt sich ein Algorithmus hinschreiben. Für „ist dieser Text höflich?“ gibt es kein offensichtliches Kausalmodell, und dann greift die Methode ins Leere. Kapitel 10 fragt, ob sich Hypothesen automatisch erzeugen lassen.</p></div>
+    <div class="note limit"><b class="h">Rechenkosten</b><p>Jedes Paar ist zwei Vorwärtsläufe plus einer mit Eingriff, für jede Schicht, jede Position, jede Hypothese. Vorlesung 7 nennt Mediation „computationally expensive“; DAS kommt mit Gradienten statt Rastersuche dagegen an, braucht dafür aber Training pro Stelle.</p></div>
+    <div class="note limit"><b class="h">Lineare Unterräume sind eine Annahme</b><p>DAS sucht Rotationen, also lineare Unterräume. Csordas et al. (2024) zeigen „Zwiebel“-Repräsentationen, in denen eine Variable nichtlinear kodiert ist; Folie 131 der Vorlesung 1 nennt sie als Warnung. Dort findet eine Rotation nichts, obwohl die Variable da ist.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Die Frage dieses Kapitels lautet für eine VLA-Policy: <b>Welches hochstufige Programm läuft?</b> „Greife, hebe, lege ab“ mit Variablen wie „Zielobjekt“ und „Ablageort“, oder „fahre Bahn <span class="m">A</span> in Weltkoordinaten“?</p>
+    <p>Beides erzeugt in der Trainingsszene dieselben Aktionen; nur ein Tausch-Test trennt sie. Grant, Zhao und Wang (2026) haben ihn gemacht, ohne das Wort Abstraktion zu benutzen.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Kausalmodell</b></td><td>Variablen wie „Übertrag“, „Zeiger auf Position 3“, „Preis über Grenze“</td><td>Kandidaten: „Zielobjekt“, „Ablageort relativ zur Szene“ gegen „gespeicherte Koordinate“; Grant et al. finden Letzteres</td></tr>
+        <tr><td><b>Basis und Quelle</b></td><td>zwei Sätze, die sich in einer Variable unterscheiden</td><td>zwei Rollouts: Szene <span class="m">B</span> mit Aufgabe <span class="m">B</span> als Basis, Aufgabe <span class="m">A</span> als Quelle; Aktivierungen der Quelle werden an jedem Zeitschritt eingespritzt</td></tr>
+        <tr><td><b>Vorhersage der Hypothese</b></td><td>ein Token („32“ statt „42“)</td><td>eine Bahn: Hypothese „abstrakte Aufgabe“ sagt Bewegung zum Objekt <span class="m">B</span> vorher, Hypothese „Koordinaten“ sagt die Bahn von <span class="m">A</span> vorher</td></tr>
+        <tr><td><b>IIA</b></td><td>Anteil der Paare mit richtigem Token</td><td>Override-Rate: Anteil der Schritte, in denen die Aktion der Quelle näher ist als der Basis; <span class="m">π0.5</span>: 99,6 % über 1.968 Episoden</td></tr>
+        <tr><td><b>Kosten eines Paars</b></td><td>drei Vorwärtsläufe, Millisekunden</td><td>ein ganzer Rollout in Simulation oder am Arm; 420.000 Rollouts im Paper, 50 Läufe pro Bedingung am UR10e</td></tr>
+        <tr><td><b>Kontrolle</b></td><td>Paare, die die Kriterien verfehlen, als Vergleich</td><td>Einspritzen einer zufälligen Richtung gleicher Norm: 0 von 25 bzw. 1 von 23 Übernahmen; ohne Einspritzen 0 von 24</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was Grant et al. als Tausch-Test lesen lässt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Das Paar und seine zwei Vorhersagen</b><p>Die Autoren zeichnen Aktivierungen von Aufgabe <span class="m">A</span> auf und spritzen sie in den Aktionsexperten, während die Policy Szene <span class="m">B</span> sieht und Aufgabe <span class="m">B</span> hört. Die zwei Hypothesen stehen wörtlich im Paper:</p><ul><li><b>Begriff der Aufgabe:</b> Die Policy nutzt Szene <span class="m">B</span> und bewegt sich zum Objekt <span class="m">B</span>.</li><li><b>Koordinaten:</b> Die Policy fährt die Bahn von <span class="m">A</span>.</li></ul><p>Das sind Kriterium 1 und 2 der Vorlesung: Die Variable wechselt, und die Hypothesen sagen verschiedene Ausgaben vorher.</p></div>
+        <div class="note robot"><b class="h">Das Ergebnis: koordinatengebundene Variablen</b><p><span class="m">π0.5</span> folgt in 99,6 % der 1.968 Episoden der Bahn von <span class="m">A</span>; OpenVLA-OFT 96,4 %, X-VLA 99,8 %.</p><ul><li><b>Am echten UR10e:</b> Das Plüschtier-Programm unter der Anweisung „stapele die Klötze“ bringt den Arm in 26 von 26 Läufen zum Plüschtier.</li><li><b>Objekt verschoben</b> um 10 bis 15 cm: Die eingespritzte Policy greift in 50 von 50 Läufen an der alten Stelle zu.</li></ul><p>Die Variable, die der Tausch überträgt, ist eine Koordinate, kein Objekt.</p></div>
+        <div class="note robot"><b class="h">Eigene Einordnung: welches Kausalmodell gewinnt</b><p>Das Kausalmodell „Aufgabe wählt Objekt, Objekt bestimmt Ziel“ verfehlt die Vorhersage; „Szene wählt Motorprogramm, Programm trägt Koordinaten“ trifft sie.</p><p>Die zweite Hälfte ist die interessante: Die <b>nicht</b> eingespritzte Policy fährt zum verschobenen Objekt. Sie sieht also hin; nur die getauschte Repräsentation enthält die Koordinate schon fertig. Für <span class="m">τ</span> heißt das: Die Variable „Ziel“ ist im Experten als Ort kodiert, nicht als Konzept.</p></div>
+        <div class="note robot"><b class="h">Probe gegen Tausch, am Roboter</b><p>Ein lineares Probe liest die Anweisung aus den späten Schichten aller fünf VLAs mit über 99 % Genauigkeit. Trotzdem erfüllt <span class="m">π0.5</span> „Don'<span class="m">t</span> pick up <span class="m">X</span>“ in 96,7 % der Fälle, als stünde „pick up <span class="m">X</span>“ da. Kapitel 4 und 9 in einem Befund: enthalten ist nicht benutzt.</p><p>Die Autoren selbst sagen: Steering einer Richtung kann die zwei Hypothesen nicht trennen, weil Objekt und Trainingsort in jedem Feature zusammen variieren. Nur der Tausch der ganzen Rechnung trennt sie.</p></div>
+        <div class="note robot"><b class="h">Zwei Variablen, zwei Pfade</b><p>Bei Modellen mit getrenntem VLM- und Expertenpfad (SmolVLA, <span class="m">π0.5</span>, GR00T) wählt der VLM-Pfad das Ziel und der Experte erzeugt das Motorprogramm.</p><ul><li><b>Einspritzen in den Experten:</b> falsche Orte. <b>Einspritzen in das VLM:</b> Stillstand.</li><li><b>Eingriff auf der VLM-Seite</b> an den Anweisungspositionen stellt die Zielwahl ohne Anweisung bei vier von fünf Architekturen wieder her; zufällige Eingriffe nicht.</li></ul><p>Eigene Einordnung: eine Abbildung <span class="m">τ</span> mit zwei Variablen auf zwei Pfade, geprüft mit Kontrolle.</p></div>
+        <div class="note robot"><b class="h">Was fehlt, um es Abstraktion zu nennen</b><p>Es gibt kein explizites Kausalmodell mit Mechanismen, keine IIA über einen entworfenen Datensatz und keine Isolierung einzelner Variablen: Der Tausch ersetzt ganze Schichten an allen 50 Aktionspositionen.</p><p>Der nächste Schritt für den Humanoiden wäre ein Datensatz nach Vorlesung 9: Paare, die nur den Ablageort ändern, nur das Objekt, nur die Greifhöhe, je mit Vorhersage. Teuer, aber genau das macht aus „die Policy ist zerbrechlich“ ein „die Policy rechnet Programm <span class="m">X</span>“.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zum Validierungskurs</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Der Validierungskurs prüft, ob eine Policy auf einer Verteilung von Szenen sicher ist. Eine treue Abstraktion liefert etwas Stärkeres: Wenn die Policy nachweislich „Koordinate <span class="m">x</span> anfahren“ rechnet, weiß man vor dem Test, dass jede Verschiebung des Objekts scheitert.</p>
+        <p>Die Vorhersage aus dem Kausalmodell ersetzt viele Rollouts durch einen Satz. Umgekehrt braucht jede Abstraktion am Roboter einen Sicherheitsfilter, bevor man eingespritzte Aktivierungen am echten Arm ausprobiert.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Kontrafaktischen-Datensatz für Manipulation</b><p>Vorlesung 9 für Policies: Szenenpaare, die sich in genau einer Variable unterscheiden (Objekt, Ablageort, Greifhöhe, Anweisung), mit der Vorhersage jeder Hypothese als Bahn. So wird aus der Override-Rate von Grant et al. eine IIA pro Variable, isolierende und zielende Paare getrennt.</p><p>Zu klären: Wie misst man „Treffer“ bei Bahnen (DTW, Endpunkt, Phase)?</p></div>
+    <div class="note idea"><b class="h">DAS im Aktionsexperten</b><p>Grant et al. tauschen ganze Schichten. Boundless DAS könnte den Unterraum finden, der nur „Ablageort“ trägt, und die Frage beantworten, ob Ort und Objekt überhaupt getrennt kodiert sind. Ist die Antwort nein, erklärt das die Zerbrechlichkeit auf Repräsentationsebene; ist sie ja, gibt es einen Hebel für gezielte Eingriffe.</p></div>
+    <div class="note idea"><b class="h">Abstraktion als Sicherheitsnachweis</b><p>Eine treue Abstraktion „Policy rechnet Programm <span class="m">P</span>“ ist ein Beleg, der Rollouts ersetzt: Was <span class="m">P</span> tut, lässt sich symbolisch prüfen. Offen: Wie hoch muss die IIA sein, und auf welchem Datensatz, damit ein Prüfer das akzeptiert? Das verbindet Kapitel 9 mit der Käsemodell-Logik des Validierungskurses.</p></div>
+    <div class="note idea"><b class="h">Koordinaten gegen Konzepte, über Architekturen hinweg</b><p>SmolVLA verliert mit verschränkter Fusion die Hälfte des Override-Effekts. Ist die abstrakte Variable „Objekt“ dort eher vorhanden, oder nur schwerer zu tauschen? Ein Tausch-Test mit entworfenen Paaren über fünf Architekturen wäre ein Benchmark dafür, welche Bauweise Konzepte statt Koordinaten lernt.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Paare am Kausalmodell prüfen (15 Minuten, ohne Rechner)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Hierarchische Gleichheit mit <span class="m">L = [a = b]</span>, <span class="m">R = [c = d]</span>, Out = <span class="m">[L = R]</span>. Für jedes Paar aus Basis und Quelle: Welche der drei Kriterien für einen Tausch von <span class="m">L</span> sind erfüllt? (a) Basis 2 2 5 5, Quelle 3 7 5 5. (b) Basis 2 2 5 5, Quelle 3 7 1 9. (c) Basis 2 2 5 6, Quelle 4 4 1 9. (d) Basis 2 3 5 6, Quelle 7 7 8 8.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li>(a) <span class="m">L</span> 1 zu 0, Out kippt von 1 auf 0, <span class="m">R</span> bleibt 1: alle drei Kriterien, isolierend.</li><li>(b) <span class="m">L</span> wechselt, Out kippt, aber <span class="m">R</span> wechselt auch (1 zu 0): nur 1 und 2, zielend.</li><li>(c) <span class="m">L</span> ist in beiden 1: Kriterium 1 verletzt, der Tausch ändert nichts.</li><li>(d) Basis <span class="m">L = 0</span>, <span class="m">R = 0</span>, Out = 1; nach dem Tausch <span class="m">L = 1</span>, <span class="m">R = 0</span>, Out = 0: kippt. <span class="m">R</span> wechselt aber (0 zu 1): zielend, nicht isolierend.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Interchange Intervention an GPT-2 Small für IOI (90 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue mit TransformerLens oder nnsight 50 Paare nach Folie 12: Basis „Alice and Bob went to the store. Bob gave <span class="m">a</span> drink to“, Quelle mit vertauschten Namen. Hypothese: An der Position des zweiten „Bob“ speichert eine Komponente in Schicht <span class="m">l</span> den Zeiger auf die erste Nennung.</p>
+        <p>Tausche den Residualstrom an dieser Position aus der Quelle in die Basis, für jede Schicht, und zähle, wie oft das Logit von „Bob“ über dem von „Alice“ liegt. Zeichne die IIA über Schichten.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Hook auf <code>blocks.{l}.hook_resid_post</code> an der Position des zweiten Namens. Vorhersage der Zeiger-Hypothese: Der Zeiger aus der Quelle zeigt auf Position 1, dort steht in der Basis „Alice“; das Subjekt ist jetzt Alice, das indirekte Objekt „Bob“.</p><p>Erwartung: Die IIA steigt in den mittleren Schichten, wo die S-Inhibition-Heads aus Kapitel 8 lesen. Vergleiche mit Paaren, die die Kriterien verletzen (gleiche Reihenfolge in beiden): Dort bleibt die IIA bei der Basis-Rate.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Tausch-Test für die Kisten-Policy (45 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Dein Humanoid setzt Kisten vom Band auf einen Wagen. Schreibe zwei Kausalmodelle auf: <span class="m">A<sub>1</sub></span> „Anweisung wählt Objekt, Szene liefert Ort, Ort bestimmt Bahn“ und <span class="m">A<sub>2</sub></span> „Szene wählt gespeichertes Programm, Programm trägt Koordinaten“.</p>
+        <p>Entwirf drei Paare aus Basis und Quelle (Rollouts), für die beide Modelle verschiedene Bahnen vorhersagen, und gib für jedes Paar an, welches Kriterium der Vorlesung 9 es erfüllt. Welche Kontrolle brauchst du, und wie viele Rollouts?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Paar 1</b> (isolierend für „Ort“): gleiche Kiste, Wagen 20 cm verschoben; <span class="m">A<sub>1</sub></span> sagt die Bahn zum neuen Wagen vorher, <span class="m">A<sub>2</sub></span> die alte Bahn.</li><li><b>Paar 2</b> (zielend für „Objekt“): andere Kiste, gleicher Wagen.</li><li><b>Paar 3:</b> beides verschieden; trennt nur, wenn die Vorhersagen sich unterscheiden. Prüfe das am Modell, bevor du fährst.</li><li><b>Kontrolle</b> wie Grant et al.: zufällige Richtung gleicher Norm und kein Eingriff.</li><li><b>Rollouts:</b> bei binärem Ausgang und 50 Punkten Unterschied etwa 20 bis 25 pro Bedingung; Grant et al. nehmen 24 bis 26.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die kausale Abstraktion</td><td>causal abstraction</td><td>ein gröberes Kausalmodell, das auf alle erlaubten Eingriffe dieselben Antworten gibt wie das feine</td></tr>
+        <tr><td>das Kausalmodell</td><td>causal model</td><td>Variablen, Werte und Mechanismen in einem gerichteten azyklischen Graphen</td></tr>
+        <tr><td>die Abbildung <span class="m">τ</span></td><td>alignment, translation <span class="m">τ</span></td><td>ordnet Netz-Zuständen Werte der Modellvariablen zu</td></tr>
+        <tr><td>der Tausch-Eingriff</td><td>interchange intervention</td><td>Komponente der Basis durch ihren Wert aus der Quelle ersetzen</td></tr>
+        <tr><td>die Tausch-Trefferquote</td><td>interchange intervention accuracy (IIA)</td><td>Anteil der Paare, bei denen Netz und Kausalmodell nach dem Eingriff übereinstimmen</td></tr>
+        <tr><td>die Basis, die Quelle</td><td>base, source</td><td>der Lauf, in den eingegriffen wird, und der Lauf, aus dem der Wert stammt</td></tr>
+        <tr><td>das Kontrafaktische</td><td>counterfactual</td><td>Eingabe, die sich von der Basis in einer Modellvariable unterscheidet</td></tr>
+        <tr><td>zielende Paare, isolierende Paare</td><td>targeted, isolated pairs</td><td>Variable verschieden; Variable verschieden und alle anderen gleich</td></tr>
+        <tr><td>die verteilte Interchange Intervention</td><td>distributed interchange intervention</td><td>Tausch in einer gedrehten Basis, nur in einem Unterraum</td></tr>
+        <tr><td>die verteilte Ausrichtungssuche</td><td>distributed alignment search (DAS)</td><td>Rotation mit Gradientenabstieg lernen, so dass der Tausch das Modell trifft</td></tr>
+        <tr><td>Boundless DAS</td><td>boundless DAS</td><td>DAS mit gelernter Größe des Unterraums (weiche Grenze)</td></tr>
+        <tr><td>die Maskensuche nach Vorgaben</td><td>desiderata-based masking (DBM)</td><td>Maske über festen Features lernen statt einer Rotation</td></tr>
+        <tr><td>der Zeiger</td><td>pointer</td><td>Verweis auf eine Position statt Kopie des Inhalts; im Transformer: Adresse eines Tokens</td></tr>
+        <tr><td>der Rückblick</td><td>lookback</td><td>Mechanismus, der beim Antworten an die erste Nennung zurückspringt (Prakash et al. 2025)</td></tr>
+        <tr><td>das Übernahme-Maß</td><td>override rate</td><td>Grant et al.: Anteil der Schritte, in denen die Aktion der eingespritzten Quelle folgt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 9 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-08.html">← Kapitel 8 · Schaltkreise</a>
+    <a href="kapitel-10.html">Kapitel 10 · Automatisierte Interpretation und Bewertung →</a>
+  </nav>
+
+  <footer>Quellen: Icard &amp; Geiger, CS 221M Vorlesung 9 (Folien vollständig gelesen) und Vorlesung 7 (Folien), Wochenseiten 4 und 5 mit Lektürelisten (Geiger et al. 2021 „Causal Abstractions of Neural Networks“, Geiger et al. 2025 „Causal Abstraction: <span class="m">A</span> Theoretical Foundation for Mechanistic Interpretability“, Geiger et al. 2024 DAS, Wu et al. 2023 Boundless DAS, Huang et al. 2024 RAVEL, Mueller et al. 2025 MIB, Prakash et al. 2025, Gur-Arieh et al. 2025, Davies et al. 2023) · Vorlesung 1 und 5 (Folien zu Abstraktion und DAS) · Bereska &amp; Gavves 2024, Abschnitte 4.3.1 bis 4.4 · Grant et al. 2026 (vollständig gelesen) · Wang et al. 2022. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Eine Kollegin patcht Schicht 12 an der letzten Position und sieht, dass der Logit von „France“ um 3,1 fällt. Sie sagt: „Schicht 12 implementiert die Variable Land.“ Was fehlt für diese Aussage?', opts: ['Ein größerer Effekt; erst ab 5,0 Logit-Differenz gilt eine Schicht als Variable', 'Ein Kausalmodell mit Vorhersage, gegen das der Tausch gezählt wird', 'Ein Probe, das „Land“ in Schicht 12 mit über 90 % ausliest', 'Nichts; Patching mit Effekt ist dasselbe wie Abstraktion'], a: 1, why: 'Patching misst eine Effektgröße. Abstraktion verlangt ein Kausalmodell, das für jedes Paar vorhersagt, was nach dem Tausch herauskommen muss, und zählt Treffer. Das Denkmuster: Erst die Hypothese hinschreiben, dann messen, ob sie eintrifft.' },
+  { q: 'Du misst für die Hypothese „Einheit u trägt L“ eine IIA von 82 % auf 100 zufälligen Paaren. Ein Kollege schlägt vor, das als Beleg zu veröffentlichen. Was folgt aus Vorlesung 9?', opts: ['Veröffentlichen; 82 % liegt deutlich über dem Zufallsniveau von 50 %', 'Mehr zufällige Paare ziehen, bis die IIA stabil über 90 % bleibt', 'Die Hypothese verwerfen, weil 82 % unter 100 % liegt', 'Erst zielende und isolierende Paare messen; Zufallspaare belegen wenig'], a: 3, why: 'Bei zufälligen Paaren ändert der Tausch oft nichts, und „nichts“ zählt als Treffer, wenn die Vorhersage zufällig gleich der Basis-Ausgabe ist. Folie 30 zeigt das: Zufall gibt überall 0,5 und mehr. Denkmuster: Die Zahl gehört zum Datensatz.' },
+  { q: 'Mit isolierenden Paaren (L verschieden, R gleich) erreicht die Einheit u4 = u1 + u2 eine IIA von 100 %. Mit zielenden Paaren (R frei) fällt sie auf 50 %. Was ist u4?', opts: ['Eine Einheit, die L trägt; der zweite Datensatz ist fehlerhaft gezogen', 'Eine Einheit, die R trägt; der erste Datensatz hat das verdeckt', 'Eine Mischung aus L und R; nur wechselndes R deckt das auf', 'Eine Einheit ohne Wirkung; 100 % war Zufall'], a: 2, why: 'Der Tausch von u4 überträgt L und R zugleich. Solange R in Basis und Quelle gleich ist, fällt das nicht auf. Erst zielende Paare mit wechselndem R entlarven die Mischung. Denkmuster: Isolierende und zielende Paare belegen Verschiedenes; man braucht beide.' },
+  { q: 'Unter isolierenden Paaren fällt die IIA einer Einheit auf 0 %. Ein Kollege sagt: „Rauschen, wir brauchen mehr Paare.“ Was zeigt die Rechnung des Kapitels?', opts: ['0 % ist systematisch: Die Einheit trägt die andere Variable', '0 % ist unmöglich; bei binärer Ausgabe liegt der Zufall bei 50 %', '0 % heißt, die Einheit ist tot und hat keinen Einfluss auf die Ausgabe', '0 % heißt, der Datensatz enthält nur Paare mit gleichem L'], a: 0, why: 'Trägt u2 die Variable R, setzt der Tausch R auf R der Quelle, und die ist unter „isoliere L“ gleich R der Basis. Das Netz liefert die Basis-Ausgabe, das Modell sagt das Gegenteil vorher: auf jedem Paar daneben. Denkmuster: 0 % ist ein Fund, kein Rauschen.' },
+  { q: 'Für die Aufgabe „17 + 25 = 42“ tauschst du eine Stelle aus dem Lauf „30 + 47 =“ ein. Die Hypothese „die Stelle ist der Übertrag C“ ist bestätigt, wenn das Netz was ausgibt?', opts: ['42, weil die Zehner unverändert bleiben', '32, weil der Übertrag jetzt 0 ist', '77, weil die Quelle die Ausgabe übernimmt', '52, weil der Übertrag doppelt gezählt wird'], a: 1, why: 'Das Kausalmodell rechnet O10 = 1 + 2 + C; mit C = 0 aus der Quelle wird das 3, die Einer bleiben 2. Nur die Vorhersage des Modells zählt, nicht die Ausgabe der Quelle. Denkmuster: Die Vorhersage kommt aus dem Modell nach Eingriff, nicht aus einem der beiden Läufe.' },
+  { q: 'Du suchst die Variable „Zeiger auf Position 1“ in einem Transformer, findest aber in keinem einzelnen Neuron eine IIA über 60 %. Was ist der nächste Schritt nach Kapitel 9?', opts: ['Die Hypothese aufgeben; eine Variable, die kein Neuron trägt, gibt es nicht', 'Einen SAE trainieren, weil SAE-Features immer die Variablen eines Algorithmus sind', 'Eine Rotation lernen und im Unterraum tauschen (DAS)', 'Das Netz feinabstimmen, bis ein Neuron die Variable trägt'], a: 2, why: 'Neuronen sind polysemantisch; Variablen liegen auf Richtungen. DAS lernt die Rotation, in der der Tausch die Modellvorhersage trifft, bei eingefrorenen Gewichten. Im MIB-Benchmark schlägt DAS Neuronen und SAE-Features. Denkmuster: Die Basis ist frei, die Variable nicht.' },
+  { q: 'Ein Team meldet eine IIA von 97 % nach DAS mit einem 512-dimensionalen Unterraum in einem 768-dimensionalen Residualstrom. Was solltest du als Erstes fragen?', opts: ['Ob die Rotation orthogonal war; sonst ist die IIA ungültig', 'Ob 97 % auf mindestens 10.000 Paaren gemessen wurde', 'Ob das Netz während DAS eingefroren war', 'Ob ein zufälliges Kausalmodell ähnliche IIA erreicht'], a: 3, why: 'Mit 512 von 768 Dimensionen Freiheit findet die Optimierung fast für jede Vorhersage eine passende Richtung. Die Kontrolle ist ein Kausalmodell, das nichts mit der Aufgabe zu tun hat: Erreicht es ähnliche IIA, sagt die Zahl nichts. Denkmuster: Zu jeder gelernten Methode die Nullhypothese mitlaufen lassen.' },
+  { q: 'Ein Probe liest die Anweisung aus Schicht 20 einer VLA-Policy mit 99 % Genauigkeit aus. Die Policy erfüllt „Don\'t pick up X“ trotzdem in 96,7 % der Fälle, als stünde „pick up X“ da. Wie passt das zusammen?', opts: ['Die Information ist da, aber die Rechnung benutzt sie nicht', 'Das Probe ist überangepasst; 99 % sind nicht glaubwürdig', 'Die Policy liest die Anweisung erst nach Schicht 20', 'Die Negation ist in Schicht 20 noch nicht aufgelöst'], a: 0, why: 'Grant et al. 2026: Alle fünf VLAs kodieren den Prompt, vier von fünf ordnen ihn der Szene unter, sobald das Ziel sichtbar ist. Ein Probe belegt Vorhandensein, ein Tausch belegt Gebrauch. Denkmuster: Für jede Behauptung „benutzt“ den Eingriff verlangen.' },
+  { q: 'Am UR10e spritzt man die Aktivierungen der Aufgabe A ein, verschiebt aber das Objekt um 15 cm. In 50 von 50 Läufen greift der Arm an der alten Stelle. Ohne Eingriff greift er am Objekt. Welches Kausalmodell trifft die Vorhersage?', opts: ['„Anweisung wählt Objekt, Objekt bestimmt den Ort“: der Arm sucht das Objekt', '„Zufallsrauschen im Experten“: Eingriffe wirken wie Störungen', '„Die Policy sieht nichts“: Kamera-Eingaben werden ignoriert', '„Szene wählt Programm, Programm trägt Koordinaten“: Bahn an Orte gebunden'], a: 3, why: 'Die eingespritzte Repräsentation enthält die Koordinate fertig; die nicht eingespritzte Policy fährt zum verschobenen Objekt, sieht also hin. Nur das Koordinaten-Modell sagt beides vorher. Denkmuster: Ein Paar, bei dem Hypothesen verschiedene Bahnen vorhersagen, entscheidet.' },
+  { q: 'Du willst prüfen, ob dein Humanoid „Objekt“ und „Ablageort“ getrennt repräsentiert. Ein Kollege schlägt vor, einen Steering-Vektor für „Ablageort“ zu addieren. Warum reicht das nach Grant et al. nicht?', opts: ['Steering-Vektoren funktionieren nur in Sprachmodellen', 'Steering ändert die Gewichte und macht das Ergebnis unvergleichbar', 'Objekt und Ort variieren gemeinsam; eine Richtung trennt sie nicht', 'Ein Steering-Vektor ist zu klein, um eine Bahn zu verändern'], a: 2, why: 'Die Autoren sagen es selbst: Weil Objekt und Ort in den Trainingsdaten zusammen auftreten, kann das Steuern einer Richtung die Hypothesen nicht trennen. Sie tauschen deshalb die ganze Rechnung. Denkmuster: Ein Kontrafaktisches muss die Variable allein wechseln, sonst bleibt die Verwechslung.' },
+  { q: 'Was wäre, wenn man die IIA nur auf Paaren messen dürfte, die beim Training von DAS verwendet wurden?', opts: ['Die IIA wäre strenger, weil die Rotation auf diesen Paaren am schwersten zu finden ist', 'Die IIA würde überschätzen, weil die Rotation genau auf diese Paare optimiert wurde', 'Nichts würde sich ändern, weil die Netzgewichte eingefroren sind', 'Die IIA würde sinken, weil Trainingspaare mehr Rauschen enthalten'], a: 1, why: 'DAS optimiert die Rotation auf die Treffer der Trainingspaare; dort ist eine hohe IIA fast garantiert. Erst ungesehene Paare zeigen, ob die Richtung die Variable trägt oder die Stichprobe auswendig gelernt hat. Denkmuster: Gelernte Erklärungen brauchen ein Testset wie jedes andere Modell.' },
+  { q: 'Was wäre, wenn in der hierarchischen Gleichheit R in jedem Paar des Datensatzes wechselte, also kein Paar isolierend wäre?', opts: ['Die Variable L ließe sich nicht mehr lokalisieren, weil der Tausch nie wirkt', 'Eine Einheit, die R trägt, bekäme fälschlich hohe IIA für L', 'u1 bliebe bei 100 %; Mischungen fielen auf, R-Einheiten auf 50 %', 'Alle Einheiten erreichten 100 %, weil beide Variablen wechseln'], a: 2, why: 'u1 trägt L allein und trifft die Vorhersage unabhängig von R. Eine Mischung u1 + u2 trifft nur, wenn R zufällig passt; eine reine R-Einheit landet beim Zufall. Denkmuster: Jede Datensatzart hat eine Hypothesenklasse, die sie unterscheiden kann, und eine, die sie nicht trennt.' },
+  { q: 'Was wäre, wenn eine Variable im Netz nichtlinear kodiert wäre, etwa als Ring oder Zwiebel (Csordas et al. 2024)?', opts: ['DAS fände sie trotzdem, weil Rotationen jede Kodierung erreichen', 'Die Variable wäre dann kein Teil eines Kausalmodells mehr', 'Interchange Interventions wären unmöglich, weil sie Linearität brauchen', 'Eine Rotation fände keinen Unterraum mit hoher IIA, obwohl sie da ist'], a: 3, why: 'DAS sucht lineare Unterräume. Nichtlineare Kodierungen liegen auf keiner Achse einer Rotation; der Tausch entlang einer Richtung trifft die Vorhersage nicht. Der Tausch ganzer Komponenten bleibt möglich. Denkmuster: Zu jeder Methode die Annahme notieren, die sie stillschweigend macht.' },
+  { q: 'Was wäre, wenn eine VLA-Policy ihre Aufgabe als abstrakte Variable „Zielobjekt“ rechnete statt als Koordinaten?', opts: ['Der Arm suchte Objekt A in Szene B oder stockte, statt die Bahn von A zu fahren', 'Das Einspritzen hätte keine Wirkung, weil abstrakte Variablen nicht tauschbar sind', 'Der Arm führe weiterhin die Bahn von A, weil Bahnen immer gespeichert sind', 'Die Override-Rate läge bei 100 %, weil die Variable sauber kodiert ist'], a: 0, why: 'Genau diese Vorhersage schreiben Grant et al. für die Hypothese „Konzept der Aufgabe“ auf: Die Policy nutzt Szene B und bewegt sich zum Objekt, das die Variable nennt. Die beobachteten 99,6 % Bahn-Übernahme widerlegen sie. Denkmuster: Hypothesen vor dem Versuch als Vorhersagen aufschreiben.' },
+  { q: 'Was wäre, wenn das Kausalmodell für eine Aufgabe unbekannt wäre, etwa für „ist dieser Text höflich?“?', opts: ['Kausale Abstraktion hätte keine Vorhersage und damit nichts zu prüfen', 'Die IIA ließe sich trotzdem messen, weil sie nur Netz-Ausgaben vergleicht', 'DAS würde das Kausalmodell aus den Aktivierungen lernen', 'Patching würde das Kausalmodell liefern'], a: 0, why: 'Abstraktion prüft Hypothesen, sie erzeugt keine. Ohne Modell gibt es keine Vorhersage nach Eingriff und keinen Treffer zu zählen; DAS braucht das Modell als Aufsicht. Kapitel 10 fragt, ob sich Hypothesen automatisch finden lassen. Denkmuster: Die Methode beginnt beim Modell, nicht beim Netz.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-09.js"></script>
+</body>
+</html>

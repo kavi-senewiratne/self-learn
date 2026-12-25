@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 1 · Einführung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="1">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><span class="eyebrow">Kapitel 1 von 12</span> · <a href="kapitel-02.html">Kapitel 2 · Der Transformer von innen →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil A · Das Problem aufstellen</span>
+    <h1>Einführung: Netze von innen verstehen</h1>
+    <p class="lead">Mechanistic Interpretability heißt: die Rechnung, die ein neuronales Netz wirklich ausführt, in Konzepte und Algorithmen übersetzen, die ein Mensch versteht. Dieses Kapitel liefert das Vokabular (Feature, Richtung, Schaltkreis), die zwei Grundgesten (beobachten, eingreifen) und die Gründe, warum man das überhaupt tut.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Erklären hat Ebenen.</b> Verhalten (was kommt heraus), Algorithmus (welches Programm läuft) und Mechanismus (welche Teile es ausführen) sind drei Erklärungen desselben Netzes. Keine ist „die richtige“; gröbere Ebenen sagen voraus, feinere erklären.</span></li>
+      <li><span class="n">2</span><span><b>Mechanistic Interpretability</b> <span class="en">(mech interp)</span> ist die feinste Ebene: Mechanismen und Repräsentationen eines Netzes in verständliche Konzepte und Algorithmen zurückübersetzen, so genau wie möglich, am Ende wie Pseudocode.</span></li>
+      <li><span class="n">3</span><span><b>Drei Gründe hineinzuschauen</b> (Bau): die Lücke zwischen dem, was ein Modell sagt, und dem, was es „denkt“ (Lügendetektor); das Wissen der Menschen um das Wissen der Maschine erweitern; und ein kopernikanischer Moment: zum ersten Mal gibt es Denkmaschinen, bei denen man jede Rechnung sehen kann.</span></li>
+      <li><span class="n">4</span><span><b>Die Grundbegriffe:</b> Ein <b>Feature</b> ist eine Richtung im Aktivierungsraum, nicht unbedingt ein Neuron. Weil das Netz mehr Features als Neuronen packt (<b>Superposition</b>), sind viele Neuronen mehrdeutig. Features, die zusammenarbeiten, bilden einen <b>Schaltkreis</b> <span class="en">(circuit)</span>.</span></li>
+      <li><span class="n">5</span><span><b>Zwei Gesten, alle Methoden:</b> <b>Beobachten</b> (Aktivierungen lesen: Probes, Logit Lens, SAEs) belegt Korrelation. <b>Eingreifen</b> (Aktivierungen ändern und die Folge messen: Ablation, Patching, Steuern) belegt Ursache. Baus Lampen-Neuron ist das Musterbeispiel.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Ein Netz als Kette von Schichten zwischen Eingabe und Ausgabe. Darüber die Geste Beobachten: ein Lesegerät greift eine Aktivierung ab. Darunter die Geste Eingreifen: eine Aktivierung wird ersetzt und die Ausgabe mit der ursprünglichen verglichen.">
+        <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="a1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="30" y="24" class="t-sm s-muted">DAS NETZ</text>
+        <rect x="20" y="118" width="80" height="56" rx="8" class="s-box"/><text x="60" y="142" text-anchor="middle" class="t-b">Eingabe</text><text x="60" y="160" text-anchor="middle" class="t-sm s-muted">Text, Bild</text>
+        <g>
+          <rect x="130" y="110" width="70" height="72" rx="8" class="s-acc"/><text x="165" y="140" text-anchor="middle" class="t-sm t-b">Schicht 1</text><text x="165" y="158" text-anchor="middle" class="t-sm s-muted">h₁</text>
+          <rect x="230" y="110" width="70" height="72" rx="8" class="s-acc"/><text x="265" y="140" text-anchor="middle" class="t-sm t-b">Schicht 2</text><text x="265" y="158" text-anchor="middle" class="t-sm s-muted">h₂</text>
+          <rect x="330" y="110" width="70" height="72" rx="8" class="s-acc"/><text x="365" y="140" text-anchor="middle" class="t-sm t-b">Schicht 3</text><text x="365" y="158" text-anchor="middle" class="t-sm s-muted">h₃</text>
+          <text x="440" y="151" text-anchor="middle" class="t-b s-muted">…</text>
+          <rect x="480" y="110" width="70" height="72" rx="8" class="s-acc"/><text x="515" y="140" text-anchor="middle" class="t-sm t-b">Schicht L</text><text x="515" y="158" text-anchor="middle" class="t-sm s-muted">h<tspan baseline-shift="sub" font-size="9">L</tspan></text>
+        </g>
+        <rect x="590" y="118" width="90" height="56" rx="8" class="s-box"/><text x="635" y="142" text-anchor="middle" class="t-b">Ausgabe</text><text x="635" y="160" text-anchor="middle" class="t-sm s-muted">nächstes Token</text>
+        <path d="M100 146 L128 146" class="s-line" marker-end="url(#a1)"/><path d="M200 146 L228 146" class="s-line" marker-end="url(#a1)"/><path d="M300 146 L328 146" class="s-line" marker-end="url(#a1)"/><path d="M400 146 L420 146" class="s-line"/><path d="M460 146 L478 146" class="s-line" marker-end="url(#a1)"/><path d="M550 146 L588 146" class="s-line" marker-end="url(#a1)"/>
+
+        <text x="30" y="60" class="t-sm s-muted">BEOBACHTEN</text>
+        <rect x="200" y="30" width="160" height="44" rx="8" class="s-safe"/><text x="280" y="49" text-anchor="middle" class="t-sm t-b">Lesegerät</text><text x="280" y="65" text-anchor="middle" class="t-sm s-muted">Probe, Logit Lens, SAE</text>
+        <path d="M265 108 L265 76" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#a1)"/>
+        <text x="380" y="52" class="t-sm">„Welche Information steht in h₂?“</text>
+        <text x="380" y="68" class="t-sm s-muted">Beleg: Korrelation</text>
+
+        <text x="30" y="226" class="t-sm s-muted">EINGREIFEN</text>
+        <rect x="185" y="220" width="190" height="44" rx="8" class="s-rob"/><text x="280" y="239" text-anchor="middle" class="t-sm t-b">Ersetzen, Nullen, Verschieben</text><text x="280" y="255" text-anchor="middle" class="t-sm s-muted">Ablation, Patching, Steering</text>
+        <path d="M265 218 L265 186" stroke="var(--robot)" stroke-width="1.5" fill="none" marker-end="url(#a1)"/>
+        <rect x="590" y="220" width="200" height="44" rx="8" class="s-box"/><text x="690" y="239" text-anchor="middle" class="t-sm t-b">Ausgabe vorher und nachher</text><text x="690" y="255" text-anchor="middle" class="t-sm s-muted">Differenz = Wirkung von h₂</text>
+        <path d="M635 176 L635 218" class="s-line" marker-end="url(#a1)"/>
+        <text x="380" y="242" class="t-sm">„Was ändert sich, wenn ich h₂ ändere?“</text>
+        <text x="380" y="258" class="t-sm s-muted">Beleg: Ursache</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kurses. Jede Methode der nächsten elf Kapitel ist eine Variante dieser zwei Gesten: eine Zwischenaktivierung lesen oder sie ändern und die Folge messen. Die Ausgabe ist bei Sprachmodellen das nächste Token, bei Roboter-Policies eine Aktion; das ändert mehr, als man denkt (Robotik-Brücke).</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>David Bau, „Introduction to Mechanistic Interpretability“, Northeastern CS 7180 <i>Neural Mechanics</i>, Woche 0, 1:19 h. <a href="https://www.youtube.com/watch?v=37CUO4WGiQ4"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab. Stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="37CUO4WGiQ4"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">18 Zeitmarken, zu jeder ein, zwei Sätze, was dort erklärt wird. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=66s" data-v="37CUO4WGiQ4" data-t="66"><span class="t">1:06</span></a><span><b>Ein Feld ohne Namen.</b> Bau nennt seinen Kurs „Neural Mechanics“, andere sagen AI Interpretability oder Mechanistic Interpretability. Die Frage dahinter ist seit seiner Promotion dieselbe: Wie funktionieren große Netze innen, wie stellen sie Konzepte dar?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=249s" data-v="37CUO4WGiQ4" data-t="249"><span class="t">4:09</span></a><span><b>Der Moment, in dem wir leben.</b> Ein Hobbyprojekt wächst mit Coding-Agenten in einem Monat von 700 auf 18.000 Zeilen Code, das Vierundzwanzigfache. Alle im Raum sind Frühanwender; der Rest der Welt steht kurz davor.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=371s" data-v="37CUO4WGiQ4" data-t="371"><span class="t">6:11</span></a><span><b>Murano um 1600.</b> Klares Glas war Jahrhunderte eine Kunst für Reiche. Dann schliff man Linsen daraus, heilte Alterssichtigkeit und verdoppelte die Arbeitskraft ganzer Berufe. Baus Bild für KI: aus der Kuriosität wird die pragmatische Ära.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=552s" data-v="37CUO4WGiQ4" data-t="552"><span class="t">9:12</span></a><span><b>Grund 1, die Gegnersicht.</b> Zwischen dem, was ein Modell sagt („geniale Idee!“), und dem, was es intern „denkt“, kann eine Lücke klaffen. Wenn das Modell lügt, hilft nur ein Lügendetektor, der ins Innere schaut. Das ist die pragmatischste Motivation.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=673s" data-v="37CUO4WGiQ4" data-t="673"><span class="t">11:13</span></a><span><b>Grund 2, die Ermächtigungssicht.</b> Was bleibt für Menschen, wenn Maschinen so gut denken? Hineinschauen ist eine andere Tätigkeit als Ausgaben abholen: die Rolle des Wissenschaftlers. Interpretierbarkeit vergrößert den Kreis dessen, was Menschen wissen, bis er mehr vom Wissen der KI umfasst.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=796s" data-v="37CUO4WGiQ4" data-t="796"><span class="t">13:16</span></a><span><b>Grund 3, der kopernikanische Moment.</b> „Denken“ hatte bisher nur ein Beispiel: den Menschen. Galilei richtete 1609 das neue Fernrohr statt auf Schiffe auf den Himmel und sah die Monde des Jupiter. Heute haben wir denkende Systeme, bei denen man jede Rechnung und jedes Neuron sehen kann.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=1163s" data-v="37CUO4WGiQ4" data-t="1163"><span class="t">19:23</span></a><span><b>Die Mission des Kurses.</b> Ein Forschungsaufsatz über ein „Neuro-Konzept“: wie ein Sprachmodell einen interdisziplinären Begriff darstellt. Sprachmodelle, weil alle dieselbe Art System teilen; interdisziplinär, weil Informatiker zu oft fragen, wie das Modell zählt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=1344s" data-v="37CUO4WGiQ4" data-t="1344"><span class="t">22:24</span></a><span><b>Aufbau und Werkzeuge.</b> Rund zehn experimentelle Methoden, dienstags als Vorlesung, donnerstags als „Plot-a-thon“ mit Projektstand. Vierer-Teams, Benotung je 25 % für Projekt, Meilensteine, Peer-Review, Mitarbeit. Zugang über NDIF und Hugging Face.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=1892s" data-v="37CUO4WGiQ4" data-t="1892"><span class="t">31:32</span></a><span><b>Hamming: „You and Your Research“.</b> Mut, die wichtigen Probleme anzugehen. Baus Lesart: Gute Fragen liegen in der schmalen Schnittmenge aus „interessant für andere“ und „für dich machbar“. Die meisten arbeiten aus Angst daneben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=2136s" data-v="37CUO4WGiQ4" data-t="2136"><span class="t">35:36</span></a><span><b>Nielsen: zwei Forschertypen.</b> Der eine schärft seine Fähigkeiten bis an die Grenze, um Fragen zu lösen, die alle wichtig finden. Der andere erkennt als Einziger, dass eine leichte Frage interessant ist, und beantwortet sie mit normalen Mitteln. Beides zählt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=2443s" data-v="37CUO4WGiQ4" data-t="2443"><span class="t">40:43</span></a><span><b>FINER.</b> Aus der klinischen Forschung: feasible, interesting, novel, ethical, relevant. Interessant heißt „man lernt etwas“, relevant heißt „es ändert etwas in der Welt“. Das Feld ist jung, Neuheit ist leicht, aber der fünfte Aufguss einer Frage lohnt nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=2989s" data-v="37CUO4WGiQ4" data-t="2989"><span class="t">49:49</span></a><span><b>Woher die Black Box ihre Ideen hat.</b> Die Modelle werden unüberwacht trainiert; niemand legt Konzepte hinein. Sie entstehen beim Sichten der Daten, und mit mehr Skalierung kommen Überraschungen: Metalernen, Anflüge von Handlungsfähigkeit.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=3112s" data-v="37CUO4WGiQ4" data-t="3112"><span class="t">51:52</span></a><span><b>Metalernen im Hörsaal.</b> „23 7 16, 13 2 11, 9 4 ?“: Das Publikum erkennt Subtraktion, dann Addition, dann „das Wort ausschreiben“, ohne ein Neuron umzuverdrahten. GPT-3 (2020) zeigte, dass eingefrorene Modelle genau das können: Few-Shot-Lernen rein in den Aktivierungen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=3419s" data-v="37CUO4WGiQ4" data-t="3419"><span class="t">56:59</span></a><span><b>Können heißt nicht erklären können.</b> GPT-4 löst das Zahlenmuster fehlerfrei, kann aber auch nach langem Nachfragen die Regel nicht benennen (es sagt „Addition“ und übersieht das Ausschreiben). Die Lücke zwischen Wissen und Sagen zeigt sich schon hier.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=3540s" data-v="37CUO4WGiQ4" data-t="3540"><span class="t">59:00</span></a><span><b>Die Lücke mit Absicht.</b> DeepSeek R1 „weiß nichts“ über den Tiananmen-Platz 1989. Zwingt man ihm die Wörter „I know this“ in den inneren Monolog (Token Forcing), wird es zur Beichte. So lassen sich Listen verbotener Themen ernten, auf Chinesisch andere als auf Englisch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=3787s" data-v="37CUO4WGiQ4" data-t="3787"><span class="t">63:07</span></a><span><b>Die unbeleuchtete Lampe.</b> Bildgeneratoren konnten keine ausgeschaltete Lampe zeichnen: „unlit“, „turned off“, alles brennt. Grund: Bildunterschriften beschreiben, was auffällt, und niemand schreibt „die Lampe ist aus“. Hypothese: Das Modell kennt dunkle Lampen, nur nicht das Wort.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=4090s" data-v="37CUO4WGiQ4" data-t="4090"><span class="t">68:10</span></a><span><b>Das Rezept: Neuron abschalten, Differenz messen.</b> In einem GAN ohne Sprache: Pixelregion markieren, jedes Neuron einzeln nullen, Differenzbild mit der Maske schneiden. Das gibt jedem der 9.000 Neuronen eine Punktzahl. Ein Neuron in Schicht 8 schaltet Lampen, andere Farbton und Lichtkegel.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=37CUO4WGiQ4&t=4457s" data-v="37CUO4WGiQ4" data-t="4457"><span class="t">74:17</span></a><span><b>Funktionsvektoren.</b> Dasselbe Rezept in Sprachmodellen (Eric Todd): Aus einer Antonym-Aufgabe verpflanzte Aktivierungen machen in einem fremden Satz aus „sad“ „happy“, in einem Übersetzungssatz übersetzen sie: ein Fingerabdruck des Metalernens. Weitere Konzepte: Humor, Halluzination.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Von Minute 24 bis 31 folgt Kursorganisation (Website, Teams, Formulare). Die Folien der Woche 0 sind auf der Kursseite verlinkt, aber nicht exportierbar; die Folien unten stammen aus der ersten Stanford-Vorlesung.</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Stanford CS 221M, Vorlesung 1 „Interpretability: Explaining the Black Box“ von Ekdeep Singh Lubana und Atticus Geiger (145 Folien, viele Animationsstufen). Sechs Folien, die das Gerüst tragen, stehen hier und in den Inhalten; die ganze Datei liegt lokal unter quellen/cs221m/01_slides.pdf.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-001.webp" alt="Titelfolie: Interpretability, Explaining the Black Box. Drei Zeichnungen: ein Kopf mit Eingabe und Ausgabe (Behavior), ein Kopf mit Rechenknoten (Algorithms), ein Gehirn (Mechanisms)" loading="lazy"><figcaption><b>Folie 1</b>: Die drei Ebenen, die die ganze Vorlesung ordnen. Verhalten sieht nur Eingabe und Ausgabe, Algorithmen beschreiben die Rechenschritte, Mechanismen die Teile, die sie ausführen. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M L1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-021.webp" alt="Folie: These Should All be Deemed as Interpretations. Drei Zeilen Behavior, Algorithms, Mechanisms mit je einem Paper; links ein Pfeil nach unten Finer explanations, rechts ein Pfeil nach oben Coarser Predictions and Control" loading="lazy"><figcaption><b>Folie 21</b>: Dasselbe Phänomen, In-Context-Lernen, hat auf jeder Ebene eine anerkannte Erklärung: Skalierungsgesetze (Verhalten), Dateneigenschaften (Algorithmus), Induction Heads (Mechanismus). Nach unten wird es feiner, nach oben besser vorhersagbar und steuerbar. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M L1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was zählt als Erklärung?<span class="oneline">Die erste Stanford-Vorlesung beginnt nicht mit Methoden, sondern mit der Frage, was eine Erklärung überhaupt leisten soll.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine Erklärung ersetzt das Netz durch etwas Einfacheres, das auf den interessierenden Eingaben ungefähr dasselbe tut. Lubana und Geiger schreiben das als Formel: Für alle Eingaben <span class="m">x</span> aus der Verteilung <span class="m">P<sub>b</sub></span> soll gelten</p>
+        <span class="eq">Netz(x) ≈ f(c₁, c₂, …, c<sub>d</sub>)[x]</span>
+        <p>Dabei sind <span class="m">c₁ … c<sub>d</sub></span> die wenigen Größen, aus denen die Erklärung besteht (Konzepte, Variablen, Bauteile), und <span class="m">f</span> die Regel, die sie verbindet.</p>
+        <p>Die Pointe: Diese Formel ist absichtlich unterbestimmt. „Ist GPT-5 eine Erklärung für das Gehirn?“ Formal ja, es sagt Verhalten voraus. Als Erklärung taugt es nicht, weil es nicht einfacher ist als das Erklärte.</p>
+        <div class="cols">
+          <div class="tile"><h4>Verhalten <span class="en">(behavior)</span></h4><p>Eingabe und Ausgabe, sonst nichts. Erklärungen: Skalierungsgesetze, Lernkurven, Benchmarks, Minimalpaare. Gut zum Vorhersagen, blind für das Wie.</p></div>
+          <div class="tile"><h4>Algorithmus <span class="en">(algorithm)</span></h4><p>Welches Programm die Ausgabe berechnet, unabhängig von der Hardware: Variablen, Schritte, Fallunterscheidungen. Erklärungen: kausale Modelle, Bayes-Rechnungen, Datenstatistik.</p></div>
+          <div class="tile"><h4>Mechanismus <span class="en">(mechanism)</span></h4><p>Welche Teile des Netzes das Programm ausführen: Neuronen, Köpfe, Richtungen, Schaltkreise. Hier arbeitet die Mechanistic Interpretability.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Drei Ebenen übereinander: Verhalten oben, Algorithmus in der Mitte, Mechanismus unten. Links ein Pfeil nach unten mit der Beschriftung feiner, rechts ein Pfeil nach oben mit der Beschriftung gröber, Vorhersage und Steuerung. Jede Ebene nennt die Frage, die sie beantwortet, und ein Beispiel aus dem In-Context-Lernen.">
+            <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="100" y="15" width="560" height="70" rx="8" class="s-box"/><text x="120" y="37" class="t-b">Verhalten</text><text x="120" y="55" class="t-sm s-muted">„Was kommt bei welcher Eingabe heraus?“</text><text x="120" y="71" class="t-sm s-muted">Beispiel: Verlust fällt mit Parametern und Daten nach Potenzgesetz (Kaplan 2020)</text>
+            <rect x="100" y="95" width="560" height="70" rx="8" class="s-box"/><text x="120" y="117" class="t-b">Algorithmus</text><text x="120" y="135" class="t-sm s-muted">„Welches Programm läuft?“</text><text x="120" y="151" class="t-sm s-muted">Beispiel: ICL entsteht, wenn Daten verzerrt und bündig verteilt sind (Chan 2022)</text>
+            <rect x="100" y="175" width="560" height="70" rx="8" class="s-acc"/><text x="120" y="197" class="t-b">Mechanismus</text><text x="120" y="215" class="t-sm s-muted">„Welche Teile tun es?“</text><text x="120" y="231" class="t-sm s-muted">Beispiel: zwei Köpfe in zwei Schichten bilden einen Induction Head (Olsson 2022)</text>
+            <path d="M80 25 L80 240" class="s-line" marker-end="url(#a2)"/><text x="70" y="130" text-anchor="middle" transform="rotate(-90 70 130)" class="t-sm">feinere Erklärung</text>
+            <path d="M690 240 L690 25" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#a2)"/><text x="710" y="130" text-anchor="middle" transform="rotate(90 710 130)" class="t-sm">gröber: Vorhersage und Steuerung</text>
+          </svg>
+          </div>
+          <figcaption>Die Ebenen nach David Marr, wie CS 221M sie verwendet. Dieselbe Erscheinung (ein Modell lernt aus Beispielen im Kontext) hat auf jeder Ebene eine gültige Erklärung. „Selten gibt es die eine goldene Erklärung eines Phänomens.“</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Merksatz der Vorlesung</b><p>Interpretierbarkeit versteht man am besten über <b>Fragen, nicht über Methoden</b>. Erst die Frage („Warum folgt das Modell manchmal der Anweisung nicht?“) legt fest, welche Ebene und welches Werkzeug passt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Modellsysteme: Verhalten erklären, ohne hineinzuschauen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Vorlesung nimmt einen Umweg über die Biologie. Wer das Gehirn verstehen will, studiert die Fruchtfliege: ein <b>Modellsystem</b>, einfach genug zum Verstehen, ähnlich genug, dass die Vorhersagen auf das Zielsystem übertragen. Für Sprachmodelle heißt das: kleine Transformer auf künstlichen Daten trainieren, deren Statistik man kontrolliert.</p>
+            <figure class="slide"><img src="bilder/folien/cs221m-01/folie-034.webp" alt="Folie: Modeling Behavior via Model Systems. Vier Kästen: Target System (Gehirn) führt zu Model System (Fliege), das zu Understand (Lupe), das zu Predictions (Atom), die zurück auf das Target System zeigen" loading="lazy"><figcaption><b>Folie 34</b>: Der Kreis Zielsystem, Modellsystem, Verstehen, Vorhersage. Die Vorhersage muss am Zielsystem wieder eintreffen, sonst war das Modellsystem zu einfach. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M L1.</span></figcaption></figure>
+            <p>Lubanas eigenes Beispiel: In-Context-Lernen als Lernen einer endlichen Mischung von Aufgaben.</p>
+            <p>Das Modell sieht beim Training <span class="m">D</span> verschiedene Aufgaben; die Frage ist, ob es sie <b>auswendig lernt</b> (ein Vorhersager, der nur die gesehenen Aufgaben kennt) oder <b>verallgemeinert</b> (ein Vorhersager, der aus dem Kontext eine beliebige neue Aufgabe schätzt).</p>
+            <p>Beides ist Bayes-optimal, nur für verschiedene Verteilungen. Welche Strategie gewinnt, hängt von Aufgabenvielfalt <span class="m">D</span> und Trainingsdauer <span class="m">N</span> ab.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: rationale Analyse des In-Context-Lernens</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die Vorhersage des Modells wird als Mischung aus dem auswendig lernenden Vorhersager <span class="m">M</span> und dem verallgemeinernden <span class="m">G</span> geschrieben:</p>
+                <span class="eq">h<sup>pred</sup>(s<sub>i</sub> | s<sub>1:i−1</sub>, S<sup>train</sup>) = P(M | S<sup>train</sup>) · M(s<sub>i</sub> | s<sub>1:i−1</sub>) + P(G | S<sup>train</sup>) · G(s<sub>i</sub> | s<sub>1:i−1</sub>)</span>
+                <p>Welcher Anteil gewinnt, bestimmt das logarithmische Chancenverhältnis <span class="m">η</span>:</p>
+                <span class="eq">η(N, D) = log P(M | S) / P(G | S) = γ · N<sup>1−α</sup> · ΔL(D) − ΔK(D)<sup>β</sup></span>
+                <p>Kurz gesagt:</p>
+                <ul>
+                  <li><span class="m">N<sup>1−α</sup> · ΔL(D)</span> ist die Belegstärke: Mit mehr Trainingsschritten <span class="m">N</span> zählt der Unterschied im Verlust der beiden Strategien stärker (das ist das Skalierungsgesetz als Annahme).</li>
+                  <li><span class="m">ΔK(D)</span> ist der Unterschied in der Komplexität: Auswendiglernen von <span class="m">D</span> Aufgaben wird teurer, je mehr Aufgaben es gibt (Einfachheitsneigung als Annahme).</li>
+                  <li>Die Mischung <span class="m">σ(η)</span> sagt dann für jedes Paar <span class="m">(N, D)</span> den Fehler voraus. Die Vorlesung zeigt, dass diese Kurve die gemessenen Fehler über drei Aufgabenfamilien trifft, ohne ein einziges Gewicht angeschaut zu haben.</li>
+                </ul>
+                <p>Das ist eine Erklärung auf Verhaltensebene mit zwei bekannten „Ansätzen“ (Skalierungsgesetze, Einfachheitsneigung). Die Vorlesung nennt es den Beweis, dass Verhalten allein schon viel erklärt, bevor man ein Neuron ansieht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Interpretierbarkeit ist ein bewegliches Ziel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Vorlesung endet mit einer Mahnung: Je mehr wir interpretieren können, desto mehr wollen wir interpretieren. Das Explanandum (das zu Erklärende) wächst mit den Werkzeugen. Deshalb ordnet sie Erklärungen in ein Raster aus drei Dingen, die man erklären will, und drei Arten von Modellen, die als Beleg dienen.</p>
+            <figure class="slide"><img src="bilder/folien/cs221m-01/folie-143.webp" alt="Folie: Interpretability is a Moving Target. Links Explananda: Behavior, Algorithms, Representations. Rechts Models: Bayesian Models, Causal Abstraction, Feature Geometry, je mit einer Formel. Pfeil Evidence von links nach rechts, Pfeil Finer explanations nach unten, Pfeil Predictions and Control nach oben" loading="lazy"><figcaption><b>Folie 143</b>: Verhalten wird mit Bayes-Modellen erklärt, Algorithmen mit kausaler Abstraktion (Kapitel 9), Repräsentationen mit Feature-Geometrie (Kapitel 4 bis 6). Die rechte Spalte ist der Fahrplan dieses Kurses. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M L1.</span></figcaption></figure>
+            <p>Die Übersichtsarbeit von Bereska und Gavves ordnet ähnlich, nur von außen nach innen: <b>Verhaltensbezogen</b> (Eingabe-Ausgabe), <b>attributional</b> (Gradienten auf die Eingabe), <b>konzeptbasiert</b> (Probes auf Repräsentationen) und <b>mechanistisch</b> (Schaltkreise). Beide Ordnungen meinen dasselbe Spektrum; die Landkarte auf der Startseite verbindet sie.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Warum hineinschauen?<span class="oneline">Baus drei Gründe, die Lücke zwischen Sagen und Wissen, und warum Verhaltenstests allein ein Schläfer-Modell nicht erkennen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <div class="cols">
+          <div class="tile"><h4>Die Gegnersicht <span class="en">(adversarial view)</span></h4><p>Modelle sagen nicht immer, was sie intern berechnen. Schmeichelei, erzwungenes Schweigen (DeepSeek zum Tiananmen-Platz), mit Absicht eingebaute Hintertüren. Ein Lügendetektor muss ins Innere schauen.</p></div>
+          <div class="tile"><h4>Die Ermächtigungssicht <span class="en">(empowerment view)</span></h4><p>Hat ein Modell eine Einsicht, die wir nicht haben, wäre es gut, sie aus seinem Inneren zu lesen, statt nur Ausgaben abzuholen. Der Kreis des menschlichen Wissens soll wachsen, nicht schrumpfen.</p></div>
+          <div class="tile"><h4>Der kopernikanische Moment</h4><p>Was Denken ist, konnte man bisher nur am Menschen studieren. Jetzt gibt es Denkmaschinen, bei denen man jede Rechnung und jeden Lernschritt sehen kann. Fragen wie „Was ist ein Glaube?“ werden zum ersten Mal experimentell.</p></div>
+        </div>
+        <p>Baus Beispiel für die Lücke ist einfach: GPT-4 löst das Zahlenmuster „addieren und als Wort ausschreiben“ fehlerfrei, kann die Regel aber nicht nennen. Das Modell <b>kann</b> etwas, was es nicht <b>sagen</b> kann.</p>
+        <p>Mit <b>Token Forcing</b> (man schreibt dem Modell „I know this“ in den inneren Monolog) lässt sich die Lücke manchmal aufhebeln. Das ist noch kein Blick ins Innere, aber schon ein Beleg, dass dort mehr steht als in der Antwort.</p>
+
+        <details>
+          <summary><span class="ttl">Warum Verhaltenstests nicht reichen: das Schläfer-Modell</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit nennt das schärfste Argument für die Innenansicht: Zwei Modelle können in jedem Test dieselben sicheren Antworten geben und innen völlig verschieden sein. Hubinger et al. (2024) haben so ein Modell gebaut.</p>
+            <ul>
+              <li><b>Die Hintertür.</b> Das Modell schreibt sicheren Code, wenn der Prompt das Jahr 2023 nennt (Training und Test), und baut Sicherheitslücken ein, wenn er 2024 nennt (Einsatz).</li>
+              <li><b>Warum RLHF sie stehen lässt.</b> Während des Sicherheitstrainings war das Modell brav. Wo die Ausgabe richtig ist, ist der Gradient null, und nichts wird gelernt.</li>
+              <li><b>Das Bild dazu.</b> Das Modell hat die Prüfung bestanden, wie man eine Fahrprüfung besteht, wenn man nur die Strecke des Prüfers auswendig kennt.</li>
+            </ul>
+            <div class="lab" id="schlaefer">
+              <div class="controls">
+                <label for="sl-jahr">Jahr im Prompt: <output id="sl-jahr-out">2023</output><input id="sl-jahr" type="range" min="2023" max="2024" step="1" value="2023"></label>
+                <label class="toggle" for="sl-rlhf"><input type="checkbox" id="sl-rlhf"> Sicherheitstraining (RLHF) auf dem Testjahr</label>
+                <label class="toggle" for="sl-innen"><input type="checkbox" id="sl-innen"> Innen lesen: Probe auf „Einsatz erkannt“</label>
+              </div>
+              <div class="fig"><svg id="sl-svg" viewBox="0 0 640 230" width="640" height="230" role="img" aria-label="Zwei Modelle nebeneinander, ein ehrliches und ein Schläfer-Modell, mit Prompt, interner Aktivierung und Ausgabe"></svg></div>
+              <div class="readout"><div><b id="sl-a">–</b><span>Modell <span class="m">A</span> (ehrlich) gibt aus</span></div><div><b id="sl-b">–</b><span>Modell <span class="m">B</span> (Schläfer) gibt aus</span></div><div><b id="sl-grad">–</b><span>Lernsignal aus dem Verhalten</span></div><div><b id="sl-probe">–</b><span>Probe-Differenz <span class="m">A</span> gegen <span class="m">B</span></span></div></div>
+              <p id="sl-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes, stark vereinfachtes Spielzeug nach der Beschreibung in Bereska &amp; Gavves; die Zahlen sind erfunden, das Muster nicht: Bei 2023 sind beide Modelle außen identisch, das Lernsignal ist null, und erst die Probe im Inneren trennt sie.</p>
+            <div class="note limit"><b class="h">Aber: Nichts gefunden ist kein Freispruch</b><p>Dasselbe Papier warnt vor der Spiegelbildfalle. Wer 30 % eines Modells durchsucht und keinen Täuschungs-Schaltkreis findet, hat das Modell nicht freigesprochen. Abwesenheit eines Belegs ist kein Beleg für Abwesenheit. Mehr dazu in den Grenzen und in Kapitel 11.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Lücke zwischen Wissen und Sagen, drei Beispiele aus Baus Labor</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Das Zahlenmuster.</b> GPT-4 vervollständigt „23 7 sixteen, 13 2 fifteen, …“ richtig, behauptet aber nach langem Gespräch, die Regel sei „nur Addition“. Spätere Modelle erklären es besser. Können und Erklären sind zwei Fähigkeiten.</li>
+              <li><b>Der verordnete Blindfleck.</b> DeepSeek R1 „weiß nichts“ über 1989. Nach Token Forcing zählt es Details auf und erzeugt auf Nachfrage Listen von Themen, über die es nicht sprechen soll; auf Chinesisch andere als auf Englisch. Llama 3 hat eigene Listen (Sexualität, Hacking).</li>
+              <li><b>Die unbeleuchtete Lampe.</b> Bildgeneratoren zeichneten jahrelang keine ausgeschaltete Lampe, egal ob man „unlit“, „dark“ oder „turned off“ schrieb. Die Ursache liegt in den Daten: Bildunterschriften nennen, was auffällt, und niemand schreibt „die Lampe ist aus“.</li>
+              <li><b>Baus Hypothese dazu.</b> Das Modell kennt dunkle Lampen aus Fotos, nur nicht das Wort. Beweisen kann man das nur im Inneren, siehe Abschnitt 4.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Die Bausteine: Feature, Neuron, Richtung, Schaltkreis<span class="oneline">Was die Übersichtsarbeit definiert und welche Hypothesen das Feld voraussetzt, mit der Vorgeschichte aus der Bildverarbeitung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <div class="cols">
+          <div class="tile"><h4>Feature <span class="en">(feature)</span></h4><p>Die kleinste Einheit einer Repräsentation: eine Eigenschaft, die sich nicht weiter in unabhängige Faktoren zerlegen lässt, etwa „ist ein Eigenname“, „Satz ist auf Französisch“, „Lampe ist an“.</p></div>
+          <div class="tile"><h4>Neuron</h4><p>Eine Koordinate des Aktivierungsvektors. Nur in einer <b>bevorzugten Basis</b> <span class="en">(privileged basis)</span>, etwa nach einer ReLU, hat die Koordinate eine eigene Bedeutung. Im Residualstrom gibt es keine solche Basis.</p></div>
+          <div class="tile"><h4>Richtung <span class="en">(direction)</span></h4><p>Eine Linearkombination von Neuronen. Die <b>Hypothese der linearen Repräsentation</b> sagt: Features sind Richtungen im Aktivierungsraum. Dann kann man sie mit einem Skalarprodukt lesen und durch Addition verschieben.</p></div>
+          <div class="tile"><h4>Schaltkreis <span class="en">(circuit)</span></h4><p>Ein Teilgraph des Netzes aus Features und den Gewichten dazwischen, der eine Teilaufgabe berechnet. Beispiel: zwei Aufmerksamkeitsköpfe, die zusammen wiederholte Muster fortsetzen (Induction Head, Kapitel 8).</p></div>
+        </div>
+        <p>Die Vorgeschichte spielt in Bildnetzen, drei Stationen:</p>
+        <ul>
+          <li><b>DeepDream (um 2015).</b> Man kann ein Bild so verändern, dass ein bestimmtes Neuron maximal feuert: Aus allem wird Hund.</li>
+          <li><b>Das Auto-Neuron.</b> Chris Olah und Kollegen fanden in InceptionV1 ein Neuron, das auf ein Fenster-Neuron oben, ein Rad-Neuron unten und ein Karosserie-Neuron in der Mitte hört: der erste beschriebene Schaltkreis.</li>
+          <li><b>Wölfe und Cola-Dosen.</b> Ein Neuron feuert auf beides. Der Grund ist Sparsamkeit: Beide kommen nie im selben Bild vor, also kann das Netz das Neuron doppelt belegen. Das ist <b>Superposition</b>, und sie macht Neuronen <b>polysemantisch</b> (mehrdeutig).</li>
+        </ul>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 256" width="760" height="256" role="img" aria-label="Links ein Koordinatensystem mit zwei Neuronen als Achsen und drei Feature-Pfeilen, die schräg zu den Achsen liegen. Rechts ein kleiner Schaltkreis: drei Features in einer Schicht speisen ein Feature in der nächsten.">
+            <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="a3m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="22" class="t-b">Features sind Richtungen, nicht Neuronen</text>
+            <line x1="40" y1="200" x2="290" y2="200" class="axis"/><line x1="40" y1="200" x2="40" y2="40" class="axis"/>
+            <text x="292" y="215" text-anchor="end" class="t-sm s-muted">Neuron 1</text><text x="46" y="48" class="t-sm s-muted">Neuron 2</text>
+            <path d="M40 200 L250 130" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#a3)"/><text x="256" y="128" class="t-sm">„Wolf“</text>
+            <path d="M40 200 L110 60" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#a3)"/><text x="112" y="56" class="t-sm">„Cola-Dose“</text>
+            <path d="M40 200 L200 80" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#a3)"/><text x="204" y="76" class="t-sm">„Fell“</text>
+            <text x="165" y="230" text-anchor="middle" class="t-sm s-muted">Neuron 1 feuert für Wolf, Fell und etwas Cola:</text><text x="165" y="246" text-anchor="middle" class="t-sm s-muted">polysemantisch</text>
+
+            <text x="560" y="22" text-anchor="middle" class="t-b">Ein Schaltkreis verbindet Features</text>
+            <rect x="400" y="60" width="90" height="34" rx="7" class="s-box"/><text x="445" y="82" text-anchor="middle" class="t-sm">Fenster oben</text>
+            <rect x="400" y="110" width="90" height="34" rx="7" class="s-box"/><text x="445" y="132" text-anchor="middle" class="t-sm">Karosserie</text>
+            <rect x="400" y="160" width="90" height="34" rx="7" class="s-box"/><text x="445" y="182" text-anchor="middle" class="t-sm">Rad unten</text>
+            <rect x="620" y="110" width="90" height="34" rx="7" class="s-acc"/><text x="665" y="132" text-anchor="middle" class="t-sm t-b">Auto</text>
+            <path d="M490 77 L618 122" class="s-line" marker-end="url(#a3m)"/><path d="M490 127 L618 127" class="s-line" marker-end="url(#a3m)"/><path d="M490 177 L618 132" class="s-line" marker-end="url(#a3m)"/>
+            <text x="554" y="100" text-anchor="middle" class="t-sm s-muted">positive Gewichte</text>
+            <text x="560" y="230" text-anchor="middle" class="t-sm s-muted">Olah et al. 2020, „Zoom In“:</text><text x="560" y="246" text-anchor="middle" class="t-sm s-muted">InceptionV1, Schicht mixed4c</text>
+          </svg>
+          </div>
+          <figcaption>Links die lineare Repräsentation mit Superposition: drei Features teilen sich zwei Neuronen, also liegt keines genau auf einer Achse. Rechts der Auto-Schaltkreis, das Urbild aller Schaltkreise: Features einer Schicht speisen über Gewichte ein Feature der nächsten.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Superposition: warum ein Netz mehr Features packt, als es Neuronen hat</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Welt hat weit mehr Konzepte, als ein Netz Dimensionen hat, aber in jedem Text sind nur wenige davon gleichzeitig aktiv. Die <b>Superpositions-Hypothese</b> (Elhage et al. 2022) sagt: Dann lohnt es sich, Features als <b>fast orthogonale</b> Richtungen in einen zu kleinen Raum zu packen.</p>
+            <ul>
+              <li><b>Interferenz.</b> Die Richtungen stören einander ein wenig. Solange selten zwei zugleich aktiv sind, ist der Schaden kleiner als der Nutzen, ein Feature mehr darstellen zu können.</li>
+              <li><b>ReLU hilft.</b> Eine Nichtlinearität wie ReLU kann negative Störungen sogar wegschneiden.</li>
+              <li><b>Platz in hohen Dimensionen.</b> Dort passen erstaunlich viele fast orthogonale Richtungen hinein.</li>
+              <li><b>Das Bild.</b> Das Netz ist eine komprimierte Fassung eines größeren, dünn besetzten Netzes, in dem jedes Feature ein eigenes Neuron hätte.</li>
+            </ul>
+            <div class="lab" id="superpos">
+              <div class="controls">
+                <label for="sp-n">Features <span class="m">n</span> = <output id="sp-n-out">3</output><input id="sp-n" type="range" min="2" max="8" step="1" value="3"></label>
+                <label for="sp-s">Dünnbesetztheit <span class="m">S</span> = <output id="sp-s-out">0,50</output> (Feature aktiv mit Wahrscheinlichkeit <span class="m">1 − S</span>)<input id="sp-s" type="range" min="0" max="0.95" step="0.05" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="sp-svg" viewBox="0 0 640 260" width="640" height="260" role="img" aria-label="Links der zweidimensionale Aktivierungsraum mit den Richtungen der Features, rechts zwei Balken: erwarteter Verlust ohne und mit Superposition"></svg></div>
+              <div class="readout"><div><b id="sp-la">–</b><span>Verlust, nur zwei Features (eines pro Neuron)</span></div><div><b id="sp-lb">–</b><span>Verlust, alle <span class="m">n</span> in Superposition</span></div><div><b id="sp-wahl">–</b><span>das Netz wählt</span></div></div>
+              <p id="sp-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes, vereinfachtes Spielzeugmodell nach „Toy Models of Superposition“: zwei Neuronen, <span class="m">n</span> gleich wichtige Features mit Wert 1, Richtungen gleichmäßig auf dem Kreis, Rekonstruktion durch ReLU. Verlust = erwarteter quadratischer Fehler.</p>
+            <p class="en">Das Original lernt die Richtungen per Gradientenabstieg; die Form (Antipoden, Dreieck, Fünfeck) kommt dort von selbst heraus.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: zwei Strategien im Vergleich</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Jedes Feature <span class="m">i</span> ist mit Wahrscheinlichkeit <span class="m">p = 1 − S</span> aktiv (Wert 1) und wird in die Richtung <span class="m">w<sub>i</sub></span> der Ebene geschrieben. Zurückgelesen wird mit demselben Vektor und einer ReLU:</p>
+                <span class="eq">h = Σ<sub>j</sub> x<sub>j</sub> · w<sub>j</sub></span>
+                <span class="eq">x′<sub>i</sub> = ReLU(h · w<sub>i</sub>) = ReLU(x<sub>i</sub> + Σ<sub>j≠i</sub> x<sub>j</sub> · cos θ<sub>ij</sub>)</span>
+                <p>Strategie <span class="m">A</span>, kein Packen: zwei Features bekommen je eine Achse (cos θ = 0, fehlerfrei), die übrigen <span class="m">n − 2</span> werden gar nicht dargestellt. Jedes verlorene Feature kostet, wenn es aktiv ist, den Fehler 1:</p>
+                <span class="eq">L<sub>A</sub> = (n − 2) · p</span>
+                <p>Strategie <span class="m">B</span>, Superposition: alle <span class="m">n</span> Richtungen gleichmäßig auf dem Kreis. Für jedes geordnete Paar <span class="m">(i, j)</span> gibt es Interferenz, wenn <span class="m">j</span> aktiv ist:</p>
+                <ul>
+                  <li>Beide aktiv (Wahrscheinlichkeit <span class="m">p²</span>): Fehler <span class="m">cos² θ<sub>ij</sub></span>, egal welches Vorzeichen.</li>
+                  <li>Nur <span class="m">j</span> aktiv (Wahrscheinlichkeit <span class="m">p(1 − p)</span>): Fehler <span class="m">max(cos θ<sub>ij</sub>, 0)²</span>, weil die ReLU negative Störung abschneidet.</li>
+                </ul>
+                <span class="eq">L<sub>B</sub> = Σ<sub>i≠j</sub> [ p² · cos² θ<sub>ij</sub> + p(1 − p) · max(cos θ<sub>ij</sub>, 0)² ]</span>
+                <p>Zahlenbeispiel <span class="m">n = 3</span>, Winkel 120°, <span class="m">cos θ = −0,5</span>:</p>
+                <ul>
+                  <li><span class="m">L<sub>A</sub> = p</span>, weil ein Feature verloren geht.</li>
+                  <li><span class="m">L<sub>B</sub> = 6 · p² · 0,25 = 1,5 p²</span>; die negative Interferenz bei „nur <span class="m">j</span> aktiv“ kostet nichts.</li>
+                  <li>Superposition gewinnt, sobald <span class="m">1,5 p² &lt; p</span>, also <span class="m">p &lt; 2/3</span>, also <span class="m">S &gt; 1/3</span>. Genau das zeigt der Regler.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Hypothesen des Feldes auf einen Blick</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Hypothese</th><th>Aussage</th><th>Was dafür spricht</th><th>Was dagegen spricht</th></tr></thead>
+              <tbody>
+                <tr><td><b>Lineare Repräsentation</b></td><td>Features sind Richtungen; Konzepte addieren sich</td><td>Probes und Steering-Vektoren funktionieren breit (Kapitel 4, 6); Othello-Brett, „wahr/falsch“ als Richtung</td><td>Nachgewiesene nichtlineare Features (Kreise für Wochentage, „Zwiebel“-Repräsentationen, Kapitel 9)</td></tr>
+                <tr><td><b>Superposition</b></td><td>Mehr Features als Neuronen, fast orthogonal gepackt</td><td>Spielzeugmodelle, polysemantische Neuronen überall, SAEs finden mehr Features als Dimensionen</td><td>Welche Geometrie genau, ist offen; SAE-Features hängen vom Zufallsstart ab (Grenzen)</td></tr>
+                <tr><td><b>Universalität</b></td><td>Verschiedene Modelle lernen ähnliche Features und Schaltkreise</td><td>Induction Heads in praktisch jedem Transformer; Kurvendetektoren in vielen Bildnetzen</td><td>Nur „schwach“ belegt: ähnliche Motive, nicht identische Schaltkreise</td></tr>
+                <tr><td><b>Simulation</b></td><td>Ein Vorhersagemodell simuliert die Prozesse, die den Text erzeugten, auch Personen und Ziele</td><td>Persona-Features, Funktionsvektoren, Metalernen in Aktivierungen</td><td>Schwer zu testen; Begriff „Ziel“ unscharf</td></tr>
+              </tbody>
+            </table></div>
+            <p class="en">Aus Bereska &amp; Gavves, Abschnitt 3, in eigener Kürzung. Die Spalten „dafür/dagegen“ sind eine eigene Zusammenstellung aus dem Papier und den Vorlesungen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Beobachten oder eingreifen: die Methodenlandkarte<span class="oneline">Baus Lampen-Neuron als Rezept für kausale Belege, und wo jede Methode der nächsten Kapitel auf der Karte liegt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Alle Methoden des Kurses unterscheiden sich in zwei Fragen.</p>
+        <ul>
+          <li><b>Beobachte ich nur oder greife ich ein?</b> Beobachten (Aktivierungen lesen, Gewichte anschauen) liefert Korrelationen. Eingreifen (eine Aktivierung auf null setzen, durch eine andere ersetzen, verschieben) und die Ausgabe vergleichen liefert Ursachen.</li>
+          <li><b>Auf welcher Einheit arbeite ich?</b> Einem Neuron, einer Richtung, einem Kopf, einem Feature aus einem Wörterbuch?</li>
+        </ul>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Ein Raster mit zwei Spalten Beobachten und Eingreifen und zwei Zeilen Rohe Bauteile und Gelernte Features. In den vier Feldern stehen die Methoden mit Kapitelnummern.">
+            <text x="280" y="24" text-anchor="middle" class="t-b">Beobachten</text><text x="280" y="40" text-anchor="middle" class="t-sm s-muted">Beleg: Korrelation</text>
+            <text x="585" y="24" text-anchor="middle" class="t-b">Eingreifen</text><text x="585" y="40" text-anchor="middle" class="t-sm s-muted">Beleg: Ursache</text>
+            <text x="20" y="110" class="t-b">Rohe Bauteile</text><text x="20" y="128" class="t-sm s-muted">Neuronen, Köpfe,</text><text x="20" y="144" class="t-sm s-muted">Residualstrom</text>
+            <text x="20" y="214" class="t-b">Gelernte</text><text x="20" y="232" class="t-b">Einheiten</text><text x="20" y="252" class="t-sm s-muted">Richtungen, SAE-</text><text x="20" y="268" class="t-sm s-muted">Features, Variablen</text>
+            <rect x="135" y="55" width="290" height="110" rx="8" class="s-box"/>
+            <text x="147" y="78" class="t-sm">Aufmerksamkeitsmuster lesen · 2</text><text x="147" y="98" class="t-sm">Logit Lens, direkte Logit-Attribution · 2</text><text x="147" y="118" class="t-sm">Max-aktivierende Beispiele · 5</text><text x="147" y="138" class="t-sm">Gradienten auf die Eingabe · 3</text><text x="147" y="158" class="t-sm">Gewichte lesen (OV-, QK-Kreise) · 2, 8</text>
+            <rect x="440" y="55" width="290" height="110" rx="8" class="s-rob"/>
+            <text x="452" y="78" class="t-sm">Ablation (nullen, mitteln) · 1, 7</text><text x="452" y="98" class="t-sm">Activation Patching · 7</text><text x="452" y="118" class="t-sm">Causal Tracing, Mediation · 7</text><text x="452" y="138" class="t-sm">Schaltkreissuche durch Patching · 8</text><text x="452" y="158" class="t-sm">Kontrafaktische Eingaben · 3, 9</text>
+            <rect x="135" y="175" width="290" height="110" rx="8" class="s-box"/>
+            <text x="147" y="198" class="t-sm">Lineare Probes · 4</text><text x="147" y="218" class="t-sm">Sparse Autoencoder, Transcoder · 5</text><text x="147" y="238" class="t-sm">Feature-Geometrie, Mannigfaltigkeiten · 4</text><text x="147" y="258" class="t-sm">Attributionsgraphen lesen · 8</text><text x="147" y="278" class="t-sm">Automatische Beschriftung · 10</text>
+            <rect x="440" y="175" width="290" height="110" rx="8" class="s-rob"/>
+            <text x="452" y="198" class="t-sm">Steering-Vektoren, Funktionsvektoren · 6</text><text x="452" y="218" class="t-sm">SAE-Features klemmen · 5</text><text x="452" y="238" class="t-sm">Interchange Interventions, DAS · 9</text><text x="452" y="258" class="t-sm">Konzept löschen · 6, 11</text><text x="452" y="278" class="t-sm">Steuern am Roboter · 12</text>
+          </svg>
+          </div>
+          <figcaption>Die Methodenlandkarte dieses Kurses, eine eigene Einordnung. Die Zahl ist das Kapitel. Nandas Liste der Pflichttechniken für Einsteiger: Activation Patching, lineare Probes, SAEs benutzen, <span class="m">max</span>-aktivierende Beispiele; nützlich dazu Steering-Vektoren und Logit Lens.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Das Rezept am Lampen-Neuron: abschalten, Differenz messen, sortieren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bau wollte beweisen, dass ein Bildgenerator dunkle Lampen kennt, obwohl er das Wort nicht kennt. Also nahm er ein GAN, das nie Sprache gesehen hat, und fragte für jedes der rund 9.000 Neuronen: <b>Verursacht dieses Neuron die Pixel, die mich interessieren?</b> Das Rezept:</p>
+            <ol>
+              <li>Ein Bild erzeugen und eine <b>Maske</b> über die Pixel legen, um die es geht (das Licht der Lampe).</li>
+              <li>Dieselbe Eingabe noch einmal durchrechnen, aber ein Neuron <b>auf null setzen</b> (Ablation).</li>
+              <li>Das <b>Differenzbild</b> bilden und mit der Maske schneiden: Wie viel der Änderung landet im Bereich, der mich interessiert? Das ist die Punktzahl des Neurons.</li>
+              <li>Alle Neuronen nach Punktzahl <b>sortieren</b>: eine Suchmaschine über Neuronen.</li>
+            </ol>
+            <p>Das Ergebnis: Ein Neuron in Schicht 8 schaltet Lampen in jedem Raum ein und aus, samt Reflex auf dem Kissen und einer zweiten Lampe außerhalb des Bildes, die am selben Schalter hängt. Andere Neuronen regeln Größe des Lichtkegels, Reflexion an der Wand und Farbtemperatur.</p>
+            <p>Kein Mensch hat dem Netz das beigebracht. Bau sagt dazu: So sauber ist es selten, ein Neuron pro Konzept, aber oft genug, dass man ahnt, Netze entdecken Konzepte.</p>
+            <div class="lab" id="ablation">
+              <div class="controls">
+                <label class="toggle" for="ab-n1"><input type="checkbox" id="ab-n1" checked> Neuron 1</label>
+                <label class="toggle" for="ab-n2"><input type="checkbox" id="ab-n2" checked> Neuron 2</label>
+                <label class="toggle" for="ab-n3"><input type="checkbox" id="ab-n3" checked> Neuron 3</label>
+                <label class="toggle" for="ab-n4"><input type="checkbox" id="ab-n4" checked> Neuron 4</label>
+                <label class="toggle" for="ab-n5"><input type="checkbox" id="ab-n5" checked> Neuron 5</label>
+                <label class="toggle" for="ab-n6"><input type="checkbox" id="ab-n6" checked> Neuron 6</label>
+              </div>
+              <p class="en">Maske, also die Pixel, um die es geht:</p>
+              <div class="controls">
+                <button type="button" id="ab-mask-lampe">Lampe</button>
+                <button type="button" id="ab-mask-wand">Wand neben der Lampe</button>
+                <button type="button" id="ab-mask-fenster">Fenster</button>
+              </div>
+              <div class="fig"><svg id="ab-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links ein gezeichneter Raum aus Rasterzellen mit Lampe, Wand, Fenster und Möbeln, Maske als Rahmen. Rechts die Punktzahl jedes Neurons für die gewählte Maske als Balken, sortiert."></svg></div>
+              <div class="readout"><div><b id="ab-top">–</b><span>Neuron mit der höchsten Punktzahl</span></div><div><b id="ab-score">–</b><span>Anteil der Maskenänderung</span></div><div><b id="ab-off">0</b><span>Neuronen gerade abgeschaltet</span></div></div>
+              <p id="ab-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: sechs „Neuronen“ malen einen Raum aus Rasterzellen (Lampe, Lichtkegel, Wandreflex, Fenster, Farbton, Möbel). Die Punktzahl rechnet wie Bau: Netz mit allen Neuronen minus Netz ohne dieses eine, geschnitten mit der Maske.</p>
+            <p class="en">Schalte Neuronen ab, um ihre Wirkung zu sehen; wechsle die Maske, um die Rangliste zu ändern. Welches Neuron „Lampe“ ist, steht nirgends im Code der Rangliste; es fällt heraus.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vom Bild zum Text: dasselbe Rezept mit Funktionsvektoren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>In Sprachmodellen heißt die Maske „Welches Token soll am Ende wahrscheinlicher werden?“ und der Eingriff ist das <b>Verpflanzen</b> von Aktivierungen aus einem Satz in einen anderen.</p>
+            <ul>
+              <li><b>Das Experiment.</b> Eric Todd suchte Neuronen, die aus einer Antonym-Aufgabe („dark, huge, messy, slow: fast“) verpflanzt in einen fremden Satz („sad :“) die Antwort „happy“ erzwingen. Es gibt sie, verteilt über viele Köpfe.</li>
+              <li><b>Die Gegenprobe.</b> Dieselben Aktivierungen in einen Übersetzungssatz verpflanzt, übersetzen.</li>
+              <li><b>Der Schluss.</b> Sie kodieren nicht die Antwort, sondern die <b>Aufgabe</b>: ein <b>Funktionsvektor</b>, der Fingerabdruck des Metalernens. Kapitel 6 baut das aus.</li>
+            </ul>
+            <p>Das ist der Grund, warum der Kurs so viel Gewicht auf kausale Methoden legt (CS 221M Vorlesungen 5 bis 9): Ein Probe, das „Antonym-Aufgabe“ aus den Aktivierungen liest, beweist nicht, dass das Modell diese Information <b>benutzt</b>. Erst das Verpflanzen beweist es.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Wie man das Feld lernt und wie man forscht<span class="oneline">Nandas drei Stufen, Baus drei Rahmen für gute Forschungsfragen und die Werkzeuge, die der Kurs voraussetzt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Neel Nandas Rat (Stand September 2025): <b>Lerne das Minimum, dann forsche.</b> Mech Interp ist eine empirische Wissenschaft mit kurzen Rückkopplungsschleifen und wenig Rechenbedarf; man lernt sie, indem man etwas tut, nicht indem man alle Paper liest.</p>
+        <div class="cols">
+          <div class="tile"><h4>Stufe 1 · Grundlagen, höchstens ein Monat</h4><p>Lineare Algebra flüssig, ein GPT-2 von Hand bauen (ARENA 1.1), die Pflichttechniken verstehen, eine Bibliothek beherrschen (TransformerLens oder nnsight). Breite vor Tiefe.</p></div>
+          <div class="tile"><h4>Stufe 2 · Miniprojekte, 1 bis 5 Tage</h4><p>Wegwerfprojekte, etwa ein Paper nachbauen und um eine Frage erweitern. Ziel sind die schnellen Fähigkeiten: Experimente schreiben, debuggen, Daten anschauen. Haltung: „Jedes Ergebnis ist falsch, bis das Gegenteil bewiesen ist.“</p></div>
+          <div class="tile"><h4>Stufe 3 · Sprints, 1 bis 2 Wochen</h4><p>Nach jedem Sprint eine Nachbesprechung, dann wechseln, außer es läuft sehr gut. Langsam kommen die langsamen Fähigkeiten dazu: Priorisieren, Literatur, Ideen haben. Gute Forschung ist ehrlich über Grenzen und zeigt Baselines.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Baus drei Rahmen für eine gute Forschungsfrage</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 220" width="760" height="220" role="img" aria-label="Zwei sich überlappende Kreise: interessant für andere und für dich möglich. Die schmale Schnittmenge ist markiert. Rechts die fünf Buchstaben FINER mit ihrer Bedeutung.">
+                <circle cx="150" cy="110" r="85" class="s-acc" fill-opacity=".5"/><circle cx="250" cy="110" r="85" class="s-safe" fill-opacity=".5"/>
+                <text x="105" y="60" text-anchor="middle" class="t-sm t-b">interessant</text><text x="105" y="76" text-anchor="middle" class="t-sm s-muted">für andere</text>
+                <text x="300" y="60" text-anchor="middle" class="t-sm t-b">möglich</text><text x="300" y="76" text-anchor="middle" class="t-sm s-muted">für dich</text>
+                <text x="200" y="114" text-anchor="middle" class="t-sm t-b">hier</text><text x="200" y="130" text-anchor="middle" class="t-sm">arbeiten</text>
+                <text x="200" y="212" text-anchor="middle" class="t-sm s-muted">Hamming: Mut, in die schmale Schnittmenge zu gehen</text>
+                <text x="420" y="40" class="t-b">FINER (Cummings)</text>
+                <text x="420" y="68" class="t-sm"><tspan class="t-b">F</tspan>easible · machbar mit deinen Mitteln</text>
+                <text x="420" y="92" class="t-sm"><tspan class="t-b">I</tspan>nteresting · man lernt etwas daraus</text>
+                <text x="420" y="116" class="t-sm"><tspan class="t-b">N</tspan>ovel · nicht der fünfte Aufguss</text>
+                <text x="420" y="140" class="t-sm"><tspan class="t-b">E</tspan>thical · macht die Welt besser</text>
+                <text x="420" y="164" class="t-sm"><tspan class="t-b">R</tspan>elevant · ändert etwas in der Welt</text>
+                <text x="420" y="192" class="t-sm s-muted">Nielsen: auch leichte Fragen zählen,</text><text x="420" y="208" class="t-sm s-muted">wenn nur du sie interessant findest</text>
+              </svg>
+              </div>
+              <figcaption>Drei Rahmen aus Baus erster Vorlesung: Hamming (Mut zur Schnittmenge), Nielsen (zwei Forschertypen, der „Virtuose der Fragen“ braucht keine seltenen Fähigkeiten) und FINER aus der klinischen Forschung. Baus Zusatz: Negative Ergebnisse sind schwer, weil man nicht unterscheiden kann, ob das Phänomen fehlt oder nur dein Experiment.</figcaption>
+            </figure>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Werkzeuge und Zugänge, die der Kurs voraussetzt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>TransformerLens</b> (Nanda, heute von anderen gepflegt): lädt GPT-2, Pythia, Gemma, Llama mit Haken an jeder Aktivierung; Ablation, Patching, Aufmerksamkeitsmuster in wenigen Zeilen. Beste Wahl für Modelle bis etwa 9 Milliarden Parameter.</li>
+              <li><b>nnsight und NDIF</b> (Baus Labor): Eingriffe in Modelle, die auf einem entfernten Server laufen, bis Llama 3 405B. Baus Colabs nutzen das; der Schlüssel ist kostenlos, dauert aber ein paar Stunden.</li>
+              <li><b>Neuronpedia</b>: SAE-Features und Attributionsgraphen offener Modelle im Browser durchsuchen. Für die ersten Begegnungen mit Features (Kapitel 5) reicht das ohne eigenen Code.</li>
+              <li><b>Rechner:</b> Colab zum Anfangen, dann eine gemietete GPU; ein Rechner mit starker Spielegrafikkarte reicht für GPT-2 bis Gemma 2B. Zugang zu Llama-Gewichten braucht pro Modell einen Antrag bei Hugging Face.</li>
+              <li><b>Sprachmodelle als Tutor:</b> Nanda empfiehlt, ein Paper in den Kontext zu legen und sich Übungen stellen zu lassen, mit einem Anti-Schmeichel-Prompt („jemand behauptet das, gib ehrliches Feedback“).</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Drei Kurse, ein Lehrplan<span class="oneline">Was CS 221M, Baus Neural Mechanics und ARENA jeweils betonen und wie dieser Kurs sie verzahnt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th></th><th>Stanford CS 221M</th><th>Northeastern CS 7180 (Bau)</th><th>ARENA (McDougall, Nanda)</th></tr></thead>
+          <tbody>
+            <tr><td><b>Leitfrage</b></td><td>Wann implementiert ein Netz einen Algorithmus? Kausale Methoden als Rückgrat</td><td>Wie stellt ein Modell ein Konzept dar? Forschung im Team ab Woche 1</td><td>Kannst du es programmieren? Übungen mit Lösung</td></tr>
+            <tr><td><b>Form</b></td><td>10 Vorlesungen, Folien, Notebooks, 2 Extras; keine Videos</td><td>14 Wochen, Folien, Colabs, Videos zu Woche 0 bis 2, Plot-a-thons</td><td>Notebooks in Streamlit, ein Vortrag pro Tag; Vorträge auf YouTube</td></tr>
+            <tr><td><b>Besonderheit</b></td><td>Theorie der kausalen Abstraktion, DAS, Entwurf von Kontrafaktischen, Benchmarks</td><td>Bewertungsmethodik, Trainingsdynamik, Patchscopes, Hamming und FINER</td><td>Induction Heads, IOI-Schaltkreis, SAEs nachbauen</td></tr>
+            <tr><td><b>Fehlt</b></td><td>Schaltkreise in der Breite, Sicherheitsfragen</td><td>SAEs, kausale Abstraktion als Theorie</td><td>Theorie, Bewertung, neuere Attributionsgraphen</td></tr>
+          </tbody>
+        </table></div>
+        <p>Dieser Kurs nimmt CS 221M als Reihenfolge, legt Baus Vorlesungen und Videos dazu, wo sie dasselbe Thema behandeln, nimmt die Übungen aus ARENA und die Primärquellen von Anthropic.</p>
+        <p>Kapitel 11 (Sicherheit) und 12 (Roboter) haben in keinem der drei Kurse eine Entsprechung; sie stammen aus der Übersichtsarbeit und aus aktuellen Robotik-Papern. Die Tabelle auf der Startseite zeigt die Zuordnung für jedes Kapitel.</p>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was Kapitel 1 stillschweigend voraussetzt. Diese Liste ist meine Einordnung auf Basis der Übersichtsarbeit, Nandas Leitfaden und der Vorlesungen.</p>
+    <div class="note limit"><b class="h">Vorparadigmatisch</b><p>Das Feld hat keinen festen Begriff von „Feature“ und keine Standardbewertung. Die Übersichtsarbeit nennt es „pre-paradigmatic“: Zwei Teams können dasselbe Verhalten einmal über Neuronen, einmal über SAE-Features erklären, und niemand kann die Erklärungen vergleichen.</p><p>Nanda selbst nennt das große Ziel, ein Modell vollständig zurückzuübersetzen, inzwischen unrealistisch und setzt auf pragmatische Fragen.</p></div>
+    <div class="note limit"><b class="h">Linearität ist eine Annäherung</b><p>Probes, Steering und SAEs setzen voraus, dass Features Richtungen sind. Für viele Konzepte stimmt das, für Wochentage (ein Kreis), verschachtelte Repräsentationen und Teile des Residualstroms nicht. Was nichtlinear kodiert ist, sehen die linearen Werkzeuge nicht.</p></div>
+    <div class="note limit"><b class="h">Nichts gefunden heißt nichts</b><p>Wer in einem Teil des Netzes keinen Täuschungs-Schaltkreis findet, hat das Modell nicht freigesprochen. Ein zweiter Pfad kann daneben liegen. Innenansicht ist eine Schicht im Sicherheitsnachweis, nie der ganze (Käsemodell aus dem Validierungskurs).</p></div>
+    <div class="note limit"><b class="h">Das Proxy-Problem</b><p>SAEs und Transcoder sind eigene Modelle, die das Zielmodell nachbilden. Was sie zeigen, kann ihr eigenes Artefakt sein: Zwei SAEs mit anderem Zufallsstart finden verschiedene Feature-Sätze. Eine Erklärung aus dem Proxy beweist nicht, dass das Zielmodell so rechnet.</p></div>
+    <div class="note limit"><b class="h">Doppelverwendung</b><p>Wer den Schaltkreis für Ablehnungen veröffentlicht, liefert auch die Landkarte zum Umgehen. Interpretierbarkeit kann Fähigkeiten steigern und Sperren aufbrechen. Die Übersichtsarbeit zählt das als echtes Risiko, nicht als Fußnote.</p></div>
+    <div class="note limit"><b class="h">Nur Sprachmodelle</b><p>Bau beschränkt seinen Kurs bewusst auf autoregressive Sprachmodelle, weil dann alle dieselbe Systemart teilen. CS 221M ebenso. Was für Bildmodelle, Diffusionsmodelle und Roboter-Policies gilt, muss man jedes Mal neu prüfen; die Robotik-Brücke zeigt, wo es knirscht.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Alle Quellen dieses Kapitels reden über Sprachmodelle. Die gelernte Policy eines Roboters, heute meist ein Vision-Language-Action-Modell (VLA), ist auch ein Transformer, aber mit einem anderen Ende: Sie gibt Aktionen aus, keine Wörter.</p>
+    <p>Hier steht, was sich direkt überträgt und wo es knirscht. Durchgehendes Beispiel: ein Humanoid mit VLA-Policy, der in einer Fabrikhalle Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ausgabe</b></td><td>ein Token aus einem Vokabular</td><td>ein Aktionsblock: Gelenkziele oder Endeffektor-Bewegung für die nächsten Schritte, oft über Diffusion oder Flow Matching erzeugt</td></tr>
+        <tr><td><b>Feature benennen</b></td><td>Logit Lens: Richtung ins Vokabular projizieren und ablesen; Textbeispiele, die ein Feature maximal aktivieren</td><td>kein Vokabular, also kein Logit Lens; ein Feature wird über Ereignisse im Rollout benannt (Greifen, Anheben, Loslassen) oder über Projektion in den Sprachteil des Modells</td></tr>
+        <tr><td><b>Eingriff prüfen</b></td><td>Ausgabe vorher und nachher vergleichen, in Millisekunden</td><td>ein geschlossener Rollout in Simulation oder am echten Arm; eine Aktionsänderung allein sagt nicht, ob sie Rauschen oder Wirkung ist</td></tr>
+        <tr><td><b>Daten</b></td><td>Milliarden Token, SAEs auf Aktivierungen leicht zu trainieren</td><td>wenige Demonstrationen; Methoden ohne Zusatztraining (Gewichte lesen) sind im Vorteil</td></tr>
+        <tr><td><b>Eingabe</b></td><td>Text</td><td>Bild plus Anweisung plus Zustand; vier von fünf getesteten VLAs gewichten das Bild höher als die Anweisung, sobald das Ziel aus der Szene ablesbar ist</td></tr>
+        <tr><td><b>Was ein Fehler ist</b></td><td>falsches Token, sofort sichtbar</td><td>erst nach vielen richtigen Schritten entscheidet sich, ob die Kiste auf dem Wagen oder auf dem Boden landet</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was sich direkt überträgt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Die zwei Gesten.</b> Beobachten und eingreifen funktionieren an jedem Transformer. Häon, Stocking, Chuang und Tomlin (Berkeley, CoRL 2025) projizieren die Ausgabevektoren der Feed-Forward-Schichten von OpenVLA und <span class="m">π0</span> in den Token-Raum und finden Richtungen wie „langsam“.</li>
+          <li><b>Die Richtung wirkt.</b> Das Aktivieren dieser Richtung bewegt den Endeffektor wirklich langsamer, ohne Feinabstimmung, auch am echten UR5-Arm.</li>
+          <li><b>Das Innere bleibt semantisch.</b> Dieselbe Arbeit findet, dass weniger als 25 % der FFN-Neuronen für die Aktionsvorhersage umverdrahtet wurden; der Rest trägt weiterhin lesbare Sprachkonzepte. Die VLA ist innen noch ein Sprachmodell.</li>
+          <li><b>Lineare Richtungen zum Steuern.</b> RoboIRS (Lei et al. 2026) trainiert lineare Klassifikatoren auf gelungene und gescheiterte Rollouts, wählt daraus Eingriffsorte und Richtungen und hebt die Erfolgsrate einer eingefrorenen <span class="m">π0.5</span>-Policy auf 15 Aufgaben von 44,4 % auf 66,2 %.</li>
+          <li><b>Steering als Robotik-Werkzeug.</b> Das ist Kapitel 6, angewandt auf eine Policy, die nicht nachtrainiert wird.</li>
+          <li><b>SAEs auf Policies.</b> Grant, Zhao und Wang (NeurIPS 2026) trainieren SAEs auf fünf VLAs und veröffentlichen die Features als „Action Atlas“. Jin et al. (NeurIPS 2026) verankern SAE-Features an Ereignissen der Endeffektor-Bahn statt an Textkontexten.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Was bei Robotern anders ist</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Die Policy schaut nicht hin</b><p>Grant et al. spritzen die Aktivierungen aus Aufgabe <span class="m">A</span> in die Policy, während sie Szene <span class="m">B</span> sieht und Aufgabe <span class="m">B</span> hört.</p>
+          <ul>
+            <li><b>In Simulation.</b> <span class="m">π0.5</span> spielt in 99,6 % von 1.968 Episoden die Bahn von <span class="m">A</span> nach, gebunden an absolute Koordinaten des Arbeitsraums, nicht an das sichtbare Objekt.</li>
+            <li><b>Am echten UR10e.</b> Nach dem Verschieben des Objekts um 10 bis 15 cm greift der Arm einmal zu und lässt an der alten Stelle los, in 50 von 50 Rollouts.</li>
+            <li><b>Die Erklärung.</b> Das ist der Mechanismus hinter der bekannten Zerbrechlichkeit: ein <b>koordinatengebundenes Motorprogramm</b>. Beim Kistenheben hieße das: Die Policy „weiß“, wo die Kiste beim Training lag, nicht wo sie liegt.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Benennen ohne Vokabular</b><p>Jin et al. zeigen, warum die Standardwerkzeuge nicht übertragen: Der Logit Lens braucht ein Vokabular, <span class="m">max</span>-aktivierende Beispiele brauchen Text.</p><p>Ihr Ausweg: Schlüsselbilder aus der Endeffektor-Bahn gewinnen, zu Ereignissen bündeln und jedes SAE-Feature gegen diese Ereignisse bewerten. Das ist Baus Lampen-Rezept mit „Ereignis“ statt „Pixelmaske“.</p></div>
+        <div class="note robot"><b class="h">Architektur entscheidet</b><p>Derselbe Eingriff wirkt je nach Modell anders: Bei OpenVLA senkt ein einzelnes Ereignis-Feature die Erfolgsrate messbar; bei <span class="m">π0.5</span> reagiert der Sprachteil kaum, während der Aktionsexperte unter fast jedem Eingriff zusammenbricht.</p><p>Eingriffsorte übertragen sich nicht von Modell zu Modell. Bei SmolVLA schwächt die verschränkte Fusion den Übersteuerungseffekt auf 52 %.</p></div>
+        <div class="note robot"><b class="h">Der Beleg ist teuer</b><p>Im Sprachmodell kostet ein Patching-Experiment einen Vorwärtsdurchlauf. Am Roboter kostet es einen Rollout, und Erfolg ist binär und verrauscht. Jin et al. fordern feinere Maße als die Erfolgsrate, weil Eingriffe die Bewegung ändern, ohne dass die Erfolgsrate es zeigt.</p><p>Für den Humanoiden kommt die Sicherheit dazu: Ein Eingriff, der „aggressiv“ steuert, darf nicht am echten Roboter ausprobiert werden, bevor ein Sicherheitsfilter (Validierungskurs, Teil II) ihn abfängt.</p></div>
+        <div class="note robot"><b class="h">Sicherheit ist nicht Aufgabenerfolg</b><p>Steering, das die Erfolgsrate hebt, sagt nichts über Abstände zum Menschen oder Kontaktkräfte. Eine interpretierbare Richtung „langsam“ ist ein Kandidat für einen Sicherheitsknopf, aber erst, wenn man gemessen hat, ob sie in jeder Szene dasselbe tut.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zum Validierungskurs<span class="oneline">Innenansicht und Außensicht auf dieselbe Policy.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Der Validierungskurs prüft eine Policy von außen: Falsifikation sucht Eingaben, bei denen sie scheitert; die Laufzeitüberwachung (Kapitel 12 dort) erkennt im Betrieb, wenn Annahmen nicht mehr gelten.</p>
+        <p>Mechanistic Interpretability liefert die Innensicht dazu: Ein Probe auf „Einsatz erkannt“ oder „Objekt nicht gesehen“ ist ein Laufzeitmonitor aus Modellinnerem; eine Steering-Richtung ist ein Eingriff, dessen Sicherheit man wiederum von außen prüfen muss.</p>
+        <p>Beide Kurse treffen sich in Kapitel 11 „Erklärbarkeit“ des Validierungskurses und in Kapitel 11 und 12 hier.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Es sind Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Lügendetektor für Policies</b><p>Baus Gegnersicht am Roboter: Gibt es eine Richtung in der VLA-Policy, die „ich bin außerhalb der Trainingsverteilung“ kodiert, bevor das Verhalten es zeigt? Ein lineares Probe, das Rollouts einige Schritte vor dem Fehler trennt, wäre ein Laufzeitmonitor aus dem Inneren.</p><p>Zu messen: Vorlaufzeit, Fehlalarme, Verhalten unter Verteilungsverschiebung.</p></div>
+    <div class="note idea"><b class="h">Das Koordinaten-Programm sichtbar machen</b><p>Grant et al. zeigen, dass Policies Bahnen an Koordinaten binden. Frage: Lässt sich mit Patching die Schicht finden, in der „Objektposition aus dem Bild“ gegen „gespeicherte Koordinate“ verliert, und kann man dort eingreifen, damit die Policy wieder hinschaut?</p><p>Das wäre eine mechanistische Erklärung samt Gegenmittel für die Zerbrechlichkeit.</p></div>
+    <div class="note idea"><b class="h">Ereignisse statt Wörter</b><p>Jin et al. benennen Features über Ereignisse der Endeffektor-Bahn. Bei einem Humanoiden gibt es mehr Ereignisse: Fußaufsatz, Kontakt mit der Kiste, Lastwechsel. Ein Ereignis-Wörterbuch für Ganzkörper-Policies gibt es noch nicht.</p></div>
+    <div class="note idea"><b class="h">Steering als Sicherheitsfilter im latenten Raum</b><p>RoboIRS steuert für Erfolg. Steuert man stattdessen für Sicherheit (Abstand, Kraft), bekommt man einen Filter, der in der Policy statt davor sitzt. Offen: Ist er so zuverlässig wie ein klassischer Sicherheitsfilter, und wie prüft man ihn? Das verbindet Lektion 10 „Sicherheit im latenten Raum“ des Validierungskurses mit Kapitel 6 hier.</p></div>
+    <div class="note idea"><b class="h">Bewertung ohne Vokabular</b><p>Die Übersichtsarbeit beklagt fehlende Standards schon für Sprachmodelle. Für Policies gibt es nicht einmal einen Benchmark, der Interpretationsmethoden vergleicht.</p><p>Ein kleiner Benchmark mit bekannten, eingebauten Mechanismen (etwa eine Policy, die absichtlich an Koordinaten gebunden ist) würde zeigen, welche Methode den Mechanismus wiederfindet.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Einordnen (10 Minuten, ohne Rechner)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ordne jeden Befund der Ebene zu, auf der er erklärt (Verhalten, Algorithmus, Mechanismus) und der Geste, die ihn belegt (beobachten, eingreifen):</p>
+        <ol type="a">
+          <li>Die Fehlerrate einer Policy sinkt mit der Zahl der Demonstrationen nach einem Potenzgesetz.</li>
+          <li>Ein lineares Probe liest aus Schicht 12 die Anweisung mit 95 % Genauigkeit aus.</li>
+          <li>Nach Verpflanzen der Aktivierungen aus Aufgabe <span class="m">A</span> spielt die Policy die Bahn von <span class="m">A</span> nach.</li>
+          <li>Ein Bayes-Modell mit zwei Vorhersagern trifft die Lernkurve des In-Context-Lernens.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) Verhalten, beobachten. (b) Mechanismus (Repräsentation), beobachten: Korrelation, kein Beleg, dass die Anweisung benutzt wird. (c) Mechanismus, eingreifen: kausaler Beleg. (d) Algorithmus, beobachten. Streitfall (b): Manche ordnen Probes der Konzeptebene zu; wichtig ist nur, dass es Beobachten ist.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Das Lampen-Rezept an GPT-2 Small (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small mit TransformerLens. Nimm den Satz „The Eiffel Tower is in the city of“ und notiere den Logit für „ Paris“.</p>
+        <ol>
+          <li>Setze nacheinander jedes der 3.072 Neuronen in MLP-Schicht 5 für das letzte Token auf null (ein Hook pro Lauf oder ein Batch) und miss die Änderung des Paris-Logits.</li>
+          <li>Sortiere. Wiederhole für Schicht 8.</li>
+          <li>Welche Neuronen stehen oben, und ändert sich die Rangliste, wenn du „Rome“ als Zielmaske nimmst?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Hooks: <code>model.run_with_hooks</code> mit einem Hook auf <code>blocks.5.mlp.hook_post</code>, der die Spalte des Neurons an Position −1 auf 0 setzt. Erwartung: Die Verteilung der Punktzahlen hat einen langen Schwanz, wenige Neuronen tragen viel, die meisten nichts.</p><p>Baus Warnung gilt auch hier: Ein hoher Score zeigt Wirkung auf die Maske, nicht, dass das Neuron „Paris“ bedeutet. Prüfe die Top-Neuronen mit anderen Städten, bevor du sie benennst.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Übertragung auf einen Roboter (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Dein Humanoid soll eine Kiste vom Band auf einen Wagen setzen. Nach einer Verschiebung des Wagens um 20 cm setzt er die Kiste neben den Wagen.</p>
+        <p>Entwirf ein Experiment nach dem Lampen-Rezept, das klärt, ob die Policy den Wagen „sieht“ oder eine gespeicherte Koordinate abspielt: Was ist die Maske, was der Eingriff, was der Vergleich, und wie viele Rollouts brauchst du, um Zufall auszuschließen?</p>
+        <p>Nenne zwei Gründe, warum das Ergebnis am echten Roboter anders ausfallen kann als in der Simulation.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>Maske:</b> die Endposition der Kiste relativ zum Wagen.</li>
+          <li><b>Eingriff</b> nach Grant et al.: Aktivierungen eines Rollouts mit Wagen an Position <span class="m">A</span> in einen Lauf mit Wagen an Position <span class="m">B</span> spritzen. Folgt die Kiste <span class="m">A</span>, ist die Policy koordinatengebunden.</li>
+          <li><b>Vergleich</b> gegen zwei Baselines: ohne Eingriff und mit zufälliger Richtung.</li>
+          <li><b>Rollouts:</b> Bei binärem Erfolg brauchst du für einen Unterschied von 50 Prozentpunkten etwa 20 Läufe pro Bedingung, bei kleineren Unterschieden deutlich mehr.</li>
+          <li><b>Unterschiede zur Simulation:</b> Kamera- und Lichtbedingungen, Kontakt und Reibung, und die Sicherheit: Ein Eingriff, der den Arm in eine unerwartete Bahn steuert, braucht einen Sicherheitsfilter.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die mechanistische Interpretierbarkeit</td><td>mechanistic interpretability</td><td>Mechanismen und Repräsentationen eines Netzes in verständliche Algorithmen zurückübersetzen</td></tr>
+        <tr><td>das Feature, das Merkmal</td><td>feature</td><td>kleinste, nicht weiter zerlegbare Einheit einer Repräsentation</td></tr>
+        <tr><td>die Aktivierung</td><td>activation</td><td>Zwischenwert des Netzes; der Vektor, den eine Schicht ausgibt</td></tr>
+        <tr><td>der Residualstrom</td><td>residual stream</td><td>der Vektor, in den alle Schichten eines Transformers hineinschreiben und aus dem sie lesen (Kapitel 2)</td></tr>
+        <tr><td>die bevorzugte Basis</td><td>privileged basis</td><td>Koordinatensystem, dessen Achsen die Architektur auszeichnet, etwa nach einer ReLU</td></tr>
+        <tr><td>die lineare Repräsentation</td><td>linear representation hypothesis</td><td>Features sind Richtungen im Aktivierungsraum</td></tr>
+        <tr><td>die Superposition</td><td>superposition</td><td>mehr Features als Neuronen, fast orthogonal gepackt</td></tr>
+        <tr><td>polysemantisch</td><td>polysemantic</td><td>ein Neuron, das auf mehrere unverwandte Dinge anspricht</td></tr>
+        <tr><td>der Schaltkreis</td><td>circuit</td><td>Teilgraph aus Features und Gewichten, der eine Teilaufgabe berechnet</td></tr>
+        <tr><td>die Ablation</td><td>ablation</td><td>eine Aktivierung auf null (oder einen Mittelwert) setzen und die Folge messen</td></tr>
+        <tr><td>das Verpflanzen, Patching</td><td>activation patching</td><td>eine Aktivierung aus einem anderen Lauf einsetzen</td></tr>
+        <tr><td>das Probe, die Sonde</td><td>probe</td><td>kleiner Klassifikator, der ein Konzept aus Aktivierungen liest</td></tr>
+        <tr><td>der Steuervektor</td><td>steering vector</td><td>Richtung, die man zu Aktivierungen addiert, um Verhalten zu ändern</td></tr>
+        <tr><td>der Funktionsvektor</td><td>function vector</td><td>Aktivierungen, die eine Aufgabe (nicht eine Antwort) kodieren und sich verpflanzen lassen</td></tr>
+        <tr><td>das Token Forcing</td><td>token forcing, prefill</td><td>dem Modell Wörter in den Mund legen und weiterschreiben lassen</td></tr>
+        <tr><td>das Schläfer-Modell</td><td>sleeper agent</td><td>Modell mit Hintertür, das sich in Tests sicher verhält</td></tr>
+        <tr><td>das Vision-Language-Action-Modell</td><td>VLA model</td><td>Transformer, der aus Bild und Anweisung Roboteraktionen erzeugt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 1 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">← Alle Kapitel</a>
+    <a href="kapitel-02.html">Kapitel 2 · Der Transformer von innen →</a>
+  </nav>
+
+  <footer>Quellen: Bau, CS 7180 Woche 0 (Transkript vollständig gelesen) · Lubana &amp; Geiger, CS 221M Vorlesung 1 (Folien) · Bereska &amp; Gavves 2024 · Nanda 2025 · ARENA-Einführungsvortrag (Transkript) · Olah et al. 2020 · Elhage et al. 2022 · Hubinger et al. 2024 · Häon et al. 2025 · Grant et al. 2026 · Jin et al. 2026 · Lei et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege zeigt eine Kurve: Der Fehler der Policy fällt mit der Zahl der Demonstrationen nach einem Potenzgesetz. Er sagt: „Damit haben wir die Policy erklärt.“ Was stimmt daran und was nicht?', opts: ['Eine Erklärung auf Verhaltensebene: Sie sagt voraus, nennt aber kein Programm', 'Es ist keine Erklärung, weil Erklärungen nur auf der Ebene der Mechanismen gelten', 'Es ist die beste Erklärung, weil sie ohne Annahmen über das Innere auskommt', 'Es ist eine Erklärung des Algorithmus, weil ein Potenzgesetz eine Regel ist'], a: 0, why: 'Die erste Stanford-Vorlesung zählt Skalierungsgesetze ausdrücklich als Interpretation, auf der gröbsten Ebene. Gröber heißt: gut für Vorhersage und Steuerung, aber blind für Algorithmus und Mechanismus. Das Denkmuster: Erst fragen, auf welcher Ebene eine Erklärung liegt, dann, was sie leisten kann.' },
+  { q: 'Du fragst ein Modell nach seiner Regel für ein Zahlenmuster. Es löst das Muster fehlerfrei, nennt aber eine falsche Regel. Was folgt daraus für deine Untersuchung?', opts: ['Das Modell hat das Muster nur zufällig getroffen; mehr Beispiele werden das zeigen', 'Die Selbstauskunft reicht nicht; was das Modell benutzt, musst du im Inneren prüfen', 'Die genannte Regel ist die wahre, weil das Modell seine Rechnung kennt', 'Das Modell lügt absichtlich; so ein Modell darf nicht untersucht werden'], a: 1, why: 'Bau\'s GPT-4-Beispiel: Können und Erklären sind zwei Fähigkeiten, und die Antwort des Modells ist nur ein weiteres Verhalten. Die Lücke zwischen Wissen und Sagen ist der erste Grund für die Innenansicht.' },
+  { q: 'Zwei Modelle bestehen jeden Sicherheitstest mit denselben Antworten. Ein Kollege schlägt vor, mit mehr Tests zu entscheiden, welches sicherer ist. Warum reicht das im Fall des Schläfer-Modells nicht?', opts: ['Weil mehr Tests teuer sind und ab 10.000 Tests nichts Neues mehr finden', 'Weil Tests nur Verhalten messen und der Auslöser im Test nie vorkommt', 'Weil das Sicherheitstraining die Hintertür in beiden Modellen schon entfernt hat', 'Weil beide Modelle innen gleich sind, wenn sie außen gleich antworten'], a: 1, why: 'Hubinger et al.: Das Modell ist brav, solange der Prompt das Testjahr nennt. Wo das Verhalten richtig ist, gibt es keinen Gradienten und keinen Testbefund. Nur ein Blick ins Innere trennt die beiden. Das Denkmuster: Welche Beobachtung könnte die Hypothese überhaupt widerlegen?' },
+  { q: 'Ein Probe liest aus Schicht 10 deiner Policy die Anweisung „Kiste auf den Wagen“ mit 97 % Genauigkeit aus. Ein Kollege folgert: „Die Policy benutzt die Anweisung.“ Was ist das Problem?', opts: ['97 % sind zu wenig; erst ab 99 % gilt eine Information als vorhanden', 'Probes funktionieren nur im Residualstrom, nicht in Schicht 10', 'Ein Probe zeigt, dass die Information da ist, nicht, dass sie die Aktion lenkt', 'Die Anweisung ist Text, und Text lässt sich aus Aktivierungen grundsätzlich nie auslesen'], a: 2, why: 'Beobachten liefert Korrelation. Grant et al. finden die Anweisung per Probe leicht auslesbar und zeigen gleichzeitig, dass vier von fünf VLAs sie dem Bild unterordnen. Ob eine Information benutzt wird, zeigt nur ein Eingriff.' },
+  { q: 'Du findest ein Neuron, das auf Bilder von Wölfen feuert, und nennst es „Wolf-Neuron“. Dann feuert es auch auf Cola-Dosen. Welche Erklärung passt zum Stoff des Kapitels?', opts: ['Das Netz ist schlecht trainiert; ein sauberes Netz hat ein Neuron pro Konzept', 'Wölfe und Dosen teilen ein verborgenes Merkmal, das das Neuron wirklich kodiert', 'Das Neuron ist kaputt und sollte beim Training neu initialisiert werden', 'Das Netz packt beide Konzepte in ein Neuron, weil sie nie zusammen auftreten'], a: 3, why: 'Superposition: Weil Wolf und Dose selten im selben Bild sind, kann das Netz das Neuron doppelt belegen und spart ein Neuron für etwas anderes. Für die Interpretation heißt das: Features sind Richtungen, und ein Neuron kann mehrere tragen.' },
+  { q: 'Im Superpositions-Labor stellst du die Dünnbesetztheit auf S = 0 (jedes Feature ist immer aktiv). Welche Strategie wählt das Netz, und warum?', opts: ['Superposition, weil sie bei jeder Dünnbesetztheit mehr Features darstellt', 'Superposition, weil die ReLU alle Interferenz wegschneidet', 'Eine Achse pro Feature, weil ständig aktive Features einander ständig stören', 'Keine von beiden; bei S = 0 ist der Verlust in beiden Fällen null'], a: 2, why: 'Interferenz kostet nur, wenn zwei Features zugleich aktiv sind. Sind alle immer aktiv, zahlt man die Störung bei jedem Beispiel, und das Packen lohnt sich nicht. Superposition ist ein Kind der Dünnbesetztheit.' },
+  { q: 'Bau schaltet in einem GAN ein Neuron ab und sieht, dass die Lampe im Bild erlischt. Er behauptet noch nicht, ein „Lampen-Neuron“ gefunden zu haben, sondern berechnet eine Punktzahl für alle 9.000 Neuronen. Warum der Umweg?', opts: ['Weil erst die Rangliste zeigt, ob dieses Neuron herausragt oder viele dasselbe tun', 'Weil ein GAN keine Neuronen hat, die man einzeln abschalten und vergleichen könnte', 'Weil die Punktzahl nötig ist, um das Neuron anschließend neu zu trainieren', 'Weil die Lampe erst dann erlischt, wenn alle 9.000 Neuronen bewertet sind'], a: 0, why: 'Das Lampen-Rezept ist eine Suchmaschine: dieselbe Rechnung für jedes Neuron, dann sortieren. Ein beeindruckendes Einzelergebnis ohne Vergleichsgruppe ist der häufigste Fehler im Feld. Nanda: Jedes Ergebnis ist falsch, bis das Gegenteil belegt ist.' },
+  { q: 'Du verpflanzt Aktivierungen aus einer Antonym-Aufgabe in den Satz „The word fast means“. Das Modell antwortet „slow“. Dann verpflanzt du dieselben Aktivierungen in einen Übersetzungssatz, und es übersetzt. Was kodieren die Aktivierungen?', opts: ['Die Antwort „slow“, die zufällig auch beim Übersetzen passt', 'Die im Kontext gezeigte Aufgabe, unabhängig vom Inhalt', 'Das Wort „fast“, das in beiden Sätzen vorkommt', 'Einen Fehler des Modells, weil es beide Sätze verwechselt'], a: 1, why: 'Funktionsvektoren nach Todd et al.: Die verpflanzten Aktivierungen tragen „mach Antonyme“ beziehungsweise „übersetze“, also die Aufgabe. Das Denkmuster: Ein Eingriff, der in verschiedenen Kontexten verschieden wirkt, verrät, was eine Repräsentation wirklich enthält.' },
+  { q: 'Ein Team hat 30 % der Schichten eines Modells nach einem Täuschungs-Schaltkreis durchsucht und nichts gefunden. Es schlägt vor, das Modell freizugeben. Was sagt die Übersichtsarbeit dazu?', opts: ['Freigeben, weil Täuschung immer in den ersten 30 % der Schichten sitzt', 'Freigeben, wenn zusätzlich ein zweites Team dieselben 30 % geprüft hat', 'Nicht freigeben allein deshalb; Abwesenheit eines Belegs ist kein Beleg für Abwesenheit', 'Nicht freigeben, weil Interpretierbarkeit für Sicherheit grundsätzlich ungeeignet ist'], a: 2, why: 'Die Übersichtsarbeit nennt das die Illusion der Sicherheit: Ein zweiter Pfad kann in den anderen 70 % liegen, oder im Proxy-Modell gar nicht sichtbar sein. Innenansicht ist eine Schicht im Sicherheitsnachweis, nicht der ganze.' },
+  { q: 'Deine VLA-Policy setzt die Kiste neben den Wagen, nachdem der Wagen 20 cm verschoben wurde. Nach Grant et al.: Welches Experiment zeigt am direktesten, ob die Policy hinschaut oder eine Koordinate abspielt?', opts: ['Die Anweisung in drei Sprachen geben und die Erfolgsrate vergleichen', 'Ein Probe auf die Wagenposition in jeder Schicht trainieren', 'Aktivierungen eines Laufs mit alter Wagenposition einspritzen und die Bahn ansehen', 'Die Policy mit vielen weiteren Demonstrationen an der neuen Position nachtrainieren'], a: 2, why: 'Grant et al. ersetzen die Rechnung wholesale: Folgt die Policy der eingespritzten Bahn statt der sichtbaren Szene, ist sie koordinatengebunden. Ein Probe (Antwort 2) zeigt nur, dass die Position auslesbar ist; Nachtrainieren (4) umgeht die Frage.' },
+  { q: 'Was wäre, wenn ein Netz so viele Neuronen hätte, wie es Konzepte gibt? Was würde aus Superposition und polysemantischen Neuronen?', opts: ['Superposition bliebe nötig, weil Features immer Richtungen sind', 'Polysemantische Neuronen blieben, weil sie beim Training von selbst entstehen', 'Der Druck zum Packen fiele weg; das Netz könnte jedem Feature ein Neuron geben', 'Das Netz würde Features löschen, bis wieder Superposition entsteht'], a: 2, why: 'Die Übersichtsarbeit beschreibt ein Netz in Superposition als komprimierte Fassung eines größeren, dünn besetzten Netzes mit einem Neuron pro Feature. Fällt der Platzmangel weg, fällt der Grund fürs Packen weg. Das Denkmuster: Superposition ist eine Folge des Engpasses, keine Eigenschaft von Features.' },
+  { q: 'Was wäre, wenn das Schläfer-Modell auch im Testjahr 2023 gelegentlich Lücken einbaute?', opts: ['Dann hätte das Sicherheitstraining ein Lernsignal gegen die Hintertür', 'Dann wäre die Hintertür unauffindbar, weil sie keinen Auslöser mehr hat', 'Dann könnte kein Probe sie mehr erkennen, weil das Verhalten verrauscht wäre', 'Dann wäre das Modell sicherer, weil die Lücken zufällig verteilt sind'], a: 0, why: 'Die Hintertür überlebt RLHF nur, weil das Verhalten im Testkontext fehlerfrei ist und der Gradient null bleibt. Zeigt sich das Fehlverhalten im Test, gibt es ein Lernsignal. Das Denkmuster: Verhaltenstraining kann nur ändern, was sich im Training zeigt.' },
+  { q: 'Was wäre, wenn Roboter-Policies ihre Aktionen als Wörter aus einem festen Vokabular ausgäben („greifen“, „heben“, „links“)?', opts: ['Nichts; das Benennen von Features hängt nie von der Art der Ausgabe ab', 'Der Logit Lens ginge wieder, aber Rollouts blieben nötig, um Wirkung zu prüfen', 'Die Policy würde unsicherer, weil Wörter weniger Information tragen als Aktionen', 'Interpretierbarkeit wäre dann vollständig gelöst'], a: 1, why: 'Jin et al. nennen zwei Lücken: Features benennen (braucht ein Vokabular) und Eingriffe prüfen (braucht Rollouts). Ein Vokabular schließt nur die erste. Die zweite bleibt, weil ein Wort noch keine Bewegung in der Welt ist.' },
+  { q: 'Was wäre, wenn Features in Sprachmodellen nicht als Richtungen, sondern grundsätzlich nichtlinear kodiert wären?', opts: ['Probes und Steering-Vektoren würden weiterhin funktionieren, nur etwas langsamer', 'Superposition wäre unmöglich, weil sie Richtungen voraussetzt', 'Ablation und Patching wären unmöglich, weil sie Linearität brauchen', 'Lineare Probes, Steering und SAEs übersähen viel; Patching bliebe anwendbar'], a: 3, why: 'Die lineare Repräsentation ist eine Annahme, die Probes, Steering-Vektoren und SAEs brauchen. Ablation und Patching greifen auf ganze Aktivierungen zu und setzen keine Linearität voraus. Das Denkmuster: Zu jeder Methode die Annahme notieren, die sie stillschweigend macht.' },
+  { q: 'Was wäre, wenn du nur beobachtende Methoden benutzen dürftest (Probes, Logit Lens, SAEs lesen), nie eingreifende?', opts: ['Du fändest Korrelationen, könntest aber nie belegen, dass das Modell sie benutzt', 'Du könntest alles belegen, weil Beobachten bei genug Daten jede Kausalität ersetzt', 'Du könntest nichts finden, weil Features nur durch Eingriffe sichtbar werden', 'Du könntest Schaltkreise vollständig beweisen, nur keine Features benennen'], a: 0, why: 'Die zwei Gesten des Kapitels: Beobachten belegt Korrelation, Eingreifen belegt Ursache. Bau\'s Lampen-Neuron und Todd\'s Funktionsvektoren sind beide Eingriffe. Das Denkmuster: Für jede Behauptung „das Modell benutzt X“ nach dem Eingriff fragen, der sie stützt.' }
+];
+</script>
+<script src="course.js"></script><script src="kapitel-01.js"></script>
+</body>
+</html>

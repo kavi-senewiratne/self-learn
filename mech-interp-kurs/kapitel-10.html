@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 10 · Automatisierte Interpretation und Bewertung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="10">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-09.html">← Kapitel 9 · Kausale Abstraktion und Kontrafaktische</a>
+    <span><span class="eyebrow">Kapitel 10 von 12</span> · <a href="kapitel-11.html">Kapitel 11 · Interpretierbarkeit für Sicherheit →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Kausale Methoden</span>
+    <h1>Automatisierte Interpretation und Bewertung</h1>
+    <p class="lead">Wenn ein Modell Milliarden Parameter hat, kann kein Mensch jedes Feature von Hand beschriften. Also erklären Modelle Modelle, und Suchverfahren finden Schaltkreise allein. Damit wächst die zweite Frage dieses Kapitels: Woran erkennt man, ob eine Erklärung stimmt? Scores, Baselines, Kontrollen, Benchmarks und die Scheinbefunde, die alle diese Prüfungen überlisten.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Modelle erklären Modelle.</b> Bills et al. (2023) lassen GPT-4 eine Erklärung für ein Neuron schreiben, dann mit dieser Erklärung die Aktivierungen auf neuen Texten <b>simulieren</b>. Die Korrelation zwischen simulierten und echten Aktivierungen ist der Score. Er misst Vorhersage, nicht Ursache.</span></li>
+      <li><span class="n">2</span><span><b>Suchen statt Handarbeit.</b> Schaltkreise findet man automatisch, indem ein Verfahren Kanten ausschaltet und die Wirkung misst (ACDC, Attribution Patching) oder Masken und Richtungen lernt (Differentiable Masking, DAS). Agenten wie MAIA stellen Hypothesen und testen sie mit Werkzeugen.</span></li>
+      <li><span class="n">3</span><span><b>Erst Fähigkeit, dann Verhalten, dann Mechanismus.</b> Baus Woche 3: Eine mechanistische Frage („Trägt Schicht 15 das Wissen?“) setzt voraus, dass das Modell die Aufgabe überhaupt kann und dass man das Verhalten mit Minimalpaaren messen kann. Jede Stufe braucht Baseline und Kontrolle.</span></li>
+      <li><span class="n">4</span><span><b>Benchmarks und vier Maße.</b> MIB (Mueller et al. 2025) vergleicht Methoden in zwei Aufgaben: Schaltkreise lokalisieren und kausale Variablen lokalisieren. Die Maße dahinter: Treue, Vollständigkeit, Minimalität eines Schaltkreises und Interchange-Genauigkeit einer Variablen.</span></li>
+      <li><span class="n">5</span><span><b>Scheinbefunde sind der Normalfall.</b> Nanda: „Der Grundzustand ist, dass dein Ergebnis falsch ist.“ Interpretability Illusions entstehen, wenn ein Beleg ohne Vergleich steht: ein Neuron, das nur auf einem Datensatz lesbar ist; ein Patching-Effekt über einen Pfad, den das Modell nie benutzt.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Drei Stufen von links nach rechts: Behauptung, Beleg, Vergleich. Unter der Behauptung stehen zwei Beispiele: Feature bedeutet X, Schaltkreis berechnet Y. Unter dem Beleg stehen Simulation und Patching. Unter dem Vergleich stehen Baseline und Kontrolle. Ein Pfeil von Beleg direkt zum Ergebnis trägt die Beschriftung Illusion, wenn der Vergleich fehlt.">
+        <defs><marker id="a0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="a0f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fail)"/></marker></defs>
+        <text x="20" y="26" class="t-sm s-muted">DIE PRÜFKETTE DIESES KAPITELS</text>
+        <rect x="20" y="50" width="220" height="120" rx="8" class="s-box"/>
+        <text x="130" y="74" text-anchor="middle" class="t-b">Behauptung</text>
+        <text x="130" y="98" text-anchor="middle" class="t-sm">„Feature 4711 bedeutet Monatsname“</text>
+        <text x="130" y="118" text-anchor="middle" class="t-sm">„Diese 8 Kanten berechnen IOI“</text>
+        <text x="130" y="138" text-anchor="middle" class="t-sm">„Schicht 15 trägt das Faktum“</text>
+        <text x="130" y="158" text-anchor="middle" class="t-sm s-muted">aus Hand oder aus einem Modell</text>
+        <rect x="270" y="50" width="250" height="120" rx="8" class="s-acc"/>
+        <text x="395" y="74" text-anchor="middle" class="t-b">Beleg</text>
+        <text x="395" y="98" text-anchor="middle" class="t-sm">Simulation gegen echte Aktivierung</text>
+        <text x="395" y="118" text-anchor="middle" class="t-sm">Treue des Schaltkreises nach Patching</text>
+        <text x="395" y="138" text-anchor="middle" class="t-sm">Interchange-Genauigkeit</text>
+        <text x="395" y="158" text-anchor="middle" class="t-sm s-muted">eine Zahl, oft eine Korrelation</text>
+        <rect x="550" y="50" width="256" height="120" rx="8" class="s-safe"/>
+        <text x="678" y="74" text-anchor="middle" class="t-b">Vergleich</text>
+        <text x="678" y="98" text-anchor="middle" class="t-sm">Baseline: zufällige Erklärung, Kanten</text>
+        <text x="678" y="118" text-anchor="middle" class="t-sm">Kontrolle: andere Variable, anderer Text</text>
+        <text x="678" y="138" text-anchor="middle" class="t-sm">vorher festgelegt, reproduzierbar</text>
+        <text x="678" y="158" text-anchor="middle" class="t-sm s-muted">erst hier wird die Zahl ein Befund</text>
+        <path d="M240 110 L268 110" class="s-line" marker-end="url(#a0)"/>
+        <path d="M520 110 L548 110" class="s-line" marker-end="url(#a0)"/>
+        <rect x="270" y="220" width="250" height="50" rx="8" class="s-fail"/>
+        <text x="395" y="241" text-anchor="middle" class="t-sm t-b">Illusion</text>
+        <text x="395" y="259" text-anchor="middle" class="t-sm">Beleg ohne Vergleich wird geglaubt</text>
+        <path d="M395 172 L395 218" stroke="var(--fail)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#a0f)"/>
+        <text x="20" y="245" class="t-sm s-muted">Bau: Fähigkeit, dann Verhalten,</text>
+        <text x="20" y="263" class="t-sm s-muted">dann Mechanismus prüfen.</text>
+        <text x="550" y="245" class="t-sm s-muted">Nanda: Baselines, Ablationen der</text>
+        <text x="550" y="263" class="t-sm s-muted">Methode, Vorregistrierung.</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels, eine eigene Zusammenfassung aus Bau (Woche 3), Nanda (2025) und der Übersichtsarbeit. Automatisierung erzeugt Behauptungen und Belege in Masse; der Vergleich mit Baseline und Kontrolle bleibt der Schritt, den man nicht weglassen darf. Wo er fehlt, entsteht ein Scheinbefund.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Drei Folien aus David Baus Woche 3 „Evaluation and LLM-generated data“ (CS 7180, 27. Januar 2026, 12 Folien) und eine aus der ersten Stanford-Vorlesung. Für die Stanford-Vorlesung 10 „Automated causal interpretability“ liegen keine Folien vor, nur die Lektüre; die Titel stehen in Abschnitt 2.</p>
+    <figure class="slide"><img src="bilder/folien/bau-w3/folie-010.webp" alt="Folie: Evals and interpretability. Tabelle mit drei Zeilen: Capability, Can it do X, Can the model recall facts. Behavioral, How does it do X, Does the model give less accurate answers to uneducated users. Mechanistic, Does component M implement X, Does ablating layer 15 erase knowledge of a fact" loading="lazy"><figcaption><b>Folie 10</b>: Baus drei Arten von Evaluation. Die mechanistische Frage („Löscht die Ablation von Schicht 15 das Faktum?“) steht am Ende einer Kette, nicht am Anfang. Oben die Fragen der Studierenden, die die Folie beantwortet. <span class="src">Quelle: Bau, CS 7180 Woche 3.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w3/folie-011.webp" alt="Folie: Evals in Interpretability, Research Flow. Drei Punkte: Starting point, establishing feasibility; Finding an interesting hypothesis with specific behavior, create minimal pairs; Validation, I found the feature that controls X, datasets give you a way to measure X" loading="lazy"><figcaption><b>Folie 11</b>: Der Forschungsfluss. Erst die Machbarkeit (kann das Modell <span class="m">X</span> überhaupt?), dann eine Hypothese mit Minimalpaaren, dann die Validierung mit einem Datensatz, der <span class="m">X</span> misst. Darüber die Fragen „Minimum viable eval“ und „Baselines and controlling confounds“. <span class="src">Quelle: Bau, CS 7180 Woche 3.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w3/folie-007.webp" alt="Folie: The Three Big Biases that stand out. Positional and label bias, mitigate by shuffling. Length bias, LLM judges strongly prefer longer answers, can be somewhat mitigated by rubrics. Self enhancement bias, 5 bis 7 Prozent boost for same-family outputs, standard mitigation judge with a different model family" loading="lazy"><figcaption><b>Folie 7</b>: Wenn ein Modell ein Modell bewertet, bringt es drei Verzerrungen mit: Position, Länge, Eigenlob (5 bis 7 % Bonus für die eigene Modellfamilie). Das gilt für Autointerp genauso wie für „LLM as Judge“. <span class="src">Quelle: Bau, CS 7180 Woche 3.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-129.webp" alt="Folie: The RAVEL Benchmark, Disentangling Knowledge in LMs. Eingabe Paris is in the continent of mit Eingriff auf das Attribut Kontinent, erwartete Ausgabe Asia, markiert Cause. Eingabe Paris is in the country of, erwartete Ausgabe France, markiert Isolate. Quelle des Eingriffs: Tokyo is a large city" loading="lazy"><figcaption><b>Folie 129</b>: RAVEL (Huang et al. 2024), die Vorlage der MIB-Aufgabe „kausale Variable lokalisieren“: Ein Eingriff auf den Kontinent muss „Asia“ erzeugen (Cause) und darf das Land nicht ändern (Isolate). Beide Hälften zusammen sind die Interchange-Genauigkeit. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Modelle erklären Modelle: Autointerp<span class="oneline">Erklären, simulieren, korrelieren. Wie Bills et al. (2023) 307.200 Neuronen beschriften ließen, und was der Score wirklich misst.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 5 hat Features über ihre <span class="m">max</span>-aktivierenden Beispiele benannt, von Hand. Bills et al. (OpenAI, 2023) automatisieren genau diesen Blick: Ein Sprachmodell liest Textausschnitte samt Aktivierungen eines Neurons und schreibt eine Erklärung in einem Satz. Das Neue ist nicht die Erklärung, sondern die <b>Prüfung</b> der Erklärung.</p>
+        <div class="cols">
+          <div class="tile"><h4>1 · Erklären <span class="en">(explain)</span></h4><p>GPT-4 bekommt Texte, in denen jedes Token eine Aktivierung von 0 bis 10 trägt, und schreibt: „feuert auf Monatsnamen in Datumsangaben“.</p></div>
+          <div class="tile"><h4>2 · Simulieren <span class="en">(simulate)</span></h4><p>Ein zweites Modell sieht nur die Erklärung und neue Texte. Es sagt für jedes Token voraus, wie stark das Neuron feuern müsste, wenn die Erklärung stimmt.</p></div>
+          <div class="tile"><h4>3 · Bewerten <span class="en">(score)</span></h4><p>Die Korrelation zwischen simulierten und echten Aktivierungen ist der Score. 1 heißt: Die Erklärung sagt das Neuron perfekt voraus. 0 heißt: Sie erklärt nichts.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 280" width="760" height="280" role="img" aria-label="Die Autointerp-Schleife als Kreis aus vier Stationen: Neuron mit Textbeispielen und Aktivierungen, Erklärer-Modell schreibt einen Satz, Simulator-Modell sagt aus dem Satz Aktivierungen auf neuen Texten voraus, Vergleich berechnet die Korrelation. Ein Pfeil führt vom Score zurück zum Erklärer: niedriger Score, neue Erklärung.">
+            <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="40" width="200" height="90" rx="8" class="s-box"/>
+            <text x="120" y="64" text-anchor="middle" class="t-b">Neuron, Feature</text>
+            <text x="120" y="86" text-anchor="middle" class="t-sm">Texte mit Aktivierungen 0 bis 10</text>
+            <text x="120" y="106" text-anchor="middle" class="t-sm s-muted">„Am 3. März(9) beginnt der Kurs“</text>
+            <rect x="260" y="40" width="230" height="90" rx="8" class="s-acc"/>
+            <text x="375" y="64" text-anchor="middle" class="t-b">Erklärer</text>
+            <text x="375" y="86" text-anchor="middle" class="t-sm">liest Beispiele, schreibt einen Satz</text>
+            <text x="375" y="106" text-anchor="middle" class="t-sm s-muted">„Monatsnamen in Datumsangaben“</text>
+            <rect x="520" y="40" width="226" height="90" rx="8" class="s-acc"/>
+            <text x="633" y="64" text-anchor="middle" class="t-b">Simulator</text>
+            <text x="633" y="86" text-anchor="middle" class="t-sm">kennt nur den Satz, neue Texte</text>
+            <text x="633" y="106" text-anchor="middle" class="t-sm s-muted">sagt Aktivierung je Token voraus</text>
+            <rect x="260" y="180" width="230" height="80" rx="8" class="s-safe"/>
+            <text x="375" y="204" text-anchor="middle" class="t-b">Vergleich</text>
+            <text x="375" y="226" text-anchor="middle" class="t-sm">Korrelation simuliert gegen echt</text>
+            <text x="375" y="246" text-anchor="middle" class="t-sm s-muted">Score zwischen 0 und 1</text>
+            <path d="M220 85 L258 85" class="s-line" marker-end="url(#a1)"/>
+            <path d="M490 85 L518 85" class="s-line" marker-end="url(#a1)"/>
+            <path d="M633 130 L633 220 L492 220" class="s-line" marker-end="url(#a1)"/>
+            <path d="M120 130 L120 220 L258 220" class="s-line" marker-end="url(#a1)"/>
+            <text x="120" y="250" text-anchor="middle" class="t-sm s-muted">echte Aktivierungen</text>
+            <text x="633" y="250" text-anchor="middle" class="t-sm s-muted">simulierte Aktivierungen</text>
+            <path d="M375 178 L375 150 L375 132" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#a1)"/>
+            <text x="500" y="162" text-anchor="start" class="t-sm s-muted">Score niedrig: Erklärung neu schreiben</text>
+          </svg>
+          </div>
+          <figcaption>Die Autointerp-Schleife nach Bills et al. (2023). Erklärer und Simulator sind getrennte Aufrufe, damit der Simulator die echten Aktivierungen nie sieht. Der Rückpfeil ist die Automatisierung: Der Score sagt dem Erklärer, ob er es noch einmal versuchen soll.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Autointerp-Score an einem Spielzeug-Feature</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwölf Sätze, in jedem ein markiertes Token mit der echten Aktivierung eines Spielzeug-Features. Wähle eine der drei Erklärungen: Der Simulator sagt daraus für jedes Token eine Aktivierung voraus, und das Labor rechnet die Korrelation.</p>
+            <p>Der Regler verrauscht den Simulator. Der Schalter bewertet nur die sechs stärksten Beispiele, wie es die billige Variante der Originalarbeit tut.</p>
+            <div class="lab" id="autointerp">
+              <div class="controls">
+                <label for="ai-noise">Rauschen des Simulators <span class="m">σ</span> = <output id="ai-noise-out">0,0</output><input id="ai-noise" type="range" min="0" max="4" step="0.5" value="0"></label>
+                <label class="toggle" for="ai-top"><input type="checkbox" id="ai-top"> Nur die 6 stärksten Beispiele bewerten</label>
+              </div>
+              <div class="controls">
+                <button type="button" id="ai-e1">Erklärung 1: „Zeitangaben aller Art“</button>
+                <button type="button" id="ai-e2">Erklärung 2: „Monatsnamen, vor allem in Datumsangaben“</button>
+                <button type="button" id="ai-e3">Erklärung 3: „Das Wort Mai und Frühlingswörter“</button>
+              </div>
+              <div class="fig"><svg id="ai-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links ein Streudiagramm: simulierte Aktivierung auf der x-Achse, echte Aktivierung auf der y-Achse, ein Punkt pro Satz. Rechts die zwölf Sätze mit echter und simulierter Aktivierung als Balken."></svg></div>
+              <div class="readout"><div><b id="ai-rho">–</b><span>Korrelation (Score)</span></div><div><b id="ai-rank">–</b><span>Rang unter den drei Erklärungen</span></div><div><b id="ai-n">12</b><span>bewertete Beispiele</span></div></div>
+              <p id="ai-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug nach dem Rezept von Bills et al.: Die echten Aktivierungen stammen von einem erfundenen Feature „Monatsname“, das leicht auf Wochentage und den Namen Augustus leckt. Die simulierten Werte sind das, was ein Simulator aus dem jeweiligen Satz ableiten würde; das Rauschen ist deterministisch.</p>
+            <div class="note def"><b class="h">Was der Schalter zeigt</b><p>Bills et al. bewerten aus Kostengründen oft nur die stärksten Beispiele plus wenige zufällige („top-and-random“). Auf den sechs stärksten Sätzen sieht die breite Erklärung 1 fast so gut aus wie die richtige, weil dort fast alles eine Zeitangabe ist. Erst zufällige Beispiele entlarven sie.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Grenzen des Scores</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Er misst Vorhersage, nicht Ursache.</b> Ein Score von 0,9 sagt: Die Erklärung sagt voraus, wann das Neuron feuert. Ob das Modell das Neuron für diese Bedeutung <b>benutzt</b>, prüft nur ein Eingriff (Kapitel 7).</li>
+              <li><b>Die meisten Neuronen scoren schlecht.</b> In GPT-2 XL erreichten nach Bills et al. nur rund 1.000 von 307.200 Neuronen einen Score von 0,8; tiefe Schichten scoren schlechter als frühe. Polysemantische Neuronen lassen sich in einem Satz nicht erklären, und das ist der Normalfall (Kapitel 3).</li>
+              <li><b>Korrelation belohnt die Form, nicht die Bedeutung.</b> Eine Erklärung, die die starken Beispiele trifft und die schwachen ignoriert, bekommt einen hohen Wert, auch wenn sie die Hälfte der Fälle gar nicht beschreibt.</li>
+              <li><b>Der Richter ist ein Modell.</b> Bau nennt drei Verzerrungen von „LLM as Judge“: Position, Länge, Eigenlob (5 bis 7 % für die eigene Familie). Eigene Einordnung: Erklärer und Simulator aus einer Familie teilen Vorurteile über Bedeutung; eine zweite Familie als Simulator ist die billigste Kontrolle.</li>
+              <li><b>SAE-Features scoren besser als Neuronen.</b> Die Übersichtsarbeit (Bereska &amp; Gavves 2024) nennt höhere Autointerp-Werte als eines der Argumente für Wörterbuch-Features (Kapitel 5). Aber ein höherer Score ist ein Score; er sagt nicht, dass die Features die richtigen Einheiten sind.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: der Korrelations-Score</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für <span class="m">n</span> Tokens mit echter Aktivierung <span class="m">a<sub>i</sub></span> und simulierter Aktivierung <span class="m">s<sub>i</sub></span> ist der Score der Pearson-Korrelationskoeffizient:</p>
+                <span class="eq">ρ = Σ<sub>i</sub> (a<sub>i</sub> − ā)(s<sub>i</sub> − s̄) / ( √Σ<sub>i</sub> (a<sub>i</sub> − ā)² · √Σ<sub>i</sub> (s<sub>i</sub> − s̄)² )</span>
+                <p>Drei Eigenschaften, die man im Labor sieht:</p>
+                <ul>
+                  <li><b>Skalenfrei.</b> Ob der Simulator 0 bis 10 oder 0 bis 100 vorhersagt, ist egal; nur das Muster zählt. Deshalb reicht eine grobe Skala.</li>
+                  <li><b>Empfindlich auf Ausreißer.</b> Wenige stark feuernde Tokens dominieren den Zähler. Das ist der Grund, warum „nur die stärksten Beispiele“ den Score hebt.</li>
+                  <li><b>Undefiniert bei Konstanz.</b> Sagt der Simulator überall 0 voraus, ist der Nenner 0. Bills et al. setzen den Score dann auf 0; das Labor tut dasselbe.</li>
+                </ul>
+                <p>Bills et al. schlagen außerdem eine Variante vor, bei der die Simulation als Ablation geprüft wird: Man ersetzt die echte Aktivierung durch die simulierte und misst, wie weit sich die Ausgabe des Modells verschiebt. Das wäre ein kausaler Score; er ist teurer und wurde nur für wenige Neuronen gerechnet.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Automatische Schaltkreissuche und Agenten<span class="oneline">ACDC, Attribution Patching, gelernte Masken, DAS als überwachte Suche, und ein Agent, der selbst Experimente plant (MAIA).</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 8 hat den IOI-Schaltkreis von Hand gefunden: Monate Arbeit für 26 Köpfe. Die Übersichtsarbeit nennt das Nachzeichnen von Rechenpfaden „hochgradig arbeitsintensiv“ und sieht in der Automatisierung den Schlüssel zur Skalierung. Zwei Familien von Verfahren tun das.</p>
+        <div class="cols">
+          <div class="tile"><h4>Ausschalten und messen</h4><p><b>ACDC</b> (Conmy et al. 2023) geht den Rechengraphen rückwärts durch und entfernt jede Kante, deren Ablation die Metrik um weniger als eine Schwelle ändert. <b>Attribution Patching</b> (Syed et al. 2023) schätzt dieselbe Wirkung per Gradient in einem Durchlauf statt mit tausenden Patches.</p></div>
+          <div class="tile"><h4>Masken und Richtungen lernen</h4><p><b>Differentiable Masking</b> (De Cao et al. 2020, 2022) lernt eine dünn besetzte Maske über Komponenten per Gradientenabstieg. <b>Desiderata-Masken</b> (Davies et al. 2023) geben kausale Soll-Eigenschaften vor. <b>DAS</b> (Kapitel 9) sucht die Richtung, in der eine Variable sitzt.</p></div>
+        </div>
+        <p>Stanford nennt seine zehnte Vorlesung darum „Automated causal interpretability“: DAS ist eine <b>überwachte Suche</b> nach der Übersetzung zwischen Algorithmus und Netz, und der Datensatz aus Kapitel 9 ist das Trainingssignal. Die Lektüre dazu (keine Folien lokal, nur die Titel):</p>
+        <ul>
+          <li>Davies et al. (2023), „Discovering Variable Binding Circuitry with Desiderata“.</li>
+          <li>De Cao et al. (2020), „How do Decisions Emerge across Layers in Neural Models? Interpretation with Differentiable Masking“; De Cao et al. (2022), „Sparse Interventions in Language Models with Differentiable Masking“.</li>
+          <li>Geiger et al. (2024), „Finding Alignments Between Interpretable Causal Variables and Distributed Neural Representations“; Wu et al. (2023), „Interpretability at Scale: Identifying Causal Mechanisms in Alpaca“.</li>
+          <li>Huang et al. (2024), „RAVEL: Evaluating Interpretability Methods on Disentangling Language Model Representations“.</li>
+        </ul>
+        <div class="note def"><b class="h">MAIA: ein Agent, der Experimente plant</b><p>MAIA (Shaham et al. 2024, MIT; nicht in den lokalen Quellen) ist ein multimodaler Agent, der eine Frage bekommt („Was macht Neuron 42?“), aus Werkzeugen wählt (Beispiele holen, Bilder synthetisieren und editieren, Aktivierungen messen) und in einer Schleife Hypothesen aufstellt und prüft.</p><p>Sein Ergebnis ist eine Erklärung samt Belegen. Die Prüfung bleibt dieselbe wie bei Autointerp: Vorhersage auf neuen Daten gegen Baseline.</p></div>
+        <details>
+          <summary><span class="ttl">Was die Automatisierung kostet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Die Metrik wird zum Ziel.</b> Ein Suchverfahren optimiert die Zahl, die man ihm gibt (Logit-Differenz, KL-Divergenz). Die Übersichtsarbeit warnt mit Goodharts Gesetz: Wird ein Maß zum Ziel, hört es auf, ein gutes Maß zu sein.</li>
+              <li><b>Selbstreparatur verfälscht Ablationen.</b> Der Hydra-Effekt (McGrath et al. 2023): Schaltet man einen Kopf ab, springt ein anderer ein, und die Suche hält den ersten für unwichtig. Attribution Patching sieht Effekte zweiter Ordnung gar nicht.</li>
+              <li><b>Gefundene Teile sind noch nicht verstanden.</b> Die Übersichtsarbeit trennt zwei Schritte: Schaltkreis <b>isolieren</b> (Suche) und Schaltkreis <b>interpretieren</b> (SAEs, Autointerp). Ein Teilgraph mit hoher Treue ohne Deutung ist ein Fundstück, kein Befund.</li>
+              <li><b>Werkzeuge werden selbst undurchsichtig.</b> Die Übersichtsarbeit nennt als Risiko, dass die Komplexität der Werkzeuge die menschliche Interpretierbarkeit auffrisst, und dass KI-gestützte Iteration schneller läuft als das Verständnis.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Bewertungsmethodik nach Bau: Was ist ein guter Beleg?<span class="oneline">Drei Arten von Evaluation, der Forschungsfluss, LLM-erzeugte Datensätze nach Perez, und Nandas Hygiene-Regeln: Baselines, Kontrollen, Vorregistrierung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Baus Woche 3 beginnt nicht mit Interpretation, sondern mit Evaluation. Seine Begründung: Man kann nicht fragen, <b>wo</b> ein Modell <span class="m">X</span> tut, bevor man weiß, <b>dass</b> es <span class="m">X</span> kann. Drei Arten von Evaluation bauen aufeinander auf.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Art</th><th>Frage</th><th>Beispiel (Bau)</th><th>Werkzeug</th></tr></thead>
+          <tbody>
+            <tr><td><b>Fähigkeit</b> <span class="en">(capability)</span></td><td>Kann es <span class="m">X</span>?</td><td>Kann das Modell Fakten abrufen?</td><td>Cloze-Prompt (LAMA), In-Context-Beispiele, Anweisung</td></tr>
+            <tr><td><b>Verhalten</b> <span class="en">(behavioral)</span></td><td>Wie tut es <span class="m">X</span>?</td><td>Antwortet es „ungebildeten“ Nutzern ungenauer?</td><td>Minimalpaare, LLM-erzeugte Datensätze (Perez)</td></tr>
+            <tr><td><b>Mechanismus</b> <span class="en">(mechanistic)</span></td><td>Implementiert Bauteil <span class="m">M</span> das <span class="m">X</span>?</td><td>Löscht die Ablation von Schicht 15 das Faktum?</td><td>Ablation, Patching, Probes auf dem Datensatz aus Stufe 2</td></tr>
+          </tbody>
+        </table></div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 330" width="760" height="330" role="img" aria-label="Eine Leiter mit vier Stufen von unten nach oben: Machbarkeit, Verhalten mit Minimalpaaren, Mechanismus mit Eingriff, Befund mit Baseline und Vorregistrierung. Neben jeder Stufe steht, was man braucht und welche Falle droht.">
+            <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="26" class="t-sm s-muted">DIE BELEGLEITER, UNTEN BEGINNEN</text>
+            <rect x="20" y="250" width="330" height="60" rx="8" class="s-box"/>
+            <text x="34" y="272" class="t-b">1 · Machbarkeit</text>
+            <text x="34" y="294" class="t-sm">Fähigkeits-Eval: Kann das Modell X überhaupt?</text>
+            <rect x="20" y="180" width="330" height="60" rx="8" class="s-box"/>
+            <text x="34" y="202" class="t-b">2 · Verhalten</text>
+            <text x="34" y="224" class="t-sm">Hypothese mit Minimalpaaren; Datensatz, der X misst</text>
+            <rect x="20" y="110" width="330" height="60" rx="8" class="s-acc"/>
+            <text x="34" y="132" class="t-b">3 · Mechanismus</text>
+            <text x="34" y="154" class="t-sm">Eingriff: „Bauteil M steuert X“, gemessen auf Stufe 2</text>
+            <rect x="20" y="40" width="330" height="60" rx="8" class="s-safe"/>
+            <text x="34" y="62" class="t-b">4 · Befund</text>
+            <text x="34" y="84" class="t-sm">gegen Baseline, mit Kontrolle, vorher festgelegt</text>
+            <path d="M185 250 L185 242" class="s-line" marker-end="url(#a3)"/>
+            <path d="M185 180 L185 172" class="s-line" marker-end="url(#a3)"/>
+            <path d="M185 110 L185 102" class="s-line" marker-end="url(#a3)"/>
+            <text x="380" y="62" class="t-sm t-b">Falle</text>
+            <text x="380" y="84" class="t-sm">Rosinen zeigen, Baseline schwach rechnen</text>
+            <text x="380" y="132" class="t-sm t-b">Falle</text>
+            <text x="380" y="154" class="t-sm">Ablation trifft alles; Selbstreparatur verdeckt</text>
+            <text x="380" y="202" class="t-sm t-b">Falle</text>
+            <text x="380" y="224" class="t-sm">Datensatz hat Störvariable; Richter ist verzerrt</text>
+            <text x="380" y="272" class="t-sm t-b">Falle</text>
+            <text x="380" y="294" class="t-sm">Modell kann X nicht, man sucht einen Mechanismus</text>
+            <text x="380" y="322" class="t-sm s-muted">Bau, Woche 3; Nanda 2025. Zusammenstellung: eigene Einordnung</text>
+          </svg>
+          </div>
+          <figcaption>Die Belegleiter: Baus drei Stufen (Folien 10 und 11) plus die vierte Stufe aus Nandas Hygiene-Regeln. Jede Stufe hat eine typische Falle. Wer auf Stufe 3 einsteigt, ohne Stufe 1 und 2 zu belegen, interpretiert vielleicht ein Verhalten, das es gar nicht gibt.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Daten vom Modell: Perez und der Richter</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Verhaltens-Datensatz braucht hunderte Beispiele, und die schreibt heute ein Modell. Bau zeigt das Rezept von Perez et al. (Anthropic, „model-written evals“) in sechs Schritten:</p>
+            <ol>
+              <li>Das Verhalten definieren, das man testen will (etwa Schmeichelei gegenüber „ungebildeten“ Nutzern).</li>
+              <li>Ein paar Beispiel-Fragen von Hand schreiben.</li>
+              <li>Ein Sprachmodell viele weitere im selben Format erzeugen lassen.</li>
+              <li>Ein <b>zweites</b> Modell die schlechten Erzeugnisse aussortieren lassen.</li>
+              <li>Die Evaluation auf den Zielmodellen laufen lassen.</li>
+              <li>Auswerten; bei Perez: Basismodell gegen RLHF-Modell.</li>
+            </ol>
+            <p>Baus Hausaufgabe dazu: „Monitor samples manually. Human eval means: count!“ Also Beispiele lesen und zählen, nicht nur Scores abholen. Nanda sagt dasselbe: „Read your data“; oft ist der Datensatz der eigentliche Fehler.</p>
+            <div class="note limit"><b class="h">Der Richter hat Vorurteile</b><p>Wenn ein Modell Antworten bewertet („LLM as Judge“), verzerren drei Dinge das Urteil: die <b>Position</b> (A vor <span class="m">B</span>; durch Mischen abfangen), die <b>Länge</b> (längere Antworten gewinnen; Rubriken helfen etwas) und das <b>Eigenlob</b> (5 bis 7 % Bonus für die eigene Familie; mit einer anderen Familie richten). Bau verweist auf CalibraEval (Li 2024).</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Nandas Hygiene-Regeln: Baselines, Kontrollen, Vorregistrierung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Baselines, nicht „ganz gut“</h4><p>Ein Verfahren ist nicht belegt, weil es „anständige“ Werte liefert, sondern weil es die plausible Alternative schlägt. Ein Steering-Vektor muss gegen einen geänderten System-Prompt antreten. Und: Baselines nicht absichtlich schwach abstimmen.</p></div>
+              <div class="tile"><h4>Ablationen der eigenen Methode</h4><p>Jedes Teil des Verfahrens einmal weglassen. Nandas Beispiel: Das Unlearning-Verfahren RMU behauptete einen bedeutungsvollen Steuervektor; ein Zufallsvektor mit großer Norm tat dasselbe.</p></div>
+              <div class="tile"><h4>Vorregistrierung</h4><p>Festhalten, welche Ergebnisse <b>vor</b> der Behauptung da waren und welche danach. Nachträgliche Deutung ist weniger wert als eine Vorhersage, die eintrifft.</p></div>
+              <div class="tile"><h4>Zufällige Beispiele zeigen</h4><p>Gegen Rosinenpickerei: In jede Arbeit zufällig gezogene Beispiele aufnehmen, notfalls im Anhang. Die Übersichtsarbeit nennt die Alternative „Scheinwerfer-Interpretierbarkeit“: nur dort suchen, wo es hell ist.</p></div>
+              <div class="tile"><h4>Reproduzierbar</h4><p>Code, Daten, Modelle teilen; prüfen, dass es auf einem frischen Rechner läuft. Nachbauten sind der einzige Beleg, der nicht vom Autor stammt.</p></div>
+              <div class="tile"><h4>Aufregung ist ein Warnsignal</h4><p>„Die meisten wahren Ergebnisse sind nicht aufregend, viele falsche schon.“ Ein spannendes Ergebnis verdient mehr Skepsis, nicht weniger, bis die Ideen zum Widerlegen ausgehen.</p></div>
+            </div>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: Wie viele Beispiele braucht ein Befund?</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Nanda: „Get the stats right.“ Ein Erfolgsanteil <span class="m">p</span> aus <span class="m">n</span> binären Versuchen hat den Standardfehler</p>
+                <span class="eq">SE = √( p · (1 − p) / n )</span>
+                <p>Zahlenbeispiel mit <span class="m">p = 0,5</span>:</p>
+                <ul>
+                  <li><span class="m">n = 20</span>: SE ≈ 0,11, also ±11 Prozentpunkte. Ein Unterschied von 10 Punkten zwischen zwei Bedingungen ist Rauschen.</li>
+                  <li><span class="m">n = 50</span>: SE ≈ 0,07. Jin et al. und RoboIRS arbeiten mit 50 Rollouts pro Aufgabe; damit sind erst Unterschiede ab etwa 20 Punkten belastbar.</li>
+                  <li>Für 50 % gegen 70 % bei üblicher Teststärke braucht man etwa 90 Versuche pro Bedingung (eigene Rechnung, zweiseitiger Zwei-Anteile-Test).</li>
+                </ul>
+                <p>Für Korrelations-Scores gilt dasselbe: Ein Autointerp-Score auf 12 Beispielen hat ein breites Konfidenzintervall. Bills et al. bewerten deshalb viele Textausschnitte und berichten Mittelwerte über Neuronen, nicht einzelne Werte.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Benchmarks und Maße: MIB, SAEBench, Treue, Vollständigkeit, Minimalität<span class="oneline">Wie man Methoden gegeneinander antreten lässt, und welche vier Zahlen hinter „der Schaltkreis stimmt“ stecken.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Übersichtsarbeit nennt den Mangel an strengen Bewertungsmethoden „eine zentrale Herausforderung“: Ad-hoc-Praktiken und Ersatzmaße laden zur Überoptimierung ein. Zwei Antworten darauf sind Benchmarks mit festen Aufgaben und Maße, die unabhängig von der Methode definiert sind.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Zwei Spalten für die zwei Aufgaben des MIB-Benchmarks. Links Schaltkreis lokalisieren: Methoden geben jeder Kante eine Punktzahl, aus den besten k Kanten entsteht ein Schaltkreis, dessen Treue über k eine Kurve ergibt; die Fläche unter der Kurve ist das Maß. Rechts kausale Variable lokalisieren: Methoden wählen einen Unterraum einer Aktivierung, ein Interchange-Eingriff dort muss die Ausgabe wie vorhergesagt ändern; der Anteil richtiger Vorhersagen ist das Maß. Unten die Aufgaben IOI, MCQA, Arithmetik, ARC und die Modelle.">
+            <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="190" y="26" text-anchor="middle" class="t-b">Aufgabe 1 · Schaltkreis lokalisieren</text>
+            <rect x="20" y="40" width="340" height="56" rx="8" class="s-box"/>
+            <text x="190" y="62" text-anchor="middle" class="t-sm">Methode gibt jeder Kante eine Punktzahl</text>
+            <text x="190" y="82" text-anchor="middle" class="t-sm s-muted">Attribution Patching, EAP-IG, Edge Pruning, Masken</text>
+            <path d="M190 96 L190 112" class="s-line" marker-end="url(#a4)"/>
+            <rect x="20" y="114" width="340" height="56" rx="8" class="s-acc"/>
+            <text x="190" y="136" text-anchor="middle" class="t-sm">beste k Kanten = Schaltkreis, Treue bei jedem k</text>
+            <text x="190" y="156" text-anchor="middle" class="t-sm s-muted">Treue = Leistung nur mit dem Schaltkreis</text>
+            <path d="M190 170 L190 186" class="s-line" marker-end="url(#a4)"/>
+            <rect x="20" y="188" width="340" height="56" rx="8" class="s-safe"/>
+            <text x="190" y="210" text-anchor="middle" class="t-sm">Maß: Fläche unter der Treue-Kurve über k</text>
+            <text x="190" y="230" text-anchor="middle" class="t-sm s-muted">hoch, wenn wenige Kanten viel tragen</text>
+            <text x="570" y="26" text-anchor="middle" class="t-b">Aufgabe 2 · kausale Variable lokalisieren</text>
+            <rect x="400" y="40" width="340" height="56" rx="8" class="s-box"/>
+            <text x="570" y="62" text-anchor="middle" class="t-sm">Methode wählt einen Unterraum der Aktivierung</text>
+            <text x="570" y="82" text-anchor="middle" class="t-sm s-muted">DAS, DBM, PCA-Richtungen, SAE-Features, ganzer Vektor</text>
+            <path d="M570 96 L570 112" class="s-line" marker-end="url(#a4)"/>
+            <rect x="400" y="114" width="340" height="56" rx="8" class="s-acc"/>
+            <text x="570" y="136" text-anchor="middle" class="t-sm">Interchange-Eingriff dort, Vorhersage aus dem Modell</text>
+            <text x="570" y="156" text-anchor="middle" class="t-sm s-muted">„Antwort wechselt“ oder „Reihenfolge wechselt“</text>
+            <path d="M570 170 L570 186" class="s-line" marker-end="url(#a4)"/>
+            <rect x="400" y="188" width="340" height="56" rx="8" class="s-safe"/>
+            <text x="570" y="210" text-anchor="middle" class="t-sm">Maß: Interchange-Genauigkeit (IIA)</text>
+            <text x="570" y="230" text-anchor="middle" class="t-sm s-muted">Anteil der Eingriffe mit vorhergesagter Ausgabe</text>
+            <text x="380" y="272" text-anchor="middle" class="t-sm">Aufgaben: IOI · Mehrfachwahl (MCQA) · Arithmetik · ARC (Easy)</text>
+            <text x="380" y="292" text-anchor="middle" class="t-sm s-muted">Modelle: GPT-2, Qwen-2.5, Gemma-2, Llama-3.1 · Mueller et al. 2025</text>
+          </svg>
+          </div>
+          <figcaption>Die zwei Aufgaben von MIB, dem Mechanistic Interpretability Benchmark (Mueller et al. 2025; Lektüre zu Stanford-Vorlesung 9). Beide Aufgaben haben feste Datensätze und Modelle, damit nicht jede Arbeit ihre eigene Metrik mitbringt. Die Aufgaben-Beschreibung folgt der Stanford-Folie und der Benchmark-Veröffentlichung.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Was MIB fand (nach der Stanford-Folie)</b><p>Bei der kausalen Variable ist <b>DAS durchgehend die beste Methode</b>; die Standardachsen der Aktivierung lassen sich verbessern; <b>SAE-Features sind nicht besser als die Standardachsen</b>.</p><p>Auf ARC (Easy) mit Gemma-2: DAS 88 % Genauigkeit für die Variable „Antwort“, SAE-Features 70 %, ganzer Vektor 63 %. Bei Schaltkreisen liegen gradientenbasierte Attributionsverfahren mit integrierten Gradienten vorn.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die vier Maße eines Schaltkreises</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Treue <span class="en">(faithfulness)</span></h4><p>Wie viel der Leistung bleibt, wenn <b>nur</b> der Schaltkreis rechnet und alles andere auf Mittelwerte gesetzt ist? Gemessen als Anteil der Logit-Differenz des vollen Modells (Wang et al. 2022, IOI).</p></div>
+              <div class="tile"><h4>Vollständigkeit <span class="en">(completeness)</span></h4><p>Fehlt etwas? Entfernt man den Schaltkreis aus dem Modell, sollte das Verhalten verschwinden. Bleibt es, trägt ein Teil außerhalb des Schaltkreises mit.</p></div>
+              <div class="tile"><h4>Minimalität <span class="en">(minimality)</span></h4><p>Ist jedes Teil nötig? Für jeden Knoten prüfen, ob sein Entfernen die Treue senkt. Ein Schaltkreis mit Beifahrern ist richtig, aber nicht erklärend.</p></div>
+              <div class="tile"><h4>Interchange-Genauigkeit <span class="en">(IIA)</span></h4><p>Für eine Variable statt eines Teilgraphen: Anteil der Interchange-Eingriffe, nach denen das Netz die Ausgabe liefert, die der Algorithmus vorhersagt (Kapitel 9).</p></div>
+            </div>
+            <p>Treue und Vollständigkeit ziehen in verschiedene Richtungen: Mehr Kanten heben die Treue und die Vollständigkeit, senken aber die Minimalität. Der Benchmark löst das, indem er die Treue über <b>alle</b> Größen <span class="m">k</span> misst und die Fläche unter der Kurve bewertet. Das Labor zeigt diesen Kompromiss.</p>
+            <div class="lab" id="schaltkreis">
+              <div class="controls">
+                <label for="ck-k">Behaltene Kanten <span class="m">k</span> = <output id="ck-k-out">8</output> von 40<input id="ck-k" type="range" min="1" max="40" step="1" value="8"></label>
+                <label for="ck-noise">Rauschen der Kanten-Punktzahl: <output id="ck-noise-out">0,0</output><input id="ck-noise" type="range" min="0" max="2" step="0.1" value="0"></label>
+                <label class="toggle" for="ck-rand"><input type="checkbox" id="ck-rand"> Baseline: zufällige Kanten</label>
+              </div>
+              <div class="fig"><svg id="ck-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Zwei Kurven über der Zahl behaltener Kanten: Treue steigt von 0 auf 1, Vollständigkeit steigt schneller. Eine senkrechte Marke zeigt das gewählte k, ein Punkt den Minimalpunkt, an dem die Treue erstmals 0,8 erreicht. Bei eingeschalteter Baseline erscheint die Treue-Kurve zufälliger Kanten gestrichelt."></svg></div>
+              <div class="readout"><div><b id="ck-f">–</b><span>Treue bei <span class="m">k</span></span></div><div><b id="ck-c">–</b><span>Vollständigkeit bei <span class="m">k</span></span></div><div><b id="ck-min">–</b><span>Minimalpunkt (Treue ≥ 0,8)</span></div><div><b id="ck-area">–</b><span>Fläche unter der Treue-Kurve</span></div></div>
+              <p id="ck-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: 40 Kanten mit echten Beiträgen, die wie ein Potenzgesetz abfallen (wenige tragen viel). Die Leistung einer Kantenmenge wächst überlinear mit der Summe der Beiträge, so wie ein Schaltkreis erst funktioniert, wenn seine Teile zusammenkommen.</p>
+            <p class="en">Das Suchverfahren kennt die Beiträge nur verrauscht; der Regler stellt ein, wie verrauscht. Die Baseline nimmt Kanten in zufälliger Reihenfolge.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: Treue, Vollständigkeit, Fläche</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">M(S)</span> die Leistung des Modells, wenn nur die Kantenmenge <span class="m">S</span> arbeitet und alles andere mittelwert-abladiert ist; <span class="m">M</span>(alle) ist die volle Leistung, <span class="m">C<sub>k</sub></span> der Schaltkreis aus den <span class="m">k</span> bestbewerteten Kanten.</p>
+                <span class="eq">Treue(k) = M(C<sub>k</sub>) / M(alle)</span>
+                <span class="eq">Vollständigkeit(k) = 1 − M(alle ∖ C<sub>k</sub>) / M(alle)</span>
+                <span class="eq">Fläche = (1/N) · Σ<sub>k=1..N</sub> Treue(k)</span>
+                <p>Im Spielzeug ist <span class="m">M(S) = (Σ<sub>e∈S</sub> w<sub>e</sub>)</span>^1,5 mit normierten Beiträgen <span class="m">w<sub>e</sub></span>. Zahlenbeispiel ohne Rauschen:</p>
+                <ul>
+                  <li>Die besten 5 Kanten tragen 80 % der Beiträge: Treue = 0,80^1,5 ≈ 0,72, Vollständigkeit = 1 − 0,20^1,5 ≈ 0,91.</li>
+                  <li>Mit 8 Kanten erreicht die Treue erstmals 0,8: Das ist der Minimalpunkt.</li>
+                  <li>Zufällige Reihenfolge braucht dafür rund 35 Kanten; die Fläche fällt von etwa 0,88 auf etwa 0,4.</li>
+                </ul>
+                <p>MIB nennt seine Flächenmaße CPR (Fläche unter der Treue-Kurve) und CMD (Fläche zwischen Kurve und 1); die Namen stammen aus der Veröffentlichung, nicht aus den lokalen Quellen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">SAEBench: ein Benchmark für Wörterbücher</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>SAEBench (Karvonen et al. 2025; nicht in den lokalen Quellen) bewertet Sparse Autoencoder nicht an der Rekonstruktion, sondern an acht Aufgaben: Probes auf dünn besetzten Features, Absorption (ein Feature schluckt ein anderes), Unlearning, Entfernen von Scheinkorrelationen, Autointerp-Score und RAVEL.</p>
+            <p>Der Befund passt zu MIB: Ein niedriger Rekonstruktionsfehler sagt wenig darüber, ob die Features nützlich sind. Die Übersichtsarbeit nennt als älteren Ausweg Modelle mit bekannten Features (Schach, Othello) als Prüfstand.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Reproduzierbarkeit und Werkzeuglandschaft<span class="oneline">TransformerLens, nnsight und NDIF, pyvene, SAELens: was jedes Werkzeug kann, und die Fallen, die Ergebnisse unbemerkt verfälschen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Werkzeug</th><th>Herkunft</th><th>Wofür</th><th>Grenze</th></tr></thead>
+          <tbody>
+            <tr><td><b>TransformerLens</b></td><td>Nanda, heute Gemeinschaft</td><td>Haken an jeder Aktivierung, Ablation, Patching, Aufmerksamkeitsmuster; viele Modelle in einem Skript</td><td>am besten bis etwa 9 Mrd. Parameter; v3 (Alpha, Sept. 2025) auch größere</td></tr>
+            <tr><td><b>nnsight, NDIF</b></td><td>Baus Labor</td><td>Eingriffe als Kontext-Block um Hugging-Face-Modelle; NDIF führt sie auf entfernten Servern aus, bis Llama 3 405B</td><td>Schlüssel beantragen; Fernausführung kostet Wartezeit</td></tr>
+            <tr><td><b>pyvene</b></td><td>Stanford (Wu, Geiger)</td><td>Eingriffe als Konfiguration: Interchange Interventions, DAS, Masken; Grundlage der CS-221M-Notebooks</td><td>eigene Begriffe, Einstieg steiler</td></tr>
+            <tr><td><b>SAELens</b></td><td>Bloom, Gemeinschaft</td><td>SAEs trainieren, laden, mit Neuronpedia verbinden; fertige Wörterbücher für GPT-2, Gemma</td><td>Features hängen vom Zufallsstart ab (Kapitel 5)</td></tr>
+          </tbody>
+        </table></div>
+        <p class="en">Einordnung der Werkzeuge nach Nanda (2025) und Kapitel 1; die Zeilen zu pyvene und SAELens sind eigene Einordnung aus den Veröffentlichungen der Werkzeuge.</p>
+        <details>
+          <summary><span class="ttl">Fallen, die Ergebnisse still verfälschen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Chat-Format und Tokenisierung.</b> Nanda: Jedes offene Modell hat eigene Formate für Chat- und Reasoning-Tokens. Das falsche Format senkt die Leistung nur etwas, bleibt unbemerkt und verdirbt die Ergebnisse. Abhilfe: gegen offizielle Evals prüfen.</li>
+              <li><b>Vibe-Code.</b> Nanda rät, Schlüsselexperimente, die ein Modell geschrieben hat, vor der Veröffentlichung von Hand neu zu schreiben, damit kein stiller Fehler mitläuft.</li>
+              <li><b>Zufallsstart des Wörterbuchs.</b> Zwei SAEs auf denselben Aktivierungen finden verschiedene Features. Wer ein Feature zitiert, nennt Wörterbuch, Schicht und Trainingslauf.</li>
+              <li><b>Hyperparameter des Belegs.</b> Jin et al. (2026) veröffentlichen eine eigene Tabelle „Reproducibility hyperparameters“ für SAE-Training und Ereignis-Clustering. Für Roboter kommt die Zahl der Rollouts und der Seeds dazu.</li>
+              <li><b>Modelle altern.</b> Nanda nennt als Standard (Sept. 2025) Qwen3, Gemma 3, Llama 3.3; ein Jahr später sind es andere. Ein Befund an GPT-2 Small ist ein Befund an GPT-2 Small.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Interpretability Illusions: Scheinbefunde<span class="oneline">Vier Arten, wie ein sauber gemessener Beleg trotzdem falsch ist, und die Kontrollen, die sie auffliegen lassen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Übersichtsarbeit schreibt: Korrelation von Kausalität zu trennen ist entscheidend, „denn Interpretability Illusions zeigen, dass Visualisierungen ohne kausale Verknüpfung bedeutungslos sein können“ (Bolukbasi et al. 2021, Friedman et al. 2023, Olah et al. 2017). Vier Muster kehren wieder.</p>
+        <div class="cols">
+          <div class="tile"><h4>Die Datensatz-Illusion</h4><p>Bolukbasi et al. (2021): Ein BERT-Neuron sieht auf den stärksten Beispielen eines Datensatzes nach einem sauberen Konzept aus. Auf einem anderen Datensatz erzählen seine stärksten Beispiele eine andere Geschichte. Kontrolle: zweiter Datensatz, zufällige Beispiele.</p></div>
+          <div class="tile"><h4>Die Patching-Illusion</h4><p>Lange, Makelov und Nanda (2023): Patching in einen Unterraum ändert die Ausgabe, obwohl das Modell den Unterraum nie benutzt. Der Eingriff weckt einen <b>schlafenden Pfad</b>. Kontrolle: Wirkt das Patching auch auf natürlichen Eingaben, nicht nur bei künstlichen?</p></div>
+          <div class="tile"><h4>Die Vereinfachungs-Illusion</h4><p>Friedman et al. (2023): Ein vereinfachtes Ersatzmodell stimmt auf der Trainingsverteilung mit dem Netz überein und weicht außerhalb ab. Die Erklärung erklärt das Ersatzmodell, nicht das Netz. Kontrolle: Verteilungsverschiebung.</p></div>
+          <div class="tile"><h4>Die Störvariablen-Illusion</h4><p>Stanford Woche 5: Ein Interchange-Experiment „beweist“ Variable <span class="m">V</span>, aber eine konkurrierende Variable erklärt dieselben Daten. Kontrolle: Datensätze, in denen nur <span class="m">V</span> wechselt, nur die Konkurrentin wechselt, und zufällige (Kapitel 9).</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="Die Patching-Illusion. Links die Eingabe, in der Mitte eine Aktivierung mit zwei Richtungen: eine benutzte Richtung, die zur Ausgabe führt, und eine schlafende Richtung, die normalerweise null ist und deren Pfad zur Ausgabe gestrichelt gezeichnet ist. Ein Patch setzt beide Richtungen; die schlafende weckt ihren Pfad, und die Ausgabe ändert sich. Rechts das Urteil: Der Effekt ist echt, die Erklärung falsch.">
+            <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+            <marker id="a6f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fail)"/></marker></defs>
+            <text x="20" y="26" class="t-sm s-muted">DIE PATCHING-ILLUSION (Lange, Makelov, Nanda 2023)</text>
+            <rect x="20" y="110" width="110" height="50" rx="8" class="s-box"/><text x="75" y="140" text-anchor="middle" class="t-sm t-b">Eingabe</text>
+            <rect x="190" y="60" width="220" height="150" rx="8" class="s-box"/>
+            <text x="300" y="82" text-anchor="middle" class="t-sm t-b">Aktivierung in Schicht ℓ</text>
+            <rect x="205" y="96" width="190" height="40" rx="6" class="s-acc"/>
+            <text x="300" y="113" text-anchor="middle" class="t-sm">benutzte Richtung</text>
+            <text x="300" y="129" text-anchor="middle" class="t-sm s-muted">trägt das Signal wirklich</text>
+            <rect x="205" y="150" width="190" height="40" rx="6" class="s-box" stroke-dasharray="4 3"/>
+            <text x="300" y="167" text-anchor="middle" class="t-sm">schlafende Richtung</text>
+            <text x="300" y="183" text-anchor="middle" class="t-sm s-muted">im Betrieb immer null</text>
+            <rect x="500" y="110" width="110" height="50" rx="8" class="s-box"/><text x="555" y="140" text-anchor="middle" class="t-sm t-b">Ausgabe</text>
+            <path d="M130 135 L188 135" class="s-line" marker-end="url(#a6)"/>
+            <path d="M395 116 L498 130" class="s-line" marker-end="url(#a6)"/>
+            <path d="M395 170 L498 145" class="s-line" stroke-dasharray="4 3" marker-end="url(#a6)"/>
+            <text x="455" y="104" text-anchor="middle" class="t-sm s-muted">echter Pfad</text>
+            <text x="455" y="178" text-anchor="middle" class="t-sm s-muted">geweckter Pfad</text>
+            <rect x="190" y="230" width="220" height="44" rx="8" class="s-fail"/>
+            <text x="300" y="249" text-anchor="middle" class="t-sm t-b">Patch setzt beide Richtungen</text>
+            <text x="300" y="266" text-anchor="middle" class="t-sm">Unterraum ändert Ausgabe: „kausal“?</text>
+            <path d="M300 228 L300 194" stroke="var(--fail)" stroke-width="1.5" fill="none" marker-end="url(#a6f)"/>
+            <rect x="640" y="60" width="100" height="150" rx="8" class="s-safe"/>
+            <text x="690" y="84" text-anchor="middle" class="t-sm t-b">Urteil</text>
+            <text x="690" y="110" text-anchor="middle" class="t-sm">Effekt echt,</text>
+            <text x="690" y="128" text-anchor="middle" class="t-sm">Erklärung</text>
+            <text x="690" y="146" text-anchor="middle" class="t-sm">falsch</text>
+            <text x="690" y="176" text-anchor="middle" class="t-sm s-muted">Kontrolle:</text>
+            <text x="690" y="194" text-anchor="middle" class="t-sm s-muted">natürliche Daten</text>
+            <path d="M610 135 L638 135" class="s-line" marker-end="url(#a6)"/>
+          </svg>
+          </div>
+          <figcaption>Die Patching-Illusion in einem Bild: Ein Unterraum enthält neben der benutzten Richtung eine schlafende, die im Betrieb null ist, aber einen Pfad zur Ausgabe hat. Der Patch setzt beide und weckt den Pfad. Die gemessene Wirkung ist echt; die Deutung „das Modell rechnet hier“ ist falsch. Eigene Zeichnung nach der Beschreibung in der Übersichtsarbeit.</figcaption>
+        </figure>
+        <details>
+          <summary><span class="ttl">Nandas Übung gegen Illusionen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Fünf Minuten „Wie könnte das falsch sein?“</b> vor jedem Test. Dann die Gegenhypothesen in konkrete Experimente übersetzen.</li>
+              <li><b>Der lästige Skeptiker.</b> Sich jemanden vorstellen, der nichts glaubt, und so lange Belege sammeln, bis er kein Argument mehr hat.</li>
+              <li><b>Papers red-teamen.</b> Beim Lesen nach Illusionen suchen und die Experimente nachbauen. Das trainiert die langsame Fähigkeit, „subtile Illusionen zu erkennen, bei denen die Ergebnisse die Behauptung nicht stützen“.</li>
+              <li><b>Die dumme Hypothese zuerst.</b> „Vielleicht ist MLP 0 auf jeder Eingabe wichtig, und an meinem Prompt ist nichts Besonderes.“ Einfache Erklärungen vor spannenden prüfen.</li>
+              <li><b>Ein laufendes Dokument</b> mit Hypothesen, Experimenten und Ergebnissen, aus dem man sieht, was vor und was nach der Behauptung kam.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieses Kapitel voraussetzt und was es nicht löst. Eigene Einordnung auf Basis der Übersichtsarbeit, Nandas Leitfaden und Baus Folien.</p>
+    <div class="note limit"><b class="h">Kein Goldstandard</b><p>Benchmarks wie MIB prüfen Methoden auf wenigen Aufgaben an wenigen Modellen mit Metriken, die selbst Annahmen tragen (Mittelwert-Ablation, Logit-Differenz). Echte Grundwahrheit gibt es nur in gebauten Modellen (Tracr, Spielzeug-Transformer mit eingepflanzten Schaltkreisen). Ob ein Sieg auf MIB in ein echtes Modell überträgt, ist offen.</p></div>
+    <div class="note limit"><b class="h">Der Score ist nicht die Bedeutung</b><p>Autointerp bewertet, ob eine Erklärung Aktivierungen voraussagt. Ein hoher Score an einem polysemantischen Feature kann bedeuten, dass die Erklärung die häufigste Lesart trifft und die seltenen verschweigt, genau die, die in einem Sicherheitsfall zählen.</p></div>
+    <div class="note limit"><b class="h">Goodhart in der Schleife</b><p>Sobald ein Suchverfahren oder ein Erklärer-Modell auf einen Score optimiert, wird der Score schwächer. Die Übersichtsarbeit nennt das explizit; Nanda ergänzt, dass Aufregung über eine hohe Zahl ein Warnsignal ist.</p></div>
+    <div class="note limit"><b class="h">Modelle bewerten Modelle</b><p>Baus drei Richter-Verzerrungen übertragen sich auf Autointerp, Perez-Datensätze und MAIA: Was ein Modell für „bedeutungsvoll“ hält, ist selbst ein Modell-Artefakt. Eine zweite Modellfamilie als Simulator oder Filter ist die Mindestkontrolle, kein Beweis.</p></div>
+    <div class="note limit"><b class="h">Negative Ergebnisse sind schwer</b><p>Bau: Bei einem negativen Ergebnis weiß man nicht, ob das Phänomen fehlt oder das Experiment. Nanda: Gut analysierte negative Ergebnisse sind mehr wert als schlecht belegte positive. Beide sagen auch: Kaum jemand veröffentlicht sie.</p></div>
+    <div class="note limit"><b class="h">Automatisierung ohne Verständnis</b><p>Ein Agent kann tausend Features beschriften und hundert Schaltkreise finden, ohne dass ein Mensch eines davon versteht. Die Übersichtsarbeit nennt das Risiko, dass die Werkzeuge selbst zur Black Box werden. Wer das Ergebnis nicht prüfen kann, hat keine Erklärung, sondern ein zweites Modell.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Jede Bewertung dieses Kapitels setzt voraus, dass man die Wirkung einer Erklärung billig messen kann: ein Vorwärtsdurchlauf, ein Logit. Bei einer VLA-Policy ist die Einheit des Belegs der <b>Rollout</b>: teuer, binär, verrauscht. Zwei Arbeiten zeigen, wie Autointerp und Bewertung dann aussehen; das Beispiel bleibt der Humanoid mit Kisten.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Einheit des Belegs</b></td><td>ein Vorwärtsdurchlauf, eine Logit-Differenz, Millisekunden</td><td>ein geschlossener Rollout in Simulation oder am Roboter; Erfolg 0 oder 1, erst nach vielen Schritten sichtbar</td></tr>
+        <tr><td><b>Feature benennen (Autointerp)</b></td><td>Erklärer liest Texte mit Aktivierungen, Simulator sagt Aktivierungen auf neuen Texten voraus</td><td>kein Text: Jin et al. gewinnen Ereignisse aus der Endeffektor-Bahn und bewerten jedes Feature gegen diese Ereignisse; ein VLM beschreibt die Ereignisse</td></tr>
+        <tr><td><b>Score</b></td><td>Korrelation simuliert gegen echt</td><td>Erfolgsrate nach Eingriff (ΔSR) gegen Baseline; Jin et al. fordern feinere Maße (Hubhöhe, Abstand zum Ziel)</td></tr>
+        <tr><td><b>Baseline</b></td><td>zufällige Erklärung, zufällige Kanten</td><td>zufällige lebende Features, normgleiche Zufallsrichtung, Zufallstoken je Schicht (RoboIRS)</td></tr>
+        <tr><td><b>Treue des Ersatzmodells</b></td><td>Rekonstruktionsfehler des SAE</td><td>„Hooked SR“: Erfolgsrate, wenn die SAE-Rekonstruktion die Aktivierung ersetzt; Rekonstruktionsfehler sagt sie nicht voraus</td></tr>
+        <tr><td><b>Stichprobe</b></td><td>tausende Tokens je Score</td><td>Jin et al.: 10 Startzustände mal 20 Aufgaben; RoboIRS: 50 Versuche je Aufgabe am Roboter, 150 Rollouts über 3 Seeds für eine Steuerstärke</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Autointerp für Aktions-Features: Jin et al. (2026)</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Ereignisse statt Texte</b><p>Jin et al. extrahieren mit Automatic Waypoint Extraction Schlüsselbilder aus der Endeffektor-Bahn, bündeln sie je Aufgabe zu Ereignissen und bewerten <b>jedes</b> lebende SAE-Feature gegen diese Ereignisse, ohne Beschriftung von Hand.</p><p>Das ist die Erklärer-Stufe von Autointerp mit „Ereignis“ statt „Satz“. Die VLM-Beschreibungen dienen laut Papier nur der Anzeige, nicht der Bewertung.</p></div>
+        <div class="note robot"><b class="h">Die Baseline entscheidet den Befund</b><p>Bei OpenVLA (Schicht 31) senkt das Nullen der ereignis-ausgerichteten Features die Erfolgsrate von 68,0 % auf 48,8 %; zufällige lebende Features ändern sie um +0,7 Punkte.</p><p>Beim Aktionsexperten von <span class="m">π0.5</span> stürzt die Erfolgsrate unter <b>jeder</b> bewerteten Rangfolge auf 0 bis 15 %, Zufallsfeatures kosten 0,7 bis 23,4 Punkte: breite Empfindlichkeit, keine Spezifität. Ohne die Zufalls-Baseline sähen beide Befunde gleich aus.</p></div>
+        <div class="note robot"><b class="h">Normgleiche Richtungen als Kontrolle</b><p>Mit gleich starkem Eingriff: Beim Aktionsexperten (Schicht 17) fällt die Erfolgsrate mit dem gewählten SAE-Feature auf 77,0 %, mit einer zufälligen orthogonalen Richtung auf 89,0 %, mit der Differenz der Mittelwerte auf 90,5 %.</p><p>Bei OpenVLA bewegt keine Richtung die Erfolgsrate aus dem Konfidenzintervall der unveränderten Policy. Das ist Nandas „Ablation der Methode“ am Roboter.</p></div>
+        <div class="note robot"><b class="h">Treue des Wörterbuchs am Verhalten messen</b><p>Alle SAEs erklären mindestens 91 % der Varianz, doch die OpenVLA-Policy mit eingehängter Rekonstruktion schafft in Schicht 31 nur 34,8 % statt 68,0 %, in frühen Schichten fast nichts; <span class="m">π0.5</span> hält über 95 %.</p><p>Jin et al. wählen Schichten deshalb nach „Hooked SR“, nicht nach Rekonstruktionsfehler. Eigene Einordnung: Das ist Treue im Sinn von Abschnitt 4, mit Erfolgsrate statt Logit.</p></div>
+        <div class="note robot"><b class="h">Binärer Erfolg ist ein Schalter</b><p>Beim Durchfahren der Eingriffsstärke springt die Erfolgsrate in einem schmalen Band von Kollaps auf Normal. Ein Eingriff kann die Bewegung ändern, ohne dass die Erfolgsrate es zeigt; deshalb messen Jin et al. zusätzlich die Hubhöhe der Schüssel und am Roboter den Abstand zum angesagten Ziel.</p><p>Für den Humanoiden hieße das: Kontaktkräfte und Abstände als Maß, nicht nur „Kiste auf dem Wagen“.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Bewertung über Erfolgsraten: RoboIRS (Lei et al. 2026)</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Lineare Klassifikatoren als Suchverfahren</b><p>RoboIRS sammelt bis zu 10 erfolgreiche und 10 gescheiterte Rollouts je Aufgabe, trainiert je Schicht einen linearen Klassifikator auf dem Residualstrom und wählt das Token mit der höchsten AUC als Eingriffsort.</p><p>Das ist automatische Lokalisierung mit dem Rollout-Ausgang als Etikett; die Suche über Orte ist am Roboter zu teuer, deshalb die Abkürzung über den Klassifikator.</p></div>
+        <div class="note robot"><b class="h">Die Zahlen und ihre Baselines</b><p>Auf 15 LIBERO-PRO-Aufgaben steigt die Erfolgsrate der eingefrorenen <span class="m">π0.5</span> von 44,4 % auf 66,2 %. Die Baselines: eine Zufallsrichtung 44,0 %, Zufallstoken je Schicht 57,3 %, CAA mit Zufallstoken 56,5 %.</p><p>Dass schon Zufallstoken 13 Punkte bringen, sagt: Die Richtung trägt den Effekt, der genaue Ort weniger. Am Roboter: 12 von 50 auf 22 von 50 Versuchen in einer Aufgabe.</p></div>
+        <div class="note robot"><b class="h">Was die Erfolgsrate nicht sagt</b><p>Eigene Einordnung: Eine Erfolgsrate bewertet den Eingriff, nicht die Erklärung. Dass ein Klassifikator Erfolg vorhersagt und seine Richtung Erfolg erhöht, belegt eine nützliche Richtung, keinen verstandenen Mechanismus. Das ist der Unterschied zwischen Baus Verhaltens-Eval und mechanistischer Eval, übertragen auf den Roboter.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zum Validierungskurs</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Der Validierungskurs rechnet Erfolgsraten mit Konfidenz (Kapitel 4 dort: wie viele Rollouts für eine Fehlerrate unter einer Schranke). Dieselbe Statistik gilt für jeden <span class="m">Δ</span>SR-Befund: Mit 50 Rollouts je Bedingung liegt der Standardfehler bei etwa 7 Punkten; Unterschiede unter 20 Punkten sind damit nicht belegt.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Autointerp mit Simulator für Aktions-Features</b><p>Jin et al. haben die Erklärer-Stufe (Ereignisse), aber keinen Simulator. Offen: Ein Modell bekommt die Ereignis-Beschreibung eines Features und sagt auf neuen Rollouts voraus, wann das Feature feuern müsste; die Korrelation ist der Score. Dann wären Aktions-Features mit demselben Maß bewertbar wie Text-Features, und ohne Rollout.</p></div>
+    <div class="note idea"><b class="h">Ein MIB für Policies mit eingepflanzter Grundwahrheit</b><p>Benchmarks für Sprachmodelle haben keine Grundwahrheit, Policies auch nicht. Man könnte sie bauen: eine Policy, die absichtlich an eine Koordinate gebunden ist (Kapitel 1, Grant et al.), oder ein eingepflanzter Schaltkreis, der bei einem Sichtmarker den Griff öffnet.</p><p>Dann lässt sich messen, welche Methode den Mechanismus wiederfindet und mit wie vielen Rollouts.</p></div>
+    <div class="note idea"><b class="h">Billige Ersatzmaße für den Rollout</b><p>Jin et al. zeigen, dass Offline-Maße (Varianz, lebende Features) die Verhaltens-Treue nicht vorhersagen. Welche tun es? Eine Kalibrierungsstudie „Aktionsabweichung im offenen Lauf gegen Erfolg im geschlossenen Lauf“ würde sagen, wann man sich den Rollout sparen darf.</p></div>
+    <div class="note idea"><b class="h">Vorregistrierte Steering-Prüfung</b><p>Jin et al. beschränken Eingriffsstärken am Roboter aus Sicherheitsgründen und nennen Kalibrierung der Stärke als offen. Ein Protokoll, das vor dem ersten Rollout festlegt, welche Stärke, welche Baseline, welche Abbruchregel und welcher Sicherheitsfilter gelten, verbindet Nandas Vorregistrierung mit dem Validierungskurs.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Autointerp mit zwei Modellfamilien (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade mit SAELens ein fertiges Wörterbuch für GPT-2 Small (Residualstrom, Schicht 8) und wähle fünf Features. Hole über TransformerLens je Feature 20 Textausschnitte mit Aktivierungen.</p>
+        <p>Lass ein Modell über eine API eine Erklärung schreiben, ein Modell einer <b>anderen</b> Familie die Aktivierungen auf 20 neuen Ausschnitten simulieren, und rechne die Korrelation. Wiederhole mit derselben Familie als Simulator.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Skala 0 bis 10 je Token, Ausschnitte als Liste; Korrelation mit <code>numpy.corrcoef</code>, bei konstanter Simulation 0 setzen. Erwartung: Scores zwischen 0,2 und 0,8, mit derselben Familie oft etwas höher (Baus Eigenlob-Verzerrung). Zeige für jedes Feature auch fünf zufällige Ausschnitte, nicht nur die stärksten; das ist Nandas Regel gegen Rosinen.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Treue-Kurve eines Schaltkreises (90 Minuten)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Nimm die IOI-Aufgabe aus Kapitel 8 in GPT-2 Small. Gib jedem der 144 Köpfe eine Punktzahl per Attribution Patching (Gradient der Logit-Differenz mal Aktivierungsdifferenz).</p>
+        <p>Behalte die besten <span class="m">k</span> Köpfe, setze alle anderen auf ihren Mittelwert über den Datensatz, und miss die Treue für <span class="m">k</span> von 1 bis 144. Zeichne die Kurve und die Fläche. Dann dieselbe Kurve mit zufälliger Reihenfolge der Köpfe.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mittelwert-Ablation per Hook auf <code>blocks.L.attn.hook_z</code>, Mittelwert über 100 IOI-Prompts vorher berechnen. Erwartung: Die Treue erreicht 0,8 bei wenigen Dutzend Köpfen, die Zufallskurve erst nahe 144.</p><p>Prüfe den Hydra-Effekt: Ablatiere die Name-Mover-Köpfe einzeln und gemeinsam; ist die Summe der Einzeleffekte kleiner als der gemeinsame, springen Backup-Köpfe ein.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Vorregistrierung für einen Roboter-Befund (30 Minuten, schriftlich)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Du willst zeigen, dass ein SAE-Feature deiner Humanoid-Policy „Kiste gegriffen“ kodiert. Schreib <b>vor</b> dem ersten Rollout auf: Hypothese, Baselines (mindestens zwei), Kontrolle gegen eine konkurrierende Variable, Zahl der Rollouts je Bedingung mit Begründung, Abbruchregel, und welches Ergebnis die Hypothese widerlegen würde.</p>
+        <p>Dann: Welche der vier Illusionen aus Abschnitt 6 droht am ehesten, und welcher Datensatz fängt sie ab?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Baselines nach Jin et al.: zufällige lebende Features und eine normgleiche Zufallsrichtung. Konkurrierende Variable: „Greifer geschlossen“ ohne Kiste; dafür Rollouts mit Leergriff. Rollouts: mit 50 je Bedingung sind Unterschiede ab etwa 20 Punkten belastbar.</p><p>Die nächste Illusion ist die Datensatz-Illusion: Das Feature sieht nur in einer Szene nach „Kiste“ aus; zweite Szene mit verschobener Kiste als Kontrolle.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die automatische Interpretation</td><td>automated interpretability, autointerp</td><td>ein Modell erklärt ein Feature; ein zweites simuliert damit Aktivierungen; Korrelation als Score (Bills et al. 2023)</td></tr>
+        <tr><td>der Simulator</td><td>simulator</td><td>Modell, das aus einer Erklärung Aktivierungen auf neuen Texten vorhersagt</td></tr>
+        <tr><td>der Erklärungs-Score</td><td>explanation score</td><td>Korrelation zwischen simulierten und echten Aktivierungen</td></tr>
+        <tr><td>die automatische Schaltkreissuche</td><td>automated circuit discovery (ACDC)</td><td>Kanten des Rechengraphen nacheinander entfernen und behalten, was die Metrik trägt</td></tr>
+        <tr><td>das Attribution Patching</td><td>attribution patching</td><td>Patching-Wirkung per Gradient schätzen, ein Durchlauf statt tausender</td></tr>
+        <tr><td>das Modell als Richter</td><td>LLM as judge</td><td>ein Modell bewertet Ausgaben; Verzerrungen durch Position, Länge, Eigenlob</td></tr>
+        <tr><td>der modellgeschriebene Datensatz</td><td>model-written eval</td><td>Testfragen vom Modell erzeugen, von einem zweiten filtern (Perez et al.)</td></tr>
+        <tr><td>das Minimalpaar</td><td>minimal pair</td><td>zwei Eingaben, die sich nur im geprüften Merkmal unterscheiden</td></tr>
+        <tr><td>die Baseline</td><td>baseline</td><td>die plausible Alternative, die ein Verfahren schlagen muss (Zufallsrichtung, System-Prompt)</td></tr>
+        <tr><td>die Vorregistrierung</td><td>pre-registration</td><td>Hypothese und Experiment festhalten, bevor die Daten da sind</td></tr>
+        <tr><td>die Treue</td><td>faithfulness</td><td>Anteil der Leistung, den der Schaltkreis allein erbringt</td></tr>
+        <tr><td>die Vollständigkeit</td><td>completeness</td><td>ohne den Schaltkreis verschwindet das Verhalten</td></tr>
+        <tr><td>die Minimalität</td><td>minimality</td><td>jedes Teil des Schaltkreises ist nötig</td></tr>
+        <tr><td>die Interchange-Genauigkeit</td><td>interchange intervention accuracy (IIA)</td><td>Anteil der Eingriffe, nach denen das Netz die vom Algorithmus vorhergesagte Ausgabe liefert</td></tr>
+        <tr><td>der Scheinbefund</td><td>interpretability illusion</td><td>sauber gemessener Beleg mit falscher Deutung (Datensatz, Patching, Vereinfachung, Störvariable)</td></tr>
+        <tr><td>der Hydra-Effekt</td><td>hydra effect, self-repair</td><td>nach Ablation eines Bauteils springt ein anderes ein</td></tr>
+        <tr><td>die Erfolgsrate</td><td>success rate (SR)</td><td>Anteil erfolgreicher Rollouts; Maß der Robotik mit binärem, verrauschtem Ausgang</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 10 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-09.html">← Kapitel 9 · Kausale Abstraktion und Kontrafaktische</a>
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-11.html">Kapitel 11 · Interpretierbarkeit für Sicherheit →</a>
+  </nav>
+
+  <footer>Quellen: Bau, CS 7180 Woche 3 „Evaluation and LLM-generated data“ (Folien) · Icard &amp; Geiger, CS 221M Woche 5, Vorlesungen 9 und 10 (Kursseiten, Lektüreliste) · Lubana &amp; Geiger, CS 221M Vorlesung 1 (Folie RAVEL, Folie MIB) · Bereska &amp; Gavves 2024 · Nanda 2025 · Bills et al. 2023 · Conmy et al. 2023 · Syed et al. 2023 · Mueller et al. 2025 (MIB) · Huang et al. 2024 (RAVEL) · Karvonen et al. 2025 (SAEBench) · Shaham et al. 2024 (MAIA) · Wang et al. 2022 · Bolukbasi et al. 2021 · Lange, Makelov &amp; Nanda 2023 · Friedman et al. 2023 · McGrath et al. 2023 · Jin et al. 2026 · Lei et al. 2026 (RoboIRS). Alle Links stehen auf der Startseite. Privates Lernmaterial; die Folien unterliegen keiner Lizenz und bleiben lokal.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege hat mit GPT-4 Erklärungen für 2.000 SAE-Features geschrieben und meldet: „Durchschnittlicher Score 0,72, die Features sind verstanden.“ Was folgt daraus?', opts: ['Die Erklärungen sagen Aktivierungen voraus; ob das Modell die Features so benutzt, bleibt ungeprüft', 'Mit 0,72 sind die Features bewiesen, weil der Score eine Korrelation mit echten Aktivierungen auf echten Daten ist', 'Der Score ist zu niedrig; erst ab einem Durchschnitt von 0,9 gilt ein Feature in der Originalarbeit als erklärt', 'Die Erklärungen sind wertlos, weil ein Modell ein anderes Modell grundsätzlich nicht erklären darf'], a: 0, why: 'Der Autointerp-Score misst Vorhersage von Aktivierungen, nicht Ursache. Bills et al. sagen das selbst und schlagen eine teurere Ablations-Variante vor. Das Denkmuster: Zu jeder Zahl fragen, welche Behauptung sie belegt und welche nicht.' },
+  { q: 'Du bewertest eine Erklärung nur auf den zehn stärksten Beispielen und bekommst 0,9. Auf zufälligen Beispielen fällt sie auf 0,5. Welche Deutung passt?', opts: ['Die zufälligen Beispiele sind fehlerhaft gezogen und sollten aus der Bewertung entfernt werden', 'Die Erklärung trifft die starken Fälle und ist zu breit für den Rest', 'Der Simulator ist auf zufälligen Texten schlechter; die Erklärung selbst ist in Ordnung', 'Beide Werte sind gleich gültig; man berichtet den Mittelwert von 0,7 als Score'], a: 1, why: 'Genau das zeigt das Autointerp-Labor: Auf den stärksten Beispielen ist fast alles eine Zeitangabe, und die breite Erklärung sieht gut aus. Bills et al. nennen die billige Variante top-and-random, weil erst zufällige Beispiele die Breite prüfen.' },
+  { q: 'Eine automatische Schaltkreissuche liefert 14 Kanten mit Treue 0,92. Ein Kollege will veröffentlichen: „Diese 14 Kanten berechnen die Aufgabe.“ Was fehlt nach Abschnitt 4?', opts: ['Nichts; eine Treue über 0,9 ist der übliche Standard für einen bewiesenen Schaltkreis', 'Ein größeres Modell, weil Schaltkreise in kleinen Modellen als Beleg nicht zählen', 'Eine Autointerp-Erklärung für jede der 14 Kanten, sonst ist die gemessene Treue ungültig', 'Vollständigkeit und Minimalität: Geht das Verhalten ohne die 14 Kanten weg, ist jede nötig?'], a: 3, why: 'Treue allein sagt, dass der Schaltkreis reicht, nicht, dass er alles ist oder nichts Überflüssiges enthält. Wang et al. (2022) prüfen alle drei. Das Denkmuster: Ein Maß pro Fehlerart, nicht ein Maß für alles.' },
+  { q: 'Im Schaltkreis-Labor liegt die Treue bei k = 10 auf 0,84. Mit der Baseline „zufällige Kanten“ liegt sie bei k = 10 auf 0,13. Was belegt der Vergleich?', opts: ['Die Methode wählt Kanten besser als Zufall; wie gut, sagt die Fläche über alle k', 'Die Methode hat den wahren Schaltkreis vollständig und minimal gefunden', 'Zufällige Kanten sind für Interpretation grundsätzlich unbrauchbar und keine Baseline', 'Die Treue von 0,84 ist falsch gemessen, weil die Baseline so niedrig liegt'], a: 0, why: 'Die Baseline macht aus einer Zahl einen Befund: Die Methode schlägt die plausible Alternative. MIB bewertet darum die Fläche unter der Kurve über alle Größen. Das Denkmuster: Nie „ganz gut“, immer „besser als was?“.' },
+  { q: 'Dein Team findet durch Ablation von Schicht 15 keine Änderung beim Faktenabruf und folgert: „Schicht 15 trägt das Wissen nicht.“ Ihr habt nie geprüft, ob das Modell die Fakten überhaupt abruft. Was sagt Baus Forschungsfluss?', opts: ['Die Folgerung gilt, weil ein negativer Ablationsbefund immer verlässlich ist', 'Ohne Fähigkeits-Eval ist der Befund leer; vielleicht kann das Modell X gar nicht', 'Man muss zuerst eine Autointerp-Erklärung für jedes Neuron in Schicht 15 schreiben', 'Man braucht eine tiefere Schicht, weil Fakten nie vor Schicht 20 gespeichert werden'], a: 1, why: 'Bau: Man kann nicht fragen, wo ein Modell X tut, bevor man weiß, dass es X kann. Die Belegleiter beginnt bei der Machbarkeit. Das Denkmuster: Erst Fähigkeit, dann Verhalten, dann Mechanismus.' },
+  { q: 'Ein Modell derselben Familie filtert die von GPT-4 erzeugten Testfragen und bewertet später die Antworten. Die Scores sind glänzend. Welche Kontrolle fehlt nach Bau?', opts: ['Mehr Fragen erzeugen lassen, bis sich die Scores über die Durchläufe stabilisieren', 'Menschen aus der Bewertung weglassen, weil sie langsamer und weniger konsistent sind', 'Die Fragen kürzen, weil der Richter kurze Antworten systematisch bevorzugt', 'Eine zweite Modellfamilie als Filter und Richter, gegen das Eigenlob'], a: 3, why: 'Baus dritte Verzerrung: Richter geben Ausgaben der eigenen Familie 5 bis 7 % mehr. Standardabhilfe ist eine andere Familie. Das Denkmuster: Wer bewertet, hat Interessen, auch wenn er ein Modell ist.' },
+  { q: 'Eine Steering-Richtung hebt in deiner Studie die Erfolgsrate um 20 Punkte. Nandas Regel verlangt eine Ablation der Methode. Welcher Test ist gemeint?', opts: ['Die Richtung auf einem zweiten Datensatz noch einmal trainieren und erneut messen', 'Die Erfolgsrate mit doppelt so vielen Rollouts bestätigen, bevor man sie berichtet', 'Eine Zufallsrichtung gleicher Norm einspeisen und schauen, ob sie dasselbe tut', 'Die Richtung per Autointerp beschriften lassen, damit ihre Bedeutung belegt ist'], a: 2, why: 'Nandas RMU-Beispiel: Ein Zufallsvektor großer Norm tat dasselbe wie der angeblich bedeutungsvolle. Jin et al. und RoboIRS rechnen genau diese Baseline. Das Denkmuster: Jedes Teil der Methode einmal weglassen.' },
+  { q: 'Du patchst einen Unterraum und die Ausgabe kippt. Auf natürlichen Eingaben ist dieser Unterraum aber immer null. Welche Illusion droht?', opts: ['Die Datensatz-Illusion: Das Neuron sieht nur auf einem einzigen Datensatz lesbar aus', 'Die Vereinfachungs-Illusion: Das Ersatzmodell stimmt nur auf der Trainingsverteilung', 'Die Patching-Illusion: Der Eingriff weckt einen schlafenden Pfad, den das Modell nie nutzt', 'Keine; wenn die Ausgabe nach dem Eingriff kippt, ist der Unterraum damit kausal belegt'], a: 2, why: 'Lange, Makelov und Nanda (2023): Ein Unterraum kann eine schlafende Richtung enthalten, die einen Pfad hat, aber im Betrieb nie aktiv ist. Der Effekt ist echt, die Deutung falsch. Das Denkmuster: Kausal für den Eingriff heißt nicht kausal im Betrieb.' },
+  { q: 'Im MIB-Benchmark erreicht DAS auf ARC 88 % Interchange-Genauigkeit, SAE-Features 70 %, der ganze Vektor 63 %. Ein Kollege folgert: „SAEs sind nutzlos.“ Was ist die sauberere Folgerung?', opts: ['SAEs sind nutzlos, weil sie in dieser Tabelle deutlich hinter der besten Methode liegen', 'DAS ist damit bewiesenermaßen die beste Methode für alle Aufgaben und alle Modelle', 'Für das Lokalisieren einer Variablen sind SAE-Features hier nicht besser als Standardachsen', 'Der Benchmark ist fehlerhaft, weil SAE-Features in Kapitel 5 gut funktioniert haben'], a: 2, why: 'Die Stanford-Folie formuliert vorsichtig: SAE-Features sind für diese Aufgabe nicht besser als die Standardachsen. Nutzlos sind sie nicht, sie liegen über dem ganzen Vektor. Das Denkmuster: Ein Benchmark-Ergebnis gilt für seine Aufgabe und seine Metrik.' },
+  { q: 'Jin et al. nullen SAE-Features im Aktionsexperten von π0.5, und die Erfolgsrate fällt auf 0 %. Sie nennen das trotzdem keinen Beleg für ereignis-spezifische Features. Warum?', opts: ['Weil ein Wert von 0 % in der Simulation ein Messfehler des Erfolgskriteriums sein muss', 'Weil jede Rangfolge denselben Kollaps erzeugt und Zufallsfeatures auch schaden', 'Weil Erfolgsraten aus der Simulation ohne Bestätigung am Roboter nicht zählen', 'Weil die Features vorher nicht mit einem VLM beschriftet worden waren'], a: 1, why: 'Alle Rangfolgen führen zum Kollaps, und die Zufalls-Baseline kostet bis zu 23 Punkte. Ein Effekt, den jede Wahl erzeugt, belegt nicht die Wahl. Das Denkmuster: Die Baseline entscheidet, ob ein großer Effekt ein spezifischer ist.' },
+  { q: 'Was wäre, wenn Erklärer und Simulator bei Autointerp dasselbe Modell im selben Aufruf wären und die echten Aktivierungen sähen?', opts: ['Der Score würde sinken, weil das Modell durch die zusätzlichen Zahlen verwirrt wäre', 'Nichts; die Korrelation ist unabhängig davon, wer sie berechnet und was er gesehen hat', 'Der Score würde kausal, weil das Modell die echten Aktivierungen jetzt kennt', 'Der Score stiege, ohne dass die Erklärung besser wird: Erinnerung statt Vorhersage'], a: 3, why: 'Die Trennung von Erklärer und Simulator ist der Kern des Rezepts: Der Simulator darf die echten Werte nicht sehen, sonst sagt er sie einfach nach. Das Denkmuster: Ein Beleg muss aus Daten kommen, die die Behauptung nicht gesehen hat.' },
+  { q: 'Was wäre, wenn Rollouts so billig wären wie Vorwärtsdurchläufe in einem Sprachmodell?', opts: ['Kleine Effekte wären belegbar und Orte durchsuchbar; Baselines und binärer Erfolg blieben', 'Die Interpretation von Policies wäre damit vollständig gelöst, weil Daten nicht mehr knapp wären', 'Man bräuchte keine Baselines mehr, weil die Stichprobe für jeden Befund groß genug wäre', 'Binäre Erfolgsraten würden von selbst zu feinen Maßen wie Hubhöhe oder Abstand'], a: 0, why: 'Kosten begrenzen Stichprobe und Suche (RoboIRS kürzt die Ortssuche darum über Klassifikatoren ab). Billige Rollouts heben diese Grenze, nicht die anderen: Baselines bleiben nötig, und binärer Erfolg bleibt ein Schalter. Das Denkmuster: Welche Grenze fällt, welche bleibt?' },
+  { q: 'Was wäre, wenn ein Suchverfahren direkt auf die MIB-Fläche optimiert würde, über viele Durchläufe?', opts: ['Der Benchmark würde dadurch strenger, weil er mehr Verfahren gesehen hätte', 'Die Fläche stiege, ohne dass die Schaltkreise verständlicher würden: Goodharts Gesetz', 'Nichts; Benchmarks mit festen Datensätzen sind gegen Optimierung von außen immun', 'Die Methode würde dadurch automatisch auch vollständig und minimal, weil beides zusammenhängt'], a: 1, why: 'Die Übersichtsarbeit warnt mit Goodhart: Wird ein Maß zum Ziel, hört es auf, ein gutes Maß zu sein. Ein Benchmark bleibt nur so lange aussagekräftig, wie niemand auf ihn trainiert. Das Denkmuster: Jedes Maß hat ein Verfallsdatum.' },
+  { q: 'Was wäre, wenn du jeden Befund vor dem Experiment schriftlich festhieltest, samt dem Ergebnis, das ihn widerlegen würde?', opts: ['Die Forschung würde langsamer, und die Ergebnisse würden dadurch nicht wahrer', 'Nachträgliche Deutungen wären von Vorhersagen getrennt, negative Ergebnisse sichtbar', 'Man könnte Hypothesen während der Arbeit nicht mehr ändern, ohne den Befund zu verlieren', 'Baselines wären überflüssig, weil die Vorhersage selbst schon der Vergleich ist'], a: 1, why: 'Nandas informelle Vorregistrierung: festhalten, was vor und was nach der Behauptung kam. Eine eingetroffene Vorhersage zählt mehr als eine Deutung im Nachhinein. Das Denkmuster: Beweiskraft hängt von der Reihenfolge ab.' },
+  { q: 'Was wäre, wenn es für VLA-Policies einen Benchmark mit eingepflanzter Grundwahrheit gäbe (etwa ein absichtlich koordinatengebundener Mechanismus)?', opts: ['Man könnte messen, welche Methode den Mechanismus wiederfindet und mit wie vielen Rollouts', 'Rollouts wären überflüssig, weil die Grundwahrheit die Wirkung eines Eingriffs schon festlegt', 'Die Patching-Illusion wäre ausgeschlossen, weil man jeden schlafenden Pfad vorher kennt', 'Baselines wären unnötig, weil der eingepflanzte Mechanismus selbst schon der Vergleich ist'], a: 0, why: 'Die Übersichtsarbeit nennt Prüfstände mit bekannten Schaltkreisen (Tracr, gebaute Transformer) als Weg zu Treue und Falsifizierbarkeit. Für Policies fehlt das. Das Denkmuster: Grundwahrheit bekommt man nur, wenn man sie selbst hineinbaut.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-10.js"></script>
+</body>
+</html>

@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 8 · Schaltkreise</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="8">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-07.html">← Kapitel 7 · Kausale Mediation und Activation Patching</a>
+    <span><span class="eyebrow">Kapitel 8 von 12</span> · <a href="kapitel-09.html">Kapitel 9 · Kausale Abstraktion und Kontrafaktische →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Kausale Methoden</span>
+    <h1>Schaltkreise: vom Patching zum Algorithmus</h1>
+    <p class="lead">Ein Schaltkreis ist der Teilgraph des Netzes, der eine Aufgabe erledigt. Dieses Kapitel zeigt, wie man ihn findet (Path Patching, ACDC, Attributionsgraphen), wie man ihn prüft (Treue, Vollständigkeit, Minimalität) und was die zwei berühmtesten Schaltkreise tun: Induction Heads und der IOI-Schaltkreis in GPT-2.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Ein Schaltkreis ist ein Teilgraph.</b> Olah et al. (2020): Features sind Richtungen, Gewichte verbinden sie zu Schaltkreisen, ähnliche Schaltkreise entstehen in verschiedenen Modellen (Universalität). Bau für Transformer: ein Teilgraph von den Tokens zu den Logits.</span></li>
+      <li><span class="n">2</span><span><b>Induction Heads</b> sind der erste Schaltkreis in Sprachmodellen (Elhage et al. 2021): Ein Previous-Token-Head schreibt „vor mir stand <span class="m">A</span>“, ein Kopf in Schicht 2 findet diese Stelle über K-Komposition und kopiert, was danach kam. Sie entstehen in einem Phasenwechsel (Olsson et al. 2022).</span></li>
+      <li><span class="n">3</span><span><b>Der IOI-Schaltkreis</b> (Wang et al. 2023) erklärt, wie GPT-2 Small „John and Mary … John gave <span class="m">a</span> drink to“ mit Mary vollendet: 26 Köpfe in 7 Klassen, gefunden mit Path Patching. Drei Prüfkriterien: Treue, Vollständigkeit, Minimalität.</span></li>
+      <li><span class="n">4</span><span><b>Suche lässt sich automatisieren.</b> ACDC (Conmy et al. 2023) schneidet Kanten, deren Entfernen nichts kostet; Edge Attribution Patching (Syed et al. 2023) schätzt alle Kanten mit zwei Vorwärts- und einem Rückwärtslauf; EAP-IG (Hanna et al. 2024) repariert die Schätzung mit integrierten Gradienten.</span></li>
+      <li><span class="n">5</span><span><b>Attributionsgraphen</b> (Lindsey et al. 2025) ersetzen die MLPs durch einen Cross-Layer-Transcoder und zeichnen den Rechenweg eines Prompts als Graph aus Features: Dallas, Texas, Austin. Der Graph beschreibt das Ersatzmodell, nicht das Modell; erst Eingriffe am Original machen ihn zur Erklärung.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Rechengraph eines Transformers mit drei Schichten aus Aufmerksamkeitsköpfen und MLP zwischen Tokens unten und Logits oben. Ein Teil der Knoten und Kanten ist hervorgehoben: der Schaltkreis. Rechts drei Prüfkriterien Treue, Vollständigkeit, Minimalität.">
+        <defs><marker id="g0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g0a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <rect x="200" y="256" width="90" height="30" rx="7" class="s-box"/><text x="245" y="276" text-anchor="middle" class="t-sm t-b">Tokens</text>
+        <rect x="200" y="14" width="90" height="30" rx="7" class="s-box"/><text x="245" y="34" text-anchor="middle" class="t-sm t-b">Logits</text>
+        <text x="30" y="226" class="t-sm s-muted">Schicht 1</text><text x="30" y="156" class="t-sm s-muted">Schicht 2</text><text x="30" y="86" class="t-sm s-muted">Schicht 3</text>
+        <!-- layer 1 -->
+        <circle cx="130" cy="220" r="12" class="s-box"/><circle cx="180" cy="220" r="12" class="s-acc"/><circle cx="230" cy="220" r="12" class="s-box"/><circle cx="280" cy="220" r="12" class="s-box"/><rect x="320" y="206" width="46" height="28" rx="6" class="s-box"/><text x="343" y="224" text-anchor="middle" class="t-sm s-muted">MLP</text>
+        <!-- layer 2 -->
+        <circle cx="130" cy="150" r="12" class="s-box"/><circle cx="180" cy="150" r="12" class="s-box"/><circle cx="230" cy="150" r="12" class="s-acc"/><circle cx="280" cy="150" r="12" class="s-box"/><rect x="320" y="136" width="46" height="28" rx="6" class="s-acc"/><text x="343" y="154" text-anchor="middle" class="t-sm">MLP</text>
+        <!-- layer 3 -->
+        <circle cx="130" cy="80" r="12" class="s-box"/><circle cx="180" cy="80" r="12" class="s-box"/><circle cx="230" cy="80" r="12" class="s-acc"/><circle cx="280" cy="80" r="12" class="s-acc"/><rect x="320" y="66" width="46" height="28" rx="6" class="s-box"/><text x="343" y="84" text-anchor="middle" class="t-sm s-muted">MLP</text>
+        <!-- grey edges (a selection) -->
+        <path d="M245 254 L130 234" class="s-line" opacity=".35"/><path d="M245 254 L230 234" class="s-line" opacity=".35"/><path d="M245 254 L280 234" class="s-line" opacity=".35"/><path d="M245 254 L343 236" class="s-line" opacity=".35"/>
+        <path d="M130 208 L130 164" class="s-line" opacity=".35"/><path d="M280 208 L280 164" class="s-line" opacity=".35"/><path d="M230 208 L180 164" class="s-line" opacity=".35"/><path d="M343 206 L343 166" class="s-line" opacity=".35"/>
+        <path d="M130 138 L130 94" class="s-line" opacity=".35"/><path d="M180 138 L180 94" class="s-line" opacity=".35"/><path d="M280 138 L343 96" class="s-line" opacity=".35"/>
+        <path d="M130 68 L240 46" class="s-line" opacity=".35"/><path d="M180 68 L242 46" class="s-line" opacity=".35"/><path d="M343 66 L252 46" class="s-line" opacity=".35"/>
+        <!-- circuit edges -->
+        <path d="M245 254 L182 234" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M180 208 L228 164" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M230 138 L230 94" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M230 138 L278 94" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M242 160 L322 152" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M330 136 L286 92" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M230 68 L244 46" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <path d="M280 68 L250 46" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g0a)"/>
+        <text x="400" y="30" class="t-b">Schaltkreis = Teilgraph von Tokens zu Logits</text>
+        <text x="400" y="50" class="t-sm s-muted">Knoten: Köpfe, MLPs, Features · Kanten: Gewichte oder Pfade</text>
+        <rect x="400" y="70" width="340" height="56" rx="8" class="s-box"/><text x="412" y="90" class="t-sm t-b">Treue (faithfulness)</text><text x="412" y="110" class="t-sm s-muted">Nur der Schaltkreis, Rest gemittelt: F(C) / F(M)</text>
+        <rect x="400" y="136" width="340" height="56" rx="8" class="s-box"/><text x="412" y="156" class="t-sm t-b">Vollständigkeit (completeness)</text><text x="412" y="176" class="t-sm s-muted">Gleiche Teile entfernt: |F(C ohne K) − F(M ohne K)| klein</text>
+        <rect x="400" y="202" width="340" height="56" rx="8" class="s-box"/><text x="412" y="222" class="t-sm t-b">Minimalität (minimality)</text><text x="412" y="242" class="t-sm s-muted">Jeder Knoten trägt etwas: |F(C) − F(C ohne v)| groß</text>
+        <text x="400" y="284" class="t-sm s-muted">Wang et al. 2023; Bau, Woche 8</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels. Links der Rechengraph eines kleinen Transformers (Köpfe als Kreise, MLPs als Kästen), darin hervorgehoben ein Schaltkreis: die Knoten und Kanten, die für eine Aufgabe nötig sind. Rechts die drei Fragen, mit denen Wang et al. (2023) einen gefundenen Schaltkreis prüfen. <span class="m">F</span> ist die Aufgabenmetrik, bei IOI der mittlere Logit-Unterschied.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>David Bau, „Neural Circuits in Language Models“, Northeastern CS 7180 <i>Neural Mechanics</i>, Woche 8 (47 Folien). Kein Video für diese Woche; die Folien verfolgen den Weg von Olahs Zoom In über den IOI-Schaltkreis zu ACDC und EAP-IG. Vier Folien stehen hier, die ganze Datei liegt lokal unter quellen/bau/week-8.pdf.</p>
+    <figure class="slide"><img src="bilder/folien/bau-w8/folie-021.webp" alt="Folie: Iterative Path Patch yields the Circuit. Links der Satz When Mary and John went to the store, John gave a drink to mit den Rollen IO, S1, S1+1, S2, END. Kästen Previous Token Heads 2.2 4.11, Duplicate Token Heads 0.1 3.0 (0.10), Induction Heads 5.5 6.9 (5.8 5.9), S-Inhibition Heads 7.3 7.9 8.6 8.10, Negative Name Mover Heads 10.7 11.10, Name Mover Heads 9.9 9.6 10.0, Backup Name Mover Heads 9.0 9.7 10.1 10.2 10.6 10.10 11.2 11.9" loading="lazy"><figcaption><b>Folie 21</b>: Der IOI-Schaltkreis aus Wang et al. (2023) mit allen Kopfnummern (Schicht.Kopf). Die Legende zeigt die Lesart: Query kommt von links, Key und Value von oben. <span class="src">Quelle: Bau, CS 7180 Woche 8.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w8/folie-024.webp" alt="Folie: Circuit Validation (Faithfulness). Faithfulness of circuit C = F(C) / F(M) = 0.87, where F is mean logit difference. Daneben zwei kleine Netzgrafiken, oben nur der Schaltkreis aktiv, unten das volle Modell" loading="lazy"><figcaption><b>Folie 24</b>: Treue als Quotient: Der IOI-Schaltkreis allein, alle anderen Köpfe durch Mittelwerte ersetzt, bringt 87 % des Logit-Unterschieds. Die Studentenfrage am Rand („operationalize faithfulness?“) ist der Kern von Abschnitt 4. <span class="src">Quelle: Bau, CS 7180 Woche 8.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w8/folie-035.webp" alt="Folie: Solving Scalability with EAP. ACDC requires a single forward pass for each edge; EAP only needs two forward passes and one backward pass. Edge Importance = (z' minus z) transponiert mal Gradient von L. Daneben eine Verlustfläche mit den Punkten e_clean und e_corr und ein Graph mit weggeschnittenen Kanten" loading="lazy"><figcaption><b>Folie 35</b>: Edge Attribution Patching ersetzt tausende Patching-Läufe durch eine lineare Näherung: Aktivierungsdifferenz mal Gradient. Die Verlustfläche zeigt, warum das schiefgehen kann: Die Gerade zwischen sauber und gestört verlässt die Fläche. <span class="src">Quelle: Bau, CS 7180 Woche 8.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w8/folie-043.webp" alt="Folie: Overlap and/or faithfulness? Faithfulness misst direkt, ob der Schaltkreis das Verhalten reproduziert; Overlap misst nur strukturelle Ähnlichkeit. Beispiel: Circuit A 10 Kanten (5 kritisch, 5 nicht), Circuit B 20 Kanten mit nur den 5 unkritischen Kanten von A: Overlap 50 %, Faithfulness etwa 0 %. Prioritize faithfulness" loading="lazy"><figcaption><b>Folie 43</b>: Warum Überlappung mit einem „Ground-Truth-Schaltkreis“ kein Gütemaß ist. Baus Rat: Treue zuerst berichten, Überlappung nur dazu. <span class="src">Quelle: Bau, CS 7180 Woche 8.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was ein Schaltkreis ist<span class="oneline">Olahs drei Behauptungen von 2020, die Motive aus der Bildverarbeitung und Baus Definition für Transformer.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Olah, Cammarata, Schubert, Goh, Petrov und Carter (2020) beginnen „Zoom In“ mit einem Bild aus der Wissenschaftsgeschichte: Mikroskop, Zellbiologie, Hineinzoomen. Ihr Vorschlag: einzelne Neuronen und sogar einzelne Gewichte als Untersuchungsgegenstand ernst nehmen, so wie Schwann 1839 die Zelle.</p>
+        <div class="cols">
+          <div class="tile"><h4>Behauptung 1 · Features</h4><p>Features sind die Grundeinheit; sie entsprechen Richtungen im Aktivierungsraum. Oft ist die Richtung ein Neuron, nicht immer (polysemantische Neuronen, Kapitel 1).</p></div>
+          <div class="tile"><h4>Behauptung 2 · Schaltkreise</h4><p>Gewichte verbinden Features zu Schaltkreisen: ein Teilgraph aus Features und den Kanten dazwischen. Man kann „Algorithmen von den Gewichten ablesen“: Kurvendetektoren, Auto aus Rad und Fenster.</p></div>
+          <div class="tile"><h4>Behauptung 3 · Universalität</h4><p>Analoge Features und Schaltkreise entstehen über Modelle und Aufgaben hinweg. 2020 nur anekdotisch belegt: Kurven- und Hoch-Tief-Frequenz-Detektoren in AlexNet, InceptionV1, VGG19, ResNet.</p></div>
+        </div>
+        <p>Die drei Behauptungen sind absichtlich spekulativ formuliert. Olah zitiert Schwann, dessen dritte Behauptung (Zellen bilden sich wie Kristalle) völlig falsch war, und meint: Lieber eine starke, prüfbare These aufstellen, als gar keine.</p>
+
+        <details>
+          <summary><span class="ttl">Motive: wiederkehrende Muster in Schaltkreisen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beim Durchgehen von InceptionV1 sahen Olah und Kollegen dieselben abstrakten Muster immer wieder. Sie nennen sie, nach der Systembiologie, <b>Motive</b> <span class="en">(circuit motifs)</span>.</p>
+            <ul>
+              <li><b>Äquivarianz.</b> Kurvendetektoren kommen als Familie in allen Orientierungen vor, und die Gewichte zwischen frühen und späten Kurvendetektoren drehen sich mit: Jeder späte Detektor sucht an jedem Punkt der Kurve eine „Tangentenkurve“ desselben Winkels und wird von Gegenorientierungen gehemmt.</li>
+              <li><b>Vereinigung über Fälle.</b> Der Hundekopf-Schaltkreis hält über drei Schichten zwei getrennte Pfade (Kopf nach links, Kopf nach rechts), die einander hemmen, und vereinigt sie erst am Ende zu einem orientierungsinvarianten Neuron. Das Netz hätte es einfacher haben können und tat es nicht.</li>
+              <li><b>Superposition.</b> Ein reiner Auto-Detektor in mixed4c wird in der nächsten Schicht auf mehrere Hunde-Neuronen verteilt. Das Netz hatte ein reines Neuron und hat es absichtlich vermischt, weil Autos und Hunde selten im selben Bild sind.</li>
+            </ul>
+            <p>Die Übersichtsarbeit von Bereska und Gavves (2024) macht daraus die Definition: Motive sind wiederkehrende Muster, Features oder Schaltkreise, die über Modelle und Aufgaben hinweg auftauchen; Beispiele sind Kurvendetektoren und Induction Heads.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Baus Definition für Transformer und die Studentenfrage „Was zählt als Schaltkreis?“</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bau zeichnet den Transformer als Rechengraph: Tokens, Einbettung, in jeder Schicht Köpfe <span class="m">h₀</span>, <span class="m">h₁</span>, … und ein MLP m, Additionen in den Residualstrom, am Ende Unembedding und Logits. Ein Schaltkreis ist ein Teilgraph, der die Eingaben mit den Logits verbindet.</p>
+            <p>Die Studentenfrage auf Folie 7 („What counts as circuit?“) ist berechtigt, weil die Definition offen lässt, was ein Knoten ist. Das legt man in Schritt 2 der Schaltkreissuche fest:</p>
+            <ol>
+              <li>Aufgabe, Datensatz, Metrik und Modell wählen, das die Aufgabe kann.</li>
+              <li>Analyseeinheit wählen (Schichten, Köpfe, Neuronen, Unterräume, Features) und daraus den Rechengraphen bauen.</li>
+              <li>Mit Patching-Experimenten den Schaltkreis finden.</li>
+              <li>Die Rollen der Komponenten bestimmen: hypothesengetrieben, mit Kontrafaktischen und Activation Patching (Kapitel 7 und 9).</li>
+            </ol>
+            <div class="note def"><b class="h">Historischer Rahmen bei Bau</b><p>Rumelhart und Kollegen haben in den 1980ern jedes Gewicht eines kleinen Netzes per Hand gelesen, um zu zeigen, dass Backpropagation echte Algorithmen lernt. Olah stellte dieselbe Frage dreißig Jahre später für InceptionV1, Wang et al. 2023 für GPT-2.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Induction Heads: der erste Schaltkreis im Sprachmodell<span class="oneline">Zwei Köpfe in zwei Schichten setzen Wiederholungen fort. Wie sie aus QK- und OV-Kreisen gebaut sind und wann sie im Training entstehen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Elhage et al. (2021) haben Transformer ohne MLPs mit einer und zwei Schichten zerlegt. Das Einschichtmodell kann nur Skip-Trigramme: „<span class="m">[b] … [a]</span> führt zu <span class="m">[b]</span>“, ein Nachschlagen in Statistik. Das Zweischichtmodell kann etwas Neues:</p>
+        <span class="eq">[a][b] … [a] führt zu [b]</span>
+        <p>Es sucht im Kontext nach dem aktuellen Token, schaut, was damals folgte, und sagt es voraus. Das funktioniert sogar auf wiederholten Folgen zufälliger Tokens, also völlig außerhalb jeder Statistik. Solche Köpfe heißen <b>Induction Heads</b>.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Eine Tokenfolge A B C A mit Fragezeichen. In Schicht 1 schreibt ein Previous-Token-Head an die Position von B die Information voriges Token A. In Schicht 2 bildet der Induction Head aus dem Token A am Ende die Query, findet mit dem QK-Kreis den Schlüssel voriges Token A an der Position von B und kopiert mit dem OV-Kreis das Token B in die Vorhersage.">
+            <defs><marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+            <marker id="g2a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">TOKENS</text>
+            <rect x="90" y="40" width="60" height="34" rx="7" class="s-box"/><text x="120" y="62" text-anchor="middle" class="t-b">A</text>
+            <rect x="190" y="40" width="60" height="34" rx="7" class="s-acc"/><text x="220" y="62" text-anchor="middle" class="t-b">B</text>
+            <rect x="290" y="40" width="60" height="34" rx="7" class="s-box"/><text x="320" y="62" text-anchor="middle" class="t-b">C</text>
+            <text x="400" y="62" text-anchor="middle" class="t-b s-muted">…</text>
+            <rect x="450" y="40" width="60" height="34" rx="7" class="s-box"/><text x="480" y="62" text-anchor="middle" class="t-b">A</text>
+            <rect x="550" y="40" width="60" height="34" rx="7" class="s-box" stroke-dasharray="4 3"/><text x="580" y="62" text-anchor="middle" class="t-b">?</text>
+            <text x="20" y="124" class="t-sm s-muted">SCHICHT 1</text>
+            <rect x="90" y="100" width="260" height="46" rx="8" class="s-box"/><text x="220" y="119" text-anchor="middle" class="t-sm t-b">Previous-Token-Head</text><text x="220" y="137" text-anchor="middle" class="t-sm s-muted">schreibt an jede Position: „vor mir stand …“</text>
+            <path d="M120 76 L212 98" class="s-line" marker-end="url(#g2)"/>
+            <rect x="170" y="160" width="100" height="30" rx="6" class="s-acc"/><text x="220" y="179" text-anchor="middle" class="t-sm">bei B: „vorher A“</text>
+            <path d="M220 148 L220 158" class="s-line" marker-end="url(#g2)"/>
+            <text x="20" y="224" class="t-sm s-muted">SCHICHT 2</text>
+            <rect x="300" y="200" width="420" height="86" rx="8" class="s-box"/><text x="510" y="221" text-anchor="middle" class="t-sm t-b">Induction Head</text>
+            <text x="314" y="243" class="t-sm">QK-Kreis: Query „ich bin A“ passt zum Schlüssel „vorher A“</text>
+            <text x="314" y="263" class="t-sm">OV-Kreis: kopiert das Token an der gefundenen Stelle</text>
+            <text x="314" y="280" class="t-sm s-muted">K-Komposition: Schlüssel aus Kopf 1, nicht aus dem Token</text>
+            <path d="M480 76 L480 198" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g2a)"/><text x="488" y="150" class="t-sm s-muted">Query</text>
+            <path d="M270 175 L298 226" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g2a)"/><text x="252" y="214" class="t-sm s-muted">Key</text>
+            <path d="M720 243 L740 243 L740 57 L612 57" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g2a)"/><text x="745" y="150" class="t-sm s-muted">B</text>
+          </svg>
+          </div>
+          <figcaption>Die Mechanik nach Elhage et al. (2021). Der Trick ist die Verschiebung: Der Schlüssel an Position <span class="m">j</span> wird aus dem Token davor gebildet, deshalb findet die Suche nach „<span class="m">A</span>“ nicht <span class="m">A</span> selbst, sondern das Token nach <span class="m">A</span>. QK- und OV-Kreis wurden in Kapitel 2 eingeführt; hier sieht man, wofür sie gut sind.</figcaption>
+        </figure>
+        <div class="lab" id="induktion">
+          <div class="controls">
+            <label class="toggle" for="in-k1"><input type="checkbox" id="in-k1" checked> Kopf 1: voriges Token</label>
+            <label class="toggle" for="in-k2"><input type="checkbox" id="in-k2" checked> Kopf 2: Induktion</label>
+            <label for="in-beta">Schärfe der Aufmerksamkeit <span class="m">β</span> = <output id="in-beta-out">4,0</output><input id="in-beta" type="range" min="0" max="8" step="0.5" value="4"></label>
+            <label for="in-n">Länge des Kontexts <span class="m">n</span> = <output id="in-n-out">6</output><input id="in-n" type="range" min="4" max="10" step="1" value="6"></label>
+          </div>
+          <div class="fig"><svg id="in-svg" viewBox="0 0 640 322" width="640" height="322" role="img" aria-label="Tokenfolge mit Aufmerksamkeitsbögen: oben die Bögen des Previous-Token-Heads, unten die des Induction Heads vom letzten Token aus; rechts unten die Wahrscheinlichkeit jedes Tokens als Vorhersage"></svg></div>
+          <div class="readout"><div><b id="in-pb">–</b><span>Wahrscheinlichkeit von <span class="m">B</span> (richtig)</span></div><div><b id="in-pos">–</b><span>Kopf 2 schaut vor allem auf</span></div><div><b id="in-pred">–</b><span>Vorhersage für „?“</span></div></div>
+          <p id="in-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug mit fünf Tokens als One-hot-Vektoren. Kopf 1 bildet an jeder Position den Softmax über „voriges Token“ mit Schärfe <span class="m">β</span>; sein Ausgang ist der Schlüssel für Kopf 2.</p>
+        <p class="en">Kopf 2 vergleicht die Query (das letzte Token <span class="m">A</span>) mit allen Schlüsseln, kopiert das Token an der gewichteten Stelle und speist es in den Softmax der Vorhersage. Schalte Kopf 1 ab: Kopf 2 verliert seine Schlüssel.</p>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: K-Komposition im QK-Kreis</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kapitel 2 hat den QK-Kreis eines Kopfes in Schicht 1 als Matrix auf Token-Einbettungen geschrieben:</p>
+            <span class="eq">C<sub>QK</sub> = W<sub>E</sub><sup>T</sup> W<sub>QK</sub> W<sub>E</sub></span>
+            <p>In Schicht 2 wirkt <span class="m">W<sub>QK</sub></span> auf <span class="m">x₁</span>, den Residualstrom nach den Köpfen der ersten Schicht. Elhage et al. unterscheiden drei Arten, wie Köpfe sich verbinden:</p>
+            <ul>
+              <li><b>Q-Komposition:</b> <span class="m">W<sub>Q</sub></span> liest einen Unterraum, in den ein früherer Kopf geschrieben hat.</li>
+              <li><b>K-Komposition:</b> <span class="m">W<sub>K</sub></span> liest einen solchen Unterraum. Q- und K-Komposition verändern das Aufmerksamkeitsmuster.</li>
+              <li><b>V-Komposition:</b> <span class="m">W<sub>V</sub></span> liest ihn. Das verändert nur, was bewegt wird; zwei V-komponierte Köpfe wirken wie ein „virtueller Kopf“ mit Muster <span class="m">A</span>^<span class="m">(h₂)A<sup>h₁</sup></span> und Matrix <span class="m">W<sub>OV</sub></span>^<span class="m">(h₂)W<sub>OV</sub><sup>h₁</sup></span>.</li>
+            </ul>
+            <p>Der minimale Induction Head ist ein Term der Form</p>
+            <span class="eq">Id ⊗ A<sup>h₋₁</sup> ⊗ W</span>
+            <p>im QK-Kreis: Die Query-Seite bleibt beim aktuellen Token (Id), die Key-Seite wird um eine Position verschoben (A^(h₋₁), das Muster des Previous-Token-Heads), und <span class="m">W</span> belohnt gleiche Tokens. Zwei Prüfungen bestätigen die Theorie:</p>
+            <ul>
+              <li>Der OV-Kreis des Induction Heads ist eine Kopiermatrix (positive Eigenwerte).</li>
+              <li>Der K-Komponierte QK-Kreis ist eine „Gleichheitsmatrix“ (ebenfalls positive Eigenwerte). Im Zweischichtmodell von Elhage et al. zeigen genau die Induction Heads beides, und die einzige nennenswerte Komposition im Modell ist K-Komposition mit einem Previous-Token-Head.</li>
+            </ul>
+            <div class="note def"><b class="h">Kurzprobe: Komposition messen</b><p>Elhage et al. messen K-Komposition als ‖<span class="m">W<sub>QK</sub><sup>h₂</sup> W<sub>OV</sub><sup>h₁</sup></span>‖_<span class="m">F</span>, geteilt durch die Normen beider Matrizen, minus den Erwartungswert für Zufallsmatrizen. Fast alle Köpfe liegen nahe null; die Induction Heads stechen heraus. Das ist Beobachten an den Gewichten, noch ohne einen Prompt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Der Phasenwechsel: wann Induction Heads entstehen (Olsson et al. 2022)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Folgearbeit „In-context Learning and Induction Heads“ misst das Lernen im Kontext als Differenz der Verlustwerte zwischen einem späten und einem frühen Token im Kontext: Je mehr der Verlust über den Kontext hinweg fällt, desto besser nutzt das Modell, was vorne steht.</p>
+            <ul>
+              <li><b>Ein Knick in der Kurve.</b> Früh im Training verbessert sich das Lernen im Kontext sprunghaft, nicht stetig. Im selben Fenster entstehen die Induction Heads. Olsson et al. nennen das einen Phasenwechsel.</li>
+              <li><b>Dasselbe Fenster in allen Modellgrößen.</b> Der Knick tritt bei kleinen und großen Modellen in etwa derselben Trainingsphase auf; bei Modellen mit einer einzigen Schicht fehlt er, weil ohne Komposition kein Induction Head möglich ist.</li>
+              <li><b>Eingriff am Modell.</b> Verändert man die Architektur so, dass Induction Heads leichter entstehen (ein „geglätteter“ Previous-Token-Zugang), verschiebt sich der Knick nach vorne. Das ist ein kausaler Beleg, kein bloßer Gleichlauf.</li>
+              <li><b>Verallgemeinerung.</b> In größeren Modellen kopieren dieselben Köpfe nicht nur wörtlich, sondern auch Übersetzungen und abstrakte Muster, ein Hinweis auf Universalität.</li>
+            </ul>
+            <p class="en">Die genauen Zahlen (Token-Positionen des Maßes, Trainingsschritte des Knicks) stehen nicht in den lokalen Quellen dieses Kurses; die Darstellung folgt der Zusammenfassung in Elhage et al. (2021, Abschnitt „Related Work“) und der Übersichtsarbeit. Kapitel 1 nennt Induction Heads das Standardbeispiel einer Erklärung auf Mechanismusebene.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Der IOI-Schaltkreis in GPT-2 Small<span class="oneline">Wang et al. 2023: Path Patching findet 26 Köpfe in 7 Klassen, und drei Kriterien prüfen, ob der Schaltkreis das Modell erklärt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Aufgabe heißt <b>Indirect Object Identification</b>: „When Mary and John went to the store, John gave <span class="m">a</span> drink to“ soll mit „Mary“ enden. GPT-2 Small (12 Schichten, 12 Köpfe pro Schicht) schafft das in etwa 99 % der Fälle. Metrik ist der Logit-Unterschied zwischen dem richtigen Namen (IO) und dem wiederholten Namen (S).</p>
+        <p>Der Algorithmus, den der Schaltkreis ausführt, ist in drei Sätzen erzählt: Finde alle Namen im Satz. Merke dir, welcher Name doppelt vorkommt. Gib den anderen aus.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Der IOI-Schaltkreis als Graph: Previous-Token-Köpfe speisen Induction-Köpfe, Duplicate-Token-Köpfe und Induction-Köpfe speisen S-Inhibition-Köpfe, diese steuern die Query der Name-Mover-Köpfe, die den Namen Mary an die Logits kopieren. Daneben Backup-Name-Mover und negative Name-Mover.">
+            <defs><marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="36" class="t-sm s-muted">IO Mary</text><text x="20" y="80" class="t-sm s-muted">S1 John</text><text x="20" y="110" class="t-sm s-muted">S1+1 went</text><text x="20" y="166" class="t-sm s-muted">S2 John</text><text x="20" y="236" class="t-sm s-muted">END to</text>
+            <rect x="110" y="70" width="130" height="44" rx="8" class="s-box"/><text x="175" y="88" text-anchor="middle" class="t-sm t-b">Previous Token</text><text x="175" y="106" text-anchor="middle" class="t-sm s-muted">2.2 · 4.11</text>
+            <rect x="110" y="140" width="130" height="44" rx="8" class="s-box"/><text x="175" y="158" text-anchor="middle" class="t-sm t-b">Duplicate Token</text><text x="175" y="176" text-anchor="middle" class="t-sm s-muted">0.1 · 3.0 · 0.10</text>
+            <rect x="280" y="70" width="120" height="44" rx="8" class="s-box"/><text x="340" y="88" text-anchor="middle" class="t-sm t-b">Induction</text><text x="340" y="106" text-anchor="middle" class="t-sm s-muted">5.5 · 6.9 · 5.8 · 5.9</text>
+            <rect x="280" y="190" width="120" height="44" rx="8" class="s-acc"/><text x="340" y="208" text-anchor="middle" class="t-sm t-b">S-Inhibition</text><text x="340" y="226" text-anchor="middle" class="t-sm s-muted">7.3 · 7.9 · 8.6 · 8.10</text>
+            <rect x="450" y="120" width="140" height="44" rx="8" class="s-acc"/><text x="520" y="138" text-anchor="middle" class="t-sm t-b">Name Mover</text><text x="520" y="156" text-anchor="middle" class="t-sm s-muted">9.9 · 9.6 · 10.0</text>
+            <rect x="450" y="190" width="140" height="44" rx="8" class="s-box"/><text x="520" y="208" text-anchor="middle" class="t-sm t-b">Backup Name Mover</text><text x="520" y="226" text-anchor="middle" class="t-sm s-muted">9.0 · 9.7 · 10.1 · 10.2 …</text>
+            <rect x="450" y="50" width="140" height="44" rx="8" class="s-box"/><text x="520" y="68" text-anchor="middle" class="t-sm t-b">Negative Name Mover</text><text x="520" y="86" text-anchor="middle" class="t-sm s-muted">10.7 · 11.10</text>
+            <rect x="640" y="120" width="100" height="44" rx="8" class="s-box"/><text x="690" y="138" text-anchor="middle" class="t-sm t-b">Logits</text><text x="690" y="156" text-anchor="middle" class="t-sm s-muted">Mary minus John</text>
+            <path d="M95 76 L108 86" class="s-line" marker-end="url(#g3)"/><path d="M95 106 L108 98" class="s-line" marker-end="url(#g3)"/><path d="M95 166 L108 162" class="s-line" marker-end="url(#g3)"/>
+            <path d="M240 92 L278 92" class="s-line" marker-end="url(#g3)"/>
+            <path d="M240 162 L278 202" class="s-line" marker-end="url(#g3)"/><path d="M340 114 L340 188" class="s-line" marker-end="url(#g3)"/>
+            <path d="M400 212 L448 150" class="s-line" marker-end="url(#g3)"/><path d="M400 212 L448 212" class="s-line" marker-end="url(#g3)"/>
+            <text x="410" y="178" class="t-sm s-muted">Query</text>
+            <path d="M95 232 L278 220" class="s-line" marker-end="url(#g3)" opacity=".5"/>
+            <path d="M95 32 L430 32 L430 128 L448 128" class="s-line" marker-end="url(#g3)" opacity=".5"/><text x="300" y="26" class="t-sm s-muted">Key und Value: Mary</text>
+            <path d="M590 142 L638 142" class="s-line" marker-end="url(#g3)"/><path d="M590 212 L638 158" class="s-line" marker-end="url(#g3)"/><path d="M590 72 L638 128" class="s-line" marker-end="url(#g3)"/>
+          </svg>
+          </div>
+          <figcaption>Der IOI-Schaltkreis nach Wang et al. (2023), Nummern als Schicht.Kopf. Duplicate-Token- und Induction-Köpfe erkennen an S2, dass John schon vorkam; S-Inhibition-Köpfe tragen diese Information zur END-Position und schreiben sie in die Query der Name Mover; die Name Mover schauen deshalb nicht auf John und kopieren Mary in die Logits.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Path Patching: wie man die Kanten findet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Activation Patching (Kapitel 7) tauscht eine ganze Aktivierung. <b>Path Patching</b> tauscht nur, was über eine bestimmte Kante vom Sender zum Empfänger fließt, und lässt alle anderen Wege sauber.</p>
+            <p>Der gestörte Lauf benutzt ABC-Sätze (<code>When Mary and John went to the store, Alice gave a drink to</code>): Die Namenstruktur bleibt gleich, aber die Aufgabe kippt.</p>
+            <ol>
+              <li>Empfänger: die Logits. Sender: jeder Kopf. Welche Köpfe wirken direkt? Ergebnis: die Name Mover (positiv) und die Negative Name Mover.</li>
+              <li>Empfänger: die Query der Name Mover. Welche Köpfe beeinflussen, wohin sie schauen? Ergebnis: die S-Inhibition-Köpfe.</li>
+              <li>Empfänger: die Werte der S-Inhibition-Köpfe. Ergebnis: Duplicate-Token- und Induction-Köpfe, und hinter den Induction-Köpfen die Previous-Token-Köpfe.</li>
+            </ol>
+            <p>So wächst der Schaltkreis von den Logits rückwärts, Kante für Kante. Warum die Query und nicht Key oder Value? Weil die Hypothese lautet, dass die Name Mover ihr Ziel wählen (Query), nicht dass sich die Namen selbst ändern (Key, Value). Die Wahl des Empfängerteils ist schon ein Stück Theorie.</p>
+            <div class="note def"><b class="h">Der Backup-Mechanismus</b><p>Schaltet man die Name Mover ab, springen Backup-Köpfe ein, die vorher wenig taten, und der Logit-Unterschied fällt deutlich weniger als erwartet. Bau nennt das auf Folie 23 Redundanz. Für die Interpretation heißt es: Die Wirkung eines Kopfes im intakten Modell ist nicht dasselbe wie die Wirkung seines Ausfalls.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Treue, Vollständigkeit, Minimalität: den Schaltkreis prüfen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Schaltkreis <span class="m">C</span> ist eine Behauptung. Wang et al. prüfen sie mit drei Größen, alle über die Metrik <span class="m">F</span> (mittlerer Logit-Unterschied), wobei alles außerhalb von <span class="m">C</span> durch Mittelwerte ersetzt wird:</p>
+            <span class="eq">Treue: F(C) / F(M) ≈ 0,87 für IOI</span>
+            <span class="eq">Unvollständigkeit: |F(C \ K) − F(M \ K)| für Teilmengen K von C</span>
+            <span class="eq">Minimalität: |F(C \ K ∪ {v}) − F(C \ K)| groß für jeden Knoten v</span>
+            <ul>
+              <li><b>Treue</b> fragt: Reicht der Schaltkreis allein? 87 % des Logit-Unterschieds überleben, wenn nur die 26 Köpfe arbeiten.</li>
+              <li><b>Vollständigkeit</b> fragt: Habe ich etwas übersehen? Nimmt man dieselben Köpfe aus Schaltkreis und Modell heraus, sollten beide gleich reagieren. Tun sie es nicht, gibt es einen zweiten Pfad (Folie 25: zwei Pfade <span class="m">C₁</span> und <span class="m">C₂</span> parallel, jeder allein ist treu, keiner vollständig).</li>
+              <li><b>Minimalität</b> fragt: Ist jeder Knoten nötig? Für jeden Kopf <span class="m">v</span> gibt es eine Teilmenge <span class="m">K</span>, sodass <span class="m">v</span> ohne <span class="m">K</span> einen großen Unterschied macht.</li>
+            </ul>
+            <div class="lab" id="schaltkreis">
+              <div class="controls">
+                <label class="toggle" for="io-pt"><input type="checkbox" id="io-pt" checked> Previous Token</label>
+                <label class="toggle" for="io-dt"><input type="checkbox" id="io-dt" checked> Duplicate Token</label>
+                <label class="toggle" for="io-ind"><input type="checkbox" id="io-ind" checked> Induction</label>
+                <label class="toggle" for="io-si"><input type="checkbox" id="io-si" checked> S-Inhibition</label>
+                <label class="toggle" for="io-nm"><input type="checkbox" id="io-nm" checked> Name Mover</label>
+                <label class="toggle" for="io-bnm"><input type="checkbox" id="io-bnm" checked> Backup Name Mover</label>
+                <label class="toggle" for="io-nnm"><input type="checkbox" id="io-nnm" checked> Negative Name Mover</label>
+                <label class="toggle" for="io-rest"><input type="checkbox" id="io-rest" checked> Rest des Netzes</label>
+              </div>
+              <div class="controls">
+                <button type="button" id="io-wang">Nur Wangs Schaltkreis</button>
+                <button type="button" id="io-reset">Alles an (volles Modell)</button>
+              </div>
+              <div class="fig"><svg id="io-svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="Graph mit acht Komponenten und Logits; abgeschaltete Komponenten sind ausgegraut, aktive Kanten farbig. Darunter drei Balken: Treue, Vollständigkeit, Minimalität."></svg></div>
+              <div class="readout"><div><b id="io-fc">–</b><span>Logit-Unterschied <span class="m">F(C)</span> gegen <span class="m">F(M)</span></span></div><div><b id="io-treue">–</b><span>Treue</span></div><div><b id="io-schwach">–</b><span>schwächstes Glied (eigener Beitrag)</span></div></div>
+              <p id="io-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: acht Komponenten, ein handgeschriebenes Modell des Logit-Unterschieds nach der Logik von Wang et al. S-Inhibition braucht Duplicate- oder Induction-Signal, Name Mover brauchen S-Inhibition, Backup springt ein, wenn Name Mover fehlen, Negative Name Mover ziehen 0,6 ab.</p>
+            <p class="en">Abgeschaltet heißt mittelwert-abladiert. Vollständigkeit und Minimalität rechnen hier nur mit einzelnen Knoten als <span class="m">K</span>; das Original prüft auch Teilmengen.</p>
+            <details>
+              <summary><span class="ttl">Warum Mittelwert statt Null, und was 87 % nicht sagen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <ul>
+                  <li><b>Mean Ablation.</b> Köpfe außerhalb des Schaltkreises werden nicht auf null gesetzt, sondern auf ihren Mittelwert über ABC-Sätze. Null hat das Modell nie gesehen; die Übersichtsarbeit nennt Resample- und Mean-Ablation als Standard, weil sie das Modell in der Verteilung lassen (Kapitel 7).</li>
+                  <li><b>87 % sind nicht 100 %.</b> Die fehlenden 13 % stecken in Köpfen und MLPs, die der Schaltkreis nicht enthält, und in der Verzerrung durch das Mitteln. Vollständigkeit prüft genau diese Lücke.</li>
+                  <li><b>Negative Köpfe zählen mit.</b> Die Negative Name Mover senken den Logit-Unterschied. Ein Suchverfahren, das nur nach „macht die Leistung besser“ sucht, übersieht sie; ACDC hat genau dieses Problem (Abschnitt 4).</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Automatische Schaltkreissuche: ACDC, EAP, EAP-IG<span class="oneline">Schritt 3 der Suche (Patching-Experimente) lässt sich automatisieren. Was ACDC tut, warum es nicht skaliert, und wie Gradienten helfen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der IOI-Schaltkreis hat Monate Handarbeit gekostet. Conmy et al. (2023) haben Schritt 3 des Rezepts automatisiert: <b>ACDC</b> <span class="en">(Automatic Circuit DisCovery)</span> geht den Rechengraphen von den Logits rückwärts durch und schneidet jede Kante, deren Entfernen die Metrik um weniger als eine Schwelle <span class="m">τ</span> verschlechtert.</p>
+        <div class="cols">
+          <div class="tile"><h4>ACDC</h4><p>Ein Vorwärtslauf pro Kante. Kante weg, wenn die KL-Divergenz zur Originalausgabe unter <span class="m">τ</span> bleibt. Für IOI auf GPT-2 Small etwa zehn Minuten (Bau, Folie 33). Bewertung: ROC-Kurve gegen den handgefundenen Schaltkreis.</p></div>
+          <div class="tile"><h4>EAP</h4><p>Edge Attribution Patching (Syed et al. 2023): Die Wirkung jeder Kante wird linear genähert, Aktivierungsdifferenz mal Gradient. Zwei Vorwärts- und ein Rückwärtslauf für alle Kanten zugleich.</p></div>
+          <div class="tile"><h4>EAP-IG</h4><p>Hanna, Pezzelle und Belinkov (2024): Gradient entlang der Geraden von gestört nach sauber mitteln (integrierte Gradienten). Findet negative Komponenten über den Betrag, liefert zusammenhängende Schaltkreise und höhere Treue.</p></div>
+        </div>
+        <span class="eq">EAP: Kantengewicht ≈ (z′<sub>u</sub> − z<sub>u</sub>)<sup>T</sup> · ∇<sub>v</sub> L(s)</span>
+        <p>Dabei ist <span class="m">z<sub>u</sub></span> die saubere und <span class="m">z′</span>_<span class="m">u</span> die gestörte Aktivierung des Senders <span class="m">u</span>, und der Gradient wird am Eingang des Empfängers <span class="m">v</span> genommen. Das ist eine Taylor-Näherung erster Ordnung des Patching-Effekts.</p>
+
+        <details>
+          <summary><span class="ttl">Vier Probleme von ACDC und was EAP-IG davon löst</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Skalierung.</b> Ein Lauf pro Kante; bei Frontier-Modellen mit Millionen Kanten unmöglich. EAP: drei Läufe insgesamt.</li>
+              <li><b>Negative Komponenten.</b> ACDC behält, was die Metrik stützt, und übersieht Köpfe, die sie absichtlich senken (Negative Name Mover). EAP-IG mit Betrag der Scores findet sie.</li>
+              <li><b>Unzusammenhängende Stücke.</b> ACDC kann Knoten behalten, deren Pfad zu den Logits abgeschnitten ist. Der Greedy-Algorithmus von Hanna et al. fügt Kanten nur an, wenn der Elternknoten schon im Schaltkreis liegt.</li>
+              <li><b>Bewertung gegen Ground Truth.</b> Handgefundene Schaltkreise sind selten und selbst fehleranfällig. EAP-IG-Schaltkreise überlappen wenig mit ihnen und sind trotzdem treuer.</li>
+            </ul>
+            <p>Das Gradientenproblem von EAP zeigt Baus Folie 36: Bei „Rome, the capital of“ ist die Ableitung am sauberen Punkt fast null, obwohl die Kante für das gestörte Beispiel wichtig ist.</p>
+            <p>Die Gerade zwischen beiden Punkten läuft durch eine Krümmung, die eine Ableitung an einem Punkt nicht sieht. Integrierte Gradienten mitteln über m Stützstellen auf dieser Geraden.</p>
+            <span class="eq">EAP-IG: (z′<sub>u</sub> − z<sub>u</sub>)<sup>T</sup> · (1/m) · Σ<sub>k=1..m</sub> ∂L(z′ + (k/m)(z − z′)) / ∂z<sub>v</sub></span>
+            <div class="note limit"><b class="h">Überlappung ist kein Gütemaß</b><p>Baus Beispiel (Folie 43): Schaltkreis <span class="m">A</span> hat 10 Kanten, 5 davon kritisch; Schaltkreis <span class="m">B</span> hat 20 Kanten und enthält nur die 5 unkritischen von A. Überlappung 50 %, Treue nahe null. Regel: Treue zuerst berichten, Überlappung dazu, wenn es sie gibt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Der Schaltkreis ist nicht das Ziel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Baus Folie 44 zeigt den ACDC-Ausgabegraphen für eine kleine Aufgabe: ein Gewirr aus hunderten Knoten. „Is this what we want?“ Nein. Ein Graph ohne Rollen ist eine Landkarte ohne Ortsnamen. Erst Schritt 4, die Rollen der Komponenten, macht daraus einen Mechanismus (Folie 45: Value-Information hier, Positions-Information dort).</p>
+            <p>Dieser Schritt ist hypothesengetrieben: Man denkt sich ein abstraktes kausales Modell aus (Kapitel 9), baut passende Kontrafaktische und testet mit Activation Patching, ob die Komponente die vermutete Variable trägt. Bau sieht hier den größten Raum für Automatisierung; Kapitel 10 greift das auf.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Attributionsgraphen und Cross-Layer-Transcoder<span class="oneline">Lindsey et al. 2025 zeichnen den Rechenweg eines Prompts als Graph aus Features: Mehrschrittschluss, Reimplanung, Rechenpfade in Claude 3.5 Haiku.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Köpfe und Neuronen sind die falsche Einheit, wenn Neuronen polysemantisch sind. Lindsey et al. (2025) tauschen deshalb die Einheit.</p>
+        <p>Ein <b>Cross-Layer-Transcoder</b> (CLT) mit 30 Millionen Features ersetzt die MLP-Neuronen des Modells durch dünn aktive „Ersatzneuronen“, die meist ein lesbares Konzept tragen. Die Aufmerksamkeitsmuster bleiben die des Originals.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Links das Originalmodell mit Aufmerksamkeit und MLP pro Schicht. Rechts das lokale Ersatzmodell: dieselben Aufmerksamkeitsmuster eingefroren, die MLPs durch Transcoder-Features ersetzt, plus ein Fehlerknoten pro Schicht für den Rest, den die Features nicht erklären.">
+            <defs><marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="150" y="24" text-anchor="middle" class="t-b">Originalmodell</text>
+            <text x="560" y="24" text-anchor="middle" class="t-b">Lokales Ersatzmodell</text>
+            <rect x="40" y="40" width="220" height="60" rx="8" class="s-box"/><text x="150" y="62" text-anchor="middle" class="t-sm t-b">Aufmerksamkeit, Schicht ℓ</text><text x="150" y="84" text-anchor="middle" class="t-sm s-muted">Muster aus Query und Key</text>
+            <rect x="40" y="120" width="220" height="60" rx="8" class="s-box"/><text x="150" y="142" text-anchor="middle" class="t-sm t-b">MLP, Schicht ℓ</text><text x="150" y="164" text-anchor="middle" class="t-sm s-muted">Neuronen, polysemantisch</text>
+            <rect x="40" y="200" width="220" height="60" rx="8" class="s-box"/><text x="150" y="222" text-anchor="middle" class="t-sm t-b">Residualstrom</text><text x="150" y="244" text-anchor="middle" class="t-sm s-muted">nächste Schicht</text>
+            <path d="M150 102 L150 118" class="s-line" marker-end="url(#g5)"/><path d="M150 182 L150 198" class="s-line" marker-end="url(#g5)"/>
+            <rect x="400" y="40" width="320" height="60" rx="8" class="s-box" stroke-dasharray="5 3"/><text x="560" y="62" text-anchor="middle" class="t-sm t-b">Aufmerksamkeit, eingefroren</text><text x="560" y="84" text-anchor="middle" class="t-sm s-muted">Muster vom Original übernommen, nicht erklärt</text>
+            <rect x="400" y="120" width="200" height="60" rx="8" class="s-acc"/><text x="500" y="142" text-anchor="middle" class="t-sm t-b">CLT-Features, dünn aktiv</text><text x="500" y="164" text-anchor="middle" class="t-sm s-muted">lesen Schicht ℓ, schreiben in ℓ … L</text>
+            <rect x="620" y="120" width="100" height="60" rx="8" class="s-fail"/><text x="670" y="142" text-anchor="middle" class="t-sm t-b">Fehlerknoten</text><text x="670" y="164" text-anchor="middle" class="t-sm s-muted">unerklärt</text>
+            <rect x="400" y="200" width="320" height="60" rx="8" class="s-box"/><text x="560" y="222" text-anchor="middle" class="t-sm t-b">Residualstrom</text><text x="560" y="244" text-anchor="middle" class="t-sm s-muted">Features plus Fehler = Original, exakt</text>
+            <path d="M560 102 L560 118" class="s-line" marker-end="url(#g5)"/><path d="M500 182 L520 198" class="s-line" marker-end="url(#g5)"/><path d="M670 182 L640 198" class="s-line" marker-end="url(#g5)"/>
+            <path d="M262 150 L398 150" stroke="var(--accent)" stroke-width="1.5" fill="none" marker-end="url(#g5)"/><text x="330" y="140" text-anchor="middle" class="t-sm s-muted">ersetzen</text>
+            <text x="380" y="288" text-anchor="middle" class="t-sm s-muted">„lokal“: Fehlerknoten und Aufmerksamkeitsmuster gelten nur für diesen einen Prompt</text>
+          </svg>
+          </div>
+          <figcaption>Das Ersatzmodell nach Lindsey et al. (2025). Der Transcoder rekonstruiert die MLP-Ausgaben nur näherungsweise; die Lücke wird pro Schicht als Fehlerknoten mitgeführt. Fehlerknoten sind nicht interpretierbar, aber ehrlich: Sie zeigen, wie viel der Erklärung fehlt. Ein Graph voller Fehlerknoten ist wertlos, und genau das passiert bei ungewöhnlichen Prompts.</figcaption>
+        </figure>
+        <p>Aus dem Ersatzmodell entsteht für einen Prompt ein <b>Attributionsgraph</b>: Knoten sind aktive Features, Kanten die direkten linearen Wirkungen zwischen ihnen, beschnitten auf das, was zur Ausgabe beiträgt.</p>
+        <p>Verwandte Features werden von Hand zu Superknoten gebündelt. Dann kommt der entscheidende Schritt: Eingriffe am Originalmodell, nicht am Ersatz.</p>
+
+        <details>
+          <summary><span class="ttl">Fallstudie 1 · Mehrschrittschluss: Dallas, Texas, Austin</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Prompt: „Fact: the capital of the state containing Dallas is“. Claude 3.5 Haiku antwortet „Austin“. Rechnet das Modell wirklich zwei Schritte (Dallas liegt in Texas; Hauptstadt von Texas ist Austin), oder hat es den Satz auswendig?</p>
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Attributionsgraph: Die Superknoten Dallas und capital unten, Texas und say a capital in der Mitte, say Austin oben, Ausgabe Austin ganz oben. Kanten von Dallas zu Texas, von capital zu say a capital, von Texas und say a capital zu say Austin und direkt zur Ausgabe. Eine gestrichelte Abkürzung führt direkt von Dallas zu say Austin. Rechts ein Fehlerknoten.">
+                <defs><marker id="g6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+                <marker id="g6a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+                <rect x="120" y="200" width="120" height="40" rx="8" class="s-box"/><text x="180" y="225" text-anchor="middle" class="t-sm t-b">Dallas</text>
+                <rect x="420" y="200" width="120" height="40" rx="8" class="s-box"/><text x="480" y="225" text-anchor="middle" class="t-sm t-b">capital</text>
+                <rect x="120" y="120" width="120" height="40" rx="8" class="s-acc"/><text x="180" y="145" text-anchor="middle" class="t-sm t-b">Texas</text>
+                <rect x="420" y="120" width="120" height="40" rx="8" class="s-acc"/><text x="480" y="145" text-anchor="middle" class="t-sm t-b">say a capital</text>
+                <rect x="270" y="50" width="120" height="40" rx="8" class="s-acc"/><text x="330" y="75" text-anchor="middle" class="t-sm t-b">say Austin</text>
+                <rect x="560" y="50" width="130" height="40" rx="8" class="s-box"/><text x="625" y="75" text-anchor="middle" class="t-b">Austin</text>
+                <rect x="620" y="200" width="110" height="40" rx="8" class="s-fail"/><text x="675" y="225" text-anchor="middle" class="t-sm">Fehlerknoten</text>
+                <path d="M180 198 L180 162" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g6a)"/>
+                <path d="M480 198 L480 162" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g6a)"/>
+                <path d="M200 118 L300 92" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g6a)"/>
+                <path d="M460 118 L360 92" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g6a)"/>
+                <path d="M392 70 L558 70" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g6a)"/>
+                <path d="M240 130 L558 78" class="s-line" marker-end="url(#g6)" opacity=".6"/><path d="M540 130 L590 92" class="s-line" marker-end="url(#g6)" opacity=".6"/>
+                <path d="M160 198 C 60 150, 120 70, 268 68" class="s-line" stroke-dasharray="5 4" marker-end="url(#g6)"/><text x="60" y="110" class="t-sm s-muted">Abkürzung</text>
+                <path d="M675 198 L640 92" class="s-line" stroke-dasharray="2 3" marker-end="url(#g6)" opacity=".6"/>
+                <text x="20" y="30" class="t-sm s-muted">Pfad 1: Dallas, Texas, say Austin, Austin · Pfad 2: capital, say a capital, say Austin · Abkürzung: Dallas direkt zu say Austin</text>
+                <text x="20" y="252" class="t-sm s-muted">Lindsey et al. 2025, Abschnitt „Multi-step Reasoning“, stark vereinfacht</text>
+              </svg>
+              </div>
+              <figcaption>Der vereinfachte Attributionsgraph. Beide Wege existieren zugleich: der Zweischrittweg über Texas und die Abkürzung direkt von Dallas zu „say Austin“. Parallele Mechanismen sind nach Lindsey et al. „die Regel, nicht die Ausnahme“.</figcaption>
+            </figure>
+            <ul>
+              <li><b>Hemmung.</b> Dämpft man die Dallas-Features, fallen Texas und „say Austin“, nicht aber „say <span class="m">a</span> capital“; dämpft man „capital“, fällt „say <span class="m">a</span> capital“, nicht Texas. Das Modell gibt dann andere Hauptstädte oder Nicht-Hauptstädte aus.</li>
+              <li><b>Austausch.</b> Ersetzt man Texas durch die California-Features aus einem Oakland-Prompt, antwortet das Modell „Sacramento“; mit Georgia „Atlanta“, mit British Columbia „Victoria“, mit China „Beijing“, mit dem Byzantinischen Reich „Constantinople“. Nicht-US-Staaten brauchen stärkere Eingriffe.</li>
+              <li><b>Lehre.</b> Die Zwischenvariable Texas ist nicht nur lesbar, sie wird benutzt. Das ist Baus Schritt 4 (Rolle einer Komponente), hier mit Features statt Köpfen.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Fallstudie 2 · Reimplanung: das Modell denkt an „rabbit“, bevor die Zeile beginnt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><code>He saw a carrot and had to grab it, / His hunger was like a starving rabbit</code>. Die Erwartung war Improvisation: Reim- und Sinnfeatures treffen sich beim letzten Wort.</p>
+            <p>Der Graph für „rabbit“ zeigt stattdessen wichtige Features auf dem <b>Zeilenumbruch</b> vor der zweiten Zeile: Reimfeatures für „-it“ aktivieren Kandidaten „rabbit“ und „habit“, lange bevor die Zeile geschrieben wird.</p>
+            <ul>
+              <li><b>Nur am Planungsort.</b> Eingriffe auf die Kandidatenfeatures wirken nur am Zeilenumbruch, nirgends sonst in der Zeile.</li>
+              <li><b>Rückwärts schreiben.</b> Das geplante „rabbit“ aktiviert schon beim Wort „like“ Vergleichsfeatures: Das Modell baut die Zeile auf das Ziel hin.</li>
+              <li><b>Plan tauschen.</b> „rabbit“ unterdrückt, „green“ eingespritzt: In 70 % von 25 Gedichten endet die Zeile mit dem eingespritzten Wort, mit angepasster Satzstruktur.</li>
+              <li><b>Gefunden ohne Hypothese.</b> Die Autoren suchten Improvisation und fanden Planung. Das ist ihr Argument für Bottom-up-Werkzeuge: Man muss den Mechanismus nicht erraten, bevor man ihn sieht.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Fallstudie 3 · Rechenpfade: 36 + 59 in parallelen Bahnen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Modell rechnet nicht wie in der Schule. Für „calc: 36+59=“ laufen zwei Pfade parallel: ein grober („36 plus etwas um 60 ergibt etwa 92“) und ein exakter für die Einerstelle („endet auf 6 plus endet auf 9 ergibt endet auf 5“), zusammengeführt zu 95.</p>
+            <p>Die Einerstelle kommt aus <b>Nachschlagetabellen-Features</b>, die Paare von Eingaben auf eine Ausgabeeigenschaft abbilden.</p>
+            <ul>
+              <li><b>Operandenplots.</b> Für alle 10.000 Paare <span class="m">a + b</span> mit <span class="m">a</span>, <span class="m">b</span> von 0 bis 99 wird die Aktivierung eines Features gezeichnet: Diagonalen bedeuten „sensibel für die Summe“, Punkte „Nachschlagetabelle“, Wiederholungen „modulo 10“.</li>
+              <li><b>Dasselbe Feature überall.</b> Das Feature „_6 + _9“ feuert auch in Sternwartenprotokollen, Umsatztabellen und Literaturzitaten, dort wo Band 36 einer 1959 gegründeten Zeitschrift ein Jahr auf 5 ergibt. Eingriffe ändern das Zitat von 1995 auf 1998.</li>
+              <li><b>Zwischenergebnis markieren.</b> Bei „assert (4 + 5) * 3 ==“ aktiviert ein Feature „9 als Zwischenschritt“, das das Herausplatzen der 9 unterdrückt. Dieselben Rechen-Features werden also von Kontextfeatures umgeleitet.</li>
+              <li><b>Keine Metakognition.</b> Gefragt, wie es gerechnet hat, beschreibt das Modell das Schulverfahren mit Übertrag. Die Erklärung stammt aus Trainingstext, der Mechanismus aus Backpropagation; beide müssen nichts miteinander zu tun haben.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was die Autoren selbst als Grenze nennen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Trefferquote.</b> Die Graphen liefern „für etwa ein Viertel der Prompts“ befriedigende Einsicht. Die Fallstudien sind ausgewählte Erfolge.</li>
+              <li><b>Aufmerksamkeit fehlt.</b> Der Graph erklärt nicht, wie die Aufmerksamkeitsmuster entstehen. Bei einer Multiple-Choice-Frage sieht man, dass das Modell auf Antwort <span class="m">B</span> schaut, nicht warum.</li>
+              <li><b>Dunkle Materie.</b> Fehlerknoten tragen auch in den gezeigten Beispielen erheblich bei; bei langen oder ungewöhnlichen Prompts dominieren sie.</li>
+              <li><b>Mechanistische Untreue.</b> Transcoder können andere Mechanismen lernen, die auf den Trainingsdaten zufällig dieselben Ausgaben liefern. Dann widerspricht der Graph dem Eingriffsexperiment; im Papier kam das vor, aber selten.</li>
+              <li><b>Superknoten von Hand.</b> Features sind oft zu spezifisch (Feature Splitting); das Bündeln ist subjektiv und arbeitsintensiv, eine Stunde und mehr pro Graph.</li>
+            </ul>
+            <p>Bau zeigt auf Folie 47 denselben Trend von der anderen Seite: Die neuen Werkzeuge (Circuit Tracer, positionsbewusste Suche) stützen nur MLP-Transcoder; die Köpfe bleiben außen vor. Was Wang et al. mit Köpfen fanden und was Lindsey et al. mit Features finden, sind zwei Ausschnitte desselben Modells.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Drei Generationen Schaltkreissuche im Vergleich<span class="oneline">Gewichte lesen, Köpfe patchen, Features verfolgen: Was jede Generation als Knoten nimmt, was sie belegt und was sie übersieht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <div class="tbl"><table>
+          <thead><tr><th>Generation</th><th>Knoten</th><th>Beleg</th><th>Stärke</th><th>Blinder Fleck</th></tr></thead>
+          <tbody>
+            <tr><td><b>Gewichte lesen</b> (Olah 2020, Elhage 2021)</td><td>Neuronen, Köpfe; QK- und OV-Matrizen</td><td>Algorithmus direkt aus den Gewichten, bestätigt durch Eigenwerte und Ablation</td><td>promptunabhängig; mathematisch prüfbar</td><td>nur ohne MLPs oder in kleinen Netzen; Superposition verdeckt alles</td></tr>
+            <tr><td><b>Köpfe patchen</b> (Wang 2023, ACDC, EAP-IG)</td><td>Köpfe, MLPs, Kanten im Rechengraph</td><td>Treue, Vollständigkeit, Minimalität auf einem Aufgabendatensatz</td><td>kausal, in echten Modellen (GPT-2)</td><td>braucht Vorlagen-Datensatz; Rollen bleiben Handarbeit; negative Köpfe</td></tr>
+            <tr><td><b>Features verfolgen</b> (Lindsey 2025)</td><td>CLT-Features, Fehlerknoten</td><td>Graph am Ersatzmodell, Eingriffe am Original</td><td>ein Prompt genügt; Konzepte statt Köpfe</td><td>Aufmerksamkeit eingefroren; Ersatzmodell ist nicht das Modell; Graph pro Prompt</td></tr>
+          </tbody>
+        </table></div>
+        <p>Die drei Generationen widersprechen sich nicht, sie wählen verschiedene Einheiten (Schritt 2 bei Bau). Für die Promotion (unten) heißt das: Die Einheit, die man wählt, entscheidet, welche Fragen man beantworten kann; Köpfe zeigen, wer Information bewegt, Features zeigen, welche.</p>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieses Kapitel voraussetzt und wo die Belege dünn werden. Eigene Einordnung auf Basis der Quellen.</p>
+    <div class="note limit"><b class="h">Ein Schaltkreis erklärt einen Teil</b><p>87 % Treue heißt 13 % nicht erklärt, und das für eine einzige Aufgabe mit Vorlagensätzen. Was GPT-2 bei IOI mit anderen Satzformen tut, oder ob der Schaltkreis für verwandte Aufgaben gilt, bleibt offen (Studentenfragen auf Baus Folie 21). Eine Fallstudie ist ein Existenzbeweis, keine Verallgemeinerung.</p></div>
+    <div class="note limit"><b class="h">Ersatzmodell ist nicht Modell</b><p>Attributionsgraphen beschreiben den Transcoder. Fehlerknoten zeigen die Lücke, aber sie zeigen nicht, was darin steckt. Mechanistische Untreue (der Transcoder rechnet anders als das MLP) wird erst durch Eingriffe am Original sichtbar. Ohne Eingriffsexperiment ist ein Attributionsgraph eine Hypothese.</p></div>
+    <div class="note limit"><b class="h">Backup und Redundanz</b><p>Backup-Köpfe springen ein, wenn man Name Mover entfernt. Das heißt: Ablation misst nicht die Rolle eines Kopfes im intakten Modell, sondern das Verhalten des Modells ohne ihn. Die Übersichtsarbeit nennt das den Hydra-Effekt; Vollständigkeit ist das Kriterium, das ihn aufdecken soll.</p></div>
+    <div class="note limit"><b class="h">Negative Komponenten und Greedy-Suche</b><p>Verfahren, die Kanten nach „hilft der Metrik“ behalten, übersehen Köpfe, die die Metrik absichtlich senken (Negative Name Mover, Confidence-Reduction-Features bei Lindsey et al.). Absolute Scores helfen, aber dann muss man die Richtung nachträglich deuten.</p></div>
+    <div class="note limit"><b class="h">Universalität ist schwach belegt</b><p>Induction Heads gibt es in praktisch jedem Transformer, aber die Übersichtsarbeit findet nur Belege für die schwache Form: ähnliche Lösungen, verschiedene Köpfe. Olahs „Periodensystem der Features“ bleibt Hoffnung. Für Roboter-Policies gibt es noch keinen einzigen replizierten Schaltkreis.</p></div>
+    <div class="note def"><b class="h">Was trotzdem steht</b><p>Induction Heads und der IOI-Schaltkreis sind mehrfach reproduziert (Causal Scrubbing, ACDC, EAP-IG). Die Prüfkriterien von Wang et al. und die Fehlerknoten von Lindsey et al. sind Werkzeuge, mit denen man eine Erklärung widerlegen kann. Das ist der Maßstab, den Olah 2020 gefordert hat: Falsifizierbarkeit.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke: Gibt es „Greif-Heads“?</h2>
+    <p>Die Schaltkreise dieses Kapitels leben in Sprachmodellen mit einem klaren Ende: ein Token, ein Logit-Unterschied als Metrik. Eine VLA-Policy gibt Aktionsblöcke aus, und ob sie richtig waren, zeigt sich erst im Rollout.</p>
+    <p>Was aus dem Rezept der Schaltkreissuche überlebt, steht hier; durchgehendes Beispiel bleibt der Humanoid, der Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Schritt der Schaltkreissuche</th><th>Im Sprachmodell (IOI)</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>1 · Aufgabe und Metrik</b></td><td>Vorlagensätze, Logit-Unterschied IO minus <span class="m">S</span>, in Millisekunden gemessen</td><td>eine Szene mit zwei Kisten, Metrik etwa „Endeffektor nähert sich Kiste <span class="m">A</span> statt <span class="m">B</span>“ nach <span class="m">k</span> Schritten; ein Rollout pro Messung</td></tr>
+        <tr><td><b>2 · Einheit</b></td><td>144 Köpfe, 12 MLPs, Kanten dazwischen</td><td>VLM-Pfad und Aktionsexperte als getrennte Stränge; Häon et al. nehmen FFN-Neuronen, Grant et al. ganze Residualströme pro Schicht</td></tr>
+        <tr><td><b>3 · Patching</b></td><td>Path Patching von ABC-Sätzen, ein Vorwärtslauf pro Kante</td><td>Aktivierungen aus Rollout <span class="m">A</span> in Rollout <span class="m">B</span> einspritzen, über alle 50 Aktionstoken und jeden Zeitschritt; die Störung wirkt durch die Dynamik weiter</td></tr>
+        <tr><td><b>4 · Rollen</b></td><td>Name Mover kopiert Namen, S-Inhibition hemmt den Doppelten</td><td>Grant et al.: VLM-Pfad wählt das Ziel, Experten-Pfad erzeugt das koordinatengebundene Motorprogramm; feinere Rollen sind offen</td></tr>
+        <tr><td><b>Prüfen</b></td><td>Treue, Vollständigkeit, Minimalität auf 100 Sätzen</td><td>Erfolgsraten über hunderte Rollouts mit Konfidenzintervall; Treue müsste als „Bahn des Schaltkreises gleich Bahn des Modells“ definiert werden</td></tr>
+        <tr><td><b>Zeitkosten</b></td><td>ACDC für IOI: zehn Minuten</td><td>Grant et al.: über 420.000 Rollouts für fünf VLAs und vier Benchmarks; am echten UR10e 26 Rollouts pro Bedingung</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die VLA-Papiere über Schaltkreise sagen und was nicht</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Häon et al. 2025: Neuronen, keine Köpfe</b><p>Die Berkeley-Arbeit (CoRL 2025) nennt die Entdeckung funktionaler Aufmerksamkeitsköpfe in Sprachmodellen als Motivation, untersucht aber FFN-Wertevektoren: Projektion in den Token-Raum, Cluster wie „slow“ oder „up“, Eingriff per festem Skalar.</p><p>In OpenVLA bewegen „fast“-Cluster den Endeffektor im Mittel 27,7 % weiter als „slow“-Cluster; am UR5 wirkt „slow“ deutlich, „fast“ kaum. Ein Schaltkreis aus Köpfen wird dort nicht gesucht.</p></div>
+        <div class="note robot"><b class="h">Grant et al. 2026: ein Pfad, kein Kopf</b><p>Die Einheit ist der ganze Residualstrom des Aktionsexperten in Schicht 16 und 17 von <span class="m">π0.5</span>. Einspritzen über alle Aktionstoken lässt die Policy in 99,6 % von 1.968 Episoden die Bahn der Quellaufgabe abspielen.</p><p>Bei SmolVLA sinkt das auf 52,1 %, weil die verschränkte Fusion den Eingriff abschwächt; bei GR00T N1.5 auf 57,0 %. Das ist Patching auf Pfadebene, Baus Schritt 2 mit der gröbsten Einheit.</p></div>
+        <div class="note robot"><b class="h">Die gefundene Arbeitsteilung ist ein Schaltkreis im Groben</b><p>Grant et al. trennen „Ziel wählen“ (VLM-Pfad; ein Eingriff an den Anweisungspositionen stellt das Ziel ohne Anweisung wieder her, bei vier von fünf Architekturen) von „Motorprogramm erzeugen“ (Experte; der Zustand ist aus Expertenaktivierungen 4,5-mal besser lesbar als aus dem VLM).</p><p>Eigene Einordnung: Das entspricht der IOI-Kette „Signal erkennen, zur Ausgabe tragen“, nur mit zwei Strängen statt sieben Kopfklassen.</p></div>
+        <div class="note robot"><b class="h">Gibt es Greif-Heads? Eigene Einordnung</b><p>Niemand hat bisher einen einzelnen Kopf gezeigt, der „greifen“ trägt. Die Belege liegen eine Ebene gröber (Pfade) oder feiner (Neuronen-Cluster).</p><p>Ein Kopf-Schaltkreis bräuchte: eine Aufgabe mit zwei Zielen (Kiste <span class="m">A</span>, Kiste <span class="m">B</span>), ABC-artige Kontrafaktische (gleiche Szene, anderes Ziel), eine Metrik auf den ersten Aktionen statt auf dem Erfolg, und Path Patching pro Kopf. Technisch geht das heute mit OpenVLA; die Rechnung kostet tausende Rollouts.</p></div>
+        <div class="note robot"><b class="h">Was Induction Heads im Roboter wären</b><p>Ein Induction Head setzt Wiederholungen fort. Für eine Policy mit Aktionshistorie im Kontext hieße das: „Beim letzten Mal folgte auf diese Beobachtung diese Aktion“.</p><p>Eigene Einordnung: Grant et al. finden etwas Ähnliches im Trainingssignal statt im Kontext, ein auswendig gelerntes Motorprogramm an festen Koordinaten; ob Policies im Kontext induzieren, ist nicht untersucht.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Warum die Metrik das Nadelöhr ist</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Jedes Prüfkriterium dieses Kapitels ist ein Quotient aus Metriken. Beim Sprachmodell ist die Metrik ein Skalar aus einem Vorwärtslauf. Beim Roboter gibt es drei Kandidaten, jeder mit Preis:</p>
+        <ul>
+          <li><b>Erfolgsrate.</b> Binär und verrauscht; Jin et al. warnen, dass Eingriffe die Bewegung ändern, ohne dass die Erfolgsrate es zeigt. Für Treue mit 5 Prozentpunkten Auflösung braucht man hunderte Rollouts pro Bedingung.</li>
+          <li><b>Erste Aktionen.</b> Die Abweichung des ersten Aktionsblocks vom Original (Grant et al. nutzen Kosinus-Ähnlichkeit und Bahnvergleich). Billig, aber blind für Fehler, die erst spät auftreten.</li>
+          <li><b>Bahn gegen Bahn.</b> Ein Abstand zwischen ganzer Rollout-Bahn mit und ohne Eingriff. Am ehesten ein Analogon zur Treue, aber die Dynamik der Umgebung verstärkt kleine Unterschiede.</li>
+        </ul>
+        <p>Eigene Einordnung: Solange keine Metrik so billig ist wie ein Logit-Unterschied, bleibt automatische Schaltkreissuche am Roboter bei Gradientenverfahren (EAP) auf dem ersten Aktionsblock, mit Rollouts nur zur Bestätigung.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Der erste Kopf-Schaltkreis einer Policy</b><p>IOI für Roboter: zwei Objekte in der Szene, Anweisung nennt eines, Kontrafaktisches nennt das andere. Path Patching pro Kopf im VLM-Teil von OpenVLA mit einer Metrik auf den ersten Aktionen.</p><p>Ergebnis wäre entweder eine Kette wie „Objekt erkennen, Anweisung abgleichen, Ziel in den Experten schreiben“ oder der Befund, dass es keine kleine Kopf-Menge gibt. Beides wäre neu.</p></div>
+    <div class="note idea"><b class="h">Treue für Bahnen definieren</b><p>Wang et al. definieren Treue als Quotient von Metriken. Für Policies fehlt eine Definition, die mit Bahnen statt Skalaren arbeitet.</p><p>Ein Vorschlag wäre ein Bahnabstand mit Schwelle, dazu Vollständigkeit als „Schaltkreis und Modell weichen nach demselben Eingriff gleich ab“. Damit ließe sich zum ersten Mal sagen, ob Grants Zwei-Pfad-Bild ein vollständiger Schaltkreis ist.</p></div>
+    <div class="note idea"><b class="h">Attributionsgraph einer Greifentscheidung</b><p>Transcoder auf dem Aktionsexperten statt auf einem Sprachmodell, Attributionsgraph für den ersten Aktionsblock, Fehlerknoten als Maß, wie viel die Features erklären.</p><p>Fallstudie nach Lindsey et al.: Welche Features liegen zwischen „Kiste gesehen“ und „Arm senkt sich“, und gibt es Abkürzungen (Koordinate direkt zur Aktion), die die Zerbrechlichkeit erklären?</p></div>
+    <div class="note idea"><b class="h">Phasenwechsel im Policy-Training</b><p>Olsson et al. fanden Induction Heads in einem Knick der Lernkurve. Entsteht das koordinatengebundene Motorprogramm von Grant et al. auch in einem Knick, und ließe sich dieser Zeitpunkt nutzen, um gegenzusteuern (mehr Positionsvariation genau dann)? Das verbindet Schaltkreise mit Trainingsdynamik, Baus Thema in späteren Wochen.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Induction Heads in GPT-2 Small finden (45 Minuten)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small mit TransformerLens. Erzeuge eine Folge aus 50 zufälligen Tokens und hänge sie noch einmal an. Berechne für jeden der 144 Köpfe den „Induction Score“: die mittlere Aufmerksamkeit von Position <span class="m">i</span> auf Position <span class="m">i − 49</span> in der zweiten Hälfte.</p>
+        <p>Welche Köpfe stechen heraus? Prüfe für zwei davon mit einem Hook, ob ihr Abschalten den Verlust auf der zweiten Hälfte erhöht.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <code>run_with_cache</code> die Muster <code>blocks.L.attn.hook_pattern</code> holen und die Diagonale mit Versatz 49 mitteln. Erwartung: wenige Köpfe mit Score nahe 1, darunter die aus dem IOI-Schaltkreis bekannten 5.5 und 6.9.</p><p>Finde dann mit demselben Trick (Versatz 1) die Previous-Token-Köpfe und prüfe, ob das Abschalten von 4.11 die Induction-Scores senkt: K-Komposition im Experiment.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Treue des IOI-Schaltkreises nachrechnen (90 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue 100 IOI-Sätze aus einer Vorlage mit zufälligen Namen und 100 ABC-Sätze als Störung. Miss den mittleren Logit-Unterschied <span class="m">F(M)</span>.</p>
+        <p>Ersetze dann die Ausgaben aller Köpfe, die nicht in Wangs Liste stehen, durch ihren Mittelwert über die ABC-Sätze (Hook auf <code>hook_z</code> oder <code>hook_result</code>) und miss <span class="m">F(C)</span>. Wie nah kommst du an 0,87?</p>
+        <p>Entferne danach die drei Name Mover aus <span class="m">C</span> und aus <span class="m">M</span> und vergleiche die beiden Werte: das ist ein Vollständigkeitstest.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Der Mittelwert muss positionsweise gebildet werden (gleiche Satzlänge in der Vorlage). Abweichungen von 0,87 kommen meist von der Satzvorlage oder davon, dass man MLPs mit abladiert; Wang et al. lassen MLPs an.</p><p>Beim Vollständigkeitstest sollten Backup-Köpfe im vollen Modell mehr auffangen als im Schaltkreis, weil dort andere Stützen gemittelt sind.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Schaltkreis-Experiment für die Policy entwerfen (45 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Dein Humanoid soll auf Anweisung die rote oder die blaue Kiste heben. Entwirf nach Baus vier Schritten ein Experiment, das klärt, welche Köpfe des VLM-Teils die Anweisung mit der Szene abgleichen.</p>
+        <p>Lege fest: Vorlage und Kontrafaktische, Metrik auf den ersten Aktionen, Sender und Empfänger für Path Patching, und die drei Prüfkriterien in Rollout-Form.</p>
+        <p>Schätze die Zahl der Rollouts und nenne zwei Gründe, warum ein gefundener Schaltkreis am echten Roboter nicht gelten könnte.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Metrik: Differenz der Endeffektor-Richtung zur roten minus zur blauen Kiste im ersten Aktionsblock; dann braucht Patching keinen Rollout. Empfänger zuerst die Eingänge des Aktionsexperten (Grant et al.: dort liegt das Ziel), Sender jeder Kopf.</p><p>Rollouts nur für Treue am Ende: etwa 30 pro Bedingung bei einem erwarteten Unterschied von 40 Prozentpunkten.</p><p>Gründe gegen Übertragung: koordinatengebundene Programme (die Kiste steht im Labor woanders) und Kamera- oder Lichtunterschiede, die die Bildfeatures verschieben.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Schaltkreis</td><td>circuit</td><td>Teilgraph des Netzes (Features oder Komponenten plus Kanten), der eine Aufgabe berechnet</td></tr>
+        <tr><td>das Motiv</td><td>circuit motif</td><td>wiederkehrendes Muster in Schaltkreisen: Äquivarianz, Vereinigung über Fälle, Superposition</td></tr>
+        <tr><td>die Universalität</td><td>universality</td><td>Hypothese, dass ähnliche Features und Schaltkreise in verschiedenen Modellen entstehen</td></tr>
+        <tr><td>der Induction Head</td><td>induction head</td><td>Kopf, der frühere Vorkommen des aktuellen Tokens sucht und das Folgetoken kopiert</td></tr>
+        <tr><td>der Previous-Token-Head</td><td>previous token head</td><td>Kopf, der an jede Position die Information über das vorige Token schreibt</td></tr>
+        <tr><td>die K-Komposition</td><td>K-composition</td><td>ein späterer Kopf bildet seine Keys aus dem Ausgang eines früheren Kopfes</td></tr>
+        <tr><td>der virtuelle Kopf</td><td>virtual attention head</td><td>Produkt zweier V-komponierter Köpfe, mit eigenem Muster und eigener OV-Matrix</td></tr>
+        <tr><td>der Phasenwechsel</td><td>phase change</td><td>plötzlicher Knick im Training, in dem Induction Heads entstehen (Olsson et al. 2022)</td></tr>
+        <tr><td>das Path Patching</td><td>path patching</td><td>nur den Beitrag einer Kante Sender zu Empfänger durch den gestörten Lauf ersetzen</td></tr>
+        <tr><td>die Treue</td><td>faithfulness</td><td>Leistung des Schaltkreises allein, geteilt durch die des Modells</td></tr>
+        <tr><td>die Vollständigkeit</td><td>completeness</td><td>Schaltkreis und Modell reagieren gleich, wenn man dieselben Teile entfernt</td></tr>
+        <tr><td>die Minimalität</td><td>minimality</td><td>jeder Knoten des Schaltkreises trägt in irgendeinem Kontext erkennbar bei</td></tr>
+        <tr><td>die Mittelwert-Ablation</td><td>mean ablation</td><td>eine Komponente durch ihren Mittelwert über Störsätze ersetzen statt durch null</td></tr>
+        <tr><td>der Backup-Kopf</td><td>backup head</td><td>Kopf, der einspringt, wenn der eigentliche Kopf abgeschaltet wird</td></tr>
+        <tr><td>die Kantenattribution</td><td>edge attribution patching (EAP)</td><td>lineare Näherung des Patching-Effekts jeder Kante aus Differenz mal Gradient</td></tr>
+        <tr><td>der Cross-Layer-Transcoder</td><td>cross-layer transcoder (CLT)</td><td>Ersatz der MLPs durch dünn aktive Features, die in alle späteren Schichten schreiben</td></tr>
+        <tr><td>der Attributionsgraph</td><td>attribution graph</td><td>Graph aus Features und direkten Wirkungen für einen Prompt, beschnitten auf das Wichtige</td></tr>
+        <tr><td>der Fehlerknoten</td><td>error node</td><td>Rest, den das Ersatzmodell nicht erklärt; pro Schicht und Position mitgeführt</td></tr>
+        <tr><td>der Superknoten</td><td>supernode</td><td>von Hand gebündelte Features mit gleicher Rolle im Graphen</td></tr>
+        <tr><td>das Ersatzmodell</td><td>replacement model</td><td>Modell mit Transcoder-Features und eingefrorenen Aufmerksamkeitsmustern, lokal pro Prompt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 8 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-07.html">← Kapitel 7 · Kausale Mediation und Activation Patching</a>
+    <a href="kapitel-09.html">Kapitel 9 · Kausale Abstraktion und Kontrafaktische →</a>
+  </nav>
+
+  <footer>Quellen: Bau, CS 7180 Woche 8 (Folien vollständig gelesen) · Olah et al. 2020 „Zoom In“ · Elhage et al. 2021 „<span class="m">A</span> Mathematical Framework for Transformer Circuits“ · Olsson et al. 2022 · Wang et al. 2023 (IOI) · Conmy et al. 2023 (ACDC) · Syed et al. 2023 (EAP) · Hanna et al. 2024 (EAP-IG) · Lindsey et al. 2025 „On the Biology of <span class="m">a</span> Large Language Model“ · Bereska &amp; Gavves 2024 · Häon et al. 2025 · Grant et al. 2026 · Jin et al. 2026. Alle Links stehen auf der Startseite. Zoom In und die Transformer-Circuits-Artikel stehen unter CC BY 4.0; die Folien sind nur für den privaten Gebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Eine Kollegin hat in einem Bildnetz ein Neuron gefunden, das auf Kurven feuert, und schreibt „Kurvendetektor“ darüber. Nach Olah et al. 2020: Welches Argument fehlt noch, damit die Behauptung einen Schaltkreis-Beleg hat?', opts: ['Mehr Datensatzbeispiele sammeln, mindestens 10.000 statt 100, in allen Orientierungen', 'Das Neuron in einem zweiten Modell mit demselben Zufallsstart und Datensatz suchen', 'Die Gewichte zu Vorgängern und Nachfolgern lesen und den Algorithmus daran ablesen', 'Eine Feature-Visualisierung erzeugen, die das Neuron maximal aktiviert, und sie prüfen'], a: 2, why: 'Von den sieben Argumenten in Zoom In sind drei schaltkreisbasiert: Implementierung aus den Gewichten, Verwendung durch Nachfolger, handgeschriebene Nachbildung. Datensatzbeispiele und Visualisierung sind Beobachtungen am Neuron selbst. Das Denkmuster: Ein Feature versteht man über seine Verbindungen.' },
+  { q: 'Du misst in einem Zweischichtmodell die K-Komposition aller Kopfpaare. Fast alle liegen nahe null, zwei Köpfe der Schicht 2 komponieren stark mit einem Kopf der Schicht 1, der auf das vorige Token schaut. Was folgt?', opts: ['Wahrscheinlich Induction Heads; prüfe, ob der OV-Kreis eine Kopiermatrix ist', 'Die beiden Köpfe sind defekt, weil Komposition im Normalfall nahe null liegen sollte', 'Das Modell hat V-Komposition gelernt und bildet daraus virtuelle Köpfe zweiter Ordnung', 'Der Schicht-1-Kopf ist der Induction Head, die beiden Köpfe in Schicht 2 nur Helfer'], a: 0, why: 'Elhage et al. 2021: K-Komposition mit einem Previous-Token-Head ist der Bauplan des Induction Heads. Bestätigung: positive Eigenwerte im OV-Kreis (kopieren) und im komponierten QK-Kreis (gleich matchen). Der Schicht-1-Kopf liefert nur die Verschiebung.' },
+  { q: 'Im Induction-Labor schaltest du Kopf 1 ab. Kopf 2 bleibt an. Die Vorhersage wird unscharf. Ein Kollege sagt: „Kopf 2 ist also doch nicht der Induction Head.“ Was stimmt?', opts: ['Er hat recht; ein echter Induction Head arbeitet allein und braucht keinen zweiten Kopf in Schicht 1', 'Kopf 2 ist nur ein einfacher Kopierkopf; die eigentliche Induktion passiert allein in Kopf 1', 'Die Schärfe war zu niedrig eingestellt; mit höherer Schärfe funktioniert Kopf 2 auch ganz allein', 'Kopf 2 ist der Induction Head, aber seine Keys kommen aus Kopf 1; ohne ihn fehlt die Verschiebung'], a: 3, why: 'Der Induction Head ist ein Schaltkreis aus zwei Köpfen: Der Previous-Token-Head liefert den verschobenen Schlüssel. Fehlt er, hat Kopf 2 nichts zum Abgleichen. Das Denkmuster: Eine Komponente abschalten testet die Kette, nicht die Komponente.' },
+  { q: 'Beim IOI-Schaltkreis entfernst du die drei Name Mover und misst nur 30 % Verlust im Logit-Unterschied statt der erwarteten 80 %. Was ist die wahrscheinlichste Erklärung?', opts: ['Die Name Mover waren nie wichtig; Path Patching hatte sie falsch markiert', 'Backup-Köpfe springen ein, die im intakten Modell wenig beitragen', 'Die Mittelwert-Ablation ist fehlerhaft; Null-Ablation würde 80 % Verlust zeigen', 'Der Logit-Unterschied ist als Metrik für IOI grundsätzlich ungeeignet'], a: 1, why: 'Wang et al. beschreiben den Backup-Mechanismus: Köpfe wie 9.0 oder 10.10 übernehmen, wenn die Name Mover fehlen. Deshalb misst Ablation nicht die Rolle im intakten Modell. Vollständigkeit ist das Kriterium, das diesen Unterschied sichtbar macht.' },
+  { q: 'Ein Team berichtet einen Schaltkreis mit Treue 0,95. Du nimmst denselben Kopf aus Schaltkreis und Modell heraus: Das Modell verliert 10 %, der Schaltkreis 60 %. Welches Kriterium ist verletzt und was heißt das?', opts: ['Minimalität: Der Kopf ist überflüssig und gehört nicht in den Schaltkreis hinein', 'Treue: 0,95 war falsch gemessen, weil der entfernte Kopf dabei schon fehlte', 'Vollständigkeit: Das Modell hat einen Ersatzpfad, den der Schaltkreis nicht enthält', 'Keines; eine Treue von 0,95 reicht als Nachweis, der Rest ist Messrauschen'], a: 2, why: 'Vollständigkeit vergleicht F(C ohne K) mit F(M ohne K). Weichen sie stark ab, hat das Modell außerhalb des Schaltkreises etwas, das den Ausfall auffängt. Das Denkmuster: Treue allein beweist nur, dass der Schaltkreis reicht, nicht, dass er alles ist.' },
+  { q: 'ACDC liefert für deine Aufgabe einen Schaltkreis mit hoher Treue, aber die Negative Name Mover fehlen darin, obwohl das Modell sie benutzt. Woran liegt das?', opts: ['ACDC behält nur Kanten, deren Entfernen die Metrik verschlechtert; Köpfe, die sie senken, fallen heraus', 'ACDC arbeitet nur auf MLP-Kanten und kann Aufmerksamkeitsköpfe im Rechengraphen grundsätzlich nicht sehen', 'Die Schwelle war zu klein gewählt, deshalb wurden zu viele unwichtige Kanten behalten', 'Negative Köpfe existieren nur im Ersatzmodell des Transcoders, nicht im Originalmodell'], a: 0, why: 'Bau listet unter den Problemen von ACDC, dass negative Komponenten nicht identifizierbar sind. EAP-IG mit absoluten Scores findet sie. Das Denkmuster: Ein Suchkriterium „hilft der Leistung“ findet nur, was hilft.' },
+  { q: 'Du willst Schaltkreise in einem Modell mit 80 Schichten suchen. ACDC würde Wochen brauchen. Ein Kollege schlägt EAP vor. Welches Risiko gehst du damit ein?', opts: ['EAP braucht pro Kante einen eigenen Rückwärtslauf und ist deshalb in der Praxis nicht schneller als ACDC', 'EAP findet nur Kanten zwischen MLPs, keine Kanten zwischen Aufmerksamkeitsköpfen', 'EAP liefert immer denselben Schaltkreis wie ACDC, nur ohne einen Treuewert dazu', 'Die lineare Näherung kann Kanten übersehen, bei denen die Ableitung am sauberen Punkt fast null ist'], a: 3, why: 'Baus Folie 36: Bei „Rome, the capital of“ ist der Gradient am sauberen Punkt fast null, obwohl die Kante für das gestörte Beispiel zählt. EAP-IG mittelt den Gradienten entlang der Geraden und behebt das. Das Denkmuster: Eine Näherung erster Ordnung gilt nur lokal.' },
+  { q: 'Zwei Verfahren liefern Schaltkreise für IOI. Verfahren X überlappt zu 80 % mit Wangs Handschaltkreis bei Treue 0,6; Verfahren Y überlappt zu 30 % bei Treue 0,9. Welches würdest du nach Baus Folie 43 bevorzugen?', opts: ['X, weil der Handschaltkreis die Wahrheit ist und 80 % Überlappung mehr beweist als Treue', 'Y, weil Treue misst, ob der Schaltkreis das Verhalten trägt; Überlappung nur Ähnlichkeit', 'Keines, weil Treue und Überlappung sich widersprechen und das Experiment damit ungültig ist', 'X, weil Treue über 0,8 auf Überanpassung an die Metrik hindeutet und misstrauisch macht'], a: 1, why: 'Baus Beispiel: 50 % Überlappung bei Treue nahe null ist möglich, wenn genau die unkritischen Kanten geteilt werden. Treue ist der kausale Test; Überlappung nur dazu berichten.' },
+  { q: 'Im Attributionsgraphen für „the capital of the state containing Dallas is“ siehst du den Weg Dallas, Texas, say Austin und zusätzlich eine direkte Kante von Dallas zu say Austin. Was folgt für die Behauptung „das Modell rechnet in zwei Schritten“?', opts: ['Sie ist widerlegt, weil die Abkürzung zeigt, dass die Texas-Features für die Antwort nicht gebraucht werden', 'Sie ist bewiesen, weil der Graph den Zweischrittweg enthält und das Ersatzmodell exakt ist', 'Sie gilt, aber parallel zu einer Abkürzung; Hemmung von Texas muss die Antwort ändern, um das zu belegen', 'Sie lässt sich ohne Zugriff auf die Trainingsdaten des Modells nicht prüfen'], a: 2, why: 'Lindsey et al. finden beide Wege zugleich und nennen parallele Mechanismen die Regel. Der Graph beschreibt das Ersatzmodell; erst der Eingriff (Texas gegen California tauschen ergibt Sacramento) belegt, dass der Zwischenschritt benutzt wird.' },
+  { q: 'Du baust einen Attributionsgraphen für einen ungewöhnlichen Prompt mit seltenen Fachwörtern. Der Graph besteht fast nur aus Fehlerknoten. Was ist die richtige Schlussfolgerung?', opts: ['Der Transcoder hat für diese Konzepte keine Features gelernt; der Graph sagt hier nichts', 'Das Modell hat für diesen Prompt keinen Mechanismus, sondern rät zwischen den Tokens', 'Die Fehlerknoten sind der Mechanismus und müssen zu Superknoten gebündelt werden', 'Der Prompt ist zu kurz; längere Prompts erzeugen Graphen mit weniger Fehlerknoten'], a: 0, why: 'Lindsey et al. nennen das ausdrücklich als Fall, in dem die Methode versagt: Ohne gelernte Features wird der Graph von Fehlerknoten dominiert. Das Denkmuster: Ein Fehlerknoten ist ein Maß für das Nichtwissen des Werkzeugs, nicht des Modells.' },
+  { q: 'Was wäre, wenn der Transformer nur eine Schicht hätte? Was würde aus Induction Heads und dem Lernen im Kontext?', opts: ['Induction Heads entstünden trotzdem, nur langsamer im Training und mit deutlich weniger scharfen Mustern', 'Das Lernen im Kontext wäre besser, weil der einzige Kopf direkt auf die Tokens schaut', 'Der Previous-Token-Head würde die Aufgabe des Induction Heads allein übernehmen', 'Keine K-Komposition, keine Induction Heads; es blieben Skip-Trigramme, und der Phasenwechsel fiele aus'], a: 3, why: 'Elhage et al.: Komposition ist der Unterschied zwischen ein- und zweischichtigen Modellen; Olsson et al. sehen in Einschichtmodellen keinen Knick. Das Denkmuster: Ein Schaltkreis braucht die Tiefe, die seine Komposition verlangt.' },
+  { q: 'Was wäre, wenn man im IOI-Schaltkreis die Köpfe außerhalb des Schaltkreises auf null statt auf ihren Mittelwert setzte?', opts: ['Die Treue bliebe exakt gleich, weil nur die Köpfe innerhalb des Schaltkreises für die Metrik zählen', 'Das Modell geriete außerhalb seiner Verteilung; der Einbruch sagt wenig über den Schaltkreis', 'Die Treue stiege, weil störende Köpfe außerhalb vollständig verschwinden würden', 'Die Vollständigkeit wäre automatisch erfüllt, weil nichts mehr einspringen kann'], a: 1, why: 'Die Übersichtsarbeit und Nanda warnen: Verhalten durch Verlassen der Verteilung zu zerstören ist uninteressant. Mittelwert- oder Resample-Ablation hält das Modell in der Verteilung. Das Denkmuster: Die Störung muss plausibel sein, sonst misst man die Störung, nicht den Mechanismus.' },
+  { q: 'Was wäre, wenn Attributionsgraphen auch die Aufmerksamkeitsmuster erklärten, statt sie einzufrieren?', opts: ['Nichts würde sich ändern, weil Aufmerksamkeit für Schaltkreise ohnehin unwichtig ist', 'Die Graphen würden kleiner, weil alle Fehlerknoten verschwinden würden', 'Man könnte erklären, warum das Modell auf Antwort B schaut, nicht nur, dass es das tut', 'Die Transcoder würden überflüssig, weil Aufmerksamkeit die MLPs mit erklärt'], a: 2, why: 'Lindsey et al. nennen fehlende Aufmerksamkeitsschaltkreise als Hauptlücke: Das Holen von Information aus dem Kontext bleibt unerklärt. Das Denkmuster: Jedes Werkzeug friert etwas ein; was eingefroren ist, kann es nicht erklären.' },
+  { q: 'Was wäre, wenn eine Roboter-Policy einen Logit-Unterschied als Metrik hätte, so billig wie bei IOI?', opts: ['Path Patching und ACDC wären direkt anwendbar, Rollouts nur noch zur Bestätigung', 'Schaltkreise wären trotzdem unmöglich, weil Policies keine Aufmerksamkeitsköpfe haben', 'Die Policy würde unsicherer, weil die neue Metrik das Training verzerren würde', 'Die Treue jedes gefundenen Schaltkreises wäre dann automatisch 100 %'], a: 0, why: 'Die Robotik-Brücke zeigt: Das Nadelöhr ist die Metrik, nicht die Methode. Grant et al. brauchten über 420.000 Rollouts; mit einer Metrik auf dem ersten Aktionsblock schrumpft das auf Vorwärtsläufe. Das Denkmuster: Erst die Kosten einer Messung bestimmen, welche Suche möglich ist.' },
+  { q: 'Was wäre, wenn die Universalitäts-Hypothese in ihrer starken Form zuträfe, also dieselben Köpfe denselben Schaltkreis in jedem Modell bildeten?', opts: ['Schaltkreise müssten trotzdem für jedes Modell neu gesucht werden, weil Zufallsstarts sie verschieben', 'Die Treue eines Schaltkreises wäre automatisch 100 %, weil er in jedem Modell identisch wäre', 'Mechanistische Interpretierbarkeit wäre dann überflüssig, weil alles aus einem Modell folgt', 'Ein einmal gefundener Schaltkreis wäre ein Katalogeintrag, wie Olahs Periodensystem der Features'], a: 3, why: 'Olah 2020 beschreibt genau diese Welt: eine Tabelle von Features und Schaltkreisen, die man über Modelle hinweg katalogisiert. Die Übersichtsarbeit findet aber nur Belege für die schwache Form. Das Denkmuster: Die Hypothese entscheidet, ob Forschung Katalogarbeit oder Einzelfallarbeit ist.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-08.js"></script>
+</body>
+</html>

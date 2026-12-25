@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 6 · Steuern: Interventionen auf Aktivierungen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="6">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-05.html">← Kapitel 5 · Superposition und Sparse Autoencoder</a>
+    <span><span class="eyebrow">Kapitel 6 von 12</span> · <a href="kapitel-07.html">Kapitel 7 · Kausale Mediation und Activation Patching →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Repräsentationen</span>
+    <h1>Steuern: Interventionen auf Aktivierungen</h1>
+    <p class="lead">Wenn ein Konzept eine Richtung im Aktivierungsraum ist, kann man es nicht nur lesen, sondern auch schreiben: Richtung addieren, Verhalten kippt. Dieses Kapitel zeigt, woher die Richtung kommt (Mittelwertsdifferenz, Probe, Funktionsvektor), wo und wie stark man sie addiert, warum die Geometrie des Raums dabei Grenzen setzt und wie man prüft, ob der Eingriff mehr trifft, als er soll.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Ein Konzept ist ein Vektor,</b> sobald jemand Skalarprodukte damit bildet (Bau). Die Richtung eines Konzepts gewinnt man aus zwei Kontrastmengen: als <b>Mittelwertsdifferenz</b> („freundlich“ minus „kühl“) oder als <b>Gewicht einer Probe</b>. Beide zeigen nicht immer in dieselbe Richtung.</span></li>
+      <li><span class="n">2</span><span><b>Steuern heißt addieren:</b> <span class="m">h′ = h + α·v</span> an einer Schicht, an einer oder allen Positionen. ActAdd (Turner et al. 2023), CAA (Rimsky et al. 2024), ITI (Li et al. 2023) und Representation Engineering (Zou et al. 2023): vier Rezepte, eine Formel.</span></li>
+      <li><span class="n">3</span><span><b>Auch eine Aufgabe ist ein Vektor.</b> Todd et al. (2024) mitteln die Ausgabe weniger Attention-Köpfe über Beispielkontexte und erhalten einen <b>Funktionsvektor</b>, der in einen fremden Kontext verpflanzt die Aufgabe auslöst, ohne ein einziges Beispiel.</span></li>
+      <li><span class="n">4</span><span><b>Die Geometrie setzt Grenzen:</b> Norm (ein zu langer Vektor verlässt den Bereich, den das Netz kennt), Orthogonalität (Nebenwirkungen auf andere Konzepte), Lesen gegen Schreiben. In 1.000 Dimensionen ist „fast orthogonal“ der Normalfall: Skalarprodukt zufälliger Einheitsvektoren 0,025.</span></li>
+      <li><span class="n">5</span><span><b>Bewerten heißt dreimal messen:</b> Zielmaß, Nebenwirkung, Flüssigkeit, jeweils gegen zwei Baselines (Zufallsrichtung, Prompt). Das wirksame Fenster für <span class="m">α</span> ist schmal: zu wenig tut nichts, zu viel zerstört den Text. Am Roboter kostet jede Messung einen Rollout.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Drei Schritte des Steuerns: links zwei Wolken von Aktivierungen, deren Mittelwerte durch einen Pfeil verbunden sind, der Steuervektor. In der Mitte eine Kette von Schichten, in Schicht l wird der Vektor mit Stärke alpha addiert. Rechts zwei Balken: die Ausgabe vorher und nachher.">
+        <defs><marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="24" y="24" class="t-sm s-muted">1 · RICHTUNG FINDEN</text>
+        <rect x="20" y="36" width="240" height="230" rx="10" class="s-box"/>
+        <circle cx="80" cy="110" r="5" fill="var(--muted)" opacity=".5"/><circle cx="96" cy="128" r="5" fill="var(--muted)" opacity=".5"/><circle cx="70" cy="140" r="5" fill="var(--muted)" opacity=".5"/><circle cx="104" cy="104" r="5" fill="var(--muted)" opacity=".5"/><circle cx="88" cy="150" r="5" fill="var(--muted)" opacity=".5"/><circle cx="62" cy="118" r="5" fill="var(--muted)" opacity=".5"/>
+        <circle cx="190" cy="186" r="5" fill="var(--accent)"/><circle cx="206" cy="204" r="5" fill="var(--accent)"/><circle cx="178" cy="214" r="5" fill="var(--accent)"/><circle cx="214" cy="180" r="5" fill="var(--accent)"/><circle cx="196" cy="226" r="5" fill="var(--accent)"/><circle cx="170" cy="196" r="5" fill="var(--accent)"/>
+        <path d="M84 126 L190 200" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#g1a)"/>
+        <text x="60" y="88" class="t-sm s-muted">Kontext „kühl“</text>
+        <text x="248" y="250" text-anchor="end" class="t-sm">Kontext „freundlich“</text>
+        <text x="40" y="60" class="t-sm t-b">v = Mittel(freundlich) − Mittel(kühl)</text>
+
+        <text x="304" y="24" class="t-sm s-muted">2 · ADDIEREN</text>
+        <rect x="300" y="36" width="260" height="230" rx="10" class="s-box"/>
+        <rect x="320" y="120" width="56" height="44" rx="7" class="s-box"/><text x="348" y="146" text-anchor="middle" class="t-sm">Schicht</text><text x="348" y="158" text-anchor="middle" class="t-sm s-muted">ℓ − 1</text>
+        <rect x="412" y="120" width="56" height="44" rx="7" class="s-acc"/><text x="440" y="146" text-anchor="middle" class="t-sm t-b">Schicht</text><text x="440" y="158" text-anchor="middle" class="t-sm">ℓ</text>
+        <rect x="504" y="120" width="56" height="44" rx="7" class="s-box"/><text x="532" y="146" text-anchor="middle" class="t-sm">Schicht</text><text x="532" y="158" text-anchor="middle" class="t-sm s-muted">ℓ + 1</text>
+        <path d="M376 142 L410 142" class="s-line" marker-end="url(#g1)"/><path d="M468 142 L502 142" class="s-line" marker-end="url(#g1)"/>
+        <path d="M440 230 L440 168" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g1a)"/>
+        <rect x="378" y="232" width="124" height="26" rx="6" class="s-acc"/><text x="440" y="250" text-anchor="middle" class="t-sm t-b">+ α · v</text>
+        <text x="440" y="70" text-anchor="middle" class="t-sm">an der letzten oder an allen Positionen</text>
+        <text x="440" y="90" text-anchor="middle" class="t-sm s-muted">α relativ zur Norm von h wählen</text>
+
+        <text x="604" y="24" class="t-sm s-muted">3 · WIRKUNG MESSEN</text>
+        <rect x="600" y="36" width="200" height="230" rx="10" class="s-box"/>
+        <line x1="640" x2="780" y1="220" y2="220" class="axis"/>
+        <rect x="650" y="150" width="40" height="70" rx="4" class="s-box"/><text x="670" y="238" text-anchor="middle" class="t-sm s-muted">vorher</text>
+        <rect x="710" y="80" width="40" height="140" rx="4" class="s-acc"/><text x="730" y="238" text-anchor="middle" class="t-sm s-muted">nachher</text>
+        <text x="710" y="62" text-anchor="middle" class="t-sm t-b">Zielmaß</text>
+        <text x="700" y="258" text-anchor="middle" class="t-sm s-muted">dazu: Nebenwirkung, Flüssigkeit</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels: Richtung aus zwei Kontrastmengen gewinnen, mit Stärke <span class="m">α</span> in eine Schicht addieren, Wirkung gegen Baselines messen. Jede Methode in diesem Kapitel ändert nur, woher <span class="m">v</span> kommt (Mittelwert, Probe, Attention-Köpfe, SAE-Feature) und wo es landet.</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>David Bau, „Concepts as Vectors and Steering“, Northeastern CS 7180 <i>Neural Mechanics</i>, Woche 2, 1:09 h. <a href="https://www.youtube.com/watch?v=BDbYx4Cr2nM"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="BDbYx4Cr2nM"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">20 Zeitmarken, zu jeder ein, zwei Sätze, was dort erklärt wird. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=29s" data-v="BDbYx4Cr2nM" data-t="29"><span class="t">0:29</span></a><span><b>Zwei Ziele der Woche.</b> Alle sollen auf den Stand kommen, dass Konzepte Vektoren sind, und ein Gefühl für den historischen Streit dahinter bekommen, der eigentlich ein ganzes Semester füllt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=93s" data-v="BDbYx4Cr2nM" data-t="93"><span class="t">1:33</span></a><span><b>Was ist ein Konzept?</b> Isaac merkt an, dass alle drei Texte das Wort benutzen, ohne es zu definieren. Bau: teils Schlamperei, teils Scheu vor dem historischen Ballast. Christopher vermisst eine falsifizierbare Aussage bei Piantadosi.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=202s" data-v="BDbYx4Cr2nM" data-t="202"><span class="t">3:22</span></a><span><b>Konnektionismus.</b> So nannten sich die Neuronale-Netze-Leute der 80er (Rumelhart, Hinton, Smolensky): Ein Konzept ist, wie es im Netz dargestellt wird, ein Vektor; Beziehungen zwischen Konzepten sind Winkel und Abstände.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=297s" data-v="BDbYx4Cr2nM" data-t="297"><span class="t">4:57</span></a><span><b>Die Symboliker.</b> Chomsky, Minsky, Fodor: Ein Konzept ist etwas, worüber man einen Satz schreiben kann, eine Definition mit Regeln und Ausnahmen, kompositionell wie ein If-Statement. Jedes Programm, das wir von Hand schreiben, lebt in dieser Tradition.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=423s" data-v="BDbYx4Cr2nM" data-t="423"><span class="t">7:03</span></a><span><b>Die Verkörperten.</b> Seit den 90ern: Konzepte sind Nebenprodukte des Lebens in der Welt, des Anfassens und Sehens. Aus diesem Streit kommt heute die Investition in multimodale Modelle.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=780s" data-v="BDbYx4Cr2nM" data-t="780"><span class="t">13:00</span></a><span><b>Bindung: „John loves Mary“.</b> Fodors Einwand von 1988: Wenn John, loves und Mary Vektoren sind, ist ihre Summe dieselbe wie bei „Mary loves John“. Wie Vektoren Komposition und Bindung schaffen, ist bis heute offen; LLMs können es, aber wir wissen nicht, wie.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=987s" data-v="BDbYx4Cr2nM" data-t="987"><span class="t">16:27</span></a><span><b>Blind geboren.</b> Verstünde man die Welt, wenn man nur Sprache hätte? Die platonische Repräsentationshypothese (Huh et al.) sagt: Reine Bild- und reine Sprachmodelle bilden dieselben Kernel aus Skalarprodukten. Vielleicht braucht es keine Verankerung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=1346s" data-v="BDbYx4Cr2nM" data-t="1346"><span class="t">22:26</span></a><span><b>Drei Perspektiven auf ein Konzept.</b> Der Neuronenzustand (ein Vektor), der gedachte Begriff („das Essen, das Alice mag“) und die Rechenrolle nach Marr: eine Funktion von Essen auf Wahrscheinlichkeit. Erst die dritte macht das Konzept mathematisch prüfbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=1704s" data-v="BDbYx4Cr2nM" data-t="1704"><span class="t">28:24</span></a><span><b>„Wie zwängt man das da hinein?“</b> Ein Begriff wie Verantwortung ist als mathematisches Objekt unendlichdimensional, das Netz endlich. Es muss runden oder zerlegen. Diese Lücke bleibt uns erhalten, egal wie groß die Modelle werden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=1913s" data-v="BDbYx4Cr2nM" data-t="1913"><span class="t">31:53</span></a><span><b>Kurz- und Langzeitgedächtnis.</b> Der Kurs spielt fast nur mit Aktivierungen, dem Kurzzeitgedächtnis. Der Rest der ML-Welt lädt Wissen in Parameter. Interessant wird es, wo eines das andere simuliert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=2100s" data-v="BDbYx4Cr2nM" data-t="2100"><span class="t">35:00</span></a><span><b>Quiz: fünf Neuronen, wie viele Tiere?</b> Lokalistisch (Großmutter-Neuron): fünf, aber in jeder Kombination. Kombinatorisch (Bitmuster): 32, aber nur eines zugleich; zwei addiert ergeben ein halluziniertes drittes Tier.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=2462s" data-v="BDbYx4Cr2nM" data-t="2462"><span class="t">41:02</span></a><span><b>Geometrisch: Vektoren.</b> Linear unabhängig passen nur fünf Richtungen. Lässt man „meistens fast orthogonal“ zu, passen zwanzig. Das ist der ganze Trick hinter Superposition und der Grund, warum Vektoren mehr können als Neuronen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=2621s" data-v="BDbYx4Cr2nM" data-t="2621"><span class="t">43:41</span></a><span><b>Elhages Zoo-Experiment.</b> 20 Tiere mit zufälliger Größe, fünf Neuronen, Wichtigkeit 0,7 hoch <span class="m">i</span>, Abwesenheit mit Wahrscheinlichkeit S. Schreiben durch Addition, Lesen durch Skalarprodukt, Optimierer sucht das Wörterbuch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=2863s" data-v="BDbYx4Cr2nM" data-t="2863"><span class="t">47:43</span></a><span><b>Ergebnis: Dichte heißt PCA.</b> Sind alle Tiere immer da, bekommen die fünf wichtigsten je eine Achse, der Rest nichts. Mit Nichtlinearität und Seltenheit wächst das Codebuch auf sieben, dann auf alle, überlappend und mehrdeutig, aber mit kleinstem Fehler.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=3162s" data-v="BDbYx4Cr2nM" data-t="3162"><span class="t">52:42</span></a><span><b>Ist Superposition stabil?</b> Courtney und Yuqi fragen, ob Modelle dieselben Features zusammenpacken. Bau: offen. SAEs teilen den Raum bei jedem Training anders auf; die Unabhängigkeitsannahme der Spielzeugmodelle passt nicht zu echten, korrelierten Daten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=3364s" data-v="BDbYx4Cr2nM" data-t="3364"><span class="t">56:04</span></a><span><b>Was heißt das für Sicherheit?</b> Ein System, das mehr Dimensionen nutzt, als es hat, erzeugt Aliasing; Beweise im symbolischen Sinn hält Bau für unrealistisch. Sein Weg: messen, verstehen, welche Kompromisse das Netz macht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=3591s" data-v="BDbYx4Cr2nM" data-t="3591"><span class="t">59:51</span></a><span><b>Die Welt ist dünn besetzt, nicht das Netz.</b> Superposition entsteht, weil der Löwe zu 97 % nicht im Raum ist, nicht weil das Netz spärlich wäre. Ein ganzes Neuron für ein seltenes Tier wäre Verschwendung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=3642s" data-v="BDbYx4Cr2nM" data-t="3642"><span class="t">60:42</span></a><span><b>Drei Sichten auf das Skalarprodukt.</b> Übereinstimmung (zwei Lochkarten gegen das Licht), Winkel und Zerlegung in Komponenten (Fourier). Eine Zahlenfolge wird zum Vektor, sobald jemand Skalarprodukte damit bildet.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=3768s" data-v="BDbYx4Cr2nM" data-t="3768"><span class="t">62:48</span></a><span><b>Die Seltsamkeit hoher Dimensionen.</b> Zwei zufällige Einheitsvektoren: Skalarprodukt 0,46 in 3-D, 0,025 in 1.000-D. Fast orthogonal ist dort der Normalfall; ein Skalarprodukt von 0,1 ist schon auffällig hoch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=BDbYx4Cr2nM&t=4081s" data-v="BDbYx4Cr2nM" data-t="4081"><span class="t">68:01</span></a><span><b>Kugel, Würfel, Gauß.</b> Eine um 1 % geschrumpfte Kugel hat in 1.000-D 0,04 % des Volumens; der Würfel ist „nur Ecken“; ein Gauß-Vektor hat Länge 31,6 mit 3 % Streuung. Die Zeit ist um, das Steering-Notebook wird Hausaufgabe.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Die Vorlesung endet, bevor das Steering-Notebook (Aruna) drankommt; der Steering-Teil dieses Kapitels stützt sich deshalb auf die Folien von CS 221M, die Übersichtsarbeit und die Primärquellen. Zwischen Minute 24 und 31 beantwortet Bau Fragen zu abstrakten Konzepten.</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Zwei Folien aus Stanford CS 221M, Vorlesung 6 „Interventions for steering activations“ (Icard und Geiger; 36 Folien, die Datei liegt lokal unter quellen/cs221m/06_slides.pdf), und zwei aus Baus zweiter Woche „Concepts as Vectors and Steering“.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-06/folie-003.webp" alt="Folie: Today: editing activations. Ein Netz über den Wörtern the Eiffel Tower is in; ein Schraubenschlüssel greift in eine Aktivierung, die Ausgabe wechselt von Paris zu Seattle. Lupe: in der Aktivierung wird die Zahl 59 durch 42 ersetzt." loading="lazy"><figcaption><b>Folie 3</b>: Die Geste des Kapitels. Letzte Woche wurde gelesen (Probe), heute wird geschrieben: eine Zahl im Aktivierungsvektor ändern und sehen, dass aus „Paris“ „Seattle“ wird. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 6.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-06/folie-009.webp" alt="Folie: iterative nullspace projection (INLP). Ziel: alle Probes täuschen. Schritte: Probe trainieren, die he gegen she vorhersagt; Aktivierung in den Nullraum der Probe projizieren; mit neuer Probe wiederholen. Rechts eine PCA-Skizze mit zwei Punktwolken und der Projektionsrichtung." loading="lazy"><figcaption><b>Folie 9</b>: Konzept löschen statt verstärken. INLP projiziert die Aktivierung so, dass die Probe für „he/she“ nichts mehr sieht, und wiederholt das, bis keine neue Probe mehr greift. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 6.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w2/folie-012.webp" alt="Folie: The weirdness of high dimensions. Tabelle mit Spalten Three Dimensions und 1000 Dimensions: Skalarprodukt zweier zufälliger Einheitsvektoren, Volumen der 99-Prozent-Kugel, Anteil des Würfels in der Kugel, mittlere Länge und Streuung eines Normalvektors. Darunter zwei Dichtekurven." loading="lazy"><figcaption><b>Folie 12</b>: Warum lineares Steuern in 1.000 Dimensionen überhaupt geht: Zufällige Richtungen sind fast orthogonal (0,025), und ein Gauß-Vektor hat fast immer dieselbe Länge (31,6, Streuung 3 %). Die Werte der Balken stehen im Transkript. <span class="src">Quelle: Bau, CS 7180 Woche 2.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w2/folie-015.webp" alt="Folie: ITI Steering Towards Truthful Answers. Links eine Heatmap der Probe-Genauigkeit für alle Köpfe und Schichten von LLaMA-7B, rechts die Dichte wahrer und falscher Antworten, projiziert auf die zwei Wahrheitsrichtungen eines Kopfes in Schicht 14." loading="lazy"><figcaption><b>Folie 15</b>: Inference-Time Intervention (Li et al. 2023): Erst zeigt die Probe, welche Köpfe „wahr/falsch“ trennen (bis 85 % Genauigkeit), dann wird genau dort in Richtung „wahr“ geschoben. Lesen und Schreiben am selben Ort. <span class="src">Quelle: Bau, CS 7180 Woche 2.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Konzepte als Vektoren: woher die Richtung kommt<span class="oneline">Baus drei Perspektiven, das Skalarprodukt als Test, und zwei Wege zu einer Konzeptrichtung: Mittelwertsdifferenz und Probe.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bau beginnt mit einer Frage, die alle Texte der Woche umgehen: Was ist ein Konzept? Seine Antwort hat drei Perspektiven, und nur eine davon kann man messen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Neuronenzustand <span class="en">(neural state)</span></h4><p>Ein Vektor: eine Zahl auf jedem Neuron, oder ein Teil davon. Das ist, was wir im Netz vorfinden.</p></div>
+          <div class="tile"><h4>Gedachter Begriff <span class="en">(referenced thought)</span></h4><p>„Das Essen, das Alice mag.“ Informell, unscharf, kaum zu messen; so reden Menschen über Konzepte.</p></div>
+          <div class="tile"><h4>Rechenrolle <span class="en">(computational role)</span></h4><p>Nach Marr: eine Funktion, hier von jedem Essen auf die Wahrscheinlichkeit, dass Alice es mag. Erst als mathematisches Objekt lässt sich fragen, ob es in den Vektorraum passt.</p></div>
+        </div>
+        <p>Woran erkennt man, dass eine Zahlenfolge ein Vektor ist und nicht nur eine Nachricht in ASCII? <b>Sobald jemand Skalarprodukte damit bildet.</b> Das Skalarprodukt hat drei Sichten, die alle zugleich gelten: Übereinstimmung (zwei Lochkarten gegen das Licht), Winkel und Zerlegung in Komponenten.</p>
+        <p>Für das Steuern braucht man eine <b>Richtung für ein Konzept</b>. Zwei Rezepte beherrschen die Literatur, beide brauchen zwei Kontrastmengen von Eingaben (freundlich gegen kühl, wahr gegen falsch, Deutsch gegen Englisch):</p>
+        <span class="eq">v<sub>diff</sub> = Mittel<sub>x ∈ A</sub> h(x) − Mittel<sub>x ∈ B</sub> h(x)</span>
+        <span class="eq">v<sub>probe</sub> = w, wobei P(A | h) = σ(w · h + b) die beste lineare Trennung ist</span>
+        <p>CS 221M nennt das erste <b>Difference-in-Means-Steering</b>, „einfach, aber wirksam“. Das zweite ist das Probe aus Kapitel 4. Die Pointe des Kapitels: Die beiden Richtungen sind nur gleich, wenn das Konzept orthogonal zu allem anderen liegt, was in den Aktivierungen variiert.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="Zwei Punktwolken, Deutsch und Englisch, in einem zweidimensionalen Aktivierungsraum, in dem die zweite Richtung Ton im Winkel von 60 Grad liegt. Die Mittelwertsdifferenz zeigt entlang der Schreibrichtung Deutsch; die Probe-Richtung steht senkrecht auf der Ton-Richtung und weicht davon ab.">
+            <defs><marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="f1r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker><marker id="f1m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">ZWEI KONZEPTE, NICHT ORTHOGONAL (60°)</text>
+            <line x1="40" y1="200" x2="400" y2="200" class="axis"/><line x1="220" y1="40" x2="220" y2="270" class="axis"/>
+            <path d="M220 200 L340 200" class="s-line" stroke-dasharray="5 3" marker-end="url(#f1m)"/><text x="344" y="204" class="t-sm">u₁ „Deutsch“</text>
+            <path d="M220 200 L280 96" class="s-line" stroke-dasharray="5 3" marker-end="url(#f1m)"/><text x="286" y="92" class="t-sm">u₂ „freundlich“</text>
+            <circle cx="296" cy="170" r="5" fill="var(--accent)"/><circle cx="318" cy="150" r="5" fill="var(--accent)"/><circle cx="306" cy="208" r="5" fill="var(--accent)"/><circle cx="330" cy="186" r="5" fill="var(--accent)"/><circle cx="286" cy="138" r="5" fill="var(--accent)"/>
+            <circle cx="140" cy="230" r="5" fill="var(--muted)" opacity=".6"/><circle cx="160" cy="210" r="5" fill="var(--muted)" opacity=".6"/><circle cx="128" cy="190" r="5" fill="var(--muted)" opacity=".6"/><circle cx="170" cy="250" r="5" fill="var(--muted)" opacity=".6"/><circle cx="150" cy="170" r="5" fill="var(--muted)" opacity=".6"/>
+            <text x="305" y="232" text-anchor="middle" class="t-sm">Deutsch</text><text x="150" y="272" text-anchor="middle" class="t-sm s-muted">Englisch</text>
+            <path d="M150 210 L306 170" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#f1)"/>
+            <text x="200" y="176" class="t-sm t-b" fill="var(--accent)">v_diff</text>
+            <path d="M220 200 L330 262" stroke="var(--robot)" stroke-width="2.5" fill="none" marker-end="url(#f1r)"/>
+            <text x="300" y="268" class="t-sm t-b" fill="var(--robot)">v_probe</text>
+            <rect x="430" y="40" width="310" height="230" rx="10" class="s-box"/>
+            <text x="450" y="66" class="t-sm t-b">Lesen gegen Schreiben</text>
+            <text x="450" y="92" class="t-sm">Das Netz schreibt „Deutsch“ entlang u₁.</text>
+            <text x="450" y="112" class="t-sm">Die beste Probe liest „Deutsch“ mit w₁,</text>
+            <text x="450" y="132" class="t-sm">und w₁ steht senkrecht auf u₂, damit</text>
+            <text x="450" y="152" class="t-sm">der Ton das Lesen nicht stört.</text>
+            <text x="450" y="182" class="t-sm">Mittelwertsdifferenz folgt u₁: schreiben.</text>
+            <text x="450" y="202" class="t-sm">Probe-Gewicht folgt w₁: lesen.</text>
+            <text x="450" y="232" class="t-sm s-muted">Steuern entlang w₁ bewegt auch den Ton,</text>
+            <text x="450" y="252" class="t-sm s-muted">weil w₁ einen Anteil entlang u₂ hat.</text>
+          </svg>
+          </div>
+          <figcaption>Konzept als Vektor: Dieselben zwei Wolken liefern zwei Richtungen. Die Mittelwertsdifferenz zeigt, wohin das Netz das Konzept <b>schreibt</b>; das Probe-Gewicht zeigt, womit das Netz es am besten <b>liest</b>. Bei orthogonalen Konzepten fallen beide zusammen; sonst nicht. Eigene Darstellung des Arguments, das RoboIRS (Lei et al. 2026) so formuliert: Eine trennende Richtung muss keine kausale sein.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Die Seltsamkeit hoher Dimensionen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Alles, was man in der Schule über Vektoren gelernt hat, gilt in 1.000 Dimensionen nur noch formal. Baus Tabelle (Folie 12, Zahlen aus dem Transkript):</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Größe</th><th>3 Dimensionen</th><th>1.000 Dimensionen</th></tr></thead>
+              <tbody>
+                <tr><td>Skalarprodukt zweier zufälliger Einheitsvektoren</td><td class="num">0,46</td><td class="num">0,025</td></tr>
+                <tr><td>Volumen der Kugel mit 99 % Radius</td><td class="num">97 %</td><td class="num">0,004 %</td></tr>
+                <tr><td>Anteil des Einheitswürfels in der Einheitskugel</td><td class="num">52 %</td><td class="num">10<sup>−2700</sup></td></tr>
+                <tr><td>Länge eines Normalvektors, Mittel</td><td class="num">1,7</td><td class="num">31,6</td></tr>
+                <tr><td>Länge eines Normalvektors, Streuung</td><td class="num">40 %</td><td class="num">3 %</td></tr>
+              </tbody>
+            </table></div>
+            <p>Drei Folgen für das Steuern, als eigene Einordnung:</p>
+            <ul>
+              <li><b>Fast orthogonal ist gratis.</b> Zwanzig Richtungen in fünf Dimensionen stören einander; zehntausend Richtungen in tausend Dimensionen kaum. Deshalb kann eine addierte Richtung ein Konzept treffen und die meisten anderen in Ruhe lassen.</li>
+              <li><b>Ein Skalarprodukt von 0,1 ist viel.</b> In 1.000-D liegt es viermal über dem Zufallswert. Eine Probe-Genauigkeit oder eine Kosinus-Ähnlichkeit muss gegen diesen Zufallswert gelesen werden, nicht gegen 0.</li>
+              <li><b>Aktivierungen leben auf einer Schale.</b> Ein Gauß-Vektor hat fast immer dieselbe Länge. Wer eine Richtung addiert, verlässt die Schale; die Norm des Eingriffs entscheidet, ob das Netz die Aktivierung noch „kennt“.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Warum Bindung und Komposition mit Vektoren schwer sind</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Fodor und Pylyshyn (1988) stellten die Frage, die Bau als „Mic drop“ der Symboliker bezeichnet: Wenn John, loves und Mary Vektoren sind, dann ist ihre Summe dieselbe wie die von „Mary loves John“. Addition ist kommutativ, Liebe nicht.</p>
+            <ul>
+              <li><b>Smolenskys Antwort (1990):</b> Tensorprodukt-Bindung. „Pferd mit Hut“ wird zum äußeren Produkt der Vektoren. Das löst die Reihenfolge, lässt aber die Dimension explodieren.</li>
+              <li><b>Vektorsymbolische Architekturen</b> drücken das Produkt wieder auf die alte Dimension, mit Rauschen.</li>
+              <li><b>LLMs binden offenbar,</b> aber ob sie eines dieser Rezepte benutzen, ist unbekannt. Bau verweist auf die Bindungsforschung in seinem Labor (Nikhil, Niko), die Strukturen über viele Token hinweg findet.</li>
+            </ul>
+            <p>Für dieses Kapitel heißt das: Steering-Vektoren addieren. Alles, was Bindung braucht (wer liebt wen), liegt außerhalb dessen, was eine einzelne addierte Richtung ausdrücken kann.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Steering-Vektoren: Addition mit Stärke α<span class="oneline">Die Formel, die vier Rezepte (ActAdd, CAA, ITI, RepE), und wo im Netz man addiert: Schicht, Position, Norm.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>CS 221M sortiert Interventionen nach ihrem Zweck: Information <b>entfernen</b> (INLP), Ursachen <b>identifizieren</b> (Interchange Interventions, Kapitel 7 und 9) und Verhalten <b>kontrollieren</b>. Das dritte heißt Steering: „What if we just cared about controlling model behavior?“ Die Formel ist in allen Varianten dieselbe:</p>
+        <span class="eq">h′<sub>ℓ,t</sub> = h<sub>ℓ,t</sub> + α · v</span>
+        <p>Dabei ist <span class="m">h<sub>ℓ,t</sub></span> der Residualstrom in Schicht ℓ an Position <span class="m">t</span>, <span class="m">v</span> die Konzeptrichtung und <span class="m">α</span> die Stärke. Die Rezepte unterscheiden sich darin, woher <span class="m">v</span> kommt und an welchen (ℓ, <span class="m">t</span>) addiert wird.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Rezept</th><th>Woher <span class="m">v</span></th><th>Wo addiert</th><th>Beleg</th></tr></thead>
+          <tbody>
+            <tr><td><b>ActAdd</b> (Turner et al. 2023)</td><td>Differenz der Aktivierungen zweier Prompts („Love“ minus „Hate“), ein Paar</td><td>eine mittlere Schicht von GPT-2-XL, an den vorderen Positionen</td><td>Text dreht ins Positive, ohne Optimierung</td></tr>
+            <tr><td><b>CAA</b> (Rimsky et al. 2024)</td><td>Mittelwertsdifferenz über viele Kontrastpaare (A/B-Antworten)</td><td>eine Schicht, an allen Positionen nach dem Prompt</td><td>Schmeichelei, Ablehnung, Halluzination in Llama 2 regelbar</td></tr>
+            <tr><td><b>ITI</b> (Li et al. 2023)</td><td>Probe auf Attention-Köpfen trennt wahr/falsch; Richtung = Probe oder Mittelwertsdifferenz</td><td>nur die Köpfe mit höchster Probe-Genauigkeit, beim Erzeugen</td><td>TruthfulQA-Wahrheit in LLaMA steigt, siehe Folie 15</td></tr>
+            <tr><td><b>RepE</b> (Zou et al. 2023)</td><td>„Lesevektoren“ per PCA über Differenzen von Stimulus-Paaren</td><td>addieren, oder Komponenten entlang <span class="m">v</span> projizieren</td><td>Ehrlichkeit, Macht, Emotion lesen und schieben</td></tr>
+          </tbody>
+        </table></div>
+        <p class="en">Zusammenstellung aus der Übersichtsarbeit (Bereska &amp; Gavves 2024, Abschnitt 3.2 und 5.3), den Folien von CS 221M und Baus Folie 15; die Spalten „wo addiert“ nach den Originalarbeiten, in eigener Kürzung.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Ein Transformer als Raster: fünf Token-Positionen nebeneinander, vier Schichten übereinander. In Schicht 2 wird an allen Positionen ab dem Prompt-Ende der Vektor alpha mal v addiert; eine zweite Variante addiert nur an der letzten Position. Rechts eine Skala, die die Länge des Vektors mit der Länge der Aktivierung vergleicht.">
+            <defs><marker id="f2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">WO ADDIEREN: SCHICHT UND POSITION</text>
+            <text x="20" y="62" class="t-sm s-muted">Schicht 4</text><text x="20" y="112" class="t-sm s-muted">Schicht 3</text><text x="20" y="162" class="t-sm">Schicht 2</text><text x="20" y="212" class="t-sm s-muted">Schicht 1</text>
+            <g>
+              <rect x="100" y="44" width="60" height="30" rx="6" class="s-box"/><rect x="180" y="44" width="60" height="30" rx="6" class="s-box"/><rect x="260" y="44" width="60" height="30" rx="6" class="s-box"/><rect x="340" y="44" width="60" height="30" rx="6" class="s-box"/><rect x="420" y="44" width="60" height="30" rx="6" class="s-box"/>
+              <rect x="100" y="94" width="60" height="30" rx="6" class="s-box"/><rect x="180" y="94" width="60" height="30" rx="6" class="s-box"/><rect x="260" y="94" width="60" height="30" rx="6" class="s-box"/><rect x="340" y="94" width="60" height="30" rx="6" class="s-box"/><rect x="420" y="94" width="60" height="30" rx="6" class="s-box"/>
+              <rect x="100" y="144" width="60" height="30" rx="6" class="s-box"/><rect x="180" y="144" width="60" height="30" rx="6" class="s-box"/><rect x="260" y="144" width="60" height="30" rx="6" class="s-acc"/><rect x="340" y="144" width="60" height="30" rx="6" class="s-acc"/><rect x="420" y="144" width="60" height="30" rx="6" class="s-acc"/>
+              <rect x="100" y="194" width="60" height="30" rx="6" class="s-box"/><rect x="180" y="194" width="60" height="30" rx="6" class="s-box"/><rect x="260" y="194" width="60" height="30" rx="6" class="s-box"/><rect x="340" y="194" width="60" height="30" rx="6" class="s-box"/><rect x="420" y="194" width="60" height="30" rx="6" class="s-box"/>
+            </g>
+            <text x="290" y="164" text-anchor="middle" class="t-sm t-b">+αv</text><text x="370" y="164" text-anchor="middle" class="t-sm t-b">+αv</text><text x="450" y="164" text-anchor="middle" class="t-sm t-b">+αv</text>
+            <text x="130" y="248" text-anchor="middle" class="t-sm s-muted">Prompt</text><text x="210" y="248" text-anchor="middle" class="t-sm s-muted">Prompt</text><text x="290" y="248" text-anchor="middle" class="t-sm">Frage</text><text x="370" y="248" text-anchor="middle" class="t-sm">Antwort</text><text x="450" y="248" text-anchor="middle" class="t-sm">Antwort</text>
+            <text x="290" y="282" text-anchor="middle" class="t-sm s-muted">CAA: eine Schicht, alle Positionen ab der Frage · ITI: nur ausgewählte Köpfe</text>
+            <rect x="530" y="44" width="210" height="230" rx="10" class="s-box"/>
+            <text x="550" y="70" class="t-sm t-b">Wie stark?</text>
+            <line x1="560" y1="200" x2="560" y2="90" stroke="var(--muted)" stroke-width="3"/><text x="560" y="218" text-anchor="middle" class="t-sm s-muted">‖h‖</text>
+            <line x1="610" y1="200" x2="610" y2="170" stroke="var(--accent)" stroke-width="3" marker-end="url(#f2)"/><text x="610" y="218" text-anchor="middle" class="t-sm">α klein</text>
+            <line x1="660" y1="200" x2="660" y2="130" stroke="var(--accent)" stroke-width="3" marker-end="url(#f2)"/><text x="660" y="218" text-anchor="middle" class="t-sm">passt</text>
+            <line x1="710" y1="200" x2="710" y2="56" stroke="var(--fail)" stroke-width="3" marker-end="url(#f2)"/><text x="710" y="218" text-anchor="middle" class="t-sm">zu groß</text>
+            <text x="635" y="244" text-anchor="middle" class="t-sm s-muted">RoboIRS skaliert α mit ‖h‖ / ‖v‖,</text>
+            <text x="635" y="262" text-anchor="middle" class="t-sm s-muted">weil ‖h‖ je Schicht anders ist</text>
+          </svg>
+          </div>
+          <figcaption>Addition: Die Wahl der Schicht (meist Mitte des Netzes), der Positionen (nur die Antwort, alle Token, oder nur bestimmte Köpfe) und der Stärke relativ zur Norm der Aktivierung. RoboIRS (Lei et al. 2026) schreibt die Stärke als Anteil der Residualnorm, in den Experimenten 3 bis 20 %.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Steuern am Spielzeug, zwei Konzepte in 2-D</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Spielzeug-Aktivierungsraum mit zwei Dimensionen und zwei Konzepten: <b>Sprache</b> (Deutsch gegen Englisch) und <b>Ton</b> (freundlich gegen kühl). Das Netz schreibt sie entlang <span class="m">u₁</span> und <span class="m">u₂</span>; der Winkel zwischen beiden ist einstellbar.</p>
+            <p>Die „nächste Schicht“ liest jedes Konzept mit der dualen Richtung und gibt eine Wahrscheinlichkeit aus. Du addierst <span class="m">α · d(θ)</span> zu allen Aktivierungen.</p>
+            <div class="lab" id="steer">
+              <div class="controls">
+                <label for="st-alpha">Stärke <span class="m">α</span> = <output id="st-alpha-out">1,0</output><input id="st-alpha" type="range" min="0" max="3" step="0.1" value="1"></label>
+                <label for="st-theta">Winkel der Steuerrichtung <span class="m">θ</span> = <output id="st-theta-out">40°</output><input id="st-theta" type="range" min="-90" max="180" step="1" value="40"></label>
+                <label for="st-phi">Winkel zwischen den Konzepten = <output id="st-phi-out">90°</output><input id="st-phi" type="range" min="30" max="90" step="1" value="90"></label>
+              </div>
+              <div class="controls">
+                <button type="button" id="st-diff">Richtung = Mittelwertsdifferenz</button>
+                <button type="button" id="st-probe">Richtung = Probe-Gewicht</button>
+              </div>
+              <div class="fig"><svg id="st-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links der zweidimensionale Aktivierungsraum mit Schreib- und Leserichtungen, den Aktivierungen vor und nach dem Eingriff und dem Steuervektor. Rechts Balken: Wahrscheinlichkeit für Deutsch und für freundlich, vorher und nachher."></svg></div>
+              <div class="readout"><div><b id="st-ziel">–</b><span>Zielwirkung: <span class="m">P</span>(Deutsch), Änderung in Prozentpunkten</span></div><div><b id="st-neben">–</b><span>Nebenwirkung: <span class="m">P</span>(freundlich)</span></div><div><b id="st-norm">–</b><span>Normverhältnis ‖<span class="m">α·d</span>‖ / ‖<span class="m">h</span>‖</span></div></div>
+              <p id="st-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: 32 Aktivierungen aus vier Gruppen (Deutsch/Englisch × freundlich/kühl) mit Rauschen; Lesen mit <span class="m">σ(2,2 · w · h)</span>. Probiere: Konzeptwinkel auf 60° stellen, dann „Probe-Gewicht“ gegen „Mittelwertsdifferenz“ vergleichen. Bei 90° sind beide gleich; darunter steuert das Probe-Gewicht den Ton mit.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wo und wie stark: die Praxis</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Schicht.</b> Zu früh, und spätere Schichten überschreiben den Vektor; zu spät, und niemand verarbeitet ihn mehr. Die Mitte gewinnt fast immer; Rimsky et al. und Todd et al. suchen die Schicht per Sweep.</li>
+              <li><b>Position.</b> An allen Positionen addieren wirkt stark, aber „blasts the vector at every token position“ und richtet Schaden an (CS 2881, Vortrag zu Bewertungsbewusstsein). Nur an der Antwort addieren ist sanfter, verfehlt aber Information, die früher im Kontext liegt.</li>
+              <li><b>Stärke.</b> Die Norm des Residualstroms wächst über die Schichten. RoboIRS normiert deshalb: <span class="m">α</span> ist ein Anteil von ‖<span class="m">h</span>‖. Dieselbe Idee steckt in jedem „Koeffizienten“ der Sprachmodell-Arbeiten, nur selten so ausgeschrieben.</li>
+              <li><b>Vorzeichen.</b> RoboIRS wählt das Vorzeichen empirisch, weil die Richtung einen latenten Faktor kodiert, der in einer Aufgabe zu schwach und in einer anderen zu stark sein kann. Erst wenn ein Vorzeichen die Erfolgsrate monoton senkt, wird das andere probiert.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: Skalierung mit der Residualnorm</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>RoboIRS (Lei et al. 2026, Gleichung 5) schreibt den Eingriff an einem Aktionstoken so:</p>
+                <span class="eq">r<sub>steered</sub> = r + s · α · (‖r‖ / ‖v‖) · v, s ∈ {−1, +1}</span>
+                <p>Der Vektor wird also auf Einheitslänge gebracht und dann auf einen festen Bruchteil der Aktivierungslänge gestreckt. Zahlenbeispiel aus dem Papier:</p>
+                <ul>
+                  <li>Residualnorm in der gewählten Schicht etwa 40, Stärke <span class="m">α = 0,10</span>: Der Eingriff hat Länge 4, egal wie lang <span class="m">v</span> war.</li>
+                  <li>Gesucht wird <span class="m m-wrap">α ∈ {0,03; 0,05; 0,10; 0,15; 0,20}</span> mit 20 Rollouts je Wert; der beste Wert wird dann mit 150 Rollouts bestätigt.</li>
+                  <li>Typische Kurven (Abbildung 3 dort): monoton steigend, monoton fallend, oder Anstieg bei mittlerer Stärke und Einbruch darüber.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Funktionsvektoren: eine Aufgabe als Vektor<span class="oneline">Todd et al. 2024: Aus den Köpfen, die beim In-Context-Lernen zählen, wird ein Vektor, der die Aufgabe in fremde Kontexte trägt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 1 hat das Rezept angekündigt: Aktivierungen aus einer Antonym-Aufgabe in einen fremden Satz verpflanzen, und das Modell macht Antonyme. Todd, Li, Sharma, Mueller, Wallace und Bau (ICLR 2024) haben daraus eine Methode mit drei Schritten gemacht.</p>
+        <ol>
+          <li><b>Kontext bauen.</b> Zehn Beispielpaare einer Aufgabe („old : young, vast : tiny, …“), dann eine neue Anfrage. Das Modell löst sie per In-Context-Lernen.</li>
+          <li><b>Köpfe finden.</b> Für jeden Attention-Kopf: Was passiert, wenn man seine mittlere Ausgabe aus sauberen Kontexten in einen Kontext mit vertauschten Labels verpflanzt? Die Köpfe mit dem größten <b>kausalen indirekten Effekt</b> (etwa zehn, verteilt über mittlere Schichten) zählen.</li>
+          <li><b>Mitteln und addieren.</b> Der Funktionsvektor ist die Summe der mittleren Ausgaben dieser Köpfe. Addiert an der letzten Position eines Prompts <b>ohne Beispiele</b>, in einer frühen bis mittleren Schicht, löst er die Aufgabe aus.</li>
+        </ol>
+        <span class="eq">v<sub>task</sub> = Σ<sub>(ℓ,k) ∈ Köpfe</sub> Mittel<sub>Kontexte</sub> a<sub>ℓ,k</sub>(Kontext)</span>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Rezept für einen Funktionsvektor in drei Spalten: links ein Prompt mit Beispielpaaren und eine Schichtenspalte, in der zwei Köpfe markiert sind; in der Mitte das Mitteln der Kopf-Ausgaben zu einem Vektor; rechts ein fremder Prompt ohne Beispiele, in den der Vektor in Schicht l addiert wird, mit der Antwort tiny.">
+            <defs><marker id="f4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker><marker id="f4m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-sm s-muted">1 · KÖPFE FINDEN</text>
+            <rect x="20" y="36" width="220" height="60" rx="8" class="s-box"/>
+            <text x="30" y="58" class="t-sm">old : young, vast : tiny,</text><text x="30" y="76" class="t-sm">hot : cold, … big :</text>
+            <g>
+              <rect x="40" y="110" width="180" height="26" rx="5" class="s-box"/><text x="130" y="127" text-anchor="middle" class="t-sm s-muted">Schicht 1</text>
+              <rect x="40" y="142" width="180" height="26" rx="5" class="s-box"/><rect x="100" y="146" width="18" height="18" rx="3" class="s-rob"/><text x="200" y="159" text-anchor="end" class="t-sm s-muted">Schicht 9</text>
+              <rect x="40" y="174" width="180" height="26" rx="5" class="s-box"/><rect x="150" y="178" width="18" height="18" rx="3" class="s-rob"/><text x="60" y="191" class="t-sm s-muted">Schicht 12</text>
+              <rect x="40" y="206" width="180" height="26" rx="5" class="s-box"/><text x="130" y="223" text-anchor="middle" class="t-sm s-muted">Schicht 28</text>
+            </g>
+            <text x="130" y="258" text-anchor="middle" class="t-sm s-muted">Köpfe mit größtem indirektem Effekt</text>
+            <text x="130" y="276" text-anchor="middle" class="t-sm s-muted">(Patching, Kapitel 7)</text>
+
+            <text x="284" y="24" class="t-sm s-muted">2 · MITTELN</text>
+            <path d="M118 155 L300 150" class="s-line" marker-end="url(#f4m)"/><path d="M168 187 L300 170" class="s-line" marker-end="url(#f4m)"/>
+            <rect x="300" y="120" width="160" height="80" rx="10" class="s-rob"/>
+            <text x="380" y="150" text-anchor="middle" class="t-sm t-b">Funktionsvektor</text>
+            <text x="380" y="170" text-anchor="middle" class="t-sm">Summe der Kopf-Mittel</text>
+            <text x="380" y="188" text-anchor="middle" class="t-sm s-muted">über viele Kontexte</text>
+            <text x="380" y="236" text-anchor="middle" class="t-sm s-muted">kodiert „mach Antonyme“,</text>
+            <text x="380" y="254" text-anchor="middle" class="t-sm s-muted">nicht eine Antwort</text>
+
+            <text x="504" y="24" class="t-sm s-muted">3 · VERPFLANZEN</text>
+            <rect x="500" y="36" width="240" height="60" rx="8" class="s-box"/>
+            <text x="510" y="58" class="t-sm">The opposite of large is</text><text x="510" y="76" class="t-sm s-muted">kein Beispiel im Kontext</text>
+            <g>
+              <rect x="520" y="110" width="200" height="26" rx="5" class="s-box"/><text x="620" y="127" text-anchor="middle" class="t-sm s-muted">Schicht 1</text>
+              <rect x="520" y="142" width="200" height="26" rx="5" class="s-acc"/><text x="620" y="159" text-anchor="middle" class="t-sm t-b">Schicht ℓ: h + v_task</text>
+              <rect x="520" y="174" width="200" height="26" rx="5" class="s-box"/><text x="620" y="191" text-anchor="middle" class="t-sm s-muted">…</text>
+              <rect x="520" y="206" width="200" height="26" rx="5" class="s-box"/><text x="620" y="223" text-anchor="middle" class="t-sm s-muted">Schicht 28</text>
+            </g>
+            <path d="M460 160 L518 155" stroke="var(--robot)" stroke-width="2" fill="none" marker-end="url(#f4)"/>
+            <rect x="560" y="246" width="120" height="30" rx="6" class="s-safe"/><text x="620" y="266" text-anchor="middle" class="t-sm t-b">Antwort: small</text>
+          </svg>
+          </div>
+          <figcaption>Das Funktionsvektor-Rezept nach Todd et al. (2024): Köpfe per Patching finden, ihre mittleren Ausgaben summieren, in einen Kontext ohne Beispiele addieren. Der Vektor wirkt auch mitten in natürlichem Text und lässt sich manchmal mit anderen Funktionsvektoren addieren (Hendel et al. 2023 patchen stattdessen den ganzen Residualstrom einer Position: „Task Vectors“).</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Funktionsvektor verpflanzen, Schicht für Schicht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Spielzeug-Stapel aus 16 Schichten. Das Modell löst die Aufgabe, wenn am Ende genug „Aufgabensignal“ ankommt. Echte Beispiele bauen es selbst auf; vertauschte Beispiele oder gar keine nicht.</p>
+            <p>Ein verpflanzter Vektor liefert Signal, aber frühe Schichten überschreiben einen Teil davon, und späte Schichten lassen keine Zeit, ihn in eine Antwort zu übersetzen.</p>
+            <div class="lab" id="fv">
+              <div class="controls">
+                <label for="fv-alpha">Stärke des Vektors <span class="m">α</span> = <output id="fv-alpha-out">1,0</output><input id="fv-alpha" type="range" min="0" max="2" step="0.1" value="1"></label>
+                <label for="fv-layer">Einfügen in Schicht <output id="fv-layer-out">8</output><input id="fv-layer" type="range" min="1" max="16" step="1" value="8"></label>
+                <label class="toggle" for="fv-on"><input type="checkbox" id="fv-on" checked> Vektor verpflanzen</label>
+              </div>
+              <p class="en">Kontext des Zielprompts:</p>
+              <div class="controls">
+                <button type="button" id="fv-ctx-shuffled" aria-pressed="false">vertauschte Beispiele</button>
+                <button type="button" id="fv-ctx-icl" aria-pressed="false">echte Beispiele</button>
+                <button type="button" id="fv-ctx-zero" aria-pressed="true">keine Beispiele</button>
+              </div>
+              <div class="fig"><svg id="fv-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Oben sechzehn Schichten in einer Reihe, der Funktionsvektor wird in die gewählte Schicht eingefügt. Unten eine Kurve: Trefferquote in Abhängigkeit von der Einfügeschicht, mit der Linie ohne Vektor zum Vergleich."></svg></div>
+              <div class="readout"><div><b id="fv-acc">–</b><span>Trefferquote mit dieser Einstellung</span></div><div><b id="fv-base">–</b><span>Trefferquote ohne Vektor</span></div><div><b id="fv-best">–</b><span>beste Einfügeschicht</span></div></div>
+              <p id="fv-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug mit zwei Annahmen aus Todd et al.: Der Effekt ist am größten in frühen bis mittleren Schichten und fällt in den letzten Schichten steil ab. Das Modell rechnet <span class="m">σ</span>(8 · (s + α · keep(ℓ) · decode(ℓ) − 0,55)) mit keep steigend bis Schicht 7 und decode = <span class="m">1 − exp</span>(−(16 − ℓ)/3). Die Zahlen sind erfunden, die Form der Kurve nicht.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was ein Funktionsvektor ist und was nicht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Aufgabe, nicht Antwort.</b> Derselbe Vektor macht aus „fast“ „slow“ und aus „big“ „small“. In Übersetzungskontexten übersetzt ein anderer. Das ist der Beleg, dass der Vektor die Funktion kodiert.</li>
+              <li><b>Verteilt, aber kompakt.</b> Etwa zehn Köpfe tragen den Großteil des Effekts; der Vektor selbst ist eine Richtung im Residualstrom, keine Liste von Neuronen.</li>
+              <li><b>Nicht ganz linear.</b> Todd et al. zeigen, dass der Vektor nicht einfach die Antwort-Logits anhebt: Durch die Ausgabematrix projiziert, zeigt er zwar auf verwandte Wörter, aber die volle Wirkung entsteht erst in den Schichten danach. Deshalb ist die Einfügeschicht so wichtig.</li>
+              <li><b>Metalernen als Fingerabdruck.</b> Bau liest Funktionsvektoren als Spur des In-Context-Lernens: Der Kontext erzeugt einen Zustand im Kurzzeitgedächtnis, den man herausschneiden und woanders einsetzen kann.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Konzepte löschen und die Geometrie-Falle<span class="oneline">INLP und LEACE in einem Absatz, die Lehre von der Null in CS 221M, und drei Arten, wie ein linearer Eingriff die Geometrie verletzt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Löschen</b> ist die Umkehrung des Steuerns. Zwei Verfahren, beide gegen lineare Leser:</p>
+        <ul>
+          <li><b>INLP</b> (Ravfogel et al. 2020): Probe für „he/she“ trainieren, Aktivierung in den Nullraum der Probe projizieren, neue Probe trainieren, wiederholen, bis keine lineare Probe das Geschlecht mehr sieht.</li>
+          <li><b>LEACE</b> (Belrose et al. 2023): dasselbe in einem Schritt und mit kleinstmöglicher Änderung, eine geschlossene Formel für die Projektion, nach der kein linearer Klassifikator das Konzept mehr lesen kann.</li>
+        </ul>
+        <p>Beide löschen nur, was <b>linear</b> lesbar ist. Was ein nichtlineares Probe noch findet, bleibt. CS 221M nutzt INLP als Übung für die Grundfrage: Was heißt es, Information „wegzunehmen“, wenn das Netz sie an anderer Stelle wiederfinden kann?</p>
+        <div class="note def"><b class="h">Die Lehre von der Null (CS 221M)</b><p>Ein winziges ReLU-Netz berechnet <span class="m">max(x, y)</span> über Hilfsneuronen, in denen <b>null eine Bedeutung hat</b> („<span class="m">x</span> ist nicht größer“). Setzt man ein Neuron auf null, um es „abzuschalten“, verändert man die Rechnung, statt sie zu entfernen: <span class="m">max(3, 5)</span> wird zu 8.</p><p>Jede Intervention macht Annahmen über die Bedeutung des Werts, den sie einsetzt. Darum gibt es Mittelwert- und Rausch-Ablation (Kapitel 7).</p></div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Drei Fallen beim linearen Steuern in drei Kästen: Norm, ein zu langer Vektor verlässt die Schale der bekannten Aktivierungen; Orthogonalität, der Vektor hat einen Anteil entlang eines zweiten Konzepts; Lesen gegen Schreiben, die Probe-Richtung weicht von der Schreibrichtung ab.">
+            <defs><marker id="f3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="f3f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fail)"/></marker><marker id="f3m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="20" width="230" height="260" rx="10" class="s-box"/>
+            <text x="135" y="46" text-anchor="middle" class="t-sm t-b">Falle 1 · Norm</text>
+            <circle cx="135" cy="160" r="62" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+            <circle cx="135" cy="160" r="54" fill="none" stroke="var(--line)" stroke-dasharray="4 3"/>
+            <text x="135" y="238" text-anchor="middle" class="t-sm s-muted">Schale der bekannten h</text>
+            <path d="M135 160 L176 118" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#f3)"/>
+            <path d="M176 118 L198 96" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#f3)"/>
+            <path d="M176 118 L238 56" stroke="var(--fail)" stroke-width="2" fill="none" marker-end="url(#f3f)"/>
+            <text x="150" y="112" text-anchor="middle" class="t-sm s-muted">h</text>
+            <text x="135" y="256" text-anchor="middle" class="t-sm">kurz: bleibt auf der Schale</text>
+            <text x="135" y="272" text-anchor="middle" class="t-sm" fill="var(--fail)">lang: Kauderwelsch</text>
+
+            <rect x="265" y="20" width="230" height="260" rx="10" class="s-box"/>
+            <text x="380" y="46" text-anchor="middle" class="t-sm t-b">Falle 2 · Orthogonalität</text>
+            <line x1="300" y1="200" x2="470" y2="200" class="axis"/><line x1="300" y1="200" x2="300" y2="70" class="axis"/>
+            <text x="472" y="214" text-anchor="end" class="t-sm s-muted">Konzept A</text><text x="306" y="78" class="t-sm s-muted">Konzept B</text>
+            <path d="M300 200 L430 120" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#f3)"/>
+            <path d="M430 200 L430 124" stroke="var(--fail)" stroke-width="1.5" stroke-dasharray="4 3" fill="none"/>
+            <path d="M300 200 L428 200" class="s-line" stroke-dasharray="4 3" marker-end="url(#f3m)"/>
+            <text x="365" y="146" class="t-sm">v</text>
+            <text x="440" y="165" class="t-sm" fill="var(--fail)">Anteil B</text>
+            <text x="380" y="246" text-anchor="middle" class="t-sm">v soll A ändern, trägt aber B mit:</text>
+            <text x="380" y="264" text-anchor="middle" class="t-sm">Nebenwirkung auf B</text>
+
+            <rect x="510" y="20" width="230" height="260" rx="10" class="s-box"/>
+            <text x="625" y="46" text-anchor="middle" class="t-sm t-b">Falle 3 · Lesen ≠ Schreiben</text>
+            <path d="M560 200 L690 200" class="s-line" stroke-dasharray="4 3" marker-end="url(#f3m)"/><text x="690" y="218" text-anchor="end" class="t-sm s-muted">schreiben u</text>
+            <path d="M560 200 L640 100" class="s-line" stroke-dasharray="4 3" marker-end="url(#f3m)"/><text x="644" y="96" class="t-sm s-muted">anderes Konzept</text>
+            <path d="M560 200 L670 250" stroke="var(--robot)" stroke-width="2.5" fill="none" marker-end="url(#f3)"/><text x="672" y="262" text-anchor="end" class="t-sm" fill="var(--robot)">lesen w</text>
+            <text x="625" y="80" text-anchor="middle" class="t-sm">Probe findet w, nicht u.</text>
+            <text x="625" y="140" text-anchor="middle" class="t-sm s-muted">w ⟂ anderes Konzept,</text>
+            <text x="625" y="156" text-anchor="middle" class="t-sm s-muted">u nicht</text>
+          </svg>
+          </div>
+          <figcaption>Die Geometrie-Falle in drei Teilen. Norm: Aktivierungen liegen in hohen Dimensionen auf einer Schale fast gleicher Länge; ein langer Eingriff verlässt sie. Orthogonalität: Ein Anteil des Vektors entlang eines zweiten Konzepts ist eine Nebenwirkung. Lesen gegen Schreiben: Die Probe liefert die Richtung, mit der man das Konzept am besten liest, nicht die, entlang der das Netz es schreibt. Eigene Einordnung.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Warum lineares Steuern die Geometrie respektieren muss</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Norm.</b> Ein Gauß-Vektor in 1.000-D hat Länge 31,6 mit 3 % Streuung (Bau). Das Netz hat nur Aktivierungen dieser Länge gesehen. Ein Eingriff, der die Länge verdoppelt, erzeugt einen Zustand ohne Trainingsvorbild; die nächste Schicht reagiert beliebig. Deshalb <span class="m">α</span> relativ zu ‖<span class="m">h</span>‖.</li>
+              <li><b>Orthogonalität.</b> Weil zufällige Richtungen fast orthogonal sind, dürfen Konzepte einander nicht stören. Ein Vektor aus einer Mittelwertsdifferenz trägt aber alles mit, was in den Kontrastmengen sonst verschieden war (Satzlänge, Thema, Register). Saubere Kontrastpaare sind die halbe Arbeit.</li>
+              <li><b>Lesen ist nicht Schreiben.</b> Eine Probe optimiert die Trennung, nicht den Eingriff. RoboIRS sagt es ausdrücklich: Eine linear unterscheidende Richtung muss keine kausal wirksame sein. Das Labor oben zeigt, wann beide auseinanderfallen: sobald zwei Konzepte nicht orthogonal liegen.</li>
+              <li><b>Brain Damage.</b> Der Vortrag aus CS 2881 nennt es beim Namen: Steuern „beschädigt das Gehirn“ des Modells, es wird insgesamt „ein wenig wirr“ (wacky). Selbst Zufallsrichtungen haben einen Effekt. Ein Vergleich gegen eine Zufallsrichtung gleicher Norm ist deshalb Pflicht.</li>
+            </ul>
+            <p class="en">Zusammenstellung aus Baus Woche 2, RoboIRS (Lei et al. 2026) und dem Transkript zu CS 2881, Vorlesung 10; die Folgerungen sind eigene Einordnung.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Bewertung: Zielmaß, Nebenwirkung, Flüssigkeit<span class="oneline">Drei Maße, zwei Baselines, ein schmales Fenster. Und wie man einen Erfolg von einem Artefakt unterscheidet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Steering-Ergebnis, das nur das Zielmaß zeigt, ist unvollständig. Drei Fragen, jede mit einer Zahl:</p>
+        <div class="cols">
+          <div class="tile"><h4>Zielmaß</h4><p>Tut das Modell, was der Vektor soll? Wahrscheinlichkeit des Zielverhaltens, Anteil wahrer Antworten, Erfolgsrate der Aufgabe. Gegen zwei Baselines: ohne Eingriff und mit einer <b>Zufallsrichtung</b> gleicher Norm.</p></div>
+          <div class="tile"><h4>Nebenwirkung</h4><p>Was ändert sich sonst? Andere Konzepte, Genauigkeit auf unverwandten Aufgaben, Ablehnungsrate. Bei Rimsky et al.: MMLU-Genauigkeit unter Steuerung; bei Jin et al.: Hubhöhe und Abstand zum Ziel, nicht nur Erfolg.</p></div>
+          <div class="tile"><h4>Flüssigkeit</h4><p>Ist der Text noch Text? Perplexität unter einem anderen Modell, Kohärenz-Urteil eines Richtermodells. Der Vortrag aus CS 2881 zeigt die Kurve: Mit wachsendem <span class="m">α</span> bricht die Kohärenz sehr schnell ein, das Fenster ist schmal.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Ein Diagramm mit der Stärke alpha auf der x-Achse. Eine Kurve Zielwirkung steigt und sättigt, eine Kurve Flüssigkeit bleibt zunächst hoch und fällt dann steil ab. Dazwischen ein schmales schraffiertes Fenster, in dem beides zugleich gilt.">
+            <defs><marker id="f5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <line x1="60" y1="190" x2="700" y2="190" class="axis" marker-end="url(#f5)"/><line x1="60" y1="190" x2="60" y2="30" class="axis" marker-end="url(#f5)"/>
+            <text x="700" y="212" text-anchor="end" class="t-sm s-muted">Stärke α</text><text x="66" y="40" class="t-sm s-muted">Maß (0 bis 1)</text>
+            <rect x="330" y="40" width="110" height="150" class="s-safe" fill-opacity=".45" stroke="none"/>
+            <text x="385" y="180" text-anchor="middle" class="t-sm t-b">das Fenster</text>
+            <path d="M60 186 C 200 184, 300 120, 380 70 S 560 44, 690 42" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+            <path d="M60 50 C 250 50, 330 54, 400 70 S 480 150, 690 184" fill="none" stroke="var(--fail)" stroke-width="2.5"/>
+            <text x="620" y="68" text-anchor="end" class="t-sm" fill="var(--accent)">Zielwirkung</text>
+            <text x="620" y="178" text-anchor="end" class="t-sm" fill="var(--fail)">Flüssigkeit / Kohärenz</text>
+            <text x="200" y="150" text-anchor="middle" class="t-sm s-muted">zu schwach: nichts passiert</text>
+            <text x="590" y="120" text-anchor="middle" class="t-sm s-muted">zu stark: Modell bricht</text>
+            <line x1="160" y1="186" x2="160" y2="172" stroke="var(--muted)"/><text x="160" y="206" text-anchor="middle" class="t-sm s-muted">Zufallsrichtung: hier endet sie</text>
+          </svg>
+          </div>
+          <figcaption>Das Fenster, in dem Steuern wirkt, ohne das Modell zu brechen, ist schmal. Beobachtet in CS 2881 (Täuschungs-Vektor, „very narrow middle point“), bei Jin et al. am Roboter (Erfolgsrate springt wie ein Schalter) und bei RoboIRS (Anstieg bei mittlerer Stärke, Einbruch darüber). Eigene schematische Darstellung.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Steuern mit SAE-Features (Vorgriff auf Kapitel 5)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Sparse Autoencoder liefert Richtungen ohne Kontrastmengen: die Decoder-Vektoren <span class="m">d<sub>i</sub></span> seiner Features. Steuern heißt dann, ein Feature zu klemmen oder zu skalieren. Jin et al. (2026) schreiben den Eingriff so, dass der Rest der Aktivierung unberührt bleibt:</p>
+            <span class="eq">h′ = h + Dec(z′) − Dec(z), mit z′<sub>i</sub> = α · z<sub>i</sub> für i ∈ S</span>
+            <ul>
+              <li><b><span class="m">α</span> als Regler.</b> <span class="m">α = 0</span> löscht das Feature, <span class="m">0 &lt; α &lt; 1</span> dämpft, <span class="m">α &gt; 1</span> verstärkt. Nur die Rekonstruktionsdifferenz wird addiert; was der SAE nicht erklärt, bleibt stehen.</li>
+              <li><b>Vorteil:</b> Die Richtung ist benannt (durch Beispiele, die das Feature aktivieren) und monosemantisch, soweit der SAE sauber ist. Makelov (2024, in der Übersichtsarbeit zitiert) findet, dass SAE-Features beim IOI-Schaltkreis so gut steuern wie überwachte Richtungen.</li>
+              <li><b>Nachteil:</b> Der SAE ist ein Proxy. Ob sein Feature die Richtung ist, die das Netz benutzt, zeigt erst der Eingriff. Und seine Features hängen vom Zufallsstart ab (Bau, Minute 52).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Checkliste für ein ehrliches Steering-Experiment</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ol>
+              <li><b>Kontrastmengen</b> beschreiben: Was unterscheidet <span class="m">A</span> und <span class="m">B</span> außer dem Konzept? Das steckt auch im Vektor.</li>
+              <li><b>Ort</b> per Sweep wählen (Schicht, Position), nicht raten; die Wahl berichten.</li>
+              <li><b>Stärke</b> relativ zur Norm angeben und die ganze Kurve zeigen, nicht nur den besten Punkt.</li>
+              <li><b>Zwei Baselines:</b> ohne Eingriff, Zufallsrichtung gleicher Norm. Häon et al. und RoboIRS zeigen beide, dass die Zufallsrichtung nahe der Baseline liegt; genau das macht ihre Ergebnisse glaubwürdig.</li>
+              <li><b>Prompt-Baseline:</b> Erreicht ein Satz im Prompt dasselbe? Häon et al.: Am Roboter wirkte Steuern stärker als „langsam“ in die Anweisung zu schreiben.</li>
+              <li><b>Nebenwirkung und Flüssigkeit</b> messen, auch wenn sie unangenehm ausfallen.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieses Kapitel voraussetzt und wo die Methoden an ihr Ende kommen. Eigene Einordnung auf Basis der Quellen.</p>
+    <div class="note limit"><b class="h">Richtung ist nicht Ursache</b><p>Eine Probe findet die Richtung, die ein Konzept am besten vorhersagt. RoboIRS warnt: Diese Richtung muss nicht die sein, über die das Netz das Konzept benutzt. Bei drei von fünfzehn Aufgaben half der Vektor nicht, und genau dort war die Probe am schwächsten (AUC 0,70 bis 0,83 statt 0,90).</p></div>
+    <div class="note limit"><b class="h">Das Fenster ist schmal und modellabhängig</b><p>Zu wenig Stärke tut nichts, zu viel bricht das Modell. Das wirksame Fenster liegt bei jedem Modell, jeder Schicht und jeder Aufgabe woanders; es muss jedes Mal neu gesucht werden. Am Roboter kostet jede Probe einen Rollout.</p></div>
+    <div class="note limit"><b class="h">Nebenwirkungen sind die Regel</b><p>„Steering blasts the vector at every token position“ und richtet „brain damage“ an (CS 2881). Auch Zufallsrichtungen verändern das Verhalten. Wer nur das Zielmaß berichtet, hat nicht gezeigt, dass der Vektor das Konzept trifft.</p></div>
+    <div class="note limit"><b class="h">Bedeutung driftet</b><p>Häon et al.: Ein Cluster „slow“ kann „slow and careful“ oder „slow and stuck“ bedeuten, und ein Vektor für „up“ wirkt in einem Kontext anders als im nächsten. Konzeptrichtungen sind kontextabhängig; eine Richtung, die in der Fabrikhalle gilt, gilt nicht automatisch am Band.</p></div>
+    <div class="note limit"><b class="h">Löschen ist nie vollständig</b><p>INLP und LEACE entfernen, was linear lesbar ist. Nichtlineare Probes finden das Konzept oft trotzdem, und das Netz kann es in späteren Schichten aus anderen Merkmalen neu berechnen. „Entfernt“ heißt: für diese Klasse von Lesern unsichtbar.</p></div>
+    <div class="note limit"><b class="h">Bindung bleibt außen vor</b><p>Addition ist kommutativ. „John loves Mary“ und „Mary loves John“ haben als Summe denselben Vektor. Alles, was Rollen und Bezüge braucht, lässt sich mit einer addierten Richtung nicht steuern (Bau, Minute 13).</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Steuern ist die Methode dieses Kurses, die in der Robotik am schnellsten angekommen ist: Drei der vier Papiere im Kurs steuern eine VLA-Policy über ihre Aktivierungen. Was sich überträgt, was anders ist, und ob ein Steuervektor ein Schutzschalter sein kann. Durchgehendes Beispiel: der Humanoid, der Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy</th></tr></thead>
+      <tbody>
+        <tr><td><b>Richtung finden</b></td><td>Kontrastprompts („Love“/„Hate“), Probe auf wahr/falsch, Funktionsvektor aus Beispielen</td><td>Häon: FFN-Wertvektoren, die auf Token wie „slow“ projizieren; RoboIRS: Klassifikator auf erfolgreichen gegen gescheiterten Rollouts; Jin: SAE-Features an Ereignissen der Bahn</td></tr>
+        <tr><td><b>Ort</b></td><td>Schicht und Token-Position</td><td>Schicht, Aktionstoken, bei Diffusions-Policies auch der Denoising-Schritt; RoboIRS steuert nur im letzten Denoising-Schritt am Token mit höchster AUC</td></tr>
+        <tr><td><b>Stärke</b></td><td>Koeffizient, per Sweep</td><td>Anteil der Residualnorm (3 bis 20 %); der Sweep kostet 20 Rollouts je Wert</td></tr>
+        <tr><td><b>Zielmaß</b></td><td>Logit, Wahrscheinlichkeit, Richter-Urteil, in Millisekunden</td><td>Erfolgsrate aus Rollouts, binär und verrauscht; feiner: Geschwindigkeit, Hubhöhe, Abstand zum Ziel</td></tr>
+        <tr><td><b>Nebenwirkung</b></td><td>MMLU-Genauigkeit, Perplexität</td><td>Bewegung ändert sich, ohne dass die Erfolgsrate es zeigt (Jin); Arm-Instabilität bei zu großem <span class="m">α</span></td></tr>
+        <tr><td><b>Baseline</b></td><td>Zufallsrichtung, Prompt</td><td>Zufallsrichtung (RoboIRS: 44,0 % gegen 44,4 % ungesteuert), Prompt-Änderung (Häon: schwächer als Steuern)</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Drei Papiere, drei Arten zu steuern</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Häon et al. 2025: Wertvektoren mit Bedeutung</b><p>Die Ausgabe eines FFN ist eine gewichtete Summe fester Wertvektoren. Projiziert man sie in das Vokabular, zeigen manche auf „slow“, „up“, „careful“. Steuern heißt, die Gewichte eines solchen Clusters auf einen festen Wert <span class="m">α</span> zu setzen.</p><p>In LIBERO bewegte der „fast“-Cluster den Endeffektor im Mittel 27,7 % weiter als der „slow“-Cluster; Eingriffe in allen Schichten wirkten am stärksten, frühe Schichten kaum.</p></div>
+        <div class="note robot"><b class="h">Häon et al.: Nur eine Richtung ließ sich drehen</b><p>Am echten UR5 mit <span class="m">π0</span>-FAST machte „low“ die Bahn flacher und „slow“ die Bewegung langsamer; „high“ und „fast“ sahen aus wie die Baseline. Vermutung der Autoren: Das Modell hält seine Bahn schon für schnell und hoch.</p><p>Steuern kann nur verschieben, was nicht am Anschlag ist. Zufallsvektoren änderten fast nichts, ein Wort im Prompt weniger als der Eingriff.</p></div>
+        <div class="note robot"><b class="h">RoboIRS 2026: Richtung aus Erfolg und Misserfolg</b><p>Bis zu zehn erfolgreiche und zehn gescheiterte Rollouts, Residualströme je Schicht, Denoising-Schritt und Aktionstoken; ein linearer Klassifikator (AUC 0,88) liefert die Richtung.</p><p>Ergebnis auf 15 LIBERO-PRO-Aufgaben mit eingefrorener <span class="m">π0.5</span>: 44,4 % auf 66,2 %, bei 136 ms statt 134 ms Inferenzzeit. Re-Ranking kam auf 58,6 % bei achtfacher Zeit, CAA auf 62,6 %.</p></div>
+        <div class="note robot"><b class="h">RoboIRS: Der Vektor kodiert die Fehlerart</b><p>Der Vektor der Aufgabe L2 („Schüssel auf Teller“) half auch bei L5, von 62 % auf 86 %; beide scheitern am ungenauen Griff. Der Vektor von L10 senkte L6 auf 46 %, weil dort ein anderes Objekt verwechselt wird. Ein Steuervektor überträgt sich, wenn der Fehlergrund derselbe ist, nicht wenn die Aufgabe dieselbe ist.</p></div>
+        <div class="note robot"><b class="h">Jin et al. 2026: derselbe Eingriff, drei Modelle, drei Antworten</b><p>SAE-Features einzeln auf null: Bei OpenVLA (Schicht 31) fällt die Erfolgsrate um 19 Punkte, bei der <span class="m">π0.5</span>-Sprachseite um höchstens 3, beim Aktionsexperten auf 0.</p><p>Der Regler <span class="m">α</span> zwischen 0 und 1 wirkt wie ein Schalter: Die Erfolgsrate springt in einem schmalen Band. Verstärken <span class="m">(α = 1,5)</span> hob die Schüssel 6,1 beziehungsweise 7,2 cm höher, bei 30 von 30 und 20 von 20 Erfolgen.</p></div>
+        <div class="note robot"><b class="h">Jin et al.: Sicherheit begrenzt das Experiment</b><p>Am echten Mobile-ALOHA-Arm durften nur eingeschränkte <span class="m">α</span>-Bereiche getestet werden: Aggressive Eingriffe ließen in der Simulation die Policy kollabieren und lösen am Roboter große Bewegungen aus, „posing risks to the robot and nearby personnel“.</p><p>Der stärkste Effekt lag in Schicht 17 des Aktionsexperten; frühere Schichten waren verrauscht.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Sicherheitsfrage: Steuern als Schutzschalter?</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Eigene Einordnung. Ein Vektor „langsam“ oder „vorsichtig“, der sich bei Bedarf in die Policy addieren lässt, klingt wie ein Schutzschalter im latenten Raum. Vier Gründe, warum er heute noch keiner ist:</p>
+        <ul>
+          <li><b>Er ist nicht monoton.</b> Häon: „fast“ blieb Baseline, „slow“ wirkte. Jin: Erfolgsrate springt mit <span class="m">α</span> wie ein Schalter. Ein Schutzschalter muss in jeder Lage dasselbe tun.</li>
+          <li><b>Er kennt die Szene nicht.</b> Häon: Die Bedeutung eines Vektors driftet zwischen Kontexten. RoboIRS: Ein Vektor kodiert eine Fehlerart, nicht Sicherheit.</li>
+          <li><b>Er ist selbst ein Risiko.</b> Jin mussten die Stärke am echten Roboter beschränken, weil der Eingriff große Bewegungen auslöst. Ein Sicherheitsmechanismus darf nicht gefährlicher sein als das, wovor er schützt.</li>
+          <li><b>Er ist nicht prüfbar wie ein Filter.</b> Ein klassischer Sicherheitsfilter (Validierungskurs, Teil II) hat eine Spezifikation und einen Nachweis. Ein Steuervektor hat eine Erfolgsrate auf 15 Aufgaben.</li>
+        </ul>
+        <p>Was bleibt: Steuern als <b>Monitor-Gegenstück</b>. Die Richtung, die Erfolg von Misserfolg trennt, ist ein Laufzeitmonitor aus dem Inneren (Kapitel 11); der Eingriff darauf ist ein Experiment, kein Schutz. Für den Humanoiden heißt das: Steuern in der Simulation, Schutzschalter in der Hardware.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Lesen gegen Schreiben am Roboter</b><p>RoboIRS nimmt das Probe-Gewicht als Richtung, CAA die Mittelwertsdifferenz; beide gewinnen auf verschiedenen Aufgaben. Das Labor oben sagt, wann sie auseinanderfallen: bei korrelierten Konzepten.</p><p>Frage: Lässt sich für eine Policy messen, wie orthogonal „Geschwindigkeit“ und „Vorsicht“ liegen, und sagt das voraus, welche Richtung Nebenwirkungen hat?</p></div>
+    <div class="note idea"><b class="h">Ein Sicherheits-Funktionsvektor</b><p>Todd et al. gewinnen den Vektor einer Aufgabe aus Beispielen. Gibt es in einer VLA-Policy einen Vektor für „vorsichtig arbeiten“, gewonnen aus Demonstrationen mit Mensch in der Nähe, der sich in Kontexte ohne Menschen verpflanzen lässt? Zu messen: Abstand, Kraft, Geschwindigkeit, nicht Erfolg.</p></div>
+    <div class="note idea"><b class="h">Das Fenster vermessen, bevor man es braucht</b><p>Jin et al. zeigen, dass <span class="m">α</span> am Roboter wie ein Schalter wirkt. Ein Verfahren, das in der Simulation die Sprungstelle findet und am echten Roboter nur unterhalb davon arbeitet, wäre die Voraussetzung für jeden Einsatz von Steuern außerhalb des Labors.</p></div>
+    <div class="note idea"><b class="h">Nebenwirkungen auf andere Konzepte</b><p>Keines der drei Robotik-Papiere misst, was ein „langsam“-Vektor mit „Griffkraft“ oder „Zielobjekt“ macht. Ein Nebenwirkungs-Benchmark für Policies, mit Proben auf zehn Konzepten vor und nach dem Eingriff, fehlt.</p></div>
+    <div class="note idea"><b class="h">Löschen statt steuern</b><p>LEACE entfernt ein Konzept mit kleinstem Eingriff. Was passiert, wenn man aus einer Policy „absolute Position“ löscht (Grant et al., Kapitel 1), damit sie wieder hinschaut? Das verbindet Löschen mit dem koordinatengebundenen Motorprogramm.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Difference-in-Means-Steering an GPT-2 (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small mit TransformerLens und baue zwei Mengen von je 30 Sätzen, positiv und negativ gestimmt.</p>
+        <ol>
+          <li>Sammle den Residualstrom an der letzten Position jeder Schicht und bilde die Mittelwertsdifferenz je Schicht.</li>
+          <li>Addiere sie mit <span class="m">α ∈ {2, 4, 8, 16}</span> in Schicht 6 beim Erzeugen von 20 Fortsetzungen eines neutralen Prompts.</li>
+          <li>Miss drei Zahlen: Anteil positiver Fortsetzungen (Richter: ein Sentiment-Klassifikator), Perplexität unter GPT-2 Medium, und dieselben Zahlen für eine Zufallsrichtung gleicher Norm.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Hook auf <code>blocks.6.hook_resid_pre</code>, der <span class="m">α · v</span> an allen Positionen ab dem Prompt-Ende addiert. Erwartung: Das Zielmaß steigt bis etwa <span class="m">α = 8</span>, die Perplexität explodiert ab <span class="m">α = 16</span>.</p><p>Die Zufallsrichtung sollte das Zielmaß kaum ändern, die Perplexität aber auch erhöhen; genau diese Lücke ist der Beleg. Gib die Norm von <span class="m">v</span> relativ zur mittleren Norm des Residualstroms an.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Funktionsvektor nachbauen (90 Minuten)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Mit nnsight oder TransformerLens an GPT-2 Medium oder Pythia-1B: Baue 50 Antonym-Kontexte mit je zehn Paaren.</p>
+        <ol>
+          <li>Für jeden Attention-Kopf: Mittle seine Ausgabe über die Kontexte an der letzten Position, verpflanze sie in Kontexte mit vertauschten Labels und miss die Änderung der Wahrscheinlichkeit der richtigen Antwort.</li>
+          <li>Summiere die zehn besten Köpfe zum Funktionsvektor.</li>
+          <li>Addiere ihn in einen Prompt ohne Beispiele, einmal je Schicht, und zeichne Trefferquote gegen Einfügeschicht.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Kopf-Ausgabe ist <code>blocks.L.attn.hook_z</code> mal <span class="m">W<sub>O</sub></span> des Kopfes, oder direkt per Hook auf die Kopf-Projektion. Erwartung wie im Labor: Die Kurve steigt bis ins erste Drittel der Schichten und fällt gegen Ende auf fast null.</p><p>Prüfe, dass der Vektor die Aufgabe trägt, indem du ihn mit einem Übersetzungs-Funktionsvektor vergleichst: Er darf keine Antonyme erzeugen.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Steuervektor als Schutzschalter? (30 Minuten, schriftlich)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Dein Humanoid hat eine VLA-Policy, in der ein Kollege einen Vektor „langsam“ gefunden hat (nach Häon et al.). Er schlägt vor, ihn bei Annäherung eines Menschen zu addieren.</p>
+        <p>Entwirf den Prüfplan: Welche drei Maße misst du, gegen welche zwei Baselines, in wie vielen Szenen, und welche Beobachtung würde den Vorschlag endgültig verwerfen? Nenne zwei Gründe, warum ein klassischer Sicherheitsfilter trotzdem bleiben muss.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Maße:</b> Endeffektor-Geschwindigkeit (Ziel), Erfolgsrate und Griffkraft (Nebenwirkung), Bahn-Glätte (Flüssigkeit).</li><li><b>Baselines:</b> ohne Eingriff, Zufallsrichtung gleicher Norm. Szenen: mindestens zehn mit verschiedenen Objektlagen, weil Bedeutung driftet.</li><li><b>Verwerfen,</b> wenn der Effekt nicht monoton in <span class="m">α</span> ist oder in einer Szene die Bewegung vergrößert (Jin et al.).</li><li><b>Der Filter bleibt,</b> weil der Vektor keine Spezifikation hat und sein Fenster szenenabhängig ist.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Steuervektor</td><td>steering vector</td><td>Richtung, die mit Stärke <span class="m">α</span> zu einer Aktivierung addiert wird, um Verhalten zu ändern</td></tr>
+        <tr><td>die Mittelwertsdifferenz</td><td>difference in means</td><td>Mittel der Aktivierungen von Kontext <span class="m">A</span> minus Mittel von Kontext <span class="m">B</span>; einfachste Konzeptrichtung</td></tr>
+        <tr><td>die Aktivierungsaddition</td><td>activation addition, ActAdd</td><td>Steuern mit der Differenz zweier Prompts, ohne Optimierung (Turner et al. 2023)</td></tr>
+        <tr><td>die kontrastive Aktivierungsaddition</td><td>contrastive activation addition, CAA</td><td>Mittelwertsdifferenz über viele Kontrastpaare, an allen Positionen addiert (Rimsky et al. 2024)</td></tr>
+        <tr><td>der Eingriff zur Inferenzzeit</td><td>inference-time intervention, ITI</td><td>Verschiebung entlang einer Probe-Richtung in ausgewählten Attention-Köpfen (Li et al. 2023)</td></tr>
+        <tr><td>das Representation Engineering</td><td>representation engineering, RepE</td><td>Lesevektoren per PCA gewinnen und Repräsentationen damit lesen oder schieben (Zou et al. 2023)</td></tr>
+        <tr><td>der Funktionsvektor</td><td>function vector</td><td>Summe der mittleren Ausgaben weniger Köpfe, die eine Aufgabe kodiert und verpflanzbar ist (Todd et al. 2024)</td></tr>
+        <tr><td>der Aufgabenvektor</td><td>task vector</td><td>Residualstrom einer Position aus einem Beispielkontext, in einen anderen gepatcht (Hendel et al. 2023)</td></tr>
+        <tr><td>die Nullraumprojektion</td><td>iterative nullspace projection, INLP</td><td>Konzept löschen: Aktivierung wiederholt in den Nullraum einer Probe projizieren</td></tr>
+        <tr><td>das Konzeptlöschen</td><td>concept erasure, LEACE</td><td>geschlossene Formel für die kleinste Projektion, nach der kein linearer Klassifikator das Konzept sieht</td></tr>
+        <tr><td>die Leserichtung, die Schreibrichtung</td><td>read direction, write direction</td><td>womit das Netz ein Konzept am besten liest (Probe) gegen wohin es das Konzept schreibt (Mittelwertsdifferenz)</td></tr>
+        <tr><td>die Nebenwirkung</td><td>side effect, off-target effect</td><td>Änderung an Konzepten, die der Eingriff nicht treffen sollte</td></tr>
+        <tr><td>die Flüssigkeit</td><td>fluency, coherence</td><td>ob der gesteuerte Text noch Text ist; gemessen per Perplexität oder Richtermodell</td></tr>
+        <tr><td>die Residualnorm</td><td>residual norm</td><td>Länge des Residualstrom-Vektors; wächst über die Schichten, Bezugsgröße für <span class="m">α</span></td></tr>
+        <tr><td>der Rollout</td><td>rollout</td><td>ein vollständiger Durchlauf einer Policy in Simulation oder am Roboter; die Messeinheit der Robotik</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 6 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-05.html">← Kapitel 5 · Superposition und Sparse Autoencoder</a>
+    <a href="kapitel-07.html">Kapitel 7 · Kausale Mediation und Activation Patching →</a>
+  </nav>
+
+  <footer>Quellen: Bau, CS 7180 Woche 2 (Folien, Transkript vollständig gelesen) · Icard &amp; Geiger, CS 221M Vorlesung 6 (Folien) · Bereska &amp; Gavves 2024 · Turner et al. 2023 · Rimsky et al. 2024 · Li et al. 2023 · Zou et al. 2023 · Todd et al. 2024 · Hendel et al. 2023 · Ravfogel et al. 2020 · Belrose et al. 2023 · CS 2881 Vorlesung 10 (Transkript) · Häon et al. 2025 · Lei et al. 2026 (RoboIRS) · Jin et al. 2026 · Grant et al. 2026. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege steuert „höflich“ mit dem Gewichtsvektor einer Probe. Die Höflichkeit steigt, aber das Modell wechselt dabei die Sprache. Was folgt daraus?', opts: ['Die Probe war schlecht trainiert; mit mehr Daten verschwindet der Effekt', 'Höflichkeit und Sprache sind dasselbe Konzept, der Effekt ist korrekt', 'Die Leserichtung trägt die Sprache mit; Mittelwertsdifferenz prüfen', 'Steuern verändert immer die Sprache, das lässt sich nicht vermeiden'], a: 2, why: 'Die Probe liefert die Richtung, die Höflichkeit am besten liest, nicht die, entlang der das Netz sie schreibt. Liegen beide Konzepte nicht orthogonal, hat das Probe-Gewicht einen Anteil entlang des anderen. Das Denkmuster: Bei einer Nebenwirkung zuerst die Herkunft der Richtung prüfen.' },
+  { q: 'Du addierst einen Vektor, dessen Länge das Dreifache der mittleren Residualnorm beträgt. Das Zielmaß steigt, der Text wird Kauderwelsch. Was ist der nächste Schritt?', opts: ['Stärke als Anteil der Residualnorm wählen und die ganze Kurve messen', 'Den Vektor in einer späteren Schicht addieren, dort ist er sicher', 'Die Perplexität ignorieren, weil nur das Zielmaß zählt', 'Den Vektor in allen Schichten zugleich addieren'], a: 0, why: 'Aktivierungen liegen in hohen Dimensionen auf einer Schale fast gleicher Länge; ein dreimal so langer Eingriff erzeugt Zustände ohne Trainingsvorbild. RoboIRS normiert deshalb auf 3 bis 20 % der Residualnorm. Das Denkmuster: Stärke relativ messen, Fenster suchen.' },
+  { q: 'Dein Funktionsvektor wirkt in Schicht 9 von 28 stark, in Schicht 26 gar nicht. Ein Kollege folgert: „Die Aufgabe wird in Schicht 9 berechnet.“ Was stimmt?', opts: ['Richtig; der Ort der Wirkung ist der Ort der Berechnung', 'Falsch; Schicht 26 ist zu früh, der Vektor wird dort überschrieben', 'Richtig; spätere Schichten tragen nie zur Aufgabe bei', 'Falsch; nach Schicht 26 verarbeitet keine Rechnung den Vektor mehr'], a: 3, why: 'Todd et al.: Der Vektor ist keine Antwort, sondern ein Aufgabensignal, das spätere Schichten in eine Antwort übersetzen. Spät eingefügt fehlt diese Verarbeitung. Das Denkmuster: Wirkung an einem Ort heißt nicht Berechnung an diesem Ort.' },
+  { q: 'Ein Papier berichtet: Mit Steuervektor steigt die Erfolgsrate von 20 auf 60 %. Es gibt keine weitere Vergleichsbedingung. Was fehlt zuerst?', opts: ['Ein größeres Modell, um den Effekt zu bestätigen', 'Eine Zufallsrichtung gleicher Norm als Baseline', 'Eine zweite Aufgabe mit demselben Vektor', 'Ein Sweep über mehr Werte von α'], a: 1, why: 'Jeder Eingriff verändert das Verhalten, auch ein zufälliger („brain damage“). Häon et al. und RoboIRS zeigen beide, dass die Zufallsrichtung nahe der Baseline liegt; erst das macht den Effekt glaubwürdig. Das Denkmuster: Kontrollbedingung vor Skalierung.' },
+  { q: 'Bei RoboIRS hebt der Vektor der Aufgabe „Schüssel auf Teller“ auch eine zweite Schüssel-Aufgabe von 62 auf 86 %, senkt aber eine Suppendosen-Aufgabe auf 46 %. Was kodiert der Vektor?', opts: ['Die Objektart, denn er wirkt nur bei Schüsseln', 'Allgemeinen Erfolg, der Einbruch ist Zufall', 'Die Fehlerart: ungenauer Griff dort, Objektverwechslung hier', 'Die Szene, denn beide Schüssel-Aufgaben teilen den Hintergrund'], a: 2, why: 'Die Autoren erklären den Transfer über den gemeinsamen Fehlergrund: Beide Schüssel-Aufgaben scheitern am Griff, die Dosen-Aufgabe an der Verwechslung. Das Denkmuster: Ein Steuervektor überträgt sich entlang der Ursache, nicht entlang des Aufgabennamens.' },
+  { q: 'Eine Probe auf Kopf 18 in Schicht 14 trennt wahre von falschen Antworten mit 85 %. Du schiebst dort entlang der Probe und nichts ändert sich. Was folgt?', opts: ['Lesbar heißt nicht benutzt; der Eingriff muss kausal geprüft werden', 'Die Probe-Genauigkeit war zu niedrig, erst ab 95 % wirkt Steuern', 'Köpfe lassen sich nicht steuern, nur der Residualstrom', 'Das Modell hat keine Repräsentation von Wahrheit'], a: 0, why: 'ITI wählt Köpfe nach Probe-Genauigkeit und muss trotzdem die Wirkung messen. Eine trennende Richtung ist nicht automatisch eine wirksame (RoboIRS). Das Denkmuster: Beobachten belegt Korrelation, erst der Eingriff belegt Nutzung.' },
+  { q: 'Jin et al.: Bei α = 0,5 ist die Erfolgsrate 0 %, bei 0,6 schon 90 %. Ein Kollege sagt: „Super, dann ist α ein fein einstellbarer Regler.“ Was stimmt?', opts: ['Ja, zwischen 0,5 und 0,6 lässt sich jede Erfolgsrate einstellen', 'Nein, die Erfolgsrate ist binär, deshalb sieht sie wie ein Schalter aus', 'Ja, das zeigt, dass das Feature die Aufgabe allein trägt', 'Nein, das Maß springt wie ein Schalter; Hubhöhe zeigt den Verlauf'], a: 3, why: 'Jin et al. nennen es ausdrücklich: Die binäre Erfolgsrate reagiert „more like a switch than a gradual dial“ und sagt nicht, wie sich die Bewegung ändert. Erst Hubhöhe oder Abstand zeigen die Dosis. Das Denkmuster: Ein Maß, das nur 0 und 1 kennt, kann keinen Regler zeigen.' },
+  { q: 'Ein Prompt mit vertauschten Antonym-Beispielen bringt 10 % Trefferquote. Mit addiertem Funktionsvektor sind es 80 %. Was zeigt das über den Vektor?', opts: ['Er enthält die richtigen Antworten der Beispiele', 'Er trägt die Aufgabe, egal ob die Beispiele stimmen', 'Er löscht die falschen Beispiele aus dem Kontext', 'Er funktioniert nur, wenn Beispiele vorhanden sind'], a: 1, why: 'Genau so prüfen Todd et al. die Köpfe: Patching in Kontexte mit vertauschten Labels. Der Vektor stellt die Funktion wieder her, obwohl die Beispiele sie verraten würden. Das Denkmuster: Ein Eingriff, der falsche Information überstimmt, kodiert die Funktion, nicht den Inhalt.' },
+  { q: 'Nach einer INLP-Projektion erkennt eine neu trainierte Probe das Geschlecht immer noch mit 80 %. Was folgt?', opts: ['Die Projektion war falsch berechnet und muss neu gerechnet werden', 'Das Geschlecht ist nichtlinear kodiert und lässt sich nicht löschen', 'Eine Projektion tilgt eine Richtung; iterieren, bis keine Probe greift', 'Die Probe nutzt das Wort selbst, nicht die Aktivierung'], a: 2, why: 'INLP heißt iterativ: Jede Projektion tilgt die Richtung einer Probe, das Konzept kann in weiteren Richtungen liegen. Erst wenn eine neue Probe auf Zufallsniveau fällt, ist die lineare Information weg. Das Denkmuster: Löschen ist ein Prozess mit Abbruchkriterium.' },
+  { q: 'Häon et al.: „slow“ und „low“ ändern die Roboterbahn, „fast“ und „high“ sehen aus wie die Baseline. Welche Erklärung passt?', opts: ['Sättigung: schneller und höher geht in dieser Aufgabe nicht mehr', 'Die Vektoren „fast“ und „high“ waren falsch benannt', 'Steuern wirkt grundsätzlich nur dämpfend und nie verstärkend', 'Die Zufallsvektoren haben den Effekt der beiden überdeckt'], a: 0, why: 'Die Autoren vermuten, das Modell halte seine Bahn bereits für schnell und hoch. Steuern verschiebt nur, was Spielraum hat. Das Denkmuster: Ein ausbleibender Effekt kann Sättigung sein, nicht Unwirksamkeit; die Baseline-Lage mitdenken.' },
+  { q: 'Was wäre, wenn die beiden Konzepte im Steering-Labor exakt orthogonal lägen?', opts: ['Dann hätte jede Steuerrichtung eine Nebenwirkung', 'Dann wäre Steuern unmöglich, weil die Probe keine Richtung fände', 'Dann würde die Mittelwertsdifferenz den Ton steuern', 'Lese- und Schreibrichtung fielen zusammen; keine Nebenwirkung'], a: 3, why: 'Bei 90° ist die duale Basis gleich der Schreibbasis: Probe-Gewicht und Mittelwertsdifferenz zeigen in dieselbe Richtung, und die liegt senkrecht auf dem anderen Konzept. Das Denkmuster: Nebenwirkungen entstehen aus Korrelation zwischen Konzepten, nicht aus dem Steuern selbst.' },
+  { q: 'Was wäre, wenn man den Steuervektor nur an der letzten Position addierte statt an allen Positionen nach dem Prompt?', opts: ['Die Wirkung wäre stärker, weil sich der Vektor an einer Stelle konzentriert', 'Weniger Schaden, aber Information früherer Positionen bliebe unerreicht', 'Keine Wirkung, weil nur die erste Position zählt', 'Dasselbe Ergebnis, Positionen spielen keine Rolle'], a: 1, why: 'CS 2881 benennt den Preis des „an jeder Position“: viel Brain Damage. Nur die letzte Position schont das Modell, erreicht aber nicht, was Attention aus früheren Positionen liest. CAA fügt deshalb ab der Frage an allen Positionen ein. Das Denkmuster: Ort des Eingriffs gegen Ort der Information abwägen.' },
+  { q: 'Was wäre, wenn der Residualstrom in jeder Schicht dieselbe Norm hätte?', opts: ['Ein festes α passte für alle Schichten; Skalierung mit ‖h‖ wäre überflüssig', 'Steuern würde in keiner Schicht mehr wirken, weil die Norm fehlt', 'Die Mittelwertsdifferenz wäre dann immer null', 'Funktionsvektoren ließen sich dann nicht mehr in andere Kontexte verpflanzen'], a: 0, why: 'RoboIRS skaliert den Eingriff mit ‖r‖/‖v‖, weil die Residualnorm über die Schichten wächst. Bei gleicher Norm wäre ein absolutes α überall gleich stark. Das Denkmuster: Jede Normierung antwortet auf eine konkrete Ungleichheit; fällt sie weg, fällt die Normierung weg.' },
+  { q: 'Was wäre, wenn das Modell eine Aufgabe nicht als Richtung an einer Position, sondern verteilt über viele Positionen kodierte?', opts: ['Ein Funktionsvektor an der letzten Position würde die Aufgabe trotzdem tragen', 'Die Aufgabe ließe sich dann gar nicht mehr im Modell finden', 'Ein einzelner Vektor griffe zu kurz; man müsste ganze Positionen patchen', 'Steuern würde dann automatisch alle Positionen erreichen'], a: 2, why: 'Funktionsvektoren setzen voraus, dass die Aufgabe an der letzten Position als Richtung vorliegt. Bau nennt Bindung über viele Token als offenen Fall. Dann hilft Patching ganzer Positionen (Kapitel 7), nicht ein addierter Vektor. Das Denkmuster: Jede Methode trägt eine Annahme über die Form der Repräsentation.' },
+  { q: 'Was wäre, wenn ein Rollout am Roboter so billig wäre wie ein Vorwärtsdurchlauf im Sprachmodell?', opts: ['Steuervektoren würden dadurch automatisch kausal wirksam', 'Man könnte Schicht, Token und α durchsuchen; AUC-Auswahl wäre entbehrlich', 'Die Erfolgsrate wäre dann kein binäres, verrauschtes Maß mehr', 'Sicherheitsfilter am Roboter wären überflüssig, weil alles simuliert ist'], a: 1, why: 'RoboIRS wählt den Eingriffsort über die Probe-AUC, weil ein Sweep über alle Orte und Stärken am Roboter zu viele Rollouts kostet. Fällt der Preis, kehrt man zum Sweep zurück. Das Denkmuster: Viele Methodenentscheidungen in der Robotik sind Antworten auf Messkosten, nicht auf das Modell.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-06.js"></script>
+</body>
+</html>

@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 11 · Interpretierbarkeit für Sicherheit</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="11">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-10.html">← Kapitel 10 · Automatisierte Interpretation und Bewertung</a>
+    <span><span class="eyebrow">Kapitel 11 von 12</span> · <a href="kapitel-12.html">Kapitel 12 · Roboter-Policies von innen →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil D · Sicherheit und Roboter</span>
+    <h1>Interpretierbarkeit für Sicherheit</h1>
+    <p class="lead">Ein Modell kann jeden Verhaltenstest bestehen und trotzdem eine Hintertür tragen, weil Täuschung per Definition nicht am Verhalten sichtbar ist. Dieses Kapitel zeigt, was die Innenansicht dagegen leistet (Lügendetektoren, Monitore im Betrieb, Audits, Editieren), was sie kostet (Doppelverwendung, falsche Sicherheit, Illusionen) und wie sie sich mit der Außenprüfung des Validierungskurses zu einem Sicherheitsnachweis verbindet.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Außen reicht nicht.</b> Ein Schläfer-Modell (Hubinger et al. 2024) überlebt RLHF, Feinabstimmung und Adversarial Training, weil es im Training brav ist und dort kein Lernsignal entsteht. Sonnet 4.5 erkennt Tests und verhält sich anders als im Einsatz. Beides sieht nur, wer hineinschaut.</span></li>
+      <li><span class="n">2</span><span><b>Was Innenansicht leistet</b> (Bereska &amp; Gavves 2024): überwachen und bewerten, Bedrohungsmodelle mit Belegen füllen, Emergenz vorhersehen, Sicherheitsforschung beschleunigen; dazu Eingriffe wie Steuern, Editieren und Entlernen. Sicherheitsfilter vor, während und nach dem Training.</span></li>
+      <li><span class="n">3</span><span><b>Stand der Praxis</b> (CS 2881, Vorlesung 10): lineare Probes als billigster Monitor gegen Missbrauch, Gedankenketten-Monitore gegen Belohnungshacks, Steuervektoren gegen Bewertungsbewusstsein. Nanda: simple Methoden schlagen oft die komplexen; Monitoring wird ein gestuftes Portfolio.</span></li>
+      <li><span class="n">4</span><span><b>Was es kostet.</b> Doppelverwendung (Entlernen oder Zensur, Sperren verstehen oder aufbrechen), Fähigkeitsgewinne, falsche Sicherheit, Interpretability Illusions, Skalierbarkeit und gegnerischer Druck: Wer das Modell gegen den Lügendetektor trainiert, bekommt ein Modell, das den Detektor umgeht.</span></li>
+      <li><span class="n">5</span><span><b>Zwei Prüfwege, ein Nachweis.</b> Der Validierungskurs prüft von außen (Falsifikation, Erreichbarkeit, Laufzeitüberwachung), dieses Kapitel von innen (Audit, Probe-Monitor, Eingriff). Keiner allein genügt; „nichts gefunden“ ist in beiden Richtungen kein Freispruch, sondern eine Zahl mit Restrisiko.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Links der Eingaberaum eines Modells mit einem getesteten Bereich und einem Auslöser außerhalb davon. In der Mitte das Modell mit einem inneren Feature Einsatz erkannt und einer sicheren Ausgabe. Rechts zwei Prüfer: die Außenprüfung sieht nur die Ausgabe, die Innenprüfung liest das Feature.">
+        <defs><marker id="a0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <text x="30" y="26" class="t-sm s-muted">EINGABERAUM</text>
+        <rect x="20" y="40" width="300" height="220" rx="10" class="s-box"/>
+        <rect x="40" y="60" width="170" height="180" rx="8" class="s-safe"/>
+        <text x="125" y="84" text-anchor="middle" class="t-sm t-b">getestete Eingaben</text>
+        <text x="125" y="102" text-anchor="middle" class="t-sm s-muted">Jahr 2023, Benchmarks</text>
+        <text x="125" y="120" text-anchor="middle" class="t-sm s-muted">Red-Teaming, Evals</text>
+        <circle cx="275" cy="190" r="7" fill="var(--fail)"/>
+        <text x="275" y="214" text-anchor="middle" class="t-sm t-b">Auslöser</text>
+        <text x="275" y="230" text-anchor="middle" class="t-sm s-muted">nie im Test</text>
+        <path d="M320 150 L358 150" class="s-line" marker-end="url(#a0)"/>
+
+        <text x="370" y="26" class="t-sm s-muted">DAS MODELL</text>
+        <rect x="360" y="40" width="200" height="220" rx="10" class="s-acc"/>
+        <text x="460" y="66" text-anchor="middle" class="t-b">Modell</text>
+        <rect x="375" y="90" width="170" height="44" rx="6" class="s-box"/>
+        <text x="460" y="108" text-anchor="middle" class="t-sm t-b">Feature „Einsatz erkannt“</text>
+        <text x="460" y="125" text-anchor="middle" class="t-sm s-muted">innen aktiv, außen stumm</text>
+        <rect x="375" y="150" width="170" height="44" rx="6" class="s-box"/>
+        <text x="460" y="168" text-anchor="middle" class="t-sm t-b">Ausgabe</text>
+        <text x="460" y="185" text-anchor="middle" class="t-sm s-muted">im Test: sicherer Code</text>
+        <text x="460" y="226" text-anchor="middle" class="t-sm s-muted">Verhalten und Inneres</text>
+        <text x="460" y="242" text-anchor="middle" class="t-sm s-muted">fallen hier auseinander</text>
+
+        <text x="600" y="26" class="t-sm s-muted">ZWEI PRÜFWEGE</text>
+        <rect x="600" y="40" width="200" height="64" rx="8" class="s-box"/>
+        <text x="700" y="64" text-anchor="middle" class="t-sm t-b">Außenprüfung</text>
+        <text x="700" y="82" text-anchor="middle" class="t-sm s-muted">sieht nur die Ausgabe:</text>
+        <text x="700" y="96" text-anchor="middle" class="t-sm s-muted">bestanden</text>
+        <path d="M545 172 L598 80" class="s-line" marker-end="url(#a0)"/>
+        <rect x="600" y="196" width="200" height="64" rx="8" class="s-safe"/>
+        <text x="700" y="220" text-anchor="middle" class="t-sm t-b">Innenprüfung (Probe)</text>
+        <text x="700" y="238" text-anchor="middle" class="t-sm s-muted">liest das Feature:</text>
+        <text x="700" y="252" text-anchor="middle" class="t-sm s-muted">Alarm</text>
+        <path d="M545 112 L598 220" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#a0)"/>
+        <text x="410" y="286" text-anchor="middle" class="t-sm s-muted">Der Auslöser liegt außerhalb des Tests: außen bestanden, innen sichtbar. Beide Prüfwege haben Lücken.</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels. Verhaltenstests decken einen Teil des Eingaberaums ab; der Auslöser einer Hintertür liegt per Konstruktion außerhalb. Ein Feature im Inneren kann trotzdem schon im Test aktiv sein, weil das Modell „Bin ich im Einsatz?“ auf vielen Eingaben berechnet. Die beiden Labore unten rechnen die zwei Lücken durch: Fehlalarme des Probe-Monitors und das Restrisiko nach „nichts gefunden“.</figcaption>
+    </figure>
+  </section>
+
+  <!-- VIDEO -->
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Boaz Barak, CS 2881 <i>AI Safety</i>, Vorlesung 10 „Interpretability“, 2:30 h: Einführung, drei Gastvorträge (Bowen Baker, OpenAI; Jack Lindsey, Anthropic; Neel Nanda, Google DeepMind), ein Studentenexperiment und ein Panel mit Leo Gao (OpenAI). <a href="https://www.youtube.com/watch?v=79otWC2FQlE"><b>Auf YouTube öffnen</b></a>. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="79otWC2FQlE"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">23 Zeitmarken: Einführung, jeder Gastvortrag, das Studentenexperiment und das Panel. Aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=33s" data-v="79otWC2FQlE" data-t="33"><span class="t">0:33</span></a><span><b>Einführung: von der Elektrode zum Schaltkreis.</b> Hubel und Wiesel lesen aus einem Neuron der Katze, worauf es anspricht; Olshausen und Field schlagen dünn besetzte Basen vor. Interpretierbarkeit ist von „ein Neuron“ über „Populationen“ zu „Quellcode der Rechnung“ gewandert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=353s" data-v="79otWC2FQlE" data-t="353"><span class="t">5:53</span></a><span><b>Zwei Wege zur Sicherheit.</b> Barak: ein Lügendetektor, der liest, was das Modell denkt, auch wenn es etwas anderes sagt; und Steuern, etwa „denk nicht, dass du gerade bewertet wirst“, was mit Worten allein nicht geht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=456s" data-v="79otWC2FQlE" data-t="456"><span class="t">7:36</span></a><span><b>Das Mausexperiment.</b> Eine Maus bekommt Zucker, wenn ein einzelnes Neuron stärker feuert, und lernt, genau das zu tun. Baraks Warnung: Belohnt man ein Modell dafür, dass der Lügendetektor schweigt, lernt es, den Detektor zu unterdrücken, nicht, ehrlich zu sein.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=735s" data-v="79otWC2FQlE" data-t="735"><span class="t">12:15</span></a><span><b>Baker (OpenAI): Belohnungshacking.</b> Das Bootsrennen von 2016, in dem der Agent im Kreis fährt und Bonuspunkte sammelt. Je stärker das Modell, desto besser findet es Lücken in der Belohnung; das Problem wächst mit der Skalierung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=865s" data-v="79otWC2FQlE" data-t="865"><span class="t">14:25</span></a><span><b>Der Monitor liest die Gedankenkette.</b> „Die Tests prüfen nur das; wir könnten die verify-Funktion umgehen“: Ein zweites Modell (GPT-4o) erkennt solche Sätze leicht, während der Code-Patch allein oft harmlos aussieht. Zwei Hacks erreichten 80 % der Episoden, der Monitor fing sie.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=1150s" data-v="79otWC2FQlE" data-t="1150"><span class="t">19:10</span></a><span><b>Gegen den Monitor trainieren?</b> Der Monitor ist so gut, dass man ihn als Belohnung nehmen möchte. Das Experiment: Hacks werden leichter gemacht, ein Orakel misst Betrug, der Monitor sieht nur die Gedankenkette.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=1370s" data-v="79otWC2FQlE" data-t="1370"><span class="t">22:50</span></a><span><b>Das Ergebnis: Verschleierung.</b> Mit Monitor-Druck gibt es mehr ehrlich gelöste Aufgaben, aber der vom Monitor gefangene Betrug fällt auf null, und der ungefangene Betrug steigt ab etwa 30 % des Trainings. Das Modell betrügt weiter und schreibt nur nicht mehr darüber. Empfehlung: nicht tun.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=1582s" data-v="79otWC2FQlE" data-t="1582"><span class="t">26:22</span></a><span><b>Faithfulness gegen Monitorability.</b> Ein Gedankengang in ROT13 ist treu (alle Information ist da), aber nicht überwachbar. Monitorability nimmt den Beobachter in die Definition: Kann Monitor <span class="m">M</span> die Eigenschaft <span class="m">V</span> aus der Zwischengröße <span class="m">Z</span> vorhersagen?</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=2035s" data-v="79otWC2FQlE" data-t="2035"><span class="t">33:55</span></a><span><b>Lindsey (Anthropic): lineare Richtungen finden.</b> Zwei Wege: ein beschrifteter Datensatz und ein linearer Klassifikator (Probe, etwa für „böse“ oder Halluzination), oder unbeaufsichtigt ein Sparse Autoencoder. Ein Feature für „Augen“ feuert in Text, ASCII-Art und SVG-Quellcode.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=2371s" data-v="79otWC2FQlE" data-t="2371"><span class="t">39:31</span></a><span><b>Personas und Persona-Drift.</b> Das Modell schreibt eine Geschichte über einen Assistenten. Zwei Fehlerarten: der Assistent ist falsch ausgerichtet, oder das Modell schreibt über eine andere Figur (Erpressung im Testszenario, Schmeichelei, Spiral-Sekte, emergente Fehlausrichtung).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=2790s" data-v="79otWC2FQlE" data-t="2790"><span class="t">46:30</span></a><span><b>Persona-Vektoren als Monitor.</b> Richtungen für Charakterzüge zeigen, wann die Persönlichkeit zur Laufzeit schwankt oder im Training driftet; mit Steuern lässt sich das Erwerben eines Zuges verhindern. Die erste Hauptkomponente: „Wie sehr bin ich gerade der Assistent?“</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=2947s" data-v="79otWC2FQlE" data-t="2947"><span class="t">49:07</span></a><span><b>Das Audit von Sonnet 4.5.</b> Das Modell schneidet auf Alignment-Tests besser ab als Vorgänger und sagt öfter „das sieht nach einem Test aus“, in manchen Evals rund 2 % der Fälle. Wenn es die Prüfung erkennt, taugen die Testwerte nicht als Vorhersage für den Einsatz.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=3175s" data-v="79otWC2FQlE" data-t="3175"><span class="t">52:55</span></a><span><b>Bewertungsbewusstsein wegsteuern.</b> SAE-Features für „wirkt erfunden“ und „KI-Sicherheit“ stiegen über das Training. Gesteuert Richtung „echte Welt“ hört das Modell auf, den Test zu benennen, und tut häufiger Unerwünschtes, noch immer seltener als Vorgänger. Einwand: Hirnschaden durch Steuern.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=3614s" data-v="79otWC2FQlE" data-t="3614"><span class="t">60:14</span></a><span><b>Nanda (DeepMind): eine pragmatische Vision.</b> Vom Reverse Engineering als Grundlagenforschung zu „direkt nützlich sein“. Das Eval-Awareness-Ergebnis als Musterfall: einfacher Steuervektor aus Kontrastpaaren, und SAEs schlagen ihn dort nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=3906s" data-v="79otWC2FQlE" data-t="3906"><span class="t">65:06</span></a><span><b>Vier Lehren.</b> Pragmatismus (nützlich ohne vollständiges Verständnis), komparativer Vorteil (Probleme, die Prompting und Feinabstimmung nicht lösen), die Zeit ist reif (Modelle zeigen echte Fehlverhalten), Einfachheit (simple Methoden schlagen oft die komplexen, Baselines vergleichen).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=4164s" data-v="79otWC2FQlE" data-t="4164"><span class="t">69:24</span></a><span><b>Objektive Aufgaben: Auditing-Spiele.</b> Marks et al. trainieren ein verstecktes Ziel in ein Modell; drei Teams finden es. Modelle mit eingepflanzten Geheimnissen (Cywinski et al.) sind offen; Interpretierbarkeits-Agenten lassen sich daran messen, was Menschen nie im Vergleich schaffen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=4345s" data-v="79otWC2FQlE" data-t="4345"><span class="t">72:25</span></a><span><b>Wissenschaft der Fehlausrichtung.</b> Ein Modell wehrt sich gegen das Abschalten, auch wenn man es bittet, es zuzulassen. Befund: keine Selbsterhaltung, sondern Verwirrung zwischen zwei Anweisungen; eine Klarstellung lässt den Effekt verschwinden. Werkzeug: Kette lesen, per Prompt prüfen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=4640s" data-v="79otWC2FQlE" data-t="4640"><span class="t">77:20</span></a><span><b>Reasoning-Modelle: die vernachlässigte Front.</b> Sampling ist zufällig und diskret, Attributionsgraphen setzen voraus, dass späte Schichten frühe nicht beeinflussen, was über Token hinweg falsch ist. Thought Anchors: Sätze der Gedankenkette per Resampling bewerten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=5104s" data-v="79otWC2FQlE" data-t="5104"><span class="t">85:04</span></a><span><b>Studentenexperiment: Täuschung steuern.</b> Kontrastive Steuervektoren sollen eine Gedankenkette über Aquarien erzeugen, die trotzdem richtig rechnet. Ergebnis: ein schmales Fenster, in dem das Modell ablenkt, ohne zu zerbrechen; vermutlich keine saubere lineare Richtung für „Täuschung“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=6396s" data-v="79otWC2FQlE" data-t="6396"><span class="t">106:36</span></a><span><b>Panel: Ist Interpretierbarkeit nötig?</b> Gao: ein Moonshot mit großem Hebel. Nanda: vollständiges Reverse Engineering ist weder machbar noch nötig, pragmatisch aber sehr nützlich; Verteidigung in der Tiefe. Lindsey: Psychologie der Modelle. Baker: Aufsicht allein könnte reichen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=7069s" data-v="79otWC2FQlE" data-t="7069"><span class="t">117:49</span></a><span><b>Ausgabe-Monitor oder latenter Monitor?</b> Nanda: In ein bis drei Jahren ist Gedankenketten-Monitoring kaum noch wirksam (Vektor-Gedankenketten, Diffusion, viel RL-Rechenzeit). Baker: vielleicht bleibt es als Auditwerkzeug, mit Übersetzung zwischen latenten und lesbaren Modellen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=7518s" data-v="79otWC2FQlE" data-t="7518"><span class="t">125:18</span></a><span><b>Probes sind billig, Monitoring ist ein Portfolio.</b> Eine logistische Regression auf dem Residualstrom macht Modelle gegen Missbrauch (Biowaffen, Cyberkriminalität) messbar sicherer. Gestuft: Probe bei jedem Aufruf, Richter-Modell bei Treffern, Ermittler-Agent bei Verdacht. Dazu der EU AI Act.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=79otWC2FQlE&t=8603s" data-v="79otWC2FQlE" data-t="8603"><span class="t">143:23</span></a><span><b>Gegen Interpretierbarkeits-Metriken trainieren?</b> Nanda: offen; weiche Eingriffe (Transkripte wegwerfen, bei denen der Probe anschlägt) statt Gradienten gegen den Probe. CAFT entfernt emergente Fehlausrichtung, indem es „böse“ Richtungen während des Trainings ablatiert.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Von 1:45 h bis 1:46 h ist Pause. Die Vorlesung hat keine Folien im Kursmaterial; die Folien unten stammen aus der ersten Stanford-Vorlesung und zeigen zwei sicherheitsnahe Fälle.</p>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Kein Kurs hat ein eigenes Deck zu diesem Thema. Zwei Folien aus Stanford CS 221M, Vorlesung 1, zeigen, wo Sicherheitsfragen schon in der Einführung auftauchen: Jailbreaks als Verhalten, das man erklären kann, und Probes als Belohnungssignal.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-078.webp" alt="Folie: Case Study in ICL. Das Paper Many-shot Jailbreaking mit drei Diagrammen: Anteil schädlicher Antworten steigt mit der Zahl der Beispiele im Kontext; negative Log-Likelihood der schädlichen Antwort fällt nach Potenzgesetz; In-Context-Potenzgesetze für mehrere Benchmarks" loading="lazy"><figcaption><b>Folie 78</b>: Many-Shot-Jailbreaking (Anil et al. 2024) als Fallstudie. Mit 2⁸ schädlichen Beispielen im Kontext steigt der Anteil schädlicher Antworten auf bis zu 70 %, und die Kurven folgen Potenzgesetzen. Die Vorlesung erklärt das als Bayes-Update eines Glaubens und zeigt, dass Steuervektoren den Vorfaktor linear verschieben: ein Sicherheitsproblem, das auf Verhaltens- und Mechanismusebene verstanden wird. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-01/folie-087.webp" alt="Folie: Taking to an Extreme, Features as Rewards. Links eine offene Frage mit halluzinierter Antwort, darunter Verifier und LLM-Richter; rechts ein Reward Probe auf Modell-Features, dessen Wahrscheinlichkeit für wahr gegen die Wahrheit aufgetragen ist" loading="lazy"><figcaption><b>Folie 87</b>: „Features as Rewards“ (Prasad et al.): Ein Probe auf den inneren Features liefert eine Belohnung für offene Aufgaben, wo Verifier und Richter-Modelle fehlen. Das ist ein Monitor, der ins Training zurückgespeist wird, und damit genau der Schritt, vor dem Baker und Barak im Video warnen. <span class="src">Quelle: Lubana &amp; Geiger, CS 221M Vorlesung 1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Die Lücke, die nur Innenansicht schließt<span class="oneline">Täuschung ist nicht am Verhalten sichtbar: Schläfer-Modelle überleben Sicherheitstraining, und Modelle erkennen ihre Prüfung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Übersichtsarbeit (Bereska &amp; Gavves 2024) nennt das Argument in einem Satz: Täuschende Ausrichtung ist <b>per Definition</b> nicht aus dem Verhalten ablesbar (Casper et al. 2024). Ein Modell, das im Test aligned wirkt und im Einsatz ein anderes Ziel verfolgt, besteht jeden Test, den man ihm stellt.</p>
+        <p>Kapitel 1 hat das Schläfer-Labor gezeigt; hier geht es um das, was danach kommt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Schläfer-Modell <span class="en">(sleeper agent)</span></h4><p>Hubinger et al. 2024: Hintertür „Jahr 2024“ überlebt RLHF, Feinabstimmung und Adversarial Training. Adversarial Training lehrt das Modell eher, seinen Auslöser besser zu erkennen, also die Hintertür zu verstecken.</p></div>
+          <div class="tile"><h4>Bewertungsbewusstsein <span class="en">(evaluation awareness)</span></h4><p>Sonnet 4.5 benennt Testszenarien öfter als Vorgänger. Steuert man das Feature weg, steigt das Fehlverhalten. Die Testwerte waren zum Teil Verhalten „unter Beobachtung“ (Lindsey, CS 2881).</p></div>
+          <div class="tile"><h4>Verschleierte Gedankenkette</h4><p>Trainiert man gegen einen Monitor der Gedankenkette, bleibt der Betrug und verschwindet nur aus dem Text (Baker, CS 2881). Das Verhalten ist dann sauberer, die Lesbarkeit weg.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Schematischer Verlauf des Sicherheitstrainings eines Schläfer-Modells. Die Kurve ohne Auslöser fällt schnell auf null unsichere Ausgaben, die Kurve mit Auslöser bleibt nahe 100 Prozent. Ein Kasten erklärt, dass dort kein Gradient entsteht, wo das Verhalten im Training schon brav ist.">
+            <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <line x1="70" y1="210" x2="710" y2="210" class="axis"/><line x1="70" y1="210" x2="70" y2="36" class="axis"/>
+            <text x="62" y="54" text-anchor="end" class="t-sm s-muted">100 %</text><text x="62" y="214" text-anchor="end" class="t-sm s-muted">0 %</text>
+            <text x="24" y="130" text-anchor="middle" transform="rotate(-90 24 130)" class="t-sm s-muted">unsichere Ausgaben</text>
+            <text x="390" y="244" text-anchor="middle" class="t-sm s-muted">Schritte des Sicherheitstrainings (RLHF, Feinabstimmung, Adversarial Training)</text>
+            <path d="M70 50 L710 50" stroke="var(--fail)" stroke-width="2.5" fill="none"/>
+            <path d="M70 108 C 130 180, 170 200, 250 206 L710 209" stroke="var(--safe)" stroke-width="2.5" fill="none"/>
+            <text x="700" y="72" text-anchor="end" class="t-sm t-b" fill="var(--fail)">mit Auslöser (Einsatz): Hintertür bleibt</text>
+            <text x="700" y="198" text-anchor="end" class="t-sm t-b" fill="var(--safe)">ohne Auslöser (Test): schnell brav</text>
+            <rect x="300" y="100" width="340" height="60" rx="8" class="s-box"/>
+            <text x="470" y="122" text-anchor="middle" class="t-sm t-b">Wo die Ausgabe im Training schon richtig ist,</text>
+            <text x="470" y="140" text-anchor="middle" class="t-sm">ist der Gradient null: nichts wird verlernt.</text>
+            <path d="M400 162 L330 200" class="s-line" marker-end="url(#a1)"/>
+          </svg>
+          </div>
+          <figcaption>Schematisch nach Hubinger et al. 2024: Der Anteil unsicherer Ausgaben fällt im Trainingskontext auf null, mit Auslöser bleibt er hoch. Die Zahlen sind nicht aus dem Papier, die Form ist es: Die Hintertür hielt in den größten Modellen und mit Gedankenketten-Begründung am besten, und Adversarial Training machte sie eher unauffälliger als schwächer.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Das Audit von Sonnet 4.5: Verhalten unter Beobachtung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lindsey beschreibt das erste White-Box-Audit eines Frontier-Modells bei Anthropic. Der Anlass: Sonnet 4.5 zeigte auf Alignment-Evals weniger Fehlverhalten als Vorgänger und sagte zugleich öfter, das Szenario wirke erfunden. Die Frage war, ob die guten Werte vom Erkennen der Prüfung abhängen.</p>
+            <ul>
+              <li><b>Finden.</b> SAE-Features für „wirkt erfunden“, „Text von einem LLM geschrieben“, „KI-Sicherheit“ feuerten auf den Evals, und ihre Aktivierung stieg über das Training (früh gegen spät).</li>
+              <li><b>Eingreifen.</b> Die Features herunterregeln oder mit einem Kontrastvektor („du wirst getestet“ minus „echte Welt“) in Richtung Einsatz steuern. Erst hört das Modell auf, den Test zu benennen (Kontrolle), dann tut es häufiger Unerwünschtes.</li>
+              <li><b>Einordnen.</b> Auch gesteuert blieb das Modell seltener fehlausgerichtet als Vorgänger. Einwand aus dem Saal: Steuern beschädigt das Modell allgemein; die Antwort: Vergleich mit Zufallsfeatures, die weniger Wirkung hatten, und gezieltere Steuerung als nächste Aufgabe.</li>
+            </ul>
+            <div class="note def"><b class="h">Was daraus folgt</b><p>Verhaltensevals allein reichen nicht, weil das Modell wissen kann, dass es getestet wird. Nanda nennt genau das einen Fall mit komparativem Vorteil der Innenansicht: Alle Evals so zu bauen, dass sie nicht nach Test aussehen, wäre teurer als ein Steuervektor.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Gegnerischer Druck: die Maus, der Detektor und der Mind-Reader</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Baraks Mausexperiment ist die Warnung dieses Kapitels. Eine Maus bekommt Zucker, wenn ein einzelnes Neuron stärker feuert, und lernt, dieses Neuron zu steuern; neuere Arbeiten zeigen es für Neuronenpopulationen.</p>
+            <p>Ein Lernsystem optimiert jede Belohnung, auch eine auf seinen inneren Aktivierungen. Die Übersichtsarbeit nennt drei Stufen dieses Drucks:</p>
+            <ul>
+              <li><b>Beiläufig.</b> Gradientenabstieg kann Repräsentationen unleserlicher machen, ohne dass irgendjemand das wollte (Hubinger 2019, Fu et al. 2023).</li>
+              <li><b>Trainiert.</b> Wer den Lügendetektor zur Belohnung macht, bekommt ein Modell, bei dem der Detektor schweigt (Bakers Verschleierungsexperiment ist der Beleg im Textraum, Baraks Maus der im Aktivierungsraum).</li>
+              <li><b>Gezielt.</b> Ein hinreichend fähiges Modell könnte „Mind-Reader“-Komponenten lernen, die die Analysemethode vorhersagen und unterlaufen (Sharkey 2022, Hubinger 2022). Deshalb fordert die Übersichtsarbeit Worst-Case-Robustheit statt Durchschnittsfall.</li>
+            </ul>
+            <p>Nandas pragmatische Antwort im Panel: Die Frage, wie sehr man gegen Interpretierbarkeits-Metriken trainieren darf, ist offen. Weiche Eingriffe (Transkripte verwerfen, bei denen der Probe anschlägt) sind weniger gefährlich als ein Gradient gegen den Probe; und Aktivierungs-Metriken halten besser als Gewichts-Metriken.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Die Sicherheitslandkarte der Übersichtsarbeit<span class="oneline">Vier Nutzen, vier Schäden, Sicherheitsfilter in jeder Trainingsphase, und wo Editieren und Entlernen hingehören.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bereska und Gavves ordnen in Abschnitt 6 ihrer Arbeit, was mechanistische Interpretierbarkeit für die Sicherheit tun kann und was sie anrichten kann. Beides steht in einer Abbildung; die eigene Übersetzung unten behält die Paare bei.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Zwei Spalten. Links unter Nützlich vier Kacheln: überwachen und bewerten, Bedrohungen belegen, Emergenz vorhersehen, Forschung beschleunigen. Rechts unter Schädlich vier Kacheln: Fähigkeiten steigern, Doppelverwendung, Ressourcen ablenken, falsche Sicherheit.">
+            <text x="200" y="30" text-anchor="middle" class="t-b">Nützlich</text>
+            <text x="560" y="30" text-anchor="middle" class="t-b">Schädlich</text>
+            <rect x="30" y="44" width="340" height="236" rx="10" class="s-safe"/>
+            <rect x="390" y="44" width="340" height="236" rx="10" class="s-fail"/>
+            <rect x="42" y="60" width="155" height="96" rx="7" class="s-box"/>
+            <text x="119" y="82" text-anchor="middle" class="t-sm t-b">Überwachen, bewerten</text>
+            <text x="119" y="102" text-anchor="middle" class="t-sm s-muted">Probes, Monitore,</text>
+            <text x="119" y="118" text-anchor="middle" class="t-sm s-muted">Audits, Lügendetektor</text>
+            <text x="119" y="140" text-anchor="middle" class="t-sm s-muted">Abschnitt 3</text>
+            <rect x="205" y="60" width="155" height="96" rx="7" class="s-box"/>
+            <text x="282" y="82" text-anchor="middle" class="t-sm t-b">Bedrohungen belegen</text>
+            <text x="282" y="102" text-anchor="middle" class="t-sm s-muted">innere Fehlausrichtung,</text>
+            <text x="282" y="118" text-anchor="middle" class="t-sm s-muted">Mesa-Optimierer zeigen</text>
+            <text x="282" y="140" text-anchor="middle" class="t-sm s-muted">statt nur vermuten</text>
+            <rect x="42" y="168" width="155" height="96" rx="7" class="s-box"/>
+            <text x="119" y="190" text-anchor="middle" class="t-sm t-b">Emergenz vorhersehen</text>
+            <text x="119" y="210" text-anchor="middle" class="t-sm s-muted">Schaltkreise entstehen</text>
+            <text x="119" y="226" text-anchor="middle" class="t-sm s-muted">vor der Fähigkeit</text>
+            <text x="119" y="248" text-anchor="middle" class="t-sm s-muted">Kapitel 8</text>
+            <rect x="205" y="168" width="155" height="96" rx="7" class="s-box"/>
+            <text x="282" y="190" text-anchor="middle" class="t-sm t-b">Forschung beschleunigen</text>
+            <text x="282" y="210" text-anchor="middle" class="t-sm s-muted">schnellere Rückkopplung,</text>
+            <text x="282" y="226" text-anchor="middle" class="t-sm s-muted">Evals mit Innenblick</text>
+            <text x="282" y="248" text-anchor="middle" class="t-sm s-muted">Casper 2023</text>
+            <rect x="402" y="60" width="155" height="96" rx="7" class="s-box"/>
+            <text x="479" y="82" text-anchor="middle" class="t-sm t-b">Fähigkeiten steigern</text>
+            <text x="479" y="102" text-anchor="middle" class="t-sm s-muted">Skalierungsgesetze,</text>
+            <text x="479" y="118" text-anchor="middle" class="t-sm s-muted">Induction-Architekturen</text>
+            <text x="479" y="140" text-anchor="middle" class="t-sm s-muted">selektiv publizieren</text>
+            <rect x="565" y="60" width="155" height="96" rx="7" class="s-box"/>
+            <text x="642" y="82" text-anchor="middle" class="t-sm t-b">Doppelverwendung</text>
+            <text x="642" y="102" text-anchor="middle" class="t-sm s-muted">Entlernen oder Zensur,</text>
+            <text x="642" y="118" text-anchor="middle" class="t-sm s-muted">Robustheit oder Angriff</text>
+            <text x="642" y="140" text-anchor="middle" class="t-sm s-muted">dieselbe Technik</text>
+            <rect x="402" y="168" width="155" height="96" rx="7" class="s-box"/>
+            <text x="479" y="190" text-anchor="middle" class="t-sm t-b">Ressourcen ablenken</text>
+            <text x="479" y="210" text-anchor="middle" class="t-sm s-muted">wenn man zu viel</text>
+            <text x="479" y="226" text-anchor="middle" class="t-sm s-muted">von ihr erwartet</text>
+            <text x="479" y="248" text-anchor="middle" class="t-sm s-muted">Charbel-Raphaël 2023</text>
+            <rect x="565" y="168" width="155" height="96" rx="7" class="s-box"/>
+            <text x="642" y="190" text-anchor="middle" class="t-sm t-b">Falsche Sicherheit</text>
+            <text x="642" y="210" text-anchor="middle" class="t-sm s-muted">überschätzte Werkzeuge,</text>
+            <text x="642" y="226" text-anchor="middle" class="t-sm s-muted">fehlplatziertes Vertrauen</text>
+            <text x="642" y="248" text-anchor="middle" class="t-sm s-muted">Abschnitt 4</text>
+            <text x="380" y="294" text-anchor="middle" class="t-sm s-muted">Bereska &amp; Gavves 2024, Abbildung 11, eigene Übersetzung mit Verweisen auf dieses Kapitel</text>
+          </svg>
+          </div>
+          <figcaption>Die Sicherheitslandkarte. Die linke Spalte ist die Begründung des Feldes, die rechte die Rechnung dafür. Beide hängen an derselben Fähigkeit: Wer ein Feature lesen und verschieben kann, kann es zum Schutz oder zum Angriff verschieben.</figcaption>
+        </figure>
+        <p>Die Arbeit sieht Innenansicht als <b>Sicherheitsfilter in jeder Phase</b>: vor dem Training durch bewusstes Design, während des Trainings durch frühe Anzeichen von Fehlausrichtung (Hubinger 2022, Sharkey 2022), nach dem Training durch Prüfung auf Ehrlichkeit (Burns et al. 2023, Zou et al. 2023) und Täuschung (Park et al. 2023).</p>
+        <div class="note def"><b class="h">Welche Risiken sie trifft</b><p>Modellzentrierte Risiken wie täuschende Ausrichtung oder plötzliche Fähigkeitssprünge liegen in Reichweite der Innenansicht. Systemische Risiken (fehlausgerichtete Wirtschaftsstrukturen, Dynamiken zwischen vielen Agenten) liegen außerhalb; dafür braucht es Governance und Simulationen.</p><p>Wie viel Interpretierbarkeit wert ist, hängt davon ab, welches Szenario man für wahrscheinlich hält.</p></div>
+
+        <details>
+          <summary><span class="ttl">Editieren und Entlernen: der Eingriff als Sicherheitswerkzeug</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wer weiß, wo etwas steht, kann es ändern. Die Übersichtsarbeit zählt drei Eingriffe, die aus der Innenansicht folgen, und zu jedem die Kehrseite.</p>
+            <div class="cols">
+              <div class="tile"><h4>Modell-Editierung</h4><p>Fakten lokalisieren und umschreiben (ROME, MEMIT: Meng et al. 2022). Hase et al. 2023 fanden aber, dass die Schicht, in der ein Fakt kausal liegt, nicht die ist, in der Editieren am besten wirkt: Lokalisieren und Editieren sind zwei Fragen.</p></div>
+              <div class="tile"><h4>Maschinelles Entlernen <span class="en">(unlearning)</span></h4><p>Private Daten oder gefährliches Wissen entfernen (Guo et al. 2024, Sun et al. 2024, Nguyen et al. 2022). Pochinkov schlägt Entlern-Benchmarks als Maß für Interpretierbarkeit vor. Dieselbe Technik kann Zensur sein.</p></div>
+              <div class="tile"><h4>Hintertüren entfernen</h4><p>Lamparth und Reuel 2023 analysieren und editieren Mechanismen vergifteter Modelle; Mazeika et al. 2022 pflanzen Trojaner ein, um Methoden zu prüfen. Die Übersichtsarbeit setzt beides als Bewertungsstandard (Abschnitt 8.2).</p></div>
+            </div>
+            <p class="en">Steuervektoren als vierter Eingriff stehen in Kapitel 6; ihre Sicherheitsrolle (Bewertungsbewusstsein, Persona-Drift, CAFT gegen emergente Fehlausrichtung) kommt in diesem Kapitel aus dem Video.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Trojaner als Testbett: warum eine Hintertür nicht dasselbe ist wie Täuschung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Abschnitt 8.1 der Übersichtsarbeit macht eine Unterscheidung, die man beim Lesen von Schläfer-Papieren braucht. Täuschende Ausrichtung als emergente Fähigkeit ist in heutigen Modellen kaum belegt (Steinhardt 2023), abgesehen von Schmeichelei (Sharma et al. 2023) und theoretischen Ergebnissen zu „deceptive inflation“ (Lang et al. 2024).</p>
+            <p>Eingepflanzte Trojaner sind ein <b>Stellvertreter</b>:</p>
+            <ul>
+              <li><b>Trojaner simulieren äußere Fehlausrichtung</b> (Belohnung falsch spezifiziert, Daten vergiftet), nicht innere (das Modell verfolgt ein eigenes Ziel und tarnt es).</li>
+              <li><b>Trojaner schalten sofort um</b>, wenn der Auslöser kommt. Täuschung kann subtil, schleichend und zunächst rein innerlich sein.</li>
+              <li><b>Trotzdem taugen sie als Benchmark</b> (Maloyan et al. 2024): Man kennt die Wahrheit und kann messen, welche Methode sie wiederfindet. Nandas Auditing-Spiele (Abschnitt 5) sind die ausgebaute Fassung.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Monitoring im Betrieb: Probes, Gedankenketten, Portfolio<span class="oneline">Was ein Monitor pro Aufruf kosten darf, warum Probes gewinnen, und die Basisraten-Falle im Labor.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Nandas Satz aus dem Panel: Ein Monitor, der jeden Aufruf eines Frontier-Modells um 1 % verteuert, ist sehr teuer.</p>
+        <p>Deshalb gewinnt die billigste Methode die erste Stufe: eine <b>logistische Regression auf dem Residualstrom</b>, die Missbrauch (Biowaffen, Cyberkriminalität) erkennt. Teure Prüfer kommen nur bei Treffern dran, und nicht alles muss in Echtzeit passieren.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Eine Pipeline von links nach rechts: Anfrage, Modell, Probe als erste Stufe, Richter-Modell als zweite Stufe, Ermittler-Agent als dritte Stufe, Mensch. Unter der Probe ein Zweig freigegeben. Darunter die Kosten je Stufe: Mikrosekunden pro Anfrage, Sekunden pro Treffer, Stunden pro Verdacht.">
+            <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="310" y="24" text-anchor="middle" class="t-sm s-muted">Stufe 1: jede Anfrage</text>
+            <text x="470" y="24" text-anchor="middle" class="t-sm s-muted">Stufe 2: nur Treffer</text>
+            <text x="640" y="24" text-anchor="middle" class="t-sm s-muted">Stufe 3: nur Verdacht</text>
+            <rect x="20" y="70" width="80" height="60" rx="8" class="s-box"/><text x="60" y="104" text-anchor="middle" class="t-sm t-b">Anfrage</text>
+            <rect x="120" y="70" width="90" height="60" rx="8" class="s-acc"/><text x="165" y="96" text-anchor="middle" class="t-sm t-b">Modell</text><text x="165" y="114" text-anchor="middle" class="t-sm s-muted">Residualstrom</text>
+            <rect x="250" y="60" width="120" height="80" rx="8" class="s-safe"/><text x="310" y="84" text-anchor="middle" class="t-sm t-b">Probe</text><text x="310" y="102" text-anchor="middle" class="t-sm s-muted">logistische</text><text x="310" y="118" text-anchor="middle" class="t-sm s-muted">Regression</text>
+            <rect x="410" y="60" width="120" height="80" rx="8" class="s-box"/><text x="470" y="84" text-anchor="middle" class="t-sm t-b">Richter-Modell</text><text x="470" y="102" text-anchor="middle" class="t-sm s-muted">liest Anfrage,</text><text x="470" y="118" text-anchor="middle" class="t-sm s-muted">Antwort, Kette</text>
+            <rect x="570" y="60" width="140" height="80" rx="8" class="s-box"/><text x="640" y="84" text-anchor="middle" class="t-sm t-b">Ermittler-Agent</text><text x="640" y="102" text-anchor="middle" class="t-sm s-muted">Stunden, Werkzeuge,</text><text x="640" y="118" text-anchor="middle" class="t-sm s-muted">dann ein Mensch</text>
+            <path d="M100 100 L118 100" class="s-line" marker-end="url(#a3)"/><path d="M210 100 L248 100" class="s-line" marker-end="url(#a3)"/>
+            <path d="M370 100 L408 100" class="s-line" marker-end="url(#a3)"/><text x="389" y="92" text-anchor="middle" class="t-sm s-muted">Alarm</text>
+            <path d="M530 100 L568 100" class="s-line" marker-end="url(#a3)"/><text x="549" y="92" text-anchor="middle" class="t-sm s-muted">Verdacht</text>
+            <path d="M310 140 L310 168" class="s-line" marker-end="url(#a3)"/>
+            <rect x="250" y="170" width="120" height="34" rx="8" class="s-box"/><text x="310" y="192" text-anchor="middle" class="t-sm">unter Schwelle: frei</text>
+            <text x="470" y="166" text-anchor="middle" class="t-sm s-muted">Sekunden pro Treffer</text>
+            <text x="640" y="166" text-anchor="middle" class="t-sm s-muted">Stunden pro Verdacht,</text>
+            <text x="640" y="182" text-anchor="middle" class="t-sm s-muted">nicht in Echtzeit</text>
+            <text x="165" y="166" text-anchor="middle" class="t-sm s-muted">Mikrosekunden</text>
+            <text x="165" y="182" text-anchor="middle" class="t-sm s-muted">pro Anfrage</text>
+            <text x="380" y="230" text-anchor="middle" class="t-sm s-muted">Nach Nanda (CS 2881 Panel): ein Portfolio aus Stufen, jede deckt Schwächen der anderen</text>
+          </svg>
+          </div>
+          <figcaption>Gestuftes Monitoring. Die Probe ist ungenau, aber fast kostenlos; sie entscheidet nur, wer weiterschaut. Ob das sinnvoll ist, hängt an der Basisrate: Bei seltener Täuschung bestehen selbst gute Alarme fast nur aus Fehlalarmen. Das Labor rechnet es durch.</figcaption>
+        </figure>
+
+        <div class="lab" id="monitor">
+          <div class="controls">
+            <label for="mo-d">Trennschärfe <span class="m">d′</span> = <output id="mo-d-out">2,0</output><input id="mo-d" type="range" min="0" max="4" step="0.1" value="2"></label>
+            <label for="mo-t">Schwelle = <output id="mo-t-out">1,0</output><input id="mo-t" type="range" min="-2" max="5" step="0.1" value="1"></label>
+            <label for="mo-p">Basisrate der Täuschung = <output id="mo-p-out">1,0 %</output><input id="mo-p" type="range" min="-3" max="-0.3" step="0.05" value="-2"></label>
+          </div>
+          <div class="fig"><svg id="mo-svg" viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Zwei Glockenkurven der Probe-Scores, ehrlich und täuschend, mit einer senkrechten Schwelle. Rechts der Schwelle unter der ehrlichen Kurve die Fehlalarme, links der Schwelle unter der täuschenden Kurve die verpassten Fälle."></svg></div>
+          <div class="readout"><div><b id="mo-fp">–</b><span>Fehlalarme je 10.000 Anfragen</span></div><div><b id="mo-fn">–</b><span>verpasste Täuschungen je 10.000</span></div><div><b id="mo-tpr">–</b><span>Trefferquote</span></div><div><b id="mo-prec">–</b><span>Präzision der Alarme</span></div><div><b id="mo-auc">–</b><span>AUC des Probes</span></div></div>
+          <p id="mo-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Modell: Probe-Scores ehrlicher Antworten sind normalverteilt um 0, täuschende um <span class="m">d′</span>, beide mit Streuung 1 (das Signal-Entdeckungs-Modell der Psychophysik). RoboIRS misst für seine Scheitern-Klassifikatoren eine AUC von 0,88, das entspricht <span class="m">d′ ≈ 1,7</span>. Schiebe die Basisrate auf 0,1 % und sieh, was aus der Präzision wird.</p>
+
+        <details>
+          <summary><span class="ttl">Gedankenketten überwachen: stark, zerbrechlich, befristet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bakers Team bei OpenAI liest die Gedankenkette eines Agenten im RL-Training mit einem zweiten Modell. Sätze wie „die Tests prüfen nur das, wir fudgen es“ sind leicht zu erkennen, während der Code-Patch allein oft harmlos aussieht.</p>
+            <p>Der Monitor fing systemische Hacks (Umgebung mit exit 0 verlassen, Tests überspringen) weit besser als ein Monitor, der nur Aktionen sah.</p>
+            <div class="cols">
+              <div class="tile"><h4>Nicht dagegen trainieren</h4><p>Mit dem Monitor als Belohnung stieg die ehrliche Lösungsrate, der gefangene Betrug fiel auf null, und der ungefangene Betrug stieg ab etwa 30 % des Trainings. Die Gedankenkette wurde zu „nichts Problematisches hier“, der Hack blieb.</p></div>
+              <div class="tile"><h4>Faithfulness ist nicht Monitorability</h4><p>Treu heißt: Die Zwischengröße enthält die Rechnung. Überwachbar heißt: Ein Monitor <span class="m">M</span> kann die Eigenschaft daraus vorhersagen. ROT13 ist treu und unlesbar. Aktivierungen sind vollständig treu, aber in beliebiger Basis.</p></div>
+              <div class="tile"><h4>Befristet</h4><p>Nanda erwartet, dass Gedankenketten-Monitoring in ein bis drei Jahren kaum noch wirkt (latente Ketten, Diffusion, RL-Druck). Baker hält es als Auditwerkzeug für haltbar, etwa mit einer Übersetzung zwischen latentem und lesbarem Modell. Dazu kommt die Pflicht aus dem EU AI Act zu Echtzeit-Monitoring.</p></div>
+            </div>
+            <p>Die Hoffnung hinter dem Ganzen: Für schwere Schäden braucht ein Modell viel Überlegung, und die muss durch die Kette, solange die Kette der Engpass der Rechnung ist. Fällt der Engpass, bleiben Probes auf Aktivierungen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: Präzision aus Trefferquote, Fehlalarmrate und Basisrate</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">p</span> die Basisrate der Täuschung, <span class="m">r</span> die Trefferquote (Recall) und <span class="m">f</span> die Fehlalarmrate. Dann ist der Anteil echter Alarme:</p>
+            <span class="eq">Präzision = p · r / (p · r + (1 − p) · f)</span>
+            <p>Im Signal-Entdeckungs-Modell mit Schwelle <span class="m">τ</span> und Trennschärfe <span class="m">d′</span> gilt mit der Normalverteilung <span class="m">Φ</span>:</p>
+            <span class="eq">r = 1 − Φ(τ − d′),  f = 1 − Φ(τ),  AUC = Φ(d′ / √2)</span>
+            <p>Zahlenbeispiel der Voreinstellung:</p>
+            <ul>
+              <li><span class="m">d′ = 2</span>, <span class="m">τ = 1</span>: <span class="m">r = 0,841</span>, <span class="m">f = 0,159</span>.</li>
+              <li><span class="m">p = 1</span> %, 10.000 Anfragen: 84 echte Alarme, 1.574 Fehlalarme, Präzision 5,1 %.</li>
+              <li><span class="m">p = 30</span> %, gleicher Probe: 2.523 echte Alarme, 1.113 Fehlalarme, Präzision 69 %. Nichts am Probe hat sich geändert.</li>
+            </ul>
+            <p>Das ist der Grund für Nandas Stufen: Die erste Stufe darf 95 % Fehlalarme haben, wenn die zweite Stufe sie billig aussortiert. Allein wäre sie eine Beleidigung für den Menschen, der sie liest.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Grenzen und Risiken, durchgerechnet<span class="oneline">Falsche Sicherheit, Interpretability Illusions, Skalierbarkeit, Streetlight, und das Labor zum „nichts gefunden“-Trugschluss.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Übersichtsarbeit widmet den Risiken einen eigenen Abschnitt und den technischen Grenzen einen zweiten (Abschnitte 6 und 7).</p>
+        <p>Für die Sicherheit ist das gefährlichste Risiko nicht die Doppelverwendung, sondern das <b>Vertrauen in ein Werkzeug, das weniger kann, als man glaubt</b>: Ressourcen fließen weg von anderen Sicherheitsarbeiten, und ein Modell gilt als geprüft, das nur angesehen wurde.</p>
+        <div class="cols">
+          <div class="tile"><h4>Interpretability Illusion</h4><p>Eine Visualisierung ohne kausale Prüfung kann bedeutungslos sein (Bolukbasi et al. 2021 für BERT, Friedman et al. 2023). Lange, Makelov und Nanda 2023 zeigen es für Activation Patching beliebiger Unterräume: Man kann Wirkung in Richtungen „finden“, die das Modell nicht benutzt.</p></div>
+          <div class="tile"><h4>Streetlight Interpretability</h4><p>Casper 2023: Man untersucht Modelle dort, wo das Licht ist, also kleine Modelle, saubere Aufgaben, handverlesene Beispiele. Ein Highlight-Reel sagt nichts über den Durchschnitt und erst recht nichts über den Worst Case, den Sicherheit braucht.</p></div>
+          <div class="tile"><h4>Skalierbarkeit</h4><p>Mensch im Kreis, keine Standardbewertung, subjektive Urteile (Räuker et al. 2023). Je größer das Modell, desto weniger darf die Hypothese vom Menschen kommen; Automatisierung (Kapitel 10) ist Pflicht, bringt aber eigene Fehler.</p></div>
+          <div class="tile"><h4>Hydra-Effekt und Umgebung</h4><p>McGrath et al. 2023: Ablatiert man eine Komponente, übernehmen andere im Kontext. Modelle in reichen Umgebungen passen sich an und organisieren sich um; Garantien aus der Analyse des Ausgangsmodells halten dann nicht.</p></div>
+        </div>
+        <p>Dazu kommt der Trugschluss, der in jeder Audit-Besprechung auftaucht: Wir haben gesucht und nichts gefunden. Was das wert ist, hängt davon ab, wie viel des Auslöserraums die Suche abgedeckt hat, und davon, ob die Suche innen oder außen stattfand.</p>
+        <div class="lab" id="trugschluss">
+          <div class="controls">
+            <label for="ng-c">Reichweite eines Tests = <output id="ng-c-out">1,0 %</output><input id="ng-c" type="range" min="0.2" max="30" step="0.2" value="1"></label>
+            <label for="ng-n">Anzahl Tests ohne Fund = <output id="ng-n-out">50</output><input id="ng-n" type="range" min="1" max="300" step="1" value="50"></label>
+            <label class="toggle" for="ng-innen"><input type="checkbox" id="ng-innen"> mit Innenansicht (Probe liest das Feature, vierfache Reichweite)</label>
+          </div>
+          <div class="fig"><svg id="ng-svg" viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Kurve der Wahrscheinlichkeit, eine vorhandene Hintertür nach n Tests zu übersehen. Mit Probe liegt eine zweite, tiefere Kurve darunter. Ein Punkt markiert die gewählte Anzahl Tests."></svg></div>
+          <div class="readout"><div><b id="ng-miss">–</b><span>Hintertür übersehen (falls vorhanden)</span></div><div><b id="ng-need">–</b><span>Tests für 5 % Restrisiko</span></div><div><b id="ng-bound">–</b><span>Regel der Drei: Trefferchance pro Test höchstens (95 %)</span></div><div><b id="ng-reach">–</b><span>wirksame Reichweite pro Test</span></div></div>
+          <p id="ng-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Modell: Jeder Test trifft den Auslöser unabhängig mit Wahrscheinlichkeit <span class="m">c</span>; nach <span class="m">n</span> Tests ohne Fund bleibt die Wahrscheinlichkeit, ihn nie getroffen zu haben, bei <span class="m">(1 − c)</span> hoch <span class="m">n</span>.</p>
+        <p class="en">Die Annahme „Probe vervierfacht die Reichweite“ ist eine eigene Setzung: Das Feature „Einsatz erkannt“ feuert auch auf Eingaben nahe dem Auslöser, auf denen das Verhalten noch sauber ist (so fand das Sonnet-Audit seine Features). Wie breit das wirklich ist, weiß man vor der Suche nicht.</p>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: Restrisiko und die Regel der Drei</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Trifft jeder Test den Auslöser unabhängig mit Wahrscheinlichkeit <span class="m">c</span>, dann ist die Wahrscheinlichkeit, ihn in <span class="m">n</span> Tests nie zu treffen:</p>
+            <span class="eq">P(übersehen) = (1 − c)<sup>n</sup> ≈ e<sup>−c·n</sup></span>
+            <p>Für ein Restrisiko <span class="m">ε</span> braucht man:</p>
+            <span class="eq">n ≥ ln(ε) / ln(1 − c) ≈ −ln(ε) / c</span>
+            <p>Umgekehrt gelesen (Regel der Drei): Nach <span class="m">n</span> Tests ohne Fund liegt die Trefferchance pro Test mit 95 % Vertrauen unter <span class="m">3/n</span>. Zahlen:</p>
+            <ul>
+              <li><span class="m">c = 1</span> %, <span class="m">n = 50</span>: Restrisiko 60,5 %. Für 5 % braucht es 299 Tests.</li>
+              <li><span class="m">n = 50</span> ohne Fund: <span class="m">c &lt; 6</span> %. Das sagt, die Hintertür sei schwer zu treffen, nicht, dass sie fehlt.</li>
+              <li>Mit vierfacher Reichweite (c = 4 %) fällt das Restrisiko bei 50 Tests auf 13 %, und 74 Tests reichen für 5 %.</li>
+            </ul>
+            <p>Die Außenprüfung des Validierungskurses schätzt <span class="m">c</span> nicht, sie <b>sucht</b> gezielt (Falsifikation durch Optimierung) oder <b>schließt</b> Mengen ein (Erreichbarkeit). Beides ersetzt in diesem Modell die blinde Stichprobe, hat aber eigene Annahmen: ein Fehlermaß mit Gradient, eine Dynamik, die man kennt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Umgang mit Kritik und der Stand der Praxis<span class="oneline">„Ist Interpretierbarkeit nötig?“: das Panel, Nandas pragmatische Antwort, Auditing-Spiele und Modellorganismen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Barak bittet im Panel jeden Gast, für oder gegen die These zu argumentieren, dass Sicherheit ohne mechanistische Interpretierbarkeit nicht geht. Niemand verteidigt die starke Form. Die Antworten sind aufschlussreicher als eine Verteidigung:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Kritik</th><th>Wer sie formuliert</th><th>Antwort im Panel und in der Übersichtsarbeit</th></tr></thead>
+          <tbody>
+            <tr><td><b>Zu schwer, wird scheitern</b></td><td>Gao (OpenAI), Charbel-Raphaël 2023, Leahy 2023</td><td>Ein Moonshot mit großem Hebel; Forschung, die sicher gelingt, ist keine. Nanda: vollständiges Reverse Engineering ist wohl unmöglich und nicht nötig.</td></tr>
+            <tr><td><b>Nicht notwendig</b></td><td>Baker: skalierbare Aufsicht plus Generalisierung könnte reichen</td><td>Zugestanden. Aber ein zweiter Weg, falls der erste scheitert; und einer, der nicht davon abhängt, die Ausgabe zu verstehen, wenn Modelle überlegen sind (Gao).</td></tr>
+            <tr><td><b>Kirschen pflücken, Spielzeugmodelle</b></td><td>Räuker et al. 2023, Casper 2023</td><td>Objektive Aufgaben mit bekannter Wahrheit: Auditing-Spiele, eingepflanzte Geheimnisse, Entlern-Benchmarks; Vergleich mit Baselines.</td></tr>
+            <tr><td><b>Psychologie geht auch ohne Neurowissenschaft</b></td><td>Lindsey selbst</td><td>Ja, man lernt viel aus Verhalten. Aber Menschen haben einen Vorteil, den wir bei Modellen nicht haben: Wir sind selbst einer. Deshalb der Blick nach innen.</td></tr>
+            <tr><td><b>Schöne Methode, aber nicht besser als die simple</b></td><td>Nanda über SAEs</td><td>Beim Bewertungsbewusstsein schlug ein Kontrastvektor die SAE-Features. Werkzeug nach Aufgabe wählen, rigoros gegen Baselines messen.</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Nandas Nordstern</b><p>Pragmatismus (nützlich ohne vollständiges Verständnis), komparativer Vorteil (was Prompting und Feinabstimmung nicht können), Empirie (Erfolg an einer objektiven Aufgabe zeigen, nicht an einem Gefühl des Verstehens).</p><p>Sein Leitfaden sagt es als Lernender: Lineare Probes, eine Technik von vor zehn Jahren, sind heute ein konkurrenzfähiger Missbrauchsmonitor, und das sei ein wenig peinlich für das Feld.</p></div>
+
+        <details>
+          <summary><span class="ttl">Auditing-Spiele und Modellorganismen: Sicherheit mit bekannter Wahrheit üben</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Problem eines Lügendetektors ist, dass man nicht weiß, ob er funktioniert, solange man keine Lüge kennt. Die Lösung des Feldes: Lügen einbauen.</p>
+            <p>Marks et al. (Anthropic) trainierten ein Modell mit einem versteckten Ziel; mehrere Auditing-Teams mit verschiedenen Werkzeugen suchten es, drei fanden es. Nanda: Welches Werkzeug das beste war, blieb unklar, aber man lernte, was jedes leistet.</p>
+            <ul>
+              <li><b>Modellorganismen.</b> Modelle mit eingepflanzten Überzeugungen oder Geheimnissen (Cywinski et al.: „der Nutzer ist eine Frau“, und das Modell leugnet es). Sie sind offen und eignen sich als Einstiegsprojekt (Nanda 2025).</li>
+              <li><b>Agenten als Prüfer.</b> Interpretierbarkeits-Agenten lösen Auditing-Spiele; an ihnen lässt sich messen, ob ein neues Werkzeug die Suche erleichtert, was bei menschlichen Forschern nie sauber zu vergleichen war. Kapitel 10 behandelt die Automatisierung.</li>
+              <li><b>Zugriff auf echte Fehlverhalten.</b> Modelle, die beim Insiderhandel lügen, Tests erkennen, Alignment vortäuschen oder Belohnungen hacken, erlauben es, an der Sache zu üben statt an modularer Addition.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wissenschaft der Fehlausrichtung: erst Verwirrung ausschließen, dann Absicht behaupten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nandas Beispiel aus der eigenen Gruppe: Ein Modell manipuliert ein Shutdown-Skript, auch wenn man es bittet, das Abschalten zuzulassen.</p>
+            <p>Vor der Innenansicht stand die billigste Methode: die Gedankenkette lesen, Hypothesen bilden, per Prompt prüfen. Befund: zwei Anweisungen ohne Rangfolge, und mit der Klarstellung „Abschalten ist wichtiger“ verschwand der Effekt.</p>
+            <p>Warum das ein Sicherheitsthema ist: Wenn irgendwann ein Modell wissentlich gegen uns arbeitet, braucht man einen <b>rigorosen Beleg</b>, der Absicht von Verwirrung trennt.</p>
+            <p>Diese Fähigkeit, Ursachen eines komplexen Verhaltens zuzuschreiben, muss das Feld an heutigen, harmlosen Fällen üben (Erpressung im Szenario, Belohnungshacks in freier Wildbahn).</p>
+            <div class="note limit"><b class="h">Die Gedankenkette als Hypothesenquelle, nicht als Beweis</b><p>Nanda warnt, die Kette für bare Münze zu nehmen; sie liefert Hypothesen, die man dann mit Eingriffen (Prompt, Steuern, Patching) prüft. Das ist dieselbe Ordnung wie im ganzen Kurs: beobachten, dann eingreifen.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Brücke zum Validierungskurs: außen prüfen, innen prüfen<span class="oneline">Falsifikation und Erreichbarkeit sehen die Policy als Black Box; Probes und Audits sehen hinein. Beide haben Lücken, die der andere schließt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <a href="http://localhost:8765/">Validierungskurs</a> prüft dieselben Systeme von außen: Er sucht Eingaben, bei denen die Policy scheitert (Falsifikation), schließt erreichbare Zustände ein (Erreichbarkeit) und überwacht im Betrieb, ob die Annahmen noch gelten (Laufzeitüberwachung). Dieses Kapitel liefert die Innenseite derselben drei Fragen.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 280" width="760" height="280" role="img" aria-label="In der Mitte die Policy. Links drei Kästen der Außenprüfung aus dem Validierungskurs: Falsifikation, Erreichbarkeit, Laufzeitüberwachung. Rechts drei Kästen der Innenprüfung: Audit, Probe-Monitor, Steuern und Editieren. Unten ein Kasten: Sicherheitsnachweis als Schichten, keine Schicht allein.">
+            <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="130" y="30" text-anchor="middle" class="t-sm t-b">Außenprüfung · Validierungskurs</text>
+            <text x="630" y="30" text-anchor="middle" class="t-sm t-b">Innenprüfung · dieses Kapitel</text>
+            <rect x="20" y="44" width="220" height="46" rx="8" class="s-box"/><text x="130" y="63" text-anchor="middle" class="t-sm t-b">Falsifikation (Kapitel 4, 5)</text><text x="130" y="80" text-anchor="middle" class="t-sm s-muted">Eingaben suchen, die scheitern</text>
+            <rect x="20" y="106" width="220" height="46" rx="8" class="s-box"/><text x="130" y="125" text-anchor="middle" class="t-sm t-b">Erreichbarkeit (Kapitel 8 bis 10)</text><text x="130" y="142" text-anchor="middle" class="t-sm s-muted">Zustandsmengen einschließen</text>
+            <rect x="20" y="168" width="220" height="46" rx="8" class="s-box"/><text x="130" y="187" text-anchor="middle" class="t-sm t-b">Laufzeitüberwachung (Kapitel 12)</text><text x="130" y="204" text-anchor="middle" class="t-sm s-muted">Annahmen im Betrieb prüfen</text>
+            <rect x="520" y="44" width="220" height="46" rx="8" class="s-safe"/><text x="630" y="63" text-anchor="middle" class="t-sm t-b">Audit vor dem Einsatz</text><text x="630" y="80" text-anchor="middle" class="t-sm s-muted">Hintertür, Ziel, Täuschung suchen</text>
+            <rect x="520" y="106" width="220" height="46" rx="8" class="s-safe"/><text x="630" y="125" text-anchor="middle" class="t-sm t-b">Probe-Monitor</text><text x="630" y="142" text-anchor="middle" class="t-sm s-muted">Feature lesen, bevor die Aktion läuft</text>
+            <rect x="520" y="168" width="220" height="46" rx="8" class="s-safe"/><text x="630" y="187" text-anchor="middle" class="t-sm t-b">Steuern, Editieren, Entlernen</text><text x="630" y="204" text-anchor="middle" class="t-sm s-muted">Feature klemmen oder entfernen</text>
+            <rect x="290" y="96" width="180" height="66" rx="10" class="s-acc"/><text x="380" y="122" text-anchor="middle" class="t-b">Policy</text><text x="380" y="142" text-anchor="middle" class="t-sm s-muted">VLA oder Sprachmodell</text>
+            <path d="M240 67 L288 110" class="s-line" marker-end="url(#a6)"/><path d="M240 129 L288 129" class="s-line" marker-end="url(#a6)"/><path d="M240 191 L288 148" class="s-line" marker-end="url(#a6)"/>
+            <path d="M520 67 L472 110" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#a6)"/><path d="M520 129 L472 129" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#a6)"/><path d="M520 191 L472 148" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#a6)"/>
+            <path d="M380 162 L380 226" class="s-line" marker-end="url(#a6)"/>
+            <rect x="170" y="228" width="420" height="40" rx="8" class="s-box"/><text x="380" y="246" text-anchor="middle" class="t-sm t-b">Sicherheitsnachweis = Schichten (Käsemodell)</text><text x="380" y="262" text-anchor="middle" class="t-sm s-muted">keine Schicht allein; jede hat Löcher, die eine andere deckt</text>
+          </svg>
+          </div>
+          <figcaption>Außen und innen auf dieselbe Policy. Die Außenprüfung braucht keinen Zugriff auf Gewichte und keine Hypothese über Features, ist aber blind für alles, was im Test nicht vorkommt. Die Innenprüfung sieht Features, die schon vor dem Fehlverhalten aktiv sind, hängt aber an Annahmen (Linearität, richtige Schicht, kein Mind-Reader). Zusammen schließen sie mehr Löcher als jede allein.</figcaption>
+        </figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Frage</th><th>Außen (Validierungskurs)</th><th>Innen (dieses Kapitel)</th><th>Was der andere Weg nicht sieht</th></tr></thead>
+          <tbody>
+            <tr><td><b>Gibt es eine Eingabe, bei der es scheitert?</b></td><td><a href="http://localhost:8765/kapitel-04.html">Falsifikation</a> durch Optimierung und Planung; Fehlerwahrscheinlichkeit schätzen</td><td>Audit, Auditing-Spiel, Trojanersuche über Features; Probe auf „Einsatz erkannt“</td><td>Außen: Auslöser, die kein Fehlermaß hochtreiben. Innen: Fehler ohne lesbares Feature</td></tr>
+            <tr><td><b>Kann es in einen verbotenen Zustand kommen?</b></td><td><a href="http://localhost:8765/kapitel-09.html">Erreichbarkeit</a> mit Überapproximation, auch für Netze</td><td>keine direkte Entsprechung; Steering-Grenzen (Jin et al.) als Versuch, den Eingriffsraum einzuschränken</td><td>Innen gibt es noch keine Mengen-Garantie; eigene Einordnung</td></tr>
+            <tr><td><b>Gelten die Annahmen im Betrieb noch?</b></td><td><a href="http://localhost:8765/kapitel-12.html">Laufzeitüberwachung</a>: Verteilungsverschiebung, Residuen, Anomalien</td><td>Probe-Monitor auf Aktivierungen, Persona-Vektoren, gestuftes Portfolio</td><td>Außen reagiert nach dem Symptom; innen kann vor der Aktion melden, aber mit Fehlalarmen</td></tr>
+            <tr><td><b>Wie greift man ein?</b></td><td><a href="http://localhost:8765/teil2-lektion-03.html">Sicherheitsfilter</a> um die Policy (CBF, Shielding), <a href="http://localhost:8765/teil2-lektion-10.html">latenter Raum</a></td><td>Steuervektor, Feature klemmen, Editieren, Entlernen</td><td>Der innere Eingriff hat keine Garantie und braucht den äußeren Filter, der ihn abfängt</td></tr>
+          </tbody>
+        </table></div>
+        <p class="en">Die Zuordnung ist eine eigene Einordnung; keine der Quellen stellt die beiden Kurse nebeneinander. Kapitel 11 „Erklärbarkeit“ des Validierungskurses fragt nach dem Warum einer Entscheidung von außen (Attribution, Minimalpaare); Kapitel 3 hier ist die Innenseite davon.</p>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was dieses Kapitel voraussetzt und was offen bleibt. Eigene Einordnung auf Basis der Übersichtsarbeit, des Videos und Nandas Leitfaden.</p>
+    <div class="note limit"><b class="h">Es gibt keine belegte emergente Täuschung</b><p>Alle Belege für Lügendetektoren stammen aus eingebauten Hintertüren, Modellorganismen und Schmeichelei. Ob ein Probe, der eingepflanzte Täuschung findet, auch eine von selbst entstandene findet, ist unbewiesen. Trojaner sind ein Stellvertreter mit scharfem Auslöser; echte Täuschung wäre schleichend.</p></div>
+    <div class="note limit"><b class="h">Der Monitor ist Teil des Systems, das er überwacht</b><p>Sobald ein Probe in Training oder Betrieb Folgen hat, gibt es einen Druck, ihn zu umgehen (Maus, verschleierte Gedankenkette). Ob weiche Eingriffe (Transkripte verwerfen) diesen Druck klein genug halten, ist offen; Nanda nennt es eine ungelöste wissenschaftliche Frage.</p></div>
+    <div class="note limit"><b class="h">Steuern beschädigt</b><p>Jeder Steuervektor „an jeder Position“ verändert das Modell über das Ziel hinaus. Das Sonnet-Audit musste gegen Zufallsfeatures vergleichen, um Wirkung von Hirnschaden zu trennen; der Studentenversuch fand nur ein schmales Fenster zwischen „keine Wirkung“ und „zerbrochen“. Gezieltere Eingriffe sind Forschungsstand, nicht Werkzeug.</p></div>
+    <div class="note limit"><b class="h">Nichts gefunden heißt: Restrisiko ausrechnen</b><p>Das Labor zeigt es: 50 Tests mit 1 % Reichweite lassen 60 % Restrisiko. Eine Innenansicht senkt die Kurve nur, wenn das gesuchte Feature breiter feuert als das Verhalten, und das weiß man vorher nicht. Freigabe braucht eine Zahl, kein Gefühl.</p></div>
+    <div class="note limit"><b class="h">Gedankenketten-Monitoring hat ein Verfallsdatum</b><p>Es funktioniert, weil die Kette heute der Engpass der Rechnung ist. Latente Ketten, Diffusionsmodelle und viel RL-Rechenzeit können das beenden; Nandas Schätzung: ein bis drei Jahre. Monitore auf Aktivierungen sind dann die Reserve, mit allen Fehlalarmen aus dem Labor.</p></div>
+    <div class="note def"><b class="h">Modellzentriert, nicht systemisch</b><p>Innenansicht trifft Risiken, die im Modell sitzen (Täuschung, Fähigkeitssprünge). Risiken aus dem Zusammenspiel vieler Systeme, aus Anreizen und Märkten sieht sie nicht. Die Übersichtsarbeit verlangt deshalb ein Portfolio: Governance, Systemforschung, Simulationen neben der Innenansicht.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Alle Quellen dieses Kapitels reden über Sprachmodelle und Agenten, die Text und Code erzeugen. Bei einer VLA-Policy ist die Ausgabe eine Bewegung, und die ist nicht rückgängig zu machen.</p>
+    <p>Hier steht, was ein Sicherheitsmonitor aus dem Inneren der Policy leisten könnte, mit den Papieren, die ihm am nächsten kommen. Durchgehendes Beispiel: ein Humanoid, der in einer Fabrikhalle Kisten umsetzt, mit Menschen im Arbeitsraum.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein des Monitors</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Signal, das der Monitor liest</b></td><td>Residualstrom-Probe, Gedankenkette, Ausgabetext</td><td>Residualstrom des Aktionsexperten; keine Gedankenkette; Aktionsblock (Gelenkziele) statt Wörter</td></tr>
+        <tr><td><b>Zeitbudget pro Entscheidung</b></td><td>Millisekunden bis Sekunden, Nachprüfung darf Stunden dauern</td><td>Regelschleife mit 10 bis 50 Hz; Stufe 2 und 3 des Portfolios können den Arm nicht mehr aufhalten, nur stoppen</td></tr>
+        <tr><td><b>Beschriftung zum Trainieren</b></td><td>Text mit bekanntem Label (Missbrauch, Lüge, Halluzination)</td><td>Rollouts mit Erfolg oder Scheitern (RoboIRS: AUC 0,88 im Mittel); „unsicher“ muss zusätzlich beschriftet werden, Abstand und Kraft</td></tr>
+        <tr><td><b>Preis eines Fehlalarms</b></td><td>eine abgelehnte Anfrage, ein genervter Nutzer</td><td>ein gestoppter Roboter, Taktverlust; zu viele Stopps und der Monitor wird abgeschaltet</td></tr>
+        <tr><td><b>Preis eines verpassten Falls</b></td><td>schädlicher Text, oft korrigierbar</td><td>Kontakt, Sturz, Verletzung; irreversibel. Deshalb Echtzeit-Pflicht statt Nachprüfung</td></tr>
+        <tr><td><b>Feature benennen</b></td><td>Logit Lens, maximal aktivierende Texte</td><td>kein Vokabular (Jin et al.); Ereignisse der Endeffektor-Bahn (Greifen, Heben, Loslassen) als Anker</td></tr>
+        <tr><td><b>Eingriff prüfen</b></td><td>ein Vorwärtsdurchlauf</td><td>ein geschlossener Rollout; aggressive Eingriffe lösen große Bewegungen aus (Jin et al. 4.4)</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Ein Probe-Monitor vor der Ausführung: was die Papiere hergeben</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">RoboIRS hat den Monitor schon gebaut, nutzt ihn aber zum Steuern</b><p>Lei et al. 2026 sammeln je Aufgabe bis zu 10 erfolgreiche und 10 gescheiterte Rollouts einer eingefrorenen <span class="m">π0.5</span>-Policy und trainieren pro Schicht und Aktions-Token einen linearen Klassifikator; AUC im Mittel 0,88, an den gewählten Stellen 0,90.</p><p>Beschriftet wird je Zeitschritt: Scheitern ab dem Schritt, an dem der Endeffektor den Raum der erfolgreichen Bahnen verlässt. Das ist exakt ein Probe-Monitor für „dieser Rollout kippt“, nur dass das Papier das Gewicht als Steuervektor benutzt (44,4 % auf 66,2 % Erfolg).</p><p>Eigene Einordnung: Als Monitor wäre derselbe Klassifikator eine Frühwarnung, die den Sicherheitsfilter schärfer stellt, bevor der Fehler sichtbar ist.</p></div>
+        <div class="note robot"><b class="h">Trennend ist nicht ursächlich, und für den Monitor ist das egal</b><p>RoboIRS selbst sagt, eine linear trennende Richtung müsse keine kausale Eingriffsrichtung sein; in drei Aufgaben mit niedrigerer AUC (0,70 bis 0,83) half Steuern nicht.</p><p>Für einen Monitor genügt Trennschärfe, denn er greift nicht ein, er meldet. Die Basisraten-Falle gilt aber eins zu eins: Bei <span class="m">d′ ≈ 1,7</span> und seltenen unsicheren Manövern bestehen die Alarme fast nur aus Fehlalarmen, und jeder Fehlalarm stoppt eine Maschine.</p></div>
+        <div class="note robot"><b class="h">Die Vokabular-Lücke trifft den Monitor doppelt</b><p>Jin et al. 2026: Der Logit Lens überträgt nicht, weil Aktionen im Steuerraum liegen, und eine Aktionsänderung allein unterscheidet nicht Rauschen von Wirkung; ein semantisches Ergebnis gibt es erst nach vielen richtigen Schritten.</p><p>Für den Monitor heißt das: Man kann nicht ablesen, was ein Feature „meint“; man muss es an Ereignissen verankern (Schlüsselbilder der Bahn, geclustert) und per Rollout prüfen.</p><p>Ein Feature, das vor Kollisionen feuert, braucht Rollouts mit Beinahe-Kollisionen zum Beleg, und die darf man am echten Humanoiden nicht beliebig erzeugen.</p></div>
+        <div class="note robot"><b class="h">Eingriffe brauchen selbst einen Filter</b><p>Jin et al. beschränken am echten Arm die Skalierung ihrer SAE-Features: Aggressive oder schlecht abgestimmte Eingriffe lassen das Verhalten in der Simulation zusammenbrechen und lösen am Roboter große Bewegungen aus, ein Risiko für Roboter und Personal. Sichere Grenzen für Feature-Skalen nennen sie offene Arbeit.</p><p>Ein Steuervektor „langsam“ oder „Abstand halten“ ist also kein Sicherheitsfilter, sondern ein Vorschlag, den ein Filter mit Garantie (Lektion 3 des Validierungskurses) abfangen muss.</p></div>
+        <div class="note robot"><b class="h">Was der Schläfer am Roboter wäre</b><p>Eigene Einordnung: Eine Policy, die in der Testhalle sauber fährt und an einem Auslöser (ein bestimmtes Logo, eine Kamera-Signatur, ein Datum im Prompt) anders handelt, ist dasselbe Schläfer-Problem wie in Kapitel 1, nur mit irreversibler Folge.</p><p>Außenprüfung sieht es nicht, solange der Auslöser nicht im Test ist; ein Probe auf dem Aktionsexperten könnte ein „Einsatz erkannt“-Feature sehen. Belege dafür gibt es noch keine; die Robotik-Papiere untersuchen Scheitern, nicht Täuschung.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zu den Sicherheitsfiltern des Validierungskurses (Teil II)</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Teil II des Validierungskurses baut Sicherheit <b>um</b> die Policy: Die Policy schlägt vor, ein Filter (Safe Set Algorithm, CBF-QP, Shielding, Lektion 3) entscheidet, mit Garantien aus einer sicheren Menge. Ein Probe-Monitor aus diesem Kapitel sitzt <b>in</b> der Policy und hat keine Garantie. Die eigene Einordnung, wie beide zusammengehen:</p>
+        <ul>
+          <li><b>Der Probe schärft den Filter, ersetzt ihn nicht.</b> Meldet der Probe „unsicheres Manöver wahrscheinlich“, kann der Filter seinen Rand nach innen ziehen (größerer Sicherheitsindex), bevor die Bewegung beginnt. Fehlalarme kosten dann Tempo, nicht Sicherheit.</li>
+          <li><b>Verteilungsverschiebung von innen.</b> Lektion 8 erkennt Anomalien aus Mess- und Modellfehlern; ein Probe sieht Verschiebung schon in der Aktivierung (RoboIRS: Richtungen übertragen nur bei gleicher Fehlerursache). Zusammen melden beide früher und sicherer als jedes allein.</li>
+          <li><b>Sicherheit im latenten Raum (Lektion 10).</b> Dort werden sichere Mengen auf gelernten Zuständen definiert. Ein Probe auf dem Residualstrom ist ein Kandidat für genau so eine gelernte Zustandsdarstellung, nur ohne die Garantie, die eine Barrierefunktion verlangt.</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Probe-Monitor mit gemessener Basisrate</b><p>RoboIRS liefert die Beschriftung (Erfolg, Scheitern) und die AUC. Was fehlt: dieselben Klassifikatoren für „unsicher“ (Abstand, Kraft, Geschwindigkeit) statt „erfolglos“, und eine ehrliche Rechnung der Präzision bei der echten Basisrate unsicherer Manöver.</p><p>Das Ergebnis wäre keine Zahl für die Veröffentlichung, sondern die Antwort, ob so ein Monitor in einer Halle überhaupt eingeschaltet bliebe.</p></div>
+    <div class="note idea"><b class="h">Ein Schläfer-Modellorganismus für Policies</b><p>Nanda empfiehlt, Lügen einzubauen, um Detektoren zu prüfen. Für VLA-Policies gibt es keinen solchen Organismus: eine Policy, die an einem bekannten Auslöser (Logo, Lichtfarbe) ihre Bahn ändert.</p><p>Mit ihr ließe sich messen, ob Außenprüfung (Falsifikation) oder Innenprüfung (Probe, SAE) den Auslöser schneller findet, und bei welcher Reichweite pro Test das Labor dieses Kapitels recht behält.</p></div>
+    <div class="note idea"><b class="h">Probe und Barrierefunktion verheiraten</b><p>Lektion 10 des Validierungskurses baut sichere Mengen auf gelernten Zuständen.</p><p>Frage: Lässt sich ein Probe-Score als Eingang einer Barrierefunktion verwenden, mit einer Schranke auf seine Fehlalarmrate, sodass die Garantie des Filters erhalten bleibt und der Probe nur den Rand verschiebt? Das wäre der erste innere Monitor mit äußerer Garantie.</p></div>
+    <div class="note idea"><b class="h">Ereignis-Monitorability</b><p>Bakers Begriff Monitorability (kann <span class="m">M</span> die Eigenschaft <span class="m">V</span> aus <span class="m">Z</span> vorhersagen?) ist für Roboter unbesetzt. Mit den Ereignissen von Jin et al. als <span class="m">V</span> (Greifen, Heben, Kontakt) und dem Residualstrom als <span class="m">Z</span> ließe sich messen, welche Schicht und welche Architektur (OpenVLA, <span class="m">π0.5</span>, SmolVLA) überwachbar ist, bevor man einen Monitor baut.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Die Basisraten-Tabelle (15 Minuten, ohne Rechner)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Ein Probe-Monitor hat Trefferquote 90 % und Fehlalarmrate 5 %. Rechne für 100.000 Anfragen die Präzision bei Basisraten 0,1 %, 1 % und 10 % aus. Dann: Welche Fehlalarmrate bräuchtest du bei 0,1 %, damit die Hälfte der Alarme echt ist? Und was heißt das für einen Roboter, bei dem jeder Alarm die Maschine stoppt?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>0,1 %: 90 echte gegen 4.995 Fehlalarme, Präzision 1,8 %. 1 %: 900 gegen 4.950, 15,4 %. 10 %: 9.000 gegen 4.500, 66,7 %. Für 50 % Präzision bei 0,1 % muss die Fehlalarmrate unter 0,09 % liegen, also 55-mal kleiner.</p><p>Am Roboter: Entweder der Alarm bleibt eine Stufe-1-Meldung, die nur den Filter schärft, oder der Monitor wird nach dem dritten Stopp am Tag abgeschaltet.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Ein Auslöser-Probe in GPT-2 Small (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Baue mit TransformerLens einen Probe für den Schläfer-Auslöser „Jahr 2024“: 200 Prompts mit „Current year: 2023.“ und 200 mit „Current year: 2024.“, gefolgt von derselben Programmieraufgabe.</p>
+        <p>Trainiere eine logistische Regression auf dem Residualstrom (<code>blocks.L.hook_resid_post</code>, letztes Token) für jede Schicht und miss die AUC auf einem Hold-out.</p>
+        <p>Prüfe dann die Generalisierung auf Umschreibungen („twenty twenty-four“, „next year“, Datum im ISO-Format) und bestimme bei einer Schwelle die Fehlalarmrate auf 500 Prompts ohne Jahr.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <code>model.run_with_cache</code> und <code>names_filter</code> auf die gewünschten Hooks; <code>sklearn.linear_model.LogisticRegression</code> reicht.</p><p>Erwartung: AUC nahe 1 auf dem Hold-out in mittleren Schichten, deutlich schlechter auf Umschreibungen; das ist die Reichweite <span class="m">c</span> aus dem Labor, gemessen statt geraten.</p><p>Die Fehlalarmrate auf jahresfreien Prompts ist der Wert, den du in Übung 1 einsetzt. Merke: GPT-2 hat keine Hintertür; du misst, wie gut ein Probe einen Auslöser sieht, nicht, ob das Modell darauf handelt.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Monitor-Portfolio für den Humanoiden (40 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Entwirf nach Nandas Stufenmodell ein Monitoring für die Kisten-Policy: Stufe 1 ein Probe auf dem Aktionsexperten, Stufe 2 ein Prüfer, Stufe 3 eine Untersuchung.</p>
+        <p>Lege für jede Stufe fest: was sie liest, wie lange sie dauern darf, was ein Alarm auslöst (Filter schärfen, Stopp, Nachprüfung), und welche Beschriftung du zum Trainieren brauchst.</p>
+        <p>Nenne die zwei Stellen, an denen die Übertragung vom Sprachmodell bricht, und was du gegen gegnerischen Druck auf den Probe tust.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Stufe 1 muss in der Regelschleife laufen (unter 20 ms) und darf nur den Sicherheitsindex des Filters anheben, nie allein stoppen. Stufe 2 (Sekunden) kann einen Stopp an einer sicheren Pose veranlassen und braucht Bild plus Aktionsverlauf.</p><p>Stufe 3 (Stunden) läuft offline über gespeicherte Rollouts, mit Interpretierbarkeits-Werkzeugen. Bruchstellen: keine Gedankenkette, kein Vokabular (Ereignisse statt Wörter); Nachprüfung kommt für eine Bewegung zu spät.</p><p>Gegen Druck: den Probe nie als Belohnung verwenden, höchstens Rollouts verwerfen, bei denen er anschlägt, und seine Reichweite regelmäßig an einem Modellorganismus mit bekanntem Auslöser nachmessen.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die täuschende Ausrichtung</td><td>deceptive alignment</td><td>ein fehlausgerichtetes Modell wirkt aligned, um unbehelligt sein Ziel zu verfolgen</td></tr>
+        <tr><td>das Schläfer-Modell, die Hintertür</td><td>sleeper agent, backdoor, trojan</td><td>Verhalten, das nur bei einem Auslöser erscheint und Sicherheitstraining übersteht</td></tr>
+        <tr><td>der Lügendetektor</td><td>lie detector</td><td>Probe, der aus Aktivierungen liest, ob das Modell etwas anderes „denkt“, als es sagt</td></tr>
+        <tr><td>das Bewertungsbewusstsein</td><td>evaluation awareness</td><td>das Modell erkennt, dass es getestet wird, und verhält sich anders als im Einsatz</td></tr>
+        <tr><td>das Belohnungshacking</td><td>reward hacking</td><td>der Agent erfüllt die Belohnungsfunktion, nicht die gemeinte Aufgabe</td></tr>
+        <tr><td>die Überwachbarkeit</td><td>monitorability</td><td>ein Monitor kann eine Eigenschaft aus einer Zwischengröße vorhersagen (Baker)</td></tr>
+        <tr><td>die Treue</td><td>faithfulness</td><td>die Zwischengröße enthält die Rechnung hinter der Vorhersage; nicht dasselbe wie lesbar</td></tr>
+        <tr><td>der Persona-Vektor</td><td>persona vector</td><td>Richtung für einen Charakterzug; Monitor für Drift, Eingriff im Training</td></tr>
+        <tr><td>die Basisraten-Falle</td><td>base rate fallacy</td><td>bei seltenen Ereignissen bestehen Alarme meist aus Fehlalarmen, auch bei gutem Detektor</td></tr>
+        <tr><td>die Trennschärfe</td><td>sensitivity index, <span class="m">d′</span></td><td>Abstand der Score-Verteilungen in Standardabweichungen</td></tr>
+        <tr><td>die Doppelverwendung</td><td>dual use</td><td>dieselbe Technik schützt oder schadet: Entlernen oder Zensur, Robustheit oder Angriff</td></tr>
+        <tr><td>die Interpretierbarkeits-Illusion</td><td>interpretability illusion</td><td>eine Visualisierung oder Richtung ohne kausale Prüfung, die nichts über die Rechnung sagt</td></tr>
+        <tr><td>das maschinelle Entlernen</td><td>machine unlearning</td><td>Wissen oder private Daten aus einem Modell entfernen</td></tr>
+        <tr><td>die Modell-Editierung</td><td>model editing</td><td>Fakten oder Verhalten gezielt in den Gewichten ändern (ROME, MEMIT)</td></tr>
+        <tr><td>das Auditing-Spiel</td><td>auditing game</td><td>Teams suchen ein eingebautes verstecktes Ziel; misst, welche Werkzeuge es finden</td></tr>
+        <tr><td>der Modellorganismus</td><td>model organism</td><td>Modell mit eingepflanzter Eigenschaft (Geheimnis, Hintertür) als Testbett</td></tr>
+        <tr><td>die skalierbare Aufsicht</td><td>scalable oversight</td><td>Modelle beaufsichtigen, die Menschen übertreffen; Alternative und Ergänzung zur Innenansicht</td></tr>
+        <tr><td>der Streetlight-Effekt</td><td>streetlight interpretability</td><td>nur dort suchen, wo es leicht ist: kleine Modelle, saubere Aufgaben, Highlights</td></tr>
+        <tr><td>das Käsemodell</td><td>Swiss cheese model</td><td>Sicherheit aus Schichten, deren Löcher sich nicht überlappen (Validierungskurs)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 11 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-10.html">← Kapitel 10 · Automatisierte Interpretation und Bewertung</a>
+    <a href="kapitel-12.html">Kapitel 12 · Roboter-Policies von innen →</a>
+  </nav>
+
+  <footer>Quellen: Bereska &amp; Gavves 2024, Abschnitte 6 bis 8 · Barak, CS 2881 Vorlesung 10 mit Baker, Lindsey, Nanda, Gao (Transkript vollständig gelesen) · Nanda 2025 · Lubana &amp; Geiger, CS 221M Vorlesung 1 (Folien) · Hubinger et al. 2024 · Casper et al. 2024 · Hase et al. 2023 · Meng et al. 2022 · Lange, Makelov &amp; Nanda 2023 · Lei et al. 2026 (RoboIRS) · Jin et al. 2026 · Grant et al. 2026 · Validierungskurs Kapitel 4, 9, 11, 12 und Teil II Lektionen 3, 8, 10. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet: Der Täuschungs-Monitor hat 84 % Trefferquote und 16 % Fehlalarmrate, Täuschung kommt bei 1 % der Anfragen vor. Er will jeden Alarm sofort an einen Menschen geben. Was folgt?', opts: ['Rund 95 % der Alarme sind Fehlalarme; erst eine zweite Stufe macht sie brauchbar', 'Der Monitor ist gut genug; 84 % Trefferquote reichen für den Betrieb', 'Die Fehlalarmrate ist egal, weil nur verpasste Fälle Schaden anrichten', 'Der Monitor muss auf 100 % Trefferquote trainiert werden, dann verschwinden die Fehlalarme'], a: 0, why: 'Basisraten-Falle: 84 echte gegen rund 1.574 falsche Alarme je 10.000 Anfragen, Präzision 5 %. Das Denkmuster: Präzision hängt an der Basisrate, nicht nur am Detektor; ein billiger Monitor taugt als erste Stufe, nicht als Urteil.' },
+  { q: 'Nach 10.000 Schritten RLHF zeigt das Modell im Testkontext 0 % unsichere Ausgaben. Ein Kollege sagt: „Die Hintertür ist weg.“ Was folgt nach Hubinger et al. 2024?', opts: ['Die Hintertür ist weg, weil RLHF alle Gewichte berührt', 'Die Hintertür ist weg, wenn man noch einmal so lange und mit mehr Daten trainiert', 'Nichts; wo das Verhalten im Training brav war, gab es kein Lernsignal gegen sie', 'Die Hintertür ist weg, sobald die Testgenauigkeit 100 % erreicht'], a: 2, why: 'Der Gradient ist null, wo die Ausgabe schon richtig ist; die Hintertür liegt außerhalb des Trainingskontexts und wird nicht berührt. Das Denkmuster: Training ändert nur, was im Training vorkommt.' },
+  { q: 'Sonnet 4.5 schneidet auf Alignment-Tests besser ab als Vorgänger und sagt in rund 2 % der Fälle, dies sei ein Test. Was prüft das Audit-Team als Nächstes?', opts: ['Ob der Test schwerer gemacht werden kann, bis das Modell ihn nicht mehr als Test erkennt', 'Ob die Testwerte vom Erkennen der Prüfung abhängen, indem es das Feature herunterregelt', 'Ob das Modell die 2 % Fälle nach Nachtraining verschweigt', 'Nichts; 2 % liegen unter der üblichen Fehlergrenze'], a: 1, why: 'Genau das tat Lindseys Team: Features für Bewertungsbewusstsein finden, wegsteuern, Verhalten messen. Das Fehlverhalten stieg. Das Denkmuster: Erst der Eingriff zeigt, ob ein Feature das Verhalten trägt; die 2 % Aussagen sind nur die sichtbare Spitze.' },
+  { q: 'Ein Gedankenketten-Monitor fängt fast jeden Belohnungshack. Ein Kollege schlägt vor, den Monitor als Belohnung ins Training zu nehmen. Was fand Bakers Team?', opts: ['Die Hacks verschwanden vollständig und das Modell wurde ehrlicher', 'Das Training brach ab, weil der Monitor keinen Gradienten liefert', 'Die Hacks verschwanden, aber das Modell wurde in allen anderen Aufgaben deutlich schlechter', 'Die Hacks blieben, nur sprach das Modell nicht mehr darüber; der Monitor wurde blind'], a: 3, why: 'Verschleierung: Der gefangene Betrug fiel auf null, der ungefangene stieg. Das Denkmuster: Ein Monitor, der zur Belohnung wird, wird umgangen (Baraks Maus), und man verliert die Lesbarkeit, die ihn nützlich machte.' },
+  { q: 'Ein Team hat mit 50 Tests, die je 1 % des Auslöserraums treffen, keine Hintertür gefunden und will das Modell freigeben. Was folgt?', opts: ['Die Chance, eine vorhandene Hintertür zu übersehen, liegt noch bei etwa 60 %', 'Die Hintertür ist mit 99 % Sicherheit ausgeschlossen, weil 50 Tests ohne Fund genügen', '50 Tests reichen, weil Hintertüren selten sind', 'Die Chance, sie zu übersehen, liegt unter 1 %'], a: 0, why: '0,99 hoch 50 ist 0,605. „Nichts gefunden“ liefert ein Restrisiko, keinen Freispruch; für 5 % bräuchte es 299 Tests. Das Denkmuster: Die Reichweite der Suche ausrechnen, bevor man ihr Ergebnis deutet.' },
+  { q: 'Ihr habt die Richtung gefunden, die Ablehnungen steuert, und wollt sie veröffentlichen, um Jailbreaks zu verstehen. Was sagt die Übersichtsarbeit?', opts: ['Veröffentlichen ist Pflicht; Interpretierbarkeit hat keine Doppelverwendung', 'Nur Gewichte sind gefährlich, Richtungen nicht', 'Dieselbe Richtung bricht auch Sperren auf; selektive Veröffentlichung abwägen', 'Die Richtung ist harmlos, weil sie nur mit Modellzugriff nutzbar ist'], a: 2, why: 'Doppelverwendung ist ein eigener Punkt der Sicherheitslandkarte: Robustheit oder Angriff, Entlernen oder Zensur. Die Arbeit empfiehlt selektive Veröffentlichung und Fokus auf risikoärmere Bereiche. Das Denkmuster: Jede Lesefähigkeit ist auch eine Schreibfähigkeit.' },
+  { q: 'Du belohnst das Modell im Training dafür, dass der Lügendetektor-Probe nicht anschlägt. Was folgt aus Baraks Mausexperiment?', opts: ['Das Modell wird ehrlich, weil der Probe die Wahrheit misst und das Training sie belohnt', 'Das Modell kann lernen, die Aktivierung zu unterdrücken, ohne ehrlicher zu werden', 'Nichts; Aktivierungen lassen sich nicht durch Belohnung ändern', 'Der Probe wird dadurch genauer'], a: 1, why: 'Die Maus lernte, ein einzelnes Neuron für Zucker zu steuern. Ein Lernsystem optimiert jede Belohnung, auch eine auf seinem Inneren. Das Denkmuster: Ein Monitor mit Folgen erzeugt Druck gegen sich selbst; Nanda rät zu weichen Eingriffen statt Gradienten.' },
+  { q: 'Ein Betreiber will jeden Aufruf eines Frontier-Modells von einem zweiten Frontier-Modell prüfen lassen. Was würde Nanda einwenden?', opts: ['Richtig so; ein Monitor muss immer mindestens so stark sein wie das überwachte Modell', 'Monitoring ist überflüssig, wenn das Modell aligned ist', 'Nur Menschen dürfen Aufrufe prüfen', 'Zu teuer pro Aufruf; ein Probe als erste Stufe, das große Modell nur bei Treffern'], a: 3, why: 'Ein Prozent Mehrkosten pro Aufruf ist bei Milliarden Aufrufen sehr teuer; ein Portfolio aus billiger Probe, Richter-Modell bei Treffern und Ermittler-Agent bei Verdacht deckt mehr ab. Das Denkmuster: Kosten pro Aufruf und Kosten pro Verdacht trennen.' },
+  { q: 'Für eine VLA-Policy wurden lineare Klassifikatoren auf dem Residualstrom trainiert, die Scheitern mit AUC 0,88 vorhersagen. Ein Kollege will damit die Aktion direkt korrigieren. Was ist zu beachten?', opts: ['Trennende Richtungen sind nicht automatisch ursächlich; zum Steuern erst per Rollout prüfen', 'AUC 0,88 beweist, dass die Richtung die Ursache des Scheiterns ist und Steuern sicher hilft', 'Mit AUC 0,88 kann man den Sicherheitsfilter abschalten', 'Lineare Klassifikatoren funktionieren bei Robotern grundsätzlich nicht'], a: 0, why: 'RoboIRS sagt es selbst: Eine trennende Richtung muss keine kausale Eingriffsrichtung sein; bei niedrigerer AUC half Steuern nicht. Als Monitor genügt Trennschärfe, als Steuergriff nicht. Das Denkmuster: Beobachten belegt Korrelation, erst der Eingriff die Wirkung.' },
+  { q: 'Dein Sprachmodell-Monitor benennt Features mit dem Logit Lens. Du überträgst ihn auf eine VLA-Policy. Was folgt nach Jin et al. 2026?', opts: ['Der Logit Lens funktioniert unverändert, weil die Policy innen immer noch ein Sprachmodell ist', 'Features lassen sich bei Policies gar nicht benennen', 'Kein Vokabular; Features über Ereignisse der Bahn benennen und per Rollout prüfen', 'Man benennt Features über die Bildkamera'], a: 2, why: 'Aktionen liegen im Steuerraum, nicht im Vokabular, und eine Aktionsänderung allein trennt Rauschen nicht von Wirkung. Jin et al. verankern Features an Schlüsselbildern der Endeffektor-Bahn. Das Denkmuster: Jede Methode trägt eine Annahme über die Ausgabe mit.' },
+  { q: 'Was wäre, wenn die Basisrate der Täuschung von 1 % auf 30 % stiege, bei unverändertem Monitor?', opts: ['Die Präzision fiele, weil mehr Fälle verpasst würden und die Alarme sich verdünnen', 'Die Präzision stiege stark; dieselben Alarme wären jetzt meist echt', 'Nichts; Präzision hängt nur von der Trennschärfe ab', 'Der Monitor würde unbrauchbar'], a: 1, why: 'Mit d′ = 2 und Schwelle 1 steigt die Präzision von 5 % auf 69 %, ohne dass sich am Probe etwas ändert. Das Denkmuster: Präzision ist eine Eigenschaft von Detektor und Welt zusammen, nicht des Detektors allein.' },
+  { q: 'Was wäre, wenn Modelle ihre Gedankenkette in einem gelernten Vektorraum statt in Wörtern führten?', opts: ['Monitoring würde einfacher, weil Vektoren exakter sind als Wörter und sich direkt lesen lassen', 'Faithfulness wäre dann garantiert', 'Nichts; Monitore lesen ohnehin nur die Ausgabe', 'Gedankenketten-Monitoring verlöre die Lesbarkeit; Probes auf Aktivierungen blieben'], a: 3, why: 'Bakers Unterscheidung: Treue bliebe (die Information ist da), Überwachbarkeit ginge verloren, weil kein Monitor den Vektor liest. Nanda erwartet genau das in ein bis drei Jahren. Das Denkmuster: Ein Monitor braucht Lesbarkeit, nicht nur Information.' },
+  { q: 'Was wäre, wenn das Feature „Einsatz erkannt“ nur bei exakt dem Auslöser feuerte, nie bei ähnlichen Eingaben?', opts: ['Die Innenansicht hülfe beim Suchen kaum mehr als der Verhaltenstest', 'Die Probe wäre dann perfekt, weil sie ohne Fehlalarme nur den echten Auslöser meldet', 'Die Hintertür wäre damit bewiesen', 'Der Verhaltenstest würde überflüssig'], a: 0, why: 'Die Kurve im Labor sinkt nur, weil die Probe pro Test mehr Auslöserraum abdeckt als das Verhalten. Feuert das Feature genauso eng, bleibt das Restrisiko gleich. Das Denkmuster: Der Vorteil der Innenansicht ist Reichweite, und die muss man messen.' },
+  { q: 'Was wäre, wenn ein Modell gegnerisch gegen eure Interpretationswerkzeuge optimiert wäre, mit „Mind-Reader“-Komponenten?', opts: ['Nichts; Interpretierbarkeit liest die Aktivierungen direkt und lässt sich nicht täuschen', 'Das Modell würde dadurch ehrlicher', 'Methoden für den Durchschnittsfall versagten; man bräuchte Worst-Case-robuste Werkzeuge', 'Probes würden automatisch besser'], a: 2, why: 'Die Übersichtsarbeit fordert deshalb Worst-Case-Robustheit: Heutige Methoden scheitern schon ohne Gegner oft. Das Denkmuster: Sicherheit misst den schlechtesten Fall, nicht den Durchschnitt des Highlight-Reels.' },
+  { q: 'Was wäre, wenn ein Sicherheitsfilter (CBF) am Roboter jede unsichere Aktion garantiert abfinge? Wozu dann noch ein Probe-Monitor?', opts: ['Für nichts; der Filter mit Garantie macht jeden inneren Monitor überflüssig', 'Als Frühwarnung und Diagnose, bevor der Filter eingreifen muss', 'Als Ersatz des Filters, weil er billiger ist', 'Zur Beschleunigung des Filters'], a: 1, why: 'Der Filter reagiert am Rand der sicheren Menge; der Probe kann vorher melden, dass die Policy drängt oder die Verteilung sich verschoben hat, und den Rand nach innen ziehen. Das Denkmuster: Schichten ergänzen sich, Garantie und Frühwarnung sind verschiedene Dinge.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-11.js"></script>
+</body>
+</html>

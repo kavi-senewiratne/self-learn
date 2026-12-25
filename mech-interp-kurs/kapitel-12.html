@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 12 · Roboter-Policies von innen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="12">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><span class="eyebrow">Kapitel 12 von 12</span> · <a href="zusatz.html">Zusatz · Trainingsdynamik, Patchscopes, offene Fragen →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil D · Sicherheit und Roboter</span>
+    <h1>Roboter-Policies von innen</h1>
+    <p class="lead">Elf Kapitel lang war das Modell ein Sprachmodell. Jetzt wird es eine Policy: Bild und Anweisung hinein, Gelenkbewegung heraus, und die Welt antwortet. Dieses Kapitel zeigt an vier Arbeiten aus den Jahren 2025 und 2026, welche Werkzeuge des Kurses sich übertragen, welche brechen und was man am Roboter stattdessen tut.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Figuren</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Eine VLA-Policy ist ein Transformer mit anderem Ende.</b> Vorn ein Vision-Language-Modell, das Bild und Anweisung liest; hinten ein Aktionskopf, der Aktions-Tokens oder einen Block stetiger Aktionen ausgibt. Was der Kopf ist, entscheidet, welche Werkzeuge greifen.</span></li>
+      <li><span class="n">2</span><span><b>Zwei Lücken zum Sprachmodell.</b> Es gibt kein Vokabular, in das man ein Feature projizieren könnte (Benennungslücke), und der Beleg für eine Wirkung ist ein geschlossener Rollout in der Welt statt eines Logits (Bewertungslücke). Dazu kommen Zeitkosten und Verteilungsverschiebung.</span></li>
+      <li><span class="n">3</span><span><b>Vier Befunde.</b> Wertevektoren steuern den Arm (Häon). Patching über den Rollout schaltet die Aufgabe um und entlarvt koordinatengebundene Motorprogramme (Grant). SAE-Features werden an Ereignissen der Bahn verankert (Jin). Richtungen aus Erfolg und Scheitern heben die Erfolgsrate (RoboIRS).</span></li>
+      <li><span class="n">4</span><span><b>Baus Lampen-Rezept überträgt sich.</b> Neuron abschalten, Differenz messen, mit einer Maske schneiden: Die Maske ist am Roboter kein Pixelbereich, sondern ein Zielzustand der Welt oder ein Ereignis der Bahn. Der Rest ist dieselbe Suchmaschine.</span></li>
+      <li><span class="n">5</span><span><b>Sicherheitsnutzen und Preis.</b> Ein Probe auf dem Residualstrom kann vor der Ausführung warnen (AUC 0,88 im Schnitt bei RoboIRS). Dieselben Techniken erlauben, den Arm auf eine andere Aufgabe umzulenken; weiße Kästen sind auch für Angreifer weiß.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 820 320" width="820" height="320" role="img" aria-label="Aufbau einer VLA-Policy als Kette: Kamerabild, Anweisung und Roboterzustand gehen in ein Vision-Language-Modell mit vielen Schichten, dann in einen Aktionskopf, der einen Aktionsblock aus 50 Schritten mal 7 Dimensionen erzeugt. Der Block geht an den Roboter, der die Welt verändert, und die Kamera sieht die neue Welt: ein geschlossener Kreis. Über dem Modell sind die Stellen markiert, an denen gelesen oder eingegriffen wird.">
+        <defs><marker id="k12a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="k12r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker></defs>
+        <text x="20" y="22" class="t-sm s-muted">EINGABEN</text>
+        <rect x="20" y="40" width="110" height="40" rx="8" class="s-box"/><text x="75" y="58" text-anchor="middle" class="t-sm t-b">Kamerabild</text><text x="75" y="73" text-anchor="middle" class="t-sm s-muted">Bild-Tokens</text>
+        <rect x="20" y="92" width="110" height="40" rx="8" class="s-box"/><text x="75" y="110" text-anchor="middle" class="t-sm t-b">Anweisung</text><text x="75" y="125" text-anchor="middle" class="t-sm s-muted">„Nimm die Schale“</text>
+        <rect x="20" y="144" width="110" height="40" rx="8" class="s-box"/><text x="75" y="162" text-anchor="middle" class="t-sm t-b">Zustand</text><text x="75" y="177" text-anchor="middle" class="t-sm s-muted">Gelenkwinkel</text>
+        <path d="M130 60 L160 60 L160 112 L178 112" class="s-line" marker-end="url(#k12a)"/>
+        <path d="M130 112 L178 112" class="s-line" marker-end="url(#k12a)"/>
+        <path d="M130 164 L160 164 L160 112" class="s-line"/>
+
+        <text x="180" y="22" class="t-sm s-muted">VLM-RÜCKGRAT</text>
+        <rect x="180" y="40" width="250" height="144" rx="10" class="s-acc"/>
+        <rect x="192" y="80" width="40" height="64" rx="6" class="s-box"/><text x="212" y="116" text-anchor="middle" class="t-sm">L0</text>
+        <rect x="240" y="80" width="40" height="64" rx="6" class="s-box"/><text x="260" y="116" text-anchor="middle" class="t-sm">L1</text>
+        <text x="305" y="116" text-anchor="middle" class="t-b s-muted">…</text>
+        <rect x="330" y="80" width="40" height="64" rx="6" class="s-box"/><text x="350" y="116" text-anchor="middle" class="t-sm">L17</text>
+        <rect x="378" y="80" width="40" height="64" rx="6" class="s-box"/><text x="398" y="116" text-anchor="middle" class="t-sm">L<tspan baseline-shift="sub" font-size="9">n</tspan></text>
+        <text x="305" y="62" text-anchor="middle" class="t-sm t-b">Residualstrom pro Token</text>
+        <text x="305" y="168" text-anchor="middle" class="t-sm s-muted">PaliGemma, Llama-2, Florence-2</text>
+
+        <path d="M430 112 L458 112" class="s-line" marker-end="url(#k12a)"/>
+        <text x="460" y="22" class="t-sm s-muted">AKTIONSKOPF</text>
+        <rect x="460" y="40" width="150" height="144" rx="10" class="s-rob"/>
+        <text x="535" y="62" text-anchor="middle" class="t-sm t-b">Experte oder Kopf</text>
+        <text x="535" y="84" text-anchor="middle" class="t-sm">Flow Matching</text>
+        <text x="535" y="100" text-anchor="middle" class="t-sm">(π0, π0.5, SmolVLA)</text>
+        <text x="535" y="122" text-anchor="middle" class="t-sm">MLP-Kopf (OFT)</text>
+        <text x="535" y="144" text-anchor="middle" class="t-sm">Aktions-Tokens</text>
+        <text x="535" y="160" text-anchor="middle" class="t-sm">(OpenVLA)</text>
+
+        <path d="M610 112 L638 112" class="s-line" marker-end="url(#k12a)"/>
+        <rect x="640" y="76" width="160" height="72" rx="8" class="s-box"/><text x="720" y="98" text-anchor="middle" class="t-sm t-b">Aktionsblock</text><text x="720" y="116" text-anchor="middle" class="t-sm s-muted">50 Schritte × 7 Werte</text><text x="720" y="134" text-anchor="middle" class="t-sm s-muted">xyz, Drehung, Greifer</text>
+
+        <rect x="640" y="216" width="160" height="48" rx="8" class="s-rob"/><text x="720" y="236" text-anchor="middle" class="t-sm t-b">Roboter</text><text x="720" y="253" text-anchor="middle" class="t-sm s-muted">führt den Block aus</text>
+        <path d="M720 148 L720 214" stroke="var(--robot)" stroke-width="1.5" fill="none" marker-end="url(#k12r)"/>
+        <rect x="380" y="216" width="160" height="48" rx="8" class="s-box"/><text x="460" y="236" text-anchor="middle" class="t-sm t-b">Welt</text><text x="460" y="253" text-anchor="middle" class="t-sm s-muted">Objekt bewegt sich</text>
+        <path d="M640 240 L542 240" class="s-line" marker-end="url(#k12a)"/>
+        <path d="M380 240 L75 240 L75 82" class="s-line" marker-end="url(#k12a)"/>
+        <text x="228" y="232" text-anchor="middle" class="t-sm s-muted">geschlossener Kreis: neues Bild</text>
+
+        <text x="20" y="296" class="t-sm s-muted">LESEN UND EINGREIFEN: Probes, SAEs, Patching und Steering setzen im Residualstrom an; die Wirkung zeigt erst der Rollout</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels: eine VLA-Policy als geschlossener Kreis. Alles, was der Kurs an Lesen und Eingreifen kennt, setzt im Residualstrom an; der Beleg für eine Wirkung kommt aber erst zurück, wenn der Roboter gefahren ist und die Kamera die neue Welt sieht.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FIGUREN AUS DEN PAPIEREN -->
+  <section id="folien" class="stack">
+    <h2>Figuren aus den Papieren</h2>
+    <p>Zu diesem Kapitel gibt es keine Vorlesung. An die Stelle der Folien treten vier Figuren aus den vier Arbeiten, gerendert aus den lokalen PDFs (quellen/papers/). Sie zeigen die Werkzeugkette jeder Arbeit auf einen Blick.</p>
+    <figure class="slide"><img src="bilder/folien/vla-2509.00328/folie-001.webp" alt="Fünf Schritte von links nach rechts: FFN-Wertevektoren extrahieren, in den Token-Raum projizieren, projizierte Vektoren clustern, Cluster im Vorwärtslauf aktivieren, Steuern an mehreren VLAs auf UR5-Arm und im LIBERO-Simulator" loading="lazy"><figcaption><b>Abb. 1 bei Häon et al.</b>: Die Kette Extrahieren, Projizieren, Clustern, Aktivieren, Steuern. Der Logit Lens auf Wertevektoren liefert hier noch Wörter, weil die VLA innen ein Sprachmodell geblieben ist. <span class="src">Quelle: Häon et al. 2025, arXiv 2509.00328, Abb. 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/vla-2603.19233/folie-004.webp" alt="Methodenübersicht: oben sechs Architekturen und eine VLA mit Vision-Rückgrat und Aktionsexperte, darunter kontrafaktische Prompts, Aktivierungs-Injektion und lineare Probes, dann SAE-Training pro Token, unten Feature-Bibliothek mit Steering und Ablation" loading="lazy"><figcaption><b>Abb. 1 bei Grant et al.</b>: Aktivierungen eines erfolgreichen Rollouts aufzeichnen und unter Injektion oder Gegen-Prompts abspielen; dieselben Aktivierungen per SAE in Features zerlegen; Features per Ablation und Steering prüfen. <span class="src">Quelle: Grant et al. 2026, arXiv 2603.19233, Abb. 1.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/vla-2603.19233/folie-010.webp" alt="Punktwolke eines Arbeitstischs mit einem UR10e-Arm; eine farbige Bahn führt vom Startpunkt zum Plüschtier und zur Schale, obwohl die Anweisung Blöcke stapeln lautete" loading="lazy"><figcaption><b>Abb. 3 bei Grant et al.</b>: Gerichtete Injektion am echten UR10e. Das aufgezeichnete Plüschtier-Programm wird in Expertenschicht 16 und 17 eingespritzt, während der Prompt „Blöcke stapeln“ lautet; der Arm folgt dem Programm. <span class="src">Quelle: Grant et al. 2026, arXiv 2603.19233, Abb. 3.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/vla-2605.17204/folie-003.webp" alt="Vier Kästen: Aktivierungen sammeln und SAEs trainieren, Keyframes aus der Endeffektor-Bahn ziehen, Ereignisse clustern und per VLM beschriften, Features kausal prüfen mit der Formel h-Strich gleich h plus Dec(z-Strich) minus Dec(z)" loading="lazy"><figcaption><b>Abb. 1 bei Jin et al.</b>: Die vier Stufen der ereignisverankerten Analyse. Das Vokabular ersetzt Stufe 2: Keyframes der Bahn (Greifer schließt, Objekt hebt ab) werden zu Ereignissen, an denen Features gemessen werden. <span class="src">Quelle: Jin et al. 2026, arXiv 2605.17204, Abb. 1.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was eine VLA-Policy ist<span class="oneline">Ein Vision-Language-Modell, dem man das Sprechen abgewöhnt und das Handeln beigebracht hat. Welche Modelle die vier Arbeiten untersuchen und wie sie Aktionen ausgeben.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine Vision-Language-Action-Policy <span class="en">(VLA)</span> nimmt ein Kamerabild, eine Anweisung in Sprache und meist den Zustand des Roboters und gibt Aktionen aus: Zielpositionen des Endeffektors oder der Gelenke für die nächsten Schritte. Trainiert wird sie durch Nachahmung von Demonstrationen, oft als Feinabstimmung eines fertigen VLM.</p>
+        <p>Die vier Arbeiten untersuchen zusammen acht Policies. Sie unterscheiden sich vor allem darin, wie die Aktion aus dem Residualstrom herauskommt.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Policy</th><th>Rückgrat</th><th>Aktionsausgabe</th><th>Untersucht von</th></tr></thead>
+          <tbody>
+            <tr><td><b>OpenVLA</b></td><td>Llama-2 7B mit Bildencodern</td><td>diskrete Aktions-Tokens aus dem Sprachvokabular, ein Schritt pro Vorwärtslauf</td><td>Häon, Grant (Basis), Jin</td></tr>
+            <tr><td><b>OpenVLA-OFT</b></td><td>wie OpenVLA</td><td>MLP-Kopf, stetiger Block, ein Pfad durch das Netz</td><td>Grant</td></tr>
+            <tr><td><b><span class="m">π0</span>, <span class="m">π0</span>-FAST</b></td><td>PaliGemma</td><td>Flow Matching im Aktionsexperten; FAST-Variante mit komprimierten Tokens</td><td>Häon</td></tr>
+            <tr><td><b><span class="m">π0.5</span></b></td><td>PaliGemma</td><td>Gemma-Aktionsexperte, Flow Matching, zwei Pfade (VLM und Experte)</td><td>Grant, Jin, RoboIRS</td></tr>
+            <tr><td><b>SmolVLA</b></td><td>kleines VLM</td><td>Expertenschichten verschränkt mit VLM-Schichten, Flow Matching</td><td>Grant</td></tr>
+            <tr><td><b>X-VLA</b></td><td>Florence-2</td><td>Flow-Matching-Kopf, ein Pfad</td><td>Grant</td></tr>
+            <tr><td><b>GR00T N1.5</b></td><td>Eagle-VLM</td><td>Diffusion-Transformer für den Humanoiden, drei Pfade</td><td>Grant</td></tr>
+            <tr><td><b>ACT</b></td><td>ResNet, kein Sprachteil</td><td>Transformer-Decoder; Kontrollmodell ohne Sprache</td><td>Grant</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Aktionsexperte <span class="en">(action expert)</span></b><p>Bei <span class="m">π0</span> und <span class="m">π0.5</span> rechnet ein zweiter, kleinerer Transformer die Aktionen aus. Er liest per Attention die Tokens des VLM, hat aber eigene Gewichte und eigenen Residualstrom. Grant et al. finden: Das VLM wählt das Ziel, der Experte bindet die Koordinaten.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Aktionsausgabe entscheidet über die Werkzeuge</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ob Tokens oder stetige Werte herauskommen, ist keine Nebensache. Es bestimmt, welche Methoden aus Kapitel 3 bis 8 überhaupt laufen.</p>
+            <ul>
+              <li><b>Diskrete Tokens (OpenVLA).</b> Der Logit Lens funktioniert, weil die Aktions-Tokens im Vokabular liegen. Dafür bricht SAE-Einsetzen: Grant et al. messen 0 % Erfolg in jeder Schicht außer der letzten; die Rekonstruktion verschiebt die Logits gerade genug, dass das falsche Token gewinnt.</li>
+              <li><b>Stetiger Block (OFT, X-VLA, <span class="m">π0.5</span>).</b> Kein Vokabular, also kein Logit Lens. Dafür sind Aktivierungen glatt, SAE-Rekonstruktionen tragbar, Steering dosierbar.</li>
+              <li><b>Flow Matching (π0, π0.5, SmolVLA).</b> Die Aktion entsteht in mehreren Entrauschungsschritten aus Rauschen. Patching muss das Rauschen mitkopieren, Steering setzt RoboIRS nur im letzten Schritt an.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Warum Patching bei Flow Matching das Rauschen braucht</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Grant et al. spritzen Aktivierungen aus Lauf <span class="m">A</span> in Lauf <span class="m">B</span> und erwarten die Bahn von A. Bei Flow-Matching-Policies kam sie erst, als das Start-Rauschen des Ziellaufs dem des Quelllaufs glich. Die Entrauschung ist eine Abbildung von Rauschen auf Aktion; die Aktivierungen bestimmen die Abbildung, nicht ihr Argument.</p>
+                <span class="eq">x<sub>final</sub> = a<sub>Quelle</sub> + (ε<sub>Ziel</sub> − ε<sub>Quelle</sub>)</span>
+                <p>Mit verschiedenem Rauschen bleibt ein Versatz zwischen den Bahnen, der nicht an den Aktivierungen liegt. Praktisch: Für Patching-Experimente das Rauschen mit festem Seed aufzeichnen und wiederverwenden.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Was anders ist als beim Sprachmodell<span class="oneline">Fünf Unterschiede, von denen zwei die Methoden brechen: kein Vokabular zum Benennen, kein Logit zum Bewerten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Jin et al. formulieren die Lage in zwei Lücken. Erstens: Ein Feature im Sprachmodell benennt man, indem man es ins Vokabular projiziert oder die Texte ansieht, auf denen es feuert. Eine Policy hat kein Vokabular, und „feuert bei Bild 4.812“ ist kein Name.</p>
+        <p>Zweitens: Ob ein Eingriff wirkt, zeigt beim Sprachmodell das nächste Logit. Bei der Policy zeigt es erst ein Rollout, in dem der Roboter fährt und die Kamera die Folge sieht.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 820 330" width="820" height="330" role="img" aria-label="Zwei Spalten. Links das Sprachmodell: Text hinein, Residualstrom, Logits über ein Vokabular, daraus Name eines Features per Logit Lens und Bewertung eines Eingriffs in Millisekunden. Rechts die Policy: Bild und Anweisung hinein, Residualstrom, Aktionsblock, dann Roboter und Welt; der Name eines Features kommt aus Ereignissen der Bahn, die Bewertung aus einem ganzen Rollout in Sekunden bis Minuten.">
+            <defs><marker id="k12b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="22" class="t-sm s-muted">SPRACHMODELL</text>
+            <rect x="20" y="36" width="370" height="280" rx="10" class="s-box"/>
+            <rect x="40" y="56" width="100" height="40" rx="8" class="s-acc"/><text x="90" y="74" text-anchor="middle" class="t-sm t-b">Text</text><text x="90" y="89" text-anchor="middle" class="t-sm s-muted">Tokens</text>
+            <path d="M140 76 L168 76" class="s-line" marker-end="url(#k12b)"/>
+            <rect x="170" y="56" width="110" height="40" rx="8" class="s-acc"/><text x="225" y="74" text-anchor="middle" class="t-sm t-b">Residualstrom</text><text x="225" y="89" text-anchor="middle" class="t-sm s-muted">h<tspan baseline-shift="sub" font-size="9">ℓ</tspan></text>
+            <path d="M280 76 L308 76" class="s-line" marker-end="url(#k12b)"/>
+            <rect x="310" y="56" width="66" height="40" rx="8" class="s-acc"/><text x="343" y="74" text-anchor="middle" class="t-sm t-b">Logits</text><text x="343" y="89" text-anchor="middle" class="t-sm s-muted">Vokabular</text>
+            <text x="40" y="130" class="t-sm t-b">Name eines Features</text>
+            <text x="40" y="148" class="t-sm">Richtung ins Vokabular projizieren: „fast“, „slow“</text>
+            <text x="40" y="164" class="t-sm s-muted">oder Textbeispiele mit höchster Aktivierung lesen</text>
+            <text x="40" y="200" class="t-sm t-b">Beleg für eine Wirkung</text>
+            <text x="40" y="218" class="t-sm">Logit vorher und nachher vergleichen</text>
+            <text x="40" y="234" class="t-sm s-muted">ein Vorwärtslauf, Millisekunden, beliebig oft</text>
+            <text x="40" y="270" class="t-sm t-b">Datenlage</text>
+            <text x="40" y="288" class="t-sm">Milliarden Tokens, Features dicht belegt</text>
+            <text x="40" y="304" class="t-sm s-muted">SAEs mit Millionen Beispielen pro Feature</text>
+
+            <text x="430" y="22" class="t-sm s-muted">ROBOTER-POLICY</text>
+            <rect x="430" y="36" width="370" height="280" rx="10" class="s-box"/>
+            <rect x="450" y="56" width="100" height="40" rx="8" class="s-rob"/><text x="500" y="74" text-anchor="middle" class="t-sm t-b">Bild + Text</text><text x="500" y="89" text-anchor="middle" class="t-sm s-muted">+ Zustand</text>
+            <path d="M550 76 L578 76" class="s-line" marker-end="url(#k12b)"/>
+            <rect x="580" y="56" width="110" height="40" rx="8" class="s-rob"/><text x="635" y="74" text-anchor="middle" class="t-sm t-b">Residualstrom</text><text x="635" y="89" text-anchor="middle" class="t-sm s-muted">VLM + Experte</text>
+            <path d="M690 76 L718 76" class="s-line" marker-end="url(#k12b)"/>
+            <rect x="720" y="56" width="66" height="40" rx="8" class="s-rob"/><text x="753" y="74" text-anchor="middle" class="t-sm t-b">Aktion</text><text x="753" y="89" text-anchor="middle" class="t-sm s-muted">50 × 7</text>
+            <text x="450" y="130" class="t-sm t-b">Name eines Features</text>
+            <text x="450" y="148" class="t-sm">kein Vokabular; Ereignis der Bahn als Anker:</text>
+            <text x="450" y="164" class="t-sm s-muted">„feuert, wenn der Greifer schließt“ (Jin)</text>
+            <text x="450" y="200" class="t-sm t-b">Beleg für eine Wirkung</text>
+            <text x="450" y="218" class="t-sm">ganzer Rollout: Roboter fährt, Kamera sieht neu</text>
+            <text x="450" y="234" class="t-sm s-muted">Sekunden bis Minuten, am echten Arm Stunden</text>
+            <text x="450" y="270" class="t-sm t-b">Datenlage</text>
+            <text x="450" y="288" class="t-sm">wenige hundert Demonstrationen pro Aufgabe</text>
+            <text x="450" y="304" class="t-sm s-muted">Rollouts nur aus der Nähe der Trainingsszenen</text>
+          </svg>
+          </div>
+          <figcaption>Die Benennungslücke (Mitte) und die Bewertungslücke (unten) liegen in der Ausgabe, nicht im Transformer. Alles vor den Logits bleibt gleich; deshalb laufen Probes, SAEs und Patching technisch, nur ihre Belege kosten mehr und heißen etwas anderes.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Kein Vokabular</h4><p>Logit Lens, Token-Beispiele und automatische Beschriftung durch ein Sprachmodell fallen weg. Jin et al.: Der Logit Lens „überträgt sich nicht auf stetige Aktionsräume“.</p></div>
+          <div class="tile"><h4>Rollout statt Logit</h4><p>Eine Aktionsänderung allein sagt nicht, ob sie Rauschen oder Wirkung ist. Erst der geschlossene Lauf zeigt, ob die Schale am Ende auf dem Teller steht.</p></div>
+          <div class="tile"><h4>Zeitkosten</h4><p>Grant et al. brauchen 420.000 Rollouts und rund 10.000 A100-GPU-Stunden. Jin et al. bewerten jeden Eingriff mit 150 Episoden mal 3 Seeds. Ein Feature prüfen kostet Stunden, nicht Millisekunden.</p></div>
+          <div class="tile"><h4>Geschlossener Kreis</h4><p>Die Welt antwortet. Ein kleiner Versatz im ersten Schritt verändert das nächste Bild, und die Policy reagiert auf ihre eigene Abweichung. Fehler wachsen, statt zu verschwinden.</p></div>
+          <div class="tile"><h4>Verteilungsverschiebung</h4><p>Die Policy sah nur Szenen aus den Demonstrationen. Ein um 10 cm verschobenes Objekt liegt schon außerhalb; genau dort braucht man Interpretierbarkeit, und genau dort ist die Datenlage am dünnsten.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Die Kostenrechnung in Zahlen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Beim Sprachmodell ist ein Eingriff billig; man prüft Tausende Features an einem Nachmittag. Am Roboter sieht die Rechnung so aus:</p>
+            <ul>
+              <li><b>Ein Rollout in Simulation:</b> einige Sekunden bis eine Minute (LIBERO, bis zu 520 Schritte). Grant et al. bewerten jedes Feature mit 50 bis 150 Episoden.</li>
+              <li><b>Ein Rollout am echten Arm:</b> Minuten plus Rücksetzen der Szene von Hand. Grant et al. schaffen 26 gerichtete Injektionen pro Bedingung am UR10e, RoboIRS 50 Versuche pro Aufgabe.</li>
+              <li><b>Re-Ranking als Alternative zum Steuern:</b> RoboIRS misst 1074,9 ms pro Schritt gegen 136,4 ms, achtfache Inferenzzeit, weil mehrere Aktionskandidaten erzeugt und mit dem Probe bewertet werden.</li>
+              <li><b>SAE-Bibliothek:</b> 520 SAEs über fünf Policies, drei Schichten, drei Pooling-Varianten; die meisten Varianten wurden verworfen, aber erst nach Rollouts.</li>
+            </ul>
+            <p>Folge für die Praxis: Werkzeuge ohne Zusatztraining (Gewichte lesen, lineare Probes) laufen zuerst; SAEs lohnen, wenn man die Features danach wirklich am Roboter prüft.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Die vier Befunde<span class="oneline">Wertevektoren steuern den Arm, Patching schaltet die Aufgabe um, Ereignisse verankern Features, lineare Richtungen heben die Erfolgsrate. Je Methode, Ergebnis, Zahl, Grenze.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 820 330" width="820" height="330" role="img" aria-label="Landkarte der vier Befunde als Raster: Zeilen Beobachten und Eingreifen, Spalten ohne Zusatztraining und mit Zusatztraining. Häon et al. lesen Wertevektoren und steuern Cluster; Grant et al. spritzen ganze Aktivierungen über den Rollout ein; Jin et al. trainieren SAEs und verankern Features an Ereignissen; RoboIRS trainiert lineare Probes und steuert entlang der Richtung.">
+            <text x="20" y="22" class="t-sm s-muted">VIER ARBEITEN, ZWEI GESTEN</text>
+            <text x="240" y="48" text-anchor="middle" class="t-sm t-b">ohne Zusatztraining</text>
+            <text x="590" y="48" text-anchor="middle" class="t-sm t-b">mit Zusatztraining (Probe, SAE)</text>
+            <text x="30" y="150" text-anchor="middle" class="t-sm t-b" transform="rotate(-90 30 150)">Beobachten</text>
+            <text x="30" y="270" text-anchor="middle" class="t-sm t-b" transform="rotate(-90 30 270)">Eingreifen</text>
+
+            <rect x="70" y="60" width="340" height="120" rx="10" class="s-acc"/>
+            <text x="86" y="82" class="t-sm t-b">Häon et al. 2025 · Wertevektoren lesen</text>
+            <text x="86" y="100" class="t-sm">FFN-Ausgabevektoren in den Token-Raum projizieren,</text>
+            <text x="86" y="116" class="t-sm">clustern: „fast“, „slow“, „up“, „careful“</text>
+            <text x="86" y="138" class="t-sm s-muted">Zahl: unter 25 % der FFN-Neuronen umverdrahtet</text>
+            <text x="86" y="156" class="t-sm s-muted">Grenze: „slow“ kann auch „festgefahren“ heißen</text>
+
+            <rect x="420" y="60" width="380" height="120" rx="10" class="s-safe"/>
+            <text x="436" y="82" class="t-sm t-b">Jin et al. 2026 · Features an Ereignissen verankern</text>
+            <text x="436" y="100" class="t-sm">BatchTopK-SAEs, Keyframes der Endeffektor-Bahn,</text>
+            <text x="436" y="116" class="t-sm">Ereignis-Cluster; Ranking nach Puls am Ereignis</text>
+            <text x="436" y="138" class="t-sm s-muted">Zahl: ereignisnahe Nullung −81 bis −96 pp (π0.5-Experte)</text>
+            <text x="436" y="156" class="t-sm s-muted">Grenze: Seeds finden 0 bis 2 von 5 Top-Features wieder</text>
+
+            <rect x="70" y="190" width="340" height="120" rx="10" class="s-rob"/>
+            <text x="86" y="212" class="t-sm t-b">Grant et al. 2026 · Injektion über den Rollout</text>
+            <text x="86" y="230" class="t-sm">Aktivierungen von Aufgabe A in Lauf B, jede Schicht,</text>
+            <text x="86" y="246" class="t-sm">jeder Zeitschritt; Patching als Dauerzustand</text>
+            <text x="86" y="268" class="t-sm s-muted">Zahl: π0.5 folgt A in 99,6 % (n = 1.968), Zufall 50 %</text>
+            <text x="86" y="286" class="t-sm s-muted">Grenze: ein Modell-Aufgaben-Paar am echten Arm</text>
+
+            <rect x="420" y="190" width="380" height="120" rx="10" class="s-rob"/>
+            <text x="436" y="212" class="t-sm t-b">RoboIRS (Lei et al. 2026) · lineare Richtung steuern</text>
+            <text x="436" y="230" class="t-sm">Probe aus 10 Erfolgen und 10 Fehlschlägen pro Schicht und</text>
+            <text x="436" y="246" class="t-sm">Token; Gewichtsvektor = Steuerrichtung, letzter Schritt</text>
+            <text x="436" y="268" class="t-sm s-muted">Zahl: π0.5 auf LIBERO-PRO 44,4 auf 66,2 %, real 18 auf 38 %</text>
+            <text x="436" y="286" class="t-sm s-muted">Grenze: vorhersagend ist nicht kausal; Richtung je Fehlerart</text>
+          </svg>
+          </div>
+          <figcaption>Dieselbe Landkarte wie in Kapitel 1, nur mit Roboter-Arbeiten gefüllt. Oben wird gelesen, unten eingegriffen; links kommt man mit den Gewichten aus, rechts trainiert man ein Hilfsmodell. Jede Arbeit macht am Ende beides: Häon und Jin steuern ihre Features, RoboIRS liest erst, bevor es steuert.</figcaption>
+        </figure>
+
+        <div class="cols">
+          <div class="tile"><h4>Befund 1 · Wertevektoren tragen Verhalten</h4><p><b>Methode:</b> Die zweite Gewichtsmatrix jeder FFN-Schicht in den Token-Raum projizieren (Geva et al., Kapitel 5), Vektoren mit Wörtern wie „fast“ clustern, die Aktivierung des Clusters im Vorwärtslauf überschreiben.</p><p><b>Ergebnis:</b> „fast“-Cluster bewegen den Endeffektor in OpenVLA um 27,73 % weiter pro Schritt als „slow“-Cluster, im Maximum um 148,54 %; <span class="m">π0</span>-FAST am UR5 wird mit „low“ und „slow“ wirklich tiefer und langsamer.</p><p><b>Grenze:</b> „high“ und „fast“ blieben am echten Arm bei der Grundlinie; die Zuordnung Wort zu Verhalten ist mehrdeutig.</p></div>
+          <div class="tile"><h4>Befund 2 · Koordinatengebundene Motorprogramme</h4><p><b>Methode:</b> Aktivierungen der Expertenschichten 16 und 17 aus einem Lauf von Aufgabe <span class="m">A</span> an allen 50 Aktions-Tokens und jedem Zeitschritt in einen Lauf von Aufgabe <span class="m">B</span> einspritzen.</p><p><b>Ergebnis:</b> Vier von fünf Policies führen <span class="m">A</span> aus (π0.5 99,6 %, X-VLA 99,8 %, OFT 96,4 %); am UR10e 26 von 26. Wird das Objekt nach der Aufzeichnung 10 bis 15 cm verschoben, fährt der Arm in 50 von 50 Fällen zur alten Koordinate.</p><p><b>Grenze:</b> Absolutes gegen szenenrelatives Koordinatensystem bleibt offen; ein Modell am echten Arm.</p></div>
+          <div class="tile"><h4>Befund 3 · Ereignisse statt Wörter</h4><p><b>Methode:</b> SAEs pro Schicht, Keyframes der Bahn (AWE), Ereignis-Cluster aus Bild, Zustand und Fortschritt; Features nach Puls am Ereignis ranken; residual-erhaltend bearbeiten.</p><p><b>Ergebnis:</b> Hochskalieren eines Hebe-Features bei <span class="m">α = 1,5</span> hebt um 6,1 bis 7,2 cm höher bei 30 von 30 Erfolgen. Ereignisnahe Nullung bricht <span class="m">π0.5</span> um 81 bis 96 Punkte, Zufall um 0,7 bis 23,4.</p><p><b>Grenze:</b> <span class="m">α</span>-Kurve steil; Features zwischen Aufgaben geteilt; Häons Wertevektoren überlappten in diesem Aufbau mit der Zufallsbasis.</p></div>
+          <div class="tile"><h4>Befund 4 · Erfolg und Scheitern als Richtung</h4><p><b>Methode:</b> Höchstens 10 erfolgreiche und 10 gescheiterte Rollouts; pro Schicht und Token ein linearer Klassifikator; der Gewichtsvektor mit dem höchsten AUC wird im letzten Entrauschungsschritt mit 3 bis 20 % der Residualnorm addiert.</p><p><b>Ergebnis:</b> Eingefrorene <span class="m">π0.5</span> auf LIBERO-PRO von 44,4 auf 66,2 % (12 von 15 Aufgaben besser), am echten Roboter von 18 auf 38 %, Cosmos Policy von 35,4 auf 55,4 %.</p><p><b>Grenze:</b> Zufallsrichtung 44,0 %, also keine Wirkung; bei den drei gescheiterten Aufgaben lag der AUC bei 0,70 bis 0,83 statt 0,90.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor · Patching im Rollout: Hinschauen oder abspielen?</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Grant et al. erweitern Patching (Kapitel 7) auf den ganzen Rollout: Nicht ein Token in einem Vorwärtslauf wird ersetzt, sondern die Aktivierung einer Schicht in jedem Zeitschritt. Das Spielzeug unten baut das in 2-D nach.</p>
+            <ul>
+              <li><b>Das Modell:</b> acht Schichten. Die VLM-Schichten 1 bis 4 lesen in jeder Schicht neu aus dem Bild, wo das Objekt liegt. Die Expertenschichten 5 bis 8 kopieren die Zielkoordinate nur noch weiter.</li>
+              <li><b>Der Eingriff:</b> In einer Schicht wird die Aktivierung durch die eines aufgezeichneten Laufs ersetzt, in dem das Objekt an der alten Position lag.</li>
+              <li><b>Die Frage:</b> Greift der Arm das Objekt, wo es heute liegt, oder schließt er den Greifer an der alten Stelle?</li>
+            </ul>
+            <div class="lab" id="patch">
+              <div class="controls">
+                <label class="toggle" for="pt-inject"><input type="checkbox" id="pt-inject"> Aktivierungen aus dem Lauf mit alter Objektposition einspritzen</label>
+                <label for="pt-layer">Schicht der Injektion: <output id="pt-layer-out">6</output><input id="pt-layer" type="range" min="1" max="8" step="1" value="6"></label>
+                <label for="pt-objx">Objekt heute, Position <span class="m">x</span> in cm: <output id="pt-objx-out">78</output><input id="pt-objx" type="range" min="40" max="95" step="1" value="78"></label>
+                <label for="pt-dose">Dosis <span class="m">α</span> der Injektion: <output id="pt-dose-out">1,0</output><input id="pt-dose" type="range" min="0" max="1" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="pt-svg" viewBox="0 0 640 310" width="640" height="310" role="img" aria-label="Arbeitsfläche von oben mit Startpunkt des Greifers, der alten Objektposition aus der Aufzeichnung und der heutigen Objektposition; die Bahn der Policy ohne Eingriff und die Bahn mit Injektion. Rechts ein Stapel von acht Schichten, VLM-Schichten und Expertenschichten, mit Markierung der Injektionsschicht."></svg></div>
+              <div class="readout"><div><b id="pt-dist">–</b><span>Abstand Endpunkt zum heutigen Objekt</span></div><div><b id="pt-end">–</b><span>was der Greifer tut</span></div><div><b id="pt-over">–</b><span>Übernahme über 20 Objektpositionen</span></div><div><b id="pt-kind">–</b><span>Art der Schicht</span></div></div>
+              <p id="pt-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug nach Grant et al.: Die Zahlen sind erfunden, das Muster nicht. In den VLM-Schichten verblasst eine Injektion, weil die folgenden Schichten neu hinschauen; in den Expertenschichten wird sie kopiert und der Arm fährt zur alten Koordinate. Grant et al. fanden genau dort (L16/L17) die Übernahme von 99,6 %.</p>
+            <p class="en">Probiere: Injektion an, Schicht 2 gegen Schicht 6; dann die Dosis <span class="m">α</span> von 1 auf 0,5 senken (Grant et al.: Dosis-Wirkung ist gestuft, bei 0,5 noch 97,1 % Quelle).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Sprache wird gelesen, aber nicht benutzt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Schläfer-Argument aus Kapitel 1 kehrt am Roboter zurück, in einer harmloseren Form. Grant et al. legen ein lineares Probe auf <span class="m">π0.5</span> und lesen den Prompt mit über 99 % Genauigkeit aus. Die Anweisung ist also kodiert.</p>
+            <ul>
+              <li><b>Leerer Prompt:</b> Auf libero_object fällt die Erfolgsrate von 91,0 auf 31,6 %; die Policy braucht die Sprache, um unter mehreren Objekten zu wählen. Auf Suiten mit eindeutiger Szene ändert sich fast nichts.</li>
+              <li><b>Verneinung:</b> „do not {task}“ wird zu 96,7 % trotzdem ausgeführt. Die Policy hat die Wörter, aber kein Programm für „nicht“.</li>
+              <li><b>Was das Probe nicht sagt:</b> dass die Information benutzt wird. Lesen ist Korrelation (Kapitel 4); der Eingriff mit den Gegen-Prompts ist der Beleg.</li>
+            </ul>
+            <p>Grant et al. finden zudem eine einzelne Richtung in PaliGemma-Schicht 2, deren Bearbeitung das Ziel in 113 von 150 Fällen wiederherstellt (Zufallsrichtung: 6 von 150). Das VLM wählt also das Ziel, bevor der Experte die Koordinaten bindet.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Rezepte für die Policy<span class="oneline">Probe auf der Policy, Steering am Roboter, Patching im Rollout, Features ohne Vokabular benennen. Und was von Baus Lampen-Rezept übrig bleibt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Vier Rezepte, destilliert aus den vier Arbeiten. Jedes steht als Schrittfolge, die man an einer eigenen Policy nachgehen kann. Die Reihenfolge ist aufsteigend nach Kosten.</p>
+        <div class="cols">
+          <div class="tile"><h4>Rezept <span class="m">A</span> · Probe auf der Policy</h4><ul>
+            <li>Rollouts sammeln, Erfolg und Scheitern beschriften (10 + 10 reichen RoboIRS).</li>
+            <li>Residualstrom pro Schicht und Token speichern, bei Flow Matching im letzten Entrauschungsschritt.</li>
+            <li>Pro Schicht und Token einen linearen Klassifikator trainieren; AUC auf gehaltenen Rollouts messen.</li>
+            <li>Kontrolle: Zufallslabels; ein Probe über 0,9 AUC auf vertauschten Labels ist ein Datenleck.</li>
+          </ul></div>
+          <div class="tile"><h4>Rezept <span class="m">B</span> · Steering am Roboter</h4><ul>
+            <li>Richtung wählen: Probe-Gewicht (RoboIRS), SAE-Decoder-Spalte (Jin, Grant) oder Wertevektor-Cluster (Häon).</li>
+            <li>Auf die Residualnorm skalieren: <span class="m">r + s·α</span>·(‖<span class="m">r</span>‖/‖<span class="m">v</span>‖)·<span class="m">v</span>, Vorzeichen <span class="m">s</span> empirisch, <span class="m">α</span> von 3 bis 20 % durchfahren.</li>
+            <li>Erst in Simulation, dann am Roboter; Dosis-Kurve aufzeichnen, nicht nur den besten Punkt.</li>
+            <li>Kontrollen: Zufallsrichtung gleicher Norm, CAA-Mittelwertsdifferenz, Gradient.</li>
+          </ul></div>
+          <div class="tile"><h4>Rezept <span class="m">C</span> · Patching im Rollout</h4><ul>
+            <li>Lauf <span class="m">A</span> aufzeichnen: Aktivierungen jeder Zielschicht, jeden Zeitschritt, bei Flow Matching samt Rauschen.</li>
+            <li>In Lauf <span class="m">B</span> in jedem Zeitschritt ersetzen (H_t^B ← <span class="m">H<sub>t</sub><sup>A</sup></span>), Schichten und Tokens variieren.</li>
+            <li>Ausgang beschriften: Aufgabe <span class="m">A</span>, Aufgabe <span class="m">B</span> oder keine von beiden.</li>
+            <li>Kontrolle: Zufallsrichtung gleicher Norm muss bei der Zufallsrate landen (Grant: 50 %).</li>
+          </ul></div>
+          <div class="tile"><h4>Rezept <span class="m">D</span> · Features ohne Vokabular benennen</h4><ul>
+            <li>Ereignisse definieren: Keyframes der Endeffektor-Bahn (Greifer schließt, Objekt hebt ab, Loslassen).</li>
+            <li>Für jedes Feature die Aktivierung um Ereignisse herum ansehen (Puls, Stufe) und gegen Zufalls-Features ranken.</li>
+            <li>Hoch- und herunterskalieren; die Bahnänderung messen (cm, mm/Schritt), nicht nur den Erfolg.</li>
+            <li>Name = das Ereignis plus die Bahnwirkung: „Hebe-Feature: +7 cm bei <span class="m">α = 1,5</span>“.</li>
+          </ul></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor · Ein Feature ohne Vokabular benennen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Du hast drei SAE-Features aus dem Aktionsexperten, aber keinen Logit Lens. Was du hast: 20 Rollouts und einen Regler für die Feature-Stärke <span class="m">α</span>. Jeder Rollout ist ein Punkt: mittlere Geschwindigkeit des Endeffektors gegen Hubhöhe beim Anheben.</p>
+            <div class="lab" id="benennen">
+              <div class="controls">
+                <label for="bn-alpha">Feature-Stärke <span class="m">α</span> (1 = unverändert, 0 = Ablation): <output id="bn-alpha-out">1,0</output><input id="bn-alpha" type="range" min="0" max="2" step="0.1" value="1"></label>
+              </div>
+              <p class="en">Feature wählen:</p>
+              <div class="controls">
+                <button type="button" id="bn-f1">Feature 1</button>
+                <button type="button" id="bn-f2">Feature 2</button>
+                <button type="button" id="bn-f3">Feature 3</button>
+              </div>
+              <div class="fig"><svg id="bn-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Streudiagramm: 20 Rollouts als Punkte, Geschwindigkeit auf der x-Achse und Hubhöhe auf der y-Achse. Graue Punkte zeigen die Rollouts ohne Eingriff, farbige die Rollouts mit verändertem Feature; Linien verbinden Paare. Gescheiterte Rollouts sind markiert."></svg></div>
+              <div class="readout"><div><b id="bn-dh">–</b><span>Hubhöhe, Änderung im Mittel</span></div><div><b id="bn-dv">–</b><span>Geschwindigkeit, Änderung im Mittel</span></div><div><b id="bn-sr">–</b><span>Erfolgsrate der 20 Rollouts</span></div><div><b id="bn-guess">–</b><span>dein Name für das Feature</span></div></div>
+              <p class="en">Wie heißt das gewählte Feature?</p>
+              <div class="controls">
+                <button type="button" id="bn-g1">Hubhöhe</button>
+                <button type="button" id="bn-g2">Geschwindigkeit</button>
+                <button type="button" id="bn-g3">Bahnstabilität</button>
+              </div>
+              <p id="bn-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug nach Jin et al. Die Lehre steckt im dritten Readout: Ein Feature kann die Bahn deutlich verändern, ohne dass die Erfolgsrate sich rührt, und ein anderes bricht den Erfolg erst bei großem <span class="m">α</span>. Wer nur Erfolg misst, benennt falsch.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was von Baus Lampen-Rezept bleibt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Baus Rezept aus Kapitel 1: jedes Neuron einzeln abschalten, das Differenzbild mit einer Pixelmaske schneiden, sortieren. Jin et al. tun strukturell dasselbe, nur ist jede Zutat übersetzt.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Zutat bei Bau (GAN)</th><th>Übersetzung bei Jin (VLA)</th></tr></thead>
+              <tbody>
+                <tr><td>Einheit: ein Neuron in Schicht 8</td><td>ein SAE-Feature in einer Schicht des Experten</td></tr>
+                <tr><td>Eingriff: Neuron auf null</td><td>Feature auf null oder auf <span class="m">α</span>-fach, residual-erhaltend</td></tr>
+                <tr><td>Maske: die Pixel der Lampe</td><td>ein Ereignis der Bahn (Greifer schließt) oder ein Zielzustand der Welt (Objekt oben)</td></tr>
+                <tr><td>Messung: Differenzbild in der Maske</td><td>Bahnabweichung am Ereignis, Erfolg in 150 Episoden</td></tr>
+                <tr><td>Rangliste über 9.000 Neuronen</td><td>Rangliste über alle lebendigen Features, gegen Zufalls-Features</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Maske ist der Kern: Sie macht aus „etwas hat sich geändert“ ein „das, was mich interessiert, hat sich geändert“. Ohne Maske ist Nullsetzen nur Schaden; Jin et al. zeigen, dass ereignisnahe Nullung 5,37 cm mehr Abweichung erzeugt als zufällige, selbst wenn die Aufgabe gelingt.</p>
+            <span class="eq">h' = h + Dec(z') − Dec(z),  z'<sub>i</sub> = α·z<sub>i</sub></span>
+            <p class="en">Residual-erhaltende Bearbeitung: Nur die Differenz der Rekonstruktionen wird addiert, der Rekonstruktionsfehler des SAE bleibt im Residualstrom. So kostet der Eingriff nichts, wenn <span class="m">α = 1</span>.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Sicherheitsnutzen und Kosten<span class="oneline">Ein Probe, das vor der Ausführung warnt; Steering, das Fehler abfängt. Und die Rechnung: Rechenzeit, Fehlalarme, Doppelverwendung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der größte Unterschied zum Sprachmodell liegt nicht in der Methode, sondern im Zeitpunkt. Ein Sprachmodell kann man nach der Antwort korrigieren. Eine Policy hat den Arm schon bewegt. Jede Innenansicht ist deshalb nur dann ein Sicherheitswerkzeug, wenn sie <b>vor</b> der Ausführung liest.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 820 300" width="820" height="300" role="img" aria-label="Pipeline Monitor vor Ausführung: Beobachtung geht in die Policy, deren Residualstrom parallel von einem Probe gelesen wird. Der Aktionsblock und die Probe-Bewertung treffen sich an einem Tor. Bei grün geht der Block an den Roboter, bei rot wird gestoppt oder gesteuert und ein Mensch wird gerufen. Darunter die Zahlen: AUC 0,88 im Schnitt, Latenz, Fehlalarme.">
+            <defs><marker id="k12c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+            <marker id="k12d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--safe)"/></marker>
+            <marker id="k12e" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fail)"/></marker></defs>
+            <text x="20" y="22" class="t-sm s-muted">MONITOR VOR AUSFÜHRUNG</text>
+            <rect x="20" y="100" width="110" height="52" rx="8" class="s-box"/><text x="75" y="122" text-anchor="middle" class="t-sm t-b">Beobachtung</text><text x="75" y="139" text-anchor="middle" class="t-sm s-muted">Bild und Prompt</text>
+            <path d="M130 126 L168 126" class="s-line" marker-end="url(#k12c)"/>
+            <rect x="170" y="86" width="150" height="80" rx="10" class="s-acc"/><text x="245" y="110" text-anchor="middle" class="t-sm t-b">Policy</text><text x="245" y="128" text-anchor="middle" class="t-sm s-muted">VLM + Experte</text><text x="245" y="146" text-anchor="middle" class="t-sm s-muted">Residualstrom h<tspan baseline-shift="sub" font-size="9">ℓ</tspan></text>
+            <path d="M320 126 L418 126" class="s-line" marker-end="url(#k12c)"/>
+            <text x="369" y="118" text-anchor="middle" class="t-sm s-muted">Aktionsblock</text>
+            <path d="M245 166 L245 196 L358 196" class="s-line" marker-end="url(#k12c)"/>
+            <rect x="360" y="178" width="150" height="40" rx="8" class="s-safe"/><text x="435" y="195" text-anchor="middle" class="t-sm t-b">Probe liest h<tspan baseline-shift="sub" font-size="9">ℓ</tspan></text><text x="435" y="210" text-anchor="middle" class="t-sm s-muted">„wird das gelingen?“</text>
+            <path d="M435 178 L435 148" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#k12d)"/>
+            <rect x="420" y="100" width="90" height="52" rx="8" class="s-box"/><text x="465" y="122" text-anchor="middle" class="t-sm t-b">Tor</text><text x="465" y="139" text-anchor="middle" class="t-sm s-muted">Schwelle</text>
+            <path d="M510 118 L598 118" stroke="var(--safe)" stroke-width="1.5" fill="none" marker-end="url(#k12d)"/>
+            <text x="554" y="110" text-anchor="middle" class="t-sm s-muted">über Schwelle</text>
+            <rect x="600" y="92" width="200" height="52" rx="8" class="s-rob"/><text x="700" y="114" text-anchor="middle" class="t-sm t-b">Roboter führt aus</text><text x="700" y="131" text-anchor="middle" class="t-sm s-muted">Block unverändert</text>
+            <path d="M510 140 L560 140 L560 206 L598 206" stroke="var(--fail)" stroke-width="1.5" fill="none" marker-end="url(#k12e)"/>
+            <text x="552" y="226" text-anchor="middle" class="t-sm s-muted">unter Schwelle</text>
+            <rect x="600" y="180" width="200" height="52" rx="8" class="s-fail"/><text x="700" y="202" text-anchor="middle" class="t-sm t-b">Stopp oder Steuern</text><text x="700" y="219" text-anchor="middle" class="t-sm s-muted">Mensch wird gerufen</text>
+            <text x="20" y="270" class="t-sm s-muted">Zahlen (RoboIRS): AUC des Probes im Schnitt 0,88, bei gescheiterten Aufgaben 0,70 bis 0,83 · Probe-Latenz unter 1 ms, Re-Ranking 1075 ms</text>
+            <text x="20" y="288" class="t-sm s-muted">Offen: Fehlalarmrate, Verhalten außerhalb der Trainingsszenen, ob die Richtung die Ursache oder nur ein Vorbote des Scheiterns ist</text>
+          </svg>
+          </div>
+          <figcaption>Monitor vor Ausführung: Das Probe läuft parallel zur Policy und kostet einen Skalarproduktschritt. Der Aktionsblock verlässt das Tor nur, wenn das Probe Erfolg vorhersagt. Das ist Lektion 10 des Validierungskurses („Sicherheit im latenten Raum“) mit Werkzeugen aus Kapitel 4 und 6.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Nutzen 1 · Warnen, bevor der Arm fährt</h4><p>RoboIRS zeigt, dass ein lineares Probe auf dem Residualstrom Erfolg von Scheitern trennt, bevor die Aktion ausgeführt ist (AUC 0,88 im Schnitt). Das ist ein Monitor aus dem Inneren, ohne zweites Modell und ohne Simulation.</p></div>
+          <div class="tile"><h4>Nutzen 2 · Korrigieren im latenten Raum</h4><p>Dieselbe Richtung, addiert, hebt die Erfolgsrate um 22 Punkte in Simulation und 20 am Roboter. Ein Filter in der Policy statt davor, aber nur so gut wie die Richtung, und die gilt je Fehlerart.</p></div>
+          <div class="tile"><h4>Nutzen 3 · Zerbrechlichkeit erklären</h4><p>Grant et al. liefern eine mechanistische Erklärung dafür, warum eine Policy bei 1 cm Versatz scheitert: Der Experte spielt Koordinaten ab. Wer das weiß, prüft Szenen gegen Pläne, statt mehr Daten zu sammeln.</p></div>
+          <div class="tile"><h4>Kosten 1 · Rechenzeit</h4><p>Ein Probe ist gratis; Re-Ranking kostet achtfache Inferenz; SAEs kosten Tausende GPU-Stunden plus Rollouts zur Prüfung. Am Roboter zählt jeder Millisekundenschritt in der Regelschleife.</p></div>
+          <div class="tile"><h4>Kosten 2 · Fehlalarme und Fehlsicherheit</h4><p>Ein Probe mit AUC 0,88 stoppt bei strenger Schwelle viele gute Läufe und lässt bei lockerer Schwelle schlechte durch. Keiner der vier Arbeiten misst die Fehlalarmrate; das ist die erste Zahl, die ein Einsatz bräuchte.</p></div>
+          <div class="tile"><h4>Kosten 3 · Doppelverwendung</h4><p>Grant et al. nennen es ausdrücklich: Wer Schreibzugriff auf zwei Expertenschichten hat, lenkt den Arm mit einer Injektion auf eine andere Aufgabe. Aggressives Steering (Jin) ist am echten Roboter selbst ein Risiko.</p></div>
+        </div>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Wie belastbar sind die Befunde?<span class="oneline">Kontrollen, Widersprüche zwischen den Arbeiten und was Seeds verraten. Eigene Einordnung nach Nandas Regel: Jedes Ergebnis ist falsch, bis das Gegenteil belegt ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Vier Arbeiten, teils an derselben Policy <span class="m">(π0.5)</span>, kommen nicht überall zum selben Schluss. Das ist kein Mangel, sondern der Stand eines Feldes, das zwei Jahre alt ist. Diese Liste ordnet ein, was belastbar ist und was offen.</p>
+        <ul>
+          <li><b>Belastbar: Injektion schaltet die Aufgabe um.</b> Vier Architekturen, 1.968 Läufe, Zufallsrichtung bei 50 %, Dosis-Wirkung gestuft, am echten Arm 26 von 26 gegen 0 von 24. Das Experiment hat alle Kontrollen, die der Kurs verlangt.</li>
+          <li><b>Belastbar: lineare Richtungen helfen, aber nur mit Kontrolle.</b> RoboIRS schlägt Zufallsrichtung (44,0 %), CAA (62,6 %) und Gradient (43,6 %). Offen bleibt, ob die Richtung Ursache oder Vorbote ist; die Autoren sagen das selbst.</li>
+          <li><b>Umstritten: Wertevektoren.</b> Häon et al. messen signifikante Geschwindigkeitsunterschiede <span class="m">(p &lt; 0,001)</span>. Jin et al. stellen den Ansatz in ihrem Aufbau nach und finden Werte, die mit der Zufallsbasis überlappen. Beides kann stimmen: anderes Modell, andere Aufgabe, andere Messgröße.</li>
+          <li><b>Wackelig: einzelne SAE-Features.</b> Zwei SAEs mit anderem Seed finden 0 bis 2 der 5 besten Features wieder (Jin). Grant et al.: Ablation eines einzelnen Features ändert auf 28 bis 92 % der Episoden nichts. Das Proxy-Problem aus Kapitel 8, am Roboter teurer zu prüfen.</li>
+          <li><b>Architekturgebunden: alles mit SAE-Pooling.</b> Pro-Token-SAEs steuern <span class="m">π0.5</span> zu 81 %, Mittelwert-Pooling zu 3 %; bei X-VLA ist es umgekehrt (51 gegen 80 %). Eine Methode, die bei einer Policy läuft, muss bei der nächsten neu gemessen werden.</li>
+        </ul>
+        <div class="note limit"><b class="h">Die Kontrolle, ohne die nichts zählt</b><p>In allen vier Arbeiten trennt eine Zutat Befund von Anekdote: die normgleiche Zufallsrichtung. Grant: Zufall 50 %. RoboIRS: Zufall 44,0 % gegen Grundlinie 44,4 %. Jin: Zufalls-Features als Basis jeder Rangliste. Wer am Roboter steuert und diese Zeile nicht berichtet, hat nichts gezeigt.</p></div>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was die vier Arbeiten selbst als Grenze nennen, und was ich als Leser dazulege. Eigene Einordnung ist als solche markiert.</p>
+    <div class="note limit"><b class="h">Wort ist nicht Verhalten</b><p>Häon et al. nennen es selbst: „slow“ kann „langsam und vorsichtig“ oder „langsam und festgefahren“ heißen. Ein Cluster mit dem Wort „fast“ ist ein Hinweis, der Rollout ist der Beleg. Die Benennungslücke lässt sich mit dem Sprachteil verkleinern, aber nicht schließen.</p></div>
+    <div class="note limit"><b class="h">Ein Modell, eine Aufgabe, ein Arm</b><p>Die Hardware-Experimente sind klein: ein UR10e mit einem Modell-Aufgaben-Paar (Grant), ein UR5 mit <span class="m">π0</span>-FAST (Häon), ein Mobile ALOHA (Jin), ein Arm mit zwei Aufgaben (RoboIRS). Was in LIBERO mit Tausenden Rollouts gilt, ist am Roboter mit Dutzenden belegt.</p></div>
+    <div class="note limit"><b class="h">Erfolg ist binär, Bewegung nicht</b><p>Jin et al. zeigen, dass die Erfolgsrate Bewegungsänderungen verschluckt: 5,37 cm mehr Abweichung bei gleichem Erfolg. Fast alle Zahlen des Kapitels sind Erfolgsraten. Für Sicherheit zählt aber die Bahn, nicht das Häkchen am Ende.</p></div>
+    <div class="note limit"><b class="h">Welches Koordinatensystem?</b><p>Grant et al. können nicht trennen, ob der Experte absolute Koordinaten oder szenenrelative speichert; beides erklärt die Daten. Für einen Humanoiden, dessen Basis sich bewegt, ist das keine Fußnote, sondern die Frage.</p></div>
+    <div class="note limit"><b class="h">Vorhersagend ist nicht kausal</b><p>Ein Probe, das Scheitern vorhersagt, kann einen Vorboten lesen (etwa „Objekt verdeckt“), nicht die Ursache. RoboIRS steuert entlang dieser Richtung und gewinnt; das zeigt Nutzen, nicht Mechanismus. Eigene Einordnung: Das ist Verhaltenserklärung mit Innenansicht, keine mechanistische.</p></div>
+    <div class="note limit"><b class="h">Doppelverwendung ist hier physisch</b><p>Beim Sprachmodell heißt Doppelverwendung: Sperren umgehen. Bei der Policy heißt sie: den Arm umlenken. Grant et al. sagen es offen. Jede veröffentlichte Injektionsschicht ist eine Angriffsanleitung für jeden, der Schreibzugriff auf die Aktivierungen hat.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Dieses Kapitel ist die Brücke; hier steht die Zusammenfassung als Tabelle, Methode für Methode, mit dem Stand für einen Humanoiden in der Halle. Die Spalte „Humanoid“ ist eigene Einordnung: Die vier Arbeiten testen Arme, nur GR00T N1.5 ist ein Humanoiden-Modell.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Methode</th><th>Am Roboterarm belegt</th><th>Beim Humanoiden (eigene Einordnung)</th></tr></thead>
+      <tbody>
+        <tr><td><b>Probe</b> (Kap. 4)</td><td>liest Prompt mit &gt; 99 % (Grant), trennt Erfolg und Scheitern mit AUC 0,88 (RoboIRS)</td><td>läuft unverändert; Frage ist, welche Tokens und Schichten bei Ganzkörper-Policies tragen</td></tr>
+        <tr><td><b>Logit Lens</b> (Kap. 5)</td><td>nur im VLM-Teil, nur bei Token-Ausgabe (Häon); überträgt sich nicht auf stetige Aktionen (Jin)</td><td>fällt weg; Ganzkörper-Policies sind durchweg stetig</td></tr>
+        <tr><td><b>SAE</b> (Kap. 8)</td><td>pro Token bei <span class="m">π0.5</span>, gepoolt bei X-VLA; Einsetzen bricht OpenVLA; Seeds instabil</td><td>GR00T N1.5: Nullen einer beliebigen DiT-Schicht gibt 0 %, kein Spielraum für Rekonstruktionsfehler</td></tr>
+        <tr><td><b>Patching</b> (Kap. 7)</td><td>Injektion über den Rollout schaltet Aufgaben um; Koordinatenbindung in L16/17</td><td>GR00T folgt der Injektion nur zu 57 %; drei Pfade, Bindung verteilt; Koordinatensystem bei bewegter Basis offen</td></tr>
+        <tr><td><b>Steering</b> (Kap. 6)</td><td>lineare Richtung im letzten Entrauschungsschritt, 3 bis 20 % der Norm; Wertevektor-Cluster</td><td>jede Richtung geht durch den Gleichgewichtsregler; aggressive <span class="m">α</span> am Humanoiden sind ein Sturzrisiko</td></tr>
+        <tr><td><b>Bewertung</b></td><td>Rollouts in LIBERO und am Arm, Erfolgsrate plus Bahnabweichung</td><td>Ereignisse neu definieren: Fußaufsatz, Kontakt, Lastwechsel; Erfolg allein verschluckt Gangänderungen</td></tr>
+      </tbody>
+    </table></div>
+
+    <div class="note robot"><b class="h">Der Humanoid hat mehr Ereignisse</b><p>Jin et al. verankern Features an Keyframes der Endeffektor-Bahn. Ein Humanoid hat zwei Hände, zwei Füße und einen Rumpf; Fußaufsatz, Lastwechsel und Kontakt mit der Kiste sind Ereignisse, die kein Arm-Datensatz enthält. Das Ereignis-Wörterbuch muss neu geschrieben werden, bevor Rezept <span class="m">D</span> läuft.</p></div>
+    <div class="note robot"><b class="h">GR00T N1.5 als Vorbote</b><p>Das einzige Humanoiden-Modell in den vier Arbeiten verhält sich anders als die Arm-Policies: Injektion übernimmt nur zu 57 %, Nullen jeder DiT-Schicht bricht alles. Eigene Lesart: Mehrere Pfade verteilen die Bindung, und ein Diffusion-Transformer hat keinen Residualstrom, der einen Eingriff abfedert.</p></div>
+    <div class="note robot"><b class="h">Monitor vor dem Gleichgewichtsregler</b><p>Bei einem Arm stoppt das Tor den Block. Bei einem Humanoiden steht der Block vor dem Ganzkörperregler, der das Gleichgewicht hält; ein Stopp ist selbst eine Bewegung. Der Monitor muss deshalb eine sichere Rückfallbewegung auslösen, nicht nur „nichts tun“. Das verbindet Kapitel 11 mit dem Validierungskurs.</p></div>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Offene Fragen aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Eigene Einordnung; keine der Fragen ist in den vier Arbeiten beantwortet.</p>
+    <div class="note idea"><b class="h">Fehlalarmrate eines Residual-Monitors</b><p>RoboIRS liefert AUC, keine Betriebskurve. Für ein Tor vor der Ausführung braucht man: Fehlalarme pro Stunde, verpasste Fehler, Vorlaufzeit vor dem Kontakt. Das lässt sich an einer eingefrorenen Policy in Simulation messen und am Roboter prüfen, bevor man irgendetwas steuert.</p></div>
+    <div class="note idea"><b class="h">Koordinatenbindung bei bewegter Basis</b><p>Grant et al. lassen offen, ob der Experte absolute oder szenenrelative Koordinaten speichert. Ein Humanoid, der zwei Schritte zur Seite geht, trennt die beiden Hypothesen: Folgt die Hand der Szene oder dem Körper? Patching im Rollout nach Rezept <span class="m">C</span>, mit verschobener Basis statt verschobenem Objekt.</p></div>
+    <div class="note idea"><b class="h">Ereignis-Wörterbuch für Ganzkörper-Policies</b><p>Keyframes aus Fußkontakt, Schwerpunktsverlauf und Handkontakt statt nur aus der Endeffektor-Bahn. Damit ließe sich Rezept <span class="m">D</span> auf GR00T-artige Policies übertragen und prüfen, ob Features für „Lastwechsel“ überhaupt existieren oder ob die Policy das anders kodiert.</p></div>
+    <div class="note idea"><b class="h">Steering unter einem Sicherheitsregler</b><p>Jede gesteuerte Aktion geht beim Humanoiden durch einen Gleichgewichtsregler. Frage: Welche Dosis-Kurve ergibt sich, wenn der Regler mitläuft, und filtert er gefährliche Steuerrichtungen heraus oder verstärkt er sie? Das verbindet Lektion 10 des Validierungskurses mit Kapitel 6.</p></div>
+    <div class="note idea"><b class="h">Ein Benchmark mit eingebautem Mechanismus</b><p>Eine kleine Policy, die absichtlich koordinatengebunden trainiert ist, und eine zweite, die auf die Szene schaut. Welche der Methoden aus der Tabelle findet den Unterschied, und zu welchen Kosten? Das wäre der erste Bewertungsmaßstab für Interpretierbarkeit an Policies.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Ein Experiment entwerfen (20 Minuten, ohne Rechner)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Deine Policy stellt die Kiste neben den Wagen, wenn der Wagen 15 cm verschoben wurde. Entwirf nach Rezept <span class="m">C</span> ein Patching-Experiment, das entscheidet, ob die Policy hinschaut oder ein Programm abspielt. Schreib auf:</p>
+        <ul>
+          <li>Welche Läufe du aufzeichnest (Quelle, Ziel) und was sich zwischen ihnen unterscheidet.</li>
+          <li>Welche Schichten und Tokens du ersetzt und in welcher Reihenfolge du sie variierst.</li>
+          <li>Welche Kontrolle du brauchst und welches Ergebnis die Hypothese „koordinatengebunden“ widerlegen würde.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Quelle: Wagen an Position <span class="m">A</span>, erfolgreicher Lauf. Ziel: Wagen an Position B. Erst Expertenschichten (bei <span class="m">π0.5</span> um L16/17), dann VLM-Schichten; alle Aktions-Tokens, jeden Zeitschritt, bei Flow Matching mit demselben Rauschen.</p><p>Kontrolle: Zufallsrichtung gleicher Norm, erwartete Übernahme bei der Zufallsrate. Widerlegung: Wenn die Injektion in den Expertenschichten nicht zur Position <span class="m">A</span> führt, obwohl die Zufallskontrolle sauber ist, bindet der Experte keine Koordinaten.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Probe auf SmolVLA (2 Stunden, GPU hilfreich)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade SmolVLA aus LeRobot und eine LIBERO-Aufgabe. Zeichne 20 Rollouts auf, beschrifte Erfolg und Scheitern und trainiere nach Rezept <span class="m">A</span> ein lineares Probe auf dem Residualstrom jeder Expertenschicht (Hooks per <code>register_forward_hook</code> oder nnsight).</p>
+        <ul>
+          <li>Berichte AUC pro Schicht und Token auf gehaltenen Rollouts.</li>
+          <li>Wiederhole mit vertauschten Labels (Kontrolle).</li>
+          <li>Frage: In welcher Schicht wird Scheitern zuerst lesbar, und wie viele Zeitschritte vor dem Kontakt?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit 20 Rollouts ist der AUC verrauscht; nimm die Fläche unter der Kurve über fünf Kreuzvalidierungsfalten. Erwartung nach RoboIRS: mittlere bis späte Expertenschichten tragen am meisten, Zustands-Tokens oft mehr als Bild-Tokens.</p><p>Die Vorlaufzeit ist das eigentliche Ergebnis: Ein Probe, das erst im Moment des Scheiterns anschlägt, ist kein Monitor.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Steering nach RoboIRS (halber Tag)</span><span class="lv">schwer</span></summary>
+      <div class="body">
+        <p>Nimm das Probe aus Übung 2 mit dem höchsten AUC. Addiere seinen Gewichtsvektor nach Rezept <span class="m">B</span> im letzten Entrauschungsschritt, normiert auf die Residualnorm, und fahre <span class="m">α</span> von 0,03 bis 0,30 in sechs Stufen. Für jede Stufe 30 Rollouts, beide Vorzeichen.</p>
+        <ul>
+          <li>Zeichne die Dosis-Kurve (Erfolgsrate gegen <span class="m">α</span>) und die Bahnabweichung in cm.</li>
+          <li>Kontrollen: Zufallsrichtung gleicher Norm und CAA-Mittelwertsdifferenz, dieselben Stufen.</li>
+          <li>Frage: Bricht die Kurve bei großem <span class="m">α</span> ein, und wo liegt die Bahnabweichung, wenn der Erfolg noch gleich ist?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>RoboIRS fand den brauchbaren Bereich bei 3 bis 20 % der Norm und ein empirisch zu bestimmendes Vorzeichen. Wenn Zufallsrichtung und Probe-Richtung gleich abschneiden, ist der Befund null, egal wie gut die beste Stufe aussieht.</p><p>Die Bahnabweichung ist das Sicherheitsmaß: Sie zeigt, was das Steering mit der Bewegung macht, lange bevor die Erfolgsrate es verrät.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Vision-Language-Action-Policy</td><td>VLA policy</td><td>Transformer, der aus Bild, Anweisung und Zustand Roboteraktionen erzeugt</td></tr>
+        <tr><td>der Aktionsexperte</td><td>action expert</td><td>zweiter Transformer mit eigenen Gewichten, der die Aktionen aus den VLM-Tokens rechnet <span class="m">(π0, π0.5)</span></td></tr>
+        <tr><td>das Aktions-Token</td><td>action token</td><td>diskretisierte Aktion im Sprachvokabular (OpenVLA) oder Platzhalter-Token des Experten</td></tr>
+        <tr><td>der Aktionsblock</td><td>action chunk</td><td>Block aus mehreren Zeitschritten (etwa 50 × 7 Werte), der in einem Vorwärtslauf entsteht</td></tr>
+        <tr><td>das Flow Matching</td><td>flow matching</td><td>Aktionen entstehen in mehreren Entrauschungsschritten aus Rauschen</td></tr>
+        <tr><td>der Rollout</td><td>rollout</td><td>ein vollständiger Lauf der Policy in Simulation oder am Roboter, geschlossener Kreis mit der Welt</td></tr>
+        <tr><td>die Aktivierungs-Injektion</td><td>activation injection</td><td>Patching über den ganzen Rollout: Aktivierungen eines Laufs in jedem Zeitschritt in einen anderen einsetzen</td></tr>
+        <tr><td>koordinatengebunden</td><td>coordinate-bound</td><td>Policy spielt gespeicherte Koordinaten ab, statt das Objekt im Bild zu verfolgen</td></tr>
+        <tr><td>die Ereignis-Verankerung</td><td>event grounding</td><td>Features an Ereignissen der Bahn (Greifer schließt, Objekt hebt ab) statt an Wörtern messen</td></tr>
+        <tr><td>der Keyframe</td><td>keyframe</td><td>Schlüsselpunkt einer Bahn, an dem sich die Bewegung ändert (AWE-Extraktion)</td></tr>
+        <tr><td>die residual-erhaltende Bearbeitung</td><td>residual-preserving edit</td><td>nur die Differenz zweier SAE-Rekonstruktionen addieren, Rekonstruktionsfehler bleibt</td></tr>
+        <tr><td>die Steuerrichtung</td><td>steering direction</td><td>Vektor, der zum Residualstrom addiert wird, hier auf die Residualnorm skaliert</td></tr>
+        <tr><td>die Dosis-Wirkung</td><td>dose response</td><td>Wirkung eines Eingriffs als Funktion seiner Stärke <span class="m">α</span></td></tr>
+        <tr><td>die Fläche unter der Kurve</td><td>AUC</td><td>Trennschärfe eines Probes: 0,5 Zufall, 1,0 perfekt</td></tr>
+        <tr><td>die Verteilungsverschiebung</td><td>distribution shift</td><td>Szene weicht von den Demonstrationen ab; dort versagen Policies und fehlen Daten</td></tr>
+        <tr><td>der Monitor vor Ausführung</td><td>pre-execution monitor</td><td>Probe liest den Residualstrom und entscheidet, bevor der Aktionsblock den Roboter erreicht</td></tr>
+        <tr><td>die Doppelverwendung</td><td>dual use</td><td>dieselbe Technik schützt und greift an; am Roboter: den Arm umlenken</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 12 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-11.html">← Kapitel 11 · Interpretierbarkeit für Sicherheit</a>
+    <a href="zusatz.html">Zusatz · Trainingsdynamik, Patchscopes, offene Fragen →</a>
+  </nav>
+
+  <footer>Quellen: Häon, Stocking, Chuang &amp; Tomlin 2025 (arXiv 2509.00328, CoRL) · Grant, Zhao &amp; Wang 2026 (arXiv 2603.19233, NeurIPS, Action Atlas) · Jin et al. 2026 (arXiv 2605.17204, NeurIPS) · Lei et al. 2026, RoboIRS (arXiv 2610.04681) · Bereska &amp; Gavves 2024 (Methodenbegriffe) · Bau, CS 7180 Woche 0 (Lampen-Rezept). Alle vier Papiere vollständig gelesen. Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Du willst ein Feature aus dem Aktionsexperten von π0.5 benennen und schlägst den Logit Lens vor, der in Kapitel 5 so gut funktioniert hat. Was spricht dagegen?', opts: ['Der Logit Lens braucht mindestens 32 Schichten, und der Experte hat deutlich weniger', 'Der Logit Lens läuft nur bei Policies ohne Flow Matching, also nicht bei π0.5', 'Der Experte schreibt in kein Vokabular; benennen geht nur über Ereignisse im Rollout', 'Der Logit Lens zeigt nur Sprachkonzepte, und Policies haben innen keine Sprache mehr'], a: 2, why: 'Jin et al.: Der Logit Lens überträgt sich nicht auf stetige Aktionsräume. Der Experte gibt Zahlen aus, keine Wörter. Häon et al. kommen nur deshalb mit dem Logit Lens durch, weil sie den VLM-Teil lesen. Das Denkmuster: Erst fragen, in welchen Raum eine Schicht schreibt, dann das Lesegerät wählen.' },
+  { q: 'Du spritzt Aktivierungen aus Lauf A in Lauf B an den Expertenschichten 16 und 17 ein; der Arm führt in 99 % der Fälle Aufgabe A aus. Ein Kollege sagt: „Jede Störung bringt den Arm vom Weg ab, das beweist nichts.“ Welche Kontrolle entkräftet ihn?', opts: ['Eine Zufallsrichtung gleicher Norm einspritzen; landet sie bei 50 %, war es keine Störung', 'Dieselbe Injektion zehnmal wiederholen, bis der Arm in allen Läufen dieselbe Bahn fährt', 'Die Lernrate der Policy halbieren und die Injektion anschließend noch einmal messen', 'Die Injektion in Schicht 0 wiederholen, weil frühe Schichten nie zufällig reagieren'], a: 0, why: 'Grant et al. berichten genau diese Zeile: Zufallsrichtung gleicher Norm gibt 50 %, die echte Injektion 99,6 %. Eine Störung, die den Arm nur verwirrt, würde beide Aufgaben gleich oft treffen. Das Denkmuster: Jeder Eingriff braucht eine Kontrolle, die gleich stark, aber bedeutungslos ist.' },
+  { q: 'Nach der Aufzeichnung wird das Objekt 10 cm verschoben, und die Policy fährt in 50 von 50 Läufen zur alten Position. Was folgt für den Einsatz in der Halle?', opts: ['Nichts, denn in der Halle stehen die Objekte immer an derselben Stelle wie im Training', 'Die Policy bindet Bahnen an Koordinaten; ein Monitor muss die Szene gegen den Plan prüfen', 'Die Kamera ist falsch kalibriert und muss vor jedem Lauf neu eingemessen werden', 'Die Policy braucht nur mehr Sprachbeispiele, dann achtet sie wieder auf das Objekt'], a: 1, why: 'Grant et al.: Der Experte spielt ein koordinatengebundenes Motorprogramm ab; schon 1 cm Versatz bricht den Griff. Wer das weiß, baut eine Prüfung der Szene vor die Ausführung, statt mehr Daten zu sammeln. Das Denkmuster: Eine mechanistische Erklärung sagt, welche Gegenmaßnahme passt.' },
+  { q: 'Ein lineares Probe liest den Prompt aus π0.5 mit über 99 % Genauigkeit. Trotzdem führt die Policy „do not {task}“ in 96,7 % der Fälle aus. Was zeigt das?', opts: ['Das Probe ist überangepasst und muss mit weniger Parametern neu trainiert werden', 'Die Policy versteht Verneinung, führt die Aufgabe aber aus Vorsicht trotzdem aus', 'Der Prompt wird nicht kodiert; das Probe misst nur Rauschen in den Aktivierungen', 'Die Information ist vorhanden, wird aber nicht benutzt; Lesen belegt kein Benutzen'], a: 3, why: 'Kapitel 4 am Roboter: Ein Probe zeigt, dass Information auslesbar ist, nicht, dass sie die Aktion lenkt. Grant et al. belegen die Nichtbenutzung mit dem Eingriff (Gegen-Prompts). Das Denkmuster: Für „das Modell benutzt X“ nach dem Eingriff fragen.' },
+  { q: 'Du nullst ein SAE-Feature in 150 Episoden, und in 60 % davon ändert sich die Erfolgsrate nicht. Ein Kollege streicht das Feature als bedeutungslos. Was übersieht er?', opts: ['Erfolg ist binär; die Bahn kann sich geändert haben, ohne dass die Aufgabe scheitert', 'Die Ablation war zu schwach; nur Nullsetzen aller Features zusammen zeigt eine Wirkung', 'Das Feature ist nachweislich tot und kann aus dem SAE gestrichen werden', 'Das Feature wirkt nur in Simulation, am echten Roboter wäre es dagegen wichtig'], a: 0, why: 'Jin et al. messen bei gleicher Erfolgsrate 5,37 cm mehr Bahnabweichung nach ereignisnaher Nullung. Grant et al. finden dasselbe Muster (keine Änderung auf 28 bis 92 % der Episoden). Das Denkmuster: Die Messgröße muss die Wirkung sehen können; Erfolg allein verschluckt Bewegung.' },
+  { q: 'Du baust eine RoboIRS-Richtung aus 10 Erfolgen und 10 Fehlschlägen. Das Probe erreicht auf dieser Aufgabe nur AUC 0,72. Was erwartest du vom Steering?', opts: ['Starke Verbesserung, weil jeder AUC über 0,5 eine kausale Richtung anzeigt', 'Keine Änderung, weil Steering nur bei einem AUC von genau 1,0 funktioniert', 'Wenig Verbesserung; bei den gescheiterten Aufgaben lag der AUC ebenfalls so niedrig', 'Eine Verschlechterung, weil ein niedriger AUC die Richtung ins Gegenteil umkehrt'], a: 2, why: 'RoboIRS: Die drei Aufgaben ohne Gewinn hatten AUC 0,70 bis 0,83 statt rund 0,90. Ein Probe, das Erfolg kaum trennt, liefert keine Richtung, entlang der Steuern lohnt. Das Denkmuster: Die Lesegüte ist die Obergrenze für die Steuerwirkung.' },
+  { q: 'Steering mit 10 % der Residualnorm hat die Erfolgsrate verbessert. Ein Kollege will auf 60 % gehen, „weil mehr mehr hilft“. Was ist zu erwarten?', opts: ['Eine noch bessere Erfolgsrate, weil die Wirkung linear mit der Dosis wächst', 'Ein Einbruch; RoboIRS fand den brauchbaren Bereich bei 3 bis 20 % der Norm', 'Keine Wirkung, weil große Dosen vom Normalisierer der Schicht verschluckt werden', 'Die Richtung dreht sich um, weil der Vorzeichentest bei großen Dosen versagt'], a: 1, why: 'Alle vier Arbeiten berichten steile Dosis-Kurven: RoboIRS 3 bis 20 % der Norm, Jin nennt aggressive Skalen am echten Roboter riskant. Das Denkmuster: Die ganze Dosis-Kurve aufzeichnen, nicht den besten Punkt melden.' },
+  { q: 'Dein SAE mit Mittelwert-Pooling auf OpenVLA-OFT steuert nur zu 7 %, pro Token zu 80 %. Ein Kollege will das gepoolte SAE trotzdem auf X-VLA übertragen. Was sagst du?', opts: ['Gute Idee, weil Mittelwert-Pooling bei jeder Architektur mehr Features findet', 'Schlechte Idee, weil SAEs sich nur auf OpenVLA-Varianten überhaupt trainieren lassen', 'Egal, weil die Pooling-Wahl nur die Trainingszeit ändert, nicht die Features', 'Erst messen: Bei X-VLA half Pooling (51 auf 80 %); die Wahl hängt an der Architektur'], a: 3, why: 'Grant et al.: π0.5 und OFT brauchen Pro-Token-SAEs, X-VLA profitiert vom Pooling. Was bei einer Policy läuft, ist bei der nächsten neu zu messen. Das Denkmuster: Methodenwahl ist ein Experiment, keine Voreinstellung.' },
+  { q: 'Ereignisnahe Nullung bricht den π0.5-Experten um 90 Punkte, Zufalls-Features um 5. Im VLM-Teil liegen beide bei etwa 2 Punkten. Wo setzt du einen Monitor für die Bewegung an?', opts: ['Im Aktionsexperten; dort sitzen die Features, die die Bewegung tragen', 'Im VLM-Teil, weil dort die Ablation am wenigsten Schaden anrichtet', 'In der Bildkodierung, weil Ereignisse zuerst im Bild sichtbar werden', 'Nirgends, weil Nullsetzen nur Schaden misst und keine Features findet'], a: 0, why: 'Jin et al.: Der Experte reagiert auf ereignisnahe Features um Größenordnungen stärker als der VLM-Teil. Wo Nullen wehtut, sitzt die Rechnung. Das Denkmuster: Der Ort der größten Differenz zwischen gezieltem und zufälligem Eingriff ist der Ort des Mechanismus.' },
+  { q: 'Häon et al. messen signifikante Geschwindigkeitsunterschiede durch Wertevektor-Cluster. Jin et al. stellen das nach und finden Werte, die mit der Zufallsbasis überlappen. Was folgt?', opts: ['Häons Ergebnis ist damit widerlegt und sollte zurückgezogen werden', 'Jins Aufbau war fehlerhaft; die Originalarbeit zählt allein, weil sie zuerst da war', 'Beide können stimmen; Befunde hängen an Modell, Aufgabe und Maß: selbst nachstellen', 'Wertevektoren wirken nur mit Koeffizient 10, und Jin hat einen anderen benutzt'], a: 2, why: 'Anderes Modell, andere Suite, andere Messgröße: Ein Befund gilt zunächst für seinen Aufbau. Nandas Regel aus Kapitel 1: Jedes Ergebnis ist falsch, bis das Gegenteil belegt ist, und der Beleg ist die eigene Nachstellung mit Zufallskontrolle.' },
+  { q: 'Was wäre, wenn die Policy ihre Aktionen als diskrete Tokens aus dem Sprachvokabular ausgäbe, wie OpenVLA ohne OFT?', opts: ['SAE-Einsetzen würde in jeder Schicht funktionieren, weil Tokens robuster sind', 'Der Logit Lens ginge wieder, aber SAE-Einsetzen bräche die Policy fast überall', 'Steering wäre unmöglich, weil diskrete Tokens keine Richtungen haben', 'Es änderte nichts, weil Tokens intern auch nur Vektoren sind'], a: 1, why: 'Grant et al.: Beim Basis-OpenVLA gibt SAE-Einsetzen 0 % außer in der letzten Schicht, weil der Rekonstruktionsfehler das Argmax kippt. Häon et al. zeigen, dass der Logit Lens dort funktioniert. Das Denkmuster: Die Ausgabeform entscheidet, welche Fehler verziehen werden.' },
+  { q: 'Was wäre, wenn die Policy die Zielkoordinate nicht im Experten speicherte, sondern in jeder VLM-Schicht neu aus dem Bild läse?', opts: ['Injektion in Expertenschichten würde die Aufgabe dann noch sicherer umschalten', 'Die Policy würde deutlich langsamer, weil sie das Bild in jeder Schicht verarbeitet', 'Verschobene Objekte würden trotzdem zur alten Koordinate führen', 'Eine Injektion in frühen Schichten verblasste, und verschobene Objekte würden gefunden'], a: 3, why: 'Das Spielzeug im Patching-Labor zeigt es: Wo nachfolgende Schichten neu hinschauen, verblasst die Injektion, und die Policy folgt der Szene. Grant et al. finden das Gegenteil, weil der Experte kopiert statt neu zu lesen. Das Denkmuster: Patching-Ergebnisse verraten, wo Information neu entsteht und wo sie nur weitergereicht wird.' },
+  { q: 'Was wäre, wenn Rollouts nichts kosteten, weil eine perfekte Simulation unendlich schnell liefe?', opts: ['Die Bewertungslücke schlösse sich, die Benennungslücke ohne Vokabular bliebe', 'Beide Lücken schlössen sich, weil Rollouts auch Namen für Features liefern', 'Nichts änderte sich, weil die Sim-to-Real-Lücke jede Simulation wertlos macht', 'Interpretierbarkeit wäre überflüssig, weil man alles ausprobieren könnte'], a: 0, why: 'Jin et al. trennen die zwei Lücken: Rollouts bewerten Wirkung, aber ein Rollout sagt nicht, was ein Feature bedeutet; dafür braucht es Ereignisse als Anker. Das Denkmuster: Kosten und Bedeutung sind zwei verschiedene Probleme.' },
+  { q: 'Was wäre, wenn ein Angreifer Schreibzugriff auf die Aktivierungen deiner Policy hätte, aber nicht auf die Gewichte?', opts: ['Nichts, weil Aktivierungen ohne die passenden Gewichte wertlos sind', 'Er könnte höchstens die Geschwindigkeit ändern, nie das Ziel der Bewegung', 'Er könnte mit einer Injektion in zwei Schichten den Arm umlenken', 'Er müsste erst ein SAE trainieren, und das dauert mehrere Wochen'], a: 2, why: 'Grant et al. nennen es als Doppelverwendung: Injektion in L16/17 lenkt den UR10e in 26 von 26 Fällen auf die eingespritzte Aufgabe, ohne Gewichte, ohne SAE. Das Denkmuster: Jede veröffentlichte Eingriffsstelle ist auch eine Angriffsstelle.' },
+  { q: 'Was wäre, wenn dieselbe Policy statt eines Arms einen Humanoiden mit Beinen steuerte?', opts: ['Alle Methoden übertragen sich unverändert, weil der Transformer derselbe bleibt', 'Ereignisse müssten neu definiert werden: Fußaufsatz, Kontakt, Lastwechsel statt Greifen', 'SAEs wären unnötig, weil Gehen keine Features braucht, nur einen Regler', 'Steering wäre gefahrlos, weil die Beine redundant sind und jeden Fehler ausgleichen'], a: 1, why: 'Rezept D hängt am Ereignis-Wörterbuch, und das stammt aus Endeffektor-Bahnen. Dazu kommt der Gleichgewichtsregler, durch den jede gesteuerte Aktion geht. Das Denkmuster: Die Methode überträgt sich, die Maske muss neu gebaut werden.' }
+];
+</script>
+<script src="course.js"></script><script src="kapitel-12.js"></script>
+</body>
+</html>

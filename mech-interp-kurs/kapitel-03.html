@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 3 · Verhalten und Eingabe-Attribution</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="3">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-02.html">← Kapitel 2 · Der Transformer von innen</a>
+    <span><span class="eyebrow">Kapitel 3 von 12</span> · <a href="kapitel-04.html">Kapitel 4 · Probes und lineare Richtungen →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil A · Das Problem aufstellen</span>
+    <h1>Verhalten und Eingabe-Attribution: von außen hineinschauen</h1>
+    <p class="lead">Bevor man ein Neuron anfasst, kann man viel über ein Modell lernen, ohne es zu öffnen: Man ändert die Eingabe um genau ein Merkmal und sieht, was mit der Ausgabe passiert (Minimalpaare), oder man rechnet den Gradienten der Ausgabe zurück auf die Eingabe (Attribution). Dieses Kapitel zeigt, was beide Gesten belegen, wo sie täuschen, und warum dieselbe Rechnung später auf Bauteile des Netzes angewandt wird.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Leistung ist nicht Kompetenz.</b> Ein Benchmark misst, ob das Modell die Testmenge trifft. Kompetenz hieße: jeden Fall der Aufgabe oder den richtigen Algorithmus. Die Benchmark-Schleife (Kiela et al. 2021) endet regelmäßig damit, dass einfache Varianten des gelösten Tests scheitern.</span></li>
+      <li><span class="n">2</span><span><b>Minimalpaare</b> ändern genau ein Merkmal. <b>Hintergrund-Merkmale</b> (ein Name) dürfen die Vorhersage nicht ändern, <b>kausale Merkmale</b> (eine Zahl, der Numerus) müssen sie berechenbar ändern. So entlarvt man Heuristiken wie „Wortüberlappung heißt Folgerung“ (McCoy et al. 2019).</span></li>
+      <li><span class="n">3</span><span><b>Eingabe-Attribution</b> gibt jedem Eingabe-Merkmal eine Relevanz: durch Weglassen (Okklusion) oder über den Gradienten. <b>Gradient × Eingabe</b> wird blind, sobald das Modell sättigt; <b>Integrated Gradients</b> (Sundararajan et al. 2017) integrieren den Gradienten auf dem Pfad von einem Baseline zur Eingabe.</span></li>
+      <li><span class="n">4</span><span><b>Treue vor Plausibilität.</b> Eine Erklärung ist treu, wenn sie zeigt, was das Modell wirklich benutzt (Löschen der markierten Teile ändert die Ausgabe), und plausibel, wenn ein Mensch sie versteht. Beides kann getrennt vorkommen; Aufmerksamkeitsgewichte sind oft plausibel und nicht treu.</span></li>
+      <li><span class="n">5</span><span><b>Attribution nach Bau:</b> Dieselbe Rechnung, Gradient mal Aktivierung, lässt sich auf Bauteile im Inneren anwenden (Komponenten-Attribution, Attribution Patching). Das ist die Brücke zu den kausalen Methoden ab Kapitel 7 und, laut Sarti, der Motor jeder Schaltkreissuche.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 310" width="760" height="310" role="img" aria-label="Oben die Verhaltensgeste: zwei Sätze, die sich nur im Numerus des Subjekts unterscheiden, laufen durch dasselbe Modell, die Ausgaben werden verglichen. Unten die Attributionsgeste: fünf Tokens mit Relevanzbalken, ein Gradientenpfeil läuft von der Ausgabe zurück zur Eingabe.">
+        <defs><marker id="g0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g0a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="20" y="22" class="t-sm s-muted">VERHALTEN: ein Merkmal ändern, Ausgaben vergleichen (Minimalpaar)</text>
+        <rect x="20" y="38" width="96" height="32" rx="6" class="s-box"/><text x="68" y="59" text-anchor="middle" class="t-sm">Der Schlüssel</text>
+        <rect x="124" y="38" width="96" height="32" rx="6" class="s-box"/><text x="172" y="59" text-anchor="middle" class="t-sm">zum Schrank</text>
+        <rect x="228" y="38" width="40" height="32" rx="6" class="s-box"/><text x="248" y="59" text-anchor="middle" class="t-sm">…</text>
+        <rect x="20" y="86" width="96" height="32" rx="6" class="s-acc"/><text x="68" y="107" text-anchor="middle" class="t-sm t-b">Die Schlüssel</text>
+        <rect x="124" y="86" width="96" height="32" rx="6" class="s-box"/><text x="172" y="107" text-anchor="middle" class="t-sm">zum Schrank</text>
+        <rect x="228" y="86" width="40" height="32" rx="6" class="s-box"/><text x="248" y="107" text-anchor="middle" class="t-sm">…</text>
+        <path d="M272 54 L306 54" class="s-line" marker-end="url(#g0)"/><path d="M272 102 L306 102" class="s-line" marker-end="url(#g0)"/>
+        <rect x="310" y="30" width="90" height="88" rx="8" class="s-box"/><text x="355" y="70" text-anchor="middle" class="t-b">Modell</text><text x="355" y="88" text-anchor="middle" class="t-sm s-muted">Blackbox</text>
+        <path d="M400 54 L434 54" class="s-line" marker-end="url(#g0)"/><path d="M400 102 L434 102" class="s-line" marker-end="url(#g0)"/>
+        <rect x="438" y="38" width="140" height="32" rx="6" class="s-safe"/><text x="508" y="59" text-anchor="middle" class="t-sm t-b">„ist“ · p = 0,91</text>
+        <rect x="438" y="86" width="140" height="32" rx="6" class="s-safe"/><text x="508" y="107" text-anchor="middle" class="t-sm t-b">„sind“ · p = 0,88</text>
+        <text x="596" y="54" class="t-sm">Numerus geändert,</text><text x="596" y="70" class="t-sm">Ausgabe folgt:</text><text x="596" y="86" class="t-sm t-b">kausales Merkmal</text>
+        <text x="596" y="108" class="t-sm s-muted">Beleg: nur außen</text>
+        <text x="20" y="142" class="t-sm s-muted">Ändert ein Hintergrund-Merkmal (Name, Reihenfolge) die Ausgabe, benutzt das Modell eine Abkürzung.</text>
+        <line x1="20" x2="740" y1="158" y2="158" class="axis"/>
+        <text x="20" y="180" class="t-sm s-muted">EINGABE-ATTRIBUTION: Relevanz jedes Tokens für eine Ausgabe (Gradient läuft rückwärts)</text>
+        <rect x="20" y="196" width="80" height="32" rx="6" class="s-box"/><text x="60" y="217" text-anchor="middle" class="t-sm">Der</text>
+        <rect x="108" y="196" width="80" height="32" rx="6" class="s-box"/><text x="148" y="217" text-anchor="middle" class="t-sm">Schlüssel</text>
+        <rect x="196" y="196" width="80" height="32" rx="6" class="s-box"/><text x="236" y="217" text-anchor="middle" class="t-sm">zum</text>
+        <rect x="284" y="196" width="80" height="32" rx="6" class="s-box"/><text x="324" y="217" text-anchor="middle" class="t-sm">Schrank</text>
+        <rect x="372" y="196" width="80" height="32" rx="6" class="s-box"/><text x="412" y="217" text-anchor="middle" class="t-sm">…</text>
+        <rect x="40" y="280" width="40" height="6" rx="2" class="s-muted"/><text x="60" y="274" text-anchor="middle" class="t-sm s-muted">0,05</text>
+        <rect x="128" y="246" width="40" height="40" rx="2" fill="var(--accent)"/><text x="148" y="240" text-anchor="middle" class="t-sm t-b">0,62</text>
+        <rect x="216" y="278" width="40" height="8" rx="2" class="s-muted"/><text x="236" y="272" text-anchor="middle" class="t-sm s-muted">0,08</text>
+        <rect x="304" y="266" width="40" height="20" rx="2" class="s-muted"/><text x="324" y="260" text-anchor="middle" class="t-sm s-muted">0,21</text>
+        <rect x="392" y="282" width="40" height="4" rx="2" class="s-muted"/><text x="412" y="276" text-anchor="middle" class="t-sm s-muted">0,04</text>
+        <path d="M456 212 L478 212" class="s-line" marker-end="url(#g0)"/>
+        <rect x="482" y="196" width="80" height="32" rx="6" class="s-box"/><text x="522" y="217" text-anchor="middle" class="t-b">Modell</text>
+        <path d="M562 212 L596 212" class="s-line" marker-end="url(#g0)"/>
+        <rect x="600" y="196" width="140" height="32" rx="6" class="s-safe"/><text x="670" y="217" text-anchor="middle" class="t-sm t-b">„ist“ · p = 0,91</text>
+        <path d="M670 230 L670 262 L470 262" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#g0a)"/>
+        <text x="480" y="252" class="t-sm" fill="var(--accent)">Gradient von p(„ist“) zurück auf jedes Token</text>
+        <text x="20" y="302" class="t-sm s-muted">Relevanz als Balken: Okklusion, Gradient × Eingabe, Integrated Gradients sind drei Rechnungen für dieselbe Frage.</text>
+      </svg>
+      </div>
+      <figcaption>Die zwei Gesten dieses Kapitels. Oben das Verhalten: Nur Eingabe und Ausgabe sind sichtbar, aber die kontrollierte Variation sagt, welche Merkmale das Modell benutzt. Unten die Attribution: Der Gradient (oder das Weglassen) verteilt die Ausgabe auf die Eingabe-Tokens. Beide liegen vor dem ersten Blick ins Innere, deshalb stehen sie am Anfang des Kurses.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Zwei Foliensätze tragen dieses Kapitel: Stanford CS 221M, Vorlesung 3 „Behavioral Analysis and Input Attribution“ von Jing Huang (45 Folien, Notebook-Demo zu Minimalpaaren auf MMLU).</p>
+    <p>Dazu Baus CS 7180, Woche 7 „Attribution: Tracing Influence to Inputs and Model Components“, gehalten von Gabriele Sarti (36 Folien). Kein Video für diese Woche.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-03/folie-023.webp" alt="Folie: Case study, Inserting irrelevant content to SQuAD. Links der Tesla-Absatz mit der Frage, in welche Stadt Tesla 1880 zog, Vorhersage Prague. Rechts derselbe Absatz mit dem angehängten Satz, dass Tadakatsu 1881 nach Chicago zog, Vorhersage Chicago." loading="lazy"><figcaption><b>Folie 23</b>: Ein Hintergrund-Merkmal, das nichts ändern dürfte: Ein angehängter Satz über eine andere Person und ein anderes Jahr kippt die Antwort von Prag nach Chicago. Das Modell hat den Test bestanden und die Aufgabe nicht verstanden. <span class="src">Quelle: Huang, CS 221M Vorlesung 3.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-03/folie-044.webp" alt="Folie: Integrated gradient. Links ein Pfeil vom Punkt x zum Punkt x Strich, rechts die Formel mit fünf farbig markierten Teilen: Differenz x minus x Strich, Summe über k, Gradient an der interpolierten Eingabe, Division durch m. Darunter fünf Schritte." loading="lazy"><figcaption><b>Folie 44</b>: Die Formel der Integrated Gradients in fünf Schritten: Stützstellen wählen, zwischen Baseline und Eingabe interpolieren, an jeder Stelle den Gradienten rechnen, mitteln, mit der Differenz skalieren. Das Labor in Abschnitt 3 rechnet genau das. <span class="src">Quelle: Huang, CS 221M Vorlesung 3 (Abbildung aus CS 224U, Potts 2023).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w7/folie-007.webp" alt="Folie: Gradient Attribution for Language Models. Eingabe Welcome back ladies and, Vorwärtslauf durch das Sprachmodell zu Wahrscheinlichkeiten, Ziel-Token gentlemen mit 90 Prozent gewählt, Gradienten werden zurückgerechnet und pro Token zu Balken zusammengefasst." loading="lazy"><figcaption><b>Folie 7</b>: Gradienten-Attribution im Sprachmodell: Vorwärtslauf, ein Ziel-Token wählen, zurückrechnen, die Gradientenvektoren pro Token zu einer Zahl zusammenfassen. Sarti warnt: Beim Zusammenfassen (etwa per L2-Norm) geht das Vorzeichen verloren. <span class="src">Quelle: Sarti, CS 7180 Woche 7.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w7/folie-017.webp" alt="Folie: Component Attribution. Ein Raster aus Tokens Eiffel Tower is located in und Schichten h0 bis h47, Gradient der Differenz p(Paris) minus p(Rome) auf die Komponenten, rechts Heatmaps über Token-Positionen und Schichten, die die frühe Stelle aus ROME wiederfinden." loading="lazy"><figcaption><b>Folie 17</b>: Dieselbe Gradientenrechnung auf Bauteile statt auf Tokens: ein Vorwärts- und ein Rückwärtslauf statt Länge mal Schichten Vorwärtsläufe. Die Heatmap findet die frühe Stelle, die ROME (Kapitel 7) per Patching gefunden hat. <span class="src">Quelle: Sarti, CS 7180 Woche 7.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Vom Benchmark zur Kompetenz<span class="oneline">Die Schleife, in der Benchmarks gebaut, gelöst und blamiert werden, und warum Leistung auf der Testmenge nicht heißt, dass das Modell die Aufgabe kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Jing Huang beginnt die dritte Stanford-Vorlesung mit drei Fragen, die ineinander stecken: Warum macht das System diese Vorhersage? Welchen Algorithmus benutzt es?</p>
+        <p>Und, als Mindestforderung: Benutzt der Algorithmus wenigstens die richtigen Eingabe-Merkmale? Verhaltensanalyse und Attribution beantworten die dritte Frage, ohne das Modell zu öffnen.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Links ein Kreislauf aus drei Kästen: Benchmark bauen, neue Modelle lösen ihn, einfache Varianten scheitern. Rechts eine große Fläche Aufgabe D, darin eine Ellipse Stresstest und darin eine kleine Ellipse Testmenge; darunter die Definitionen von Performance und Kompetenz.">
+            <defs><marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="95" y="20" width="160" height="44" rx="8" class="s-box"/><text x="175" y="38" text-anchor="middle" class="t-sm t-b">1 · Benchmark bauen</text><text x="175" y="55" text-anchor="middle" class="t-sm s-muted">den kein Modell löst</text>
+            <rect x="190" y="180" width="160" height="44" rx="8" class="s-safe"/><text x="270" y="198" text-anchor="middle" class="t-sm t-b">2 · neue Modelle</text><text x="270" y="215" text-anchor="middle" class="t-sm s-muted">Benchmark gelöst</text>
+            <rect x="10" y="180" width="160" height="44" rx="8" class="s-fail"/><text x="90" y="198" text-anchor="middle" class="t-sm t-b">3 · einfache Varianten</text><text x="90" y="215" text-anchor="middle" class="t-sm s-muted">scheitern</text>
+            <path d="M250 66 Q 310 110 272 178" class="s-line" marker-end="url(#g1)"/>
+            <path d="M188 202 L172 202" class="s-line" marker-end="url(#g1)"/>
+            <path d="M90 178 Q 40 110 100 66" class="s-line" marker-end="url(#g1)"/>
+            <text x="178" y="130" text-anchor="middle" class="t-sm s-muted">die Schleife</text>
+            <text x="20" y="250" class="t-sm s-muted">Kiela et al. 2021 (Dynabench). Beispiele: HANS, Adversarial SQuAD, GSM-Symbolic, MMLU-Pro</text>
+            <ellipse cx="560" cy="112" rx="175" ry="82" class="s-box"/>
+            <ellipse cx="575" cy="128" rx="110" ry="50" class="s-acc"/>
+            <ellipse cx="610" cy="136" rx="50" ry="26" class="s-safe"/>
+            <text x="560" y="48" text-anchor="middle" class="t-sm t-b">Aufgabe D: alle Fälle, die zählen</text>
+            <text x="508" y="128" text-anchor="middle" class="t-sm">Stresstest</text>
+            <text x="610" y="140" text-anchor="middle" class="t-sm">Testmenge</text>
+            <text x="560" y="214" text-anchor="middle" class="t-sm">Performance = Testmenge richtig</text>
+            <text x="560" y="232" text-anchor="middle" class="t-sm">Kompetenz = ganz D richtig (oder der richtige Algorithmus)</text>
+          </svg>
+          </div>
+          <figcaption>Links die Entwicklungsschleife, wie Kiela et al. 2021 sie beschreiben: GLUE, SuperGLUE, SQuAD, GSM8K und MMLU haben sie alle durchlaufen. Rechts die Begriffe der Vorlesung: Ein Stresstest prüft Fälle außerhalb der Testmenge, aber innerhalb der Aufgabe, und fragt, ob der Algorithmus des Modells wenigstens die richtigen Merkmale benutzt.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Aufgabe, formal</b><p>Eine Aufgabe ist eine Datenverteilung <span class="m">D</span> über Paare <span class="m">(x, y)</span> und eine Zielfunktion <span class="m">f(y, y′)</span>, etwa Klassifikationsgenauigkeit. Performance misst <span class="m">f</span> auf einer gezogenen Testmenge. Kompetenz wäre: jeden Fall aus <span class="m">D</span> richtig, oder innen der richtige Algorithmus. Zwischen beiden liegt der Stresstest.</p></div>
+
+        <details>
+          <summary><span class="ttl">Richtig aus dem falschen Grund: die Wortüberlappungs-Heuristik</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>McCoy et al. 2019 nahmen Modelle, die auf dem Folgerungs-Benchmark MNLI nahe an Menschen lagen, und bauten HANS: Satzpaare, bei denen die Hypothese nur aus Wörtern der Prämisse besteht. Beispiel aus der Vorlesung:</p>
+            <ul>
+              <li><b>Prämisse:</b> „The judge was paid by the actor.“ <b>Hypothese:</b> „The actor paid the judge.“ Richtig: Folgerung. Modell: Folgerung.</li>
+              <li><b>Prämisse:</b> „The judge was paid by the actor.“ <b>Hypothese:</b> „The judge paid the actor.“ Richtig: Widerspruch. Modell: Folgerung.</li>
+            </ul>
+            <p>Die Modelle hatten eine <b>Heuristik</b> gelernt: Wenn alle Wörter der Hypothese in der Prämisse vorkommen, folgt sie. Auf MNLI stimmt das meistens, weil die Daten so gebaut sind. Auf HANS fallen die Modelle unter Zufall. Das Modell hat nicht „fast verstanden“; es hat eine andere Aufgabe gelöst, die auf der Testmenge dieselben Antworten liefert.</p>
+            <div class="note limit"><b class="h">Was ein Benchmark belegt und was nicht</b><p>Ein bestandener Benchmark belegt, dass das Modell die Testverteilung trifft. Er belegt nicht, welcher Algorithmus läuft. Der ausgelassene Schritt ist immer derselbe: niemand hat geprüft, ob einfache Varianten (Reihenfolge, Zahlen, ein angehängter Satz) die Antwort kippen.</p></div>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Zwei Hypothesen für dieselbe richtige Antwort</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Notebook-Demo der Vorlesung nimmt MMLU (57 Fächer, Multiple Choice) und das beste Modell seiner Größe, Phi-3 7B. Zwei Hypothesen sollen getrennt werden:</p>
+            <div class="cols">
+              <div class="tile"><h4>Hypothese I · Algorithmus</h4><p>Das Modell liefert die richtige Antwort, weil es den richtigen Rechenweg ausführt. Vorhersage: Tauscht man die Antwortbuchstaben oder die Zahlen in der Frage, bleibt die Antwort richtig.</p></div>
+              <div class="tile"><h4>Hypothese II · Kontamination</h4><p>Das Modell hat die Fragen im Vortraining gesehen und auswendig gelernt. Vorhersage: Schon das Umsortieren der Optionen oder eine Umformulierung senkt die Trefferquote deutlich.</p></div>
+            </div>
+            <p>Das ist die Logik des ganzen Kapitels: Zwei Erklärungen, die auf der Testmenge dasselbe vorhersagen, werden durch eine Eingabe getrennt, auf der sie Verschiedenes vorhersagen. Der Validierungskurs nennt dieselbe Haltung Falsifikation.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Minimalpaare: kontrollierte Variation<span class="oneline">Hintergrund-Merkmale gegen kausale Merkmale, drei Fallstudien, das Rezept mit Vorlagen und Slots, und ein Labor, das eine Heuristik unter Zufall drückt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein <b>Minimalpaar</b> sind zwei Eingaben, die sich in genau einem Merkmal unterscheiden. Das Prinzip heißt kontrollierte Variation: ein Merkmal auf einmal. Die Vorlesung unterscheidet zwei Arten von Merkmalen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Hintergrund-Merkmal <span class="en">(background feature)</span></h4><p>Sein Wert darf die Vorhersage nicht ändern: der Name im Textaufgaben-Beispiel, ein angehängter irrelevanter Satz, die Reihenfolge der Antwortoptionen. Ändert sich die Vorhersage trotzdem, hat man eine Abkürzung gefunden.</p></div>
+          <div class="tile"><h4>Kausales Merkmal <span class="en">(causal feature)</span></h4><p>Sein Wert muss die Vorhersage in berechenbarer Weise ändern: die Zahlen einer Rechenaufgabe, der Numerus des Subjekts, die Negation. Ändert sich die Vorhersage nicht, ignoriert das Modell etwas, was es brauchen müsste.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Links eine Vorlage für eine Textaufgabe mit Slots für Name und Zahlen, darunter das Rezept in drei Schritten. Rechts ein kleines kausales Modell: die Zahlen x, y, z zeigen auf die Antwort a, der Name hat keinen Pfeil zur Antwort.">
+            <defs><marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="20" y="20" width="420" height="124" rx="8" class="s-box"/>
+            <text x="32" y="42" class="t-b">Vorlage (nach GSM-Symbolic)</text>
+            <text x="32" y="66" class="t-sm">{Name} kauft {x} Äpfel und {y} Birnen und isst {z} davon.</text>
+            <text x="32" y="84" class="t-sm">Wie viele Früchte bleiben?  Antwort a = x + y − z</text>
+            <text x="32" y="110" class="t-sm" fill="var(--robot)">Hintergrund: Name (Antwort bleibt gleich)</text>
+            <text x="32" y="130" class="t-sm" fill="var(--accent)">Kausal: x, y, z (Antwort ändert sich berechenbar)</text>
+            <text x="20" y="168" class="t-sm">Rezept (Jia &amp; Liang 2017, Mirzadeh et al. 2024):</text>
+            <text x="20" y="186" class="t-sm s-muted">1. Vorlage mit Slots bauen, 2. Slots systematisch füllen,</text>
+            <text x="20" y="204" class="t-sm s-muted">3. prüfen, dass der Tausch keine Störgröße einschleppt.</text>
+            <text x="20" y="230" class="t-sm s-muted">Winoground (Thrush et al. 2022): gleiche Wörter, andere Reihenfolge, anderes Bild.</text>
+            <text x="590" y="30" text-anchor="middle" class="t-sm t-b">kausales Modell: a = x + y − z</text>
+            <circle cx="590" cy="66" r="18" class="s-acc"/><text x="590" y="71" text-anchor="middle" class="t-sm t-b">a</text>
+            <circle cx="520" cy="190" r="16" class="s-box"/><text x="520" y="195" text-anchor="middle" class="t-sm">x</text>
+            <circle cx="590" cy="190" r="16" class="s-box"/><text x="590" y="195" text-anchor="middle" class="t-sm">y</text>
+            <circle cx="660" cy="190" r="16" class="s-box"/><text x="660" y="195" text-anchor="middle" class="t-sm">z</text>
+            <path d="M526 175 L582 82" class="s-line" marker-end="url(#g2)"/><path d="M590 174 L590 86" class="s-line" marker-end="url(#g2)"/><path d="M654 175 L598 82" class="s-line" marker-end="url(#g2)"/>
+            <circle cx="470" cy="100" r="22" fill="none" stroke="var(--robot)" stroke-width="1.5" stroke-dasharray="4 3"/><text x="470" y="104" text-anchor="middle" class="t-sm">Name</text>
+            <text x="470" y="140" text-anchor="middle" class="t-sm s-muted">kein Pfeil:</text><text x="470" y="156" text-anchor="middle" class="t-sm s-muted">Hintergrund</text>
+          </svg>
+          </div>
+          <figcaption>Eine Vorlage macht aus einer Frage hunderte Minimalpaare. GSM-Symbolic (Mirzadeh et al. 2024) tauscht in GSM8K Namen und Zahlen: Beim Namen darf nichts passieren, bei den Zahlen muss die Antwort der Formel folgen. Die Genauigkeit vieler Modelle fiel schon beim Namenstausch, und die Streuung über Vorlagen war größer als der Abstand zwischen Modellen.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Drei Fallstudien aus der Vorlesung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Adversarial SQuAD (Jia &amp; Liang 2017).</b> An den Tesla-Absatz wird ein Satz angehängt: „Tadakatsu moved to the city of Chicago in 1881.“ Das Leseverständnis-Modell antwortet auf „Welche Stadt 1880?“ nun „Chicago“. Das Modell passt Fragewörter an Satzmuster an, es liest nicht.</li>
+              <li><b>GSM-Symbolic (Mirzadeh et al. 2024).</b> Vorlagen mit Slots für Namen (Hintergrund) und Zahlen (kausal). Ergebnis: große Streuung zwischen Instanzen derselben Vorlage, Abfall beim Hinzufügen einer scheinbar relevanten, aber unnötigen Klausel.</li>
+              <li><b>Winoground (Thrush et al. 2022).</b> Bild-Text-Modelle sollen „some plants surrounding <span class="m">a</span> lightbulb“ von „<span class="m">a</span> lightbulb surrounding some plants“ unterscheiden: gleiche Wörter, andere Reihenfolge. Viele Modelle liegen nahe Zufall; sie matchen Wortsäcke, keine Komposition.</li>
+            </ul>
+            <p>Gemeinsam ist den dreien: Die Vorlage legt fest, was sich ändern darf, und ein Prüfschritt stellt sicher, dass der Tausch keine zweite Änderung einschleppt (Störgröße, <span class="en">confounder</span>). Ohne diesen Schritt misst man nicht das Merkmal, sondern alles, was mit ihm zusammen wechselt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Ein Benchmark versteckt die Heuristik, ein Minimalpaar findet sie</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Spielzeug-Modell soll das Verb an das Subjekt anpassen („Der Schlüssel zu den Fächern <b>ist</b>“). Es mischt zwei Strategien: <b>Grammatik</b> (das Subjekt suchen, mit kleinem Gedächtnisverlust je dazwischenliegender Phrase) und die <b>Heuristik</b> „nimm das nächste Nomen vor dem Verb“. Einfache Paare haben kein Nomen dazwischen; Distraktor-Paare schon.</p>
+            <div class="lab" id="minpair">
+              <div class="controls">
+                <label for="mp-lam">Anteil Heuristik im Modell: <output id="mp-lam-out">50 %</output><input id="mp-lam" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+                <label for="mp-d">Phrasen zwischen Subjekt und Verb: <output id="mp-d-out">2</output><input id="mp-d" type="range" min="1" max="4" step="1" value="2"></label>
+                <label for="mp-q">Anteil Distraktor-Sätze im Benchmark: <output id="mp-q-out">10 %</output><input id="mp-q" type="range" min="0" max="50" step="5" value="10"></label>
+                <label class="toggle" for="mp-attr"><input type="checkbox" id="mp-attr" checked> Distraktor hat den anderen Numerus</label>
+              </div>
+              <div class="fig"><svg id="mp-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Oben ein Beispielsatz als Kette von Kästen, Pfeile zeigen, welches Nomen jede Strategie benutzt. Unten drei Balken: Trefferquote auf einfachen Paaren, auf Distraktor-Paaren und der Benchmark-Score."></svg></div>
+              <div class="readout"><div><b id="mp-simple">–</b><span>einfache Paare</span></div><div><b id="mp-dis">–</b><span>Distraktor-Paare</span></div><div><b id="mp-bench">–</b><span>Benchmark-Score</span></div><div><b id="mp-gap">–</b><span>Lücke einfach minus Distraktor</span></div></div>
+              <p id="mp-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug nach McCoy et al. 2019 und Linzen et al. 2016 (Agreement-Attraktoren). Die Trefferquote wird über 48 erzeugte Satzpaare gerechnet (6 Subjekte, 2 Numeri, 4 Präpositionalphrasen).</p>
+            <p class="en">Die Gedächtnisannahme 0,98 − 0,04 · Abstand ist erfunden, das Muster nicht: Eine Heuristik fällt auf Distraktor-Paaren unter Zufall, während der Benchmark sie verdeckt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Eingabe-Attribution mit Gradienten<span class="oneline">Okklusion, Gradient, Gradient × Eingabe, das Sättigungsproblem und Integrated Gradients als Pfadintegral, mit Labor.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Sarti definiert Eingabe-Attribution als Abbildung: Gegeben ein trainiertes Modell und eine Eingabe aus <span class="m">d</span> Merkmalen, liefert sie für jedes Merkmal <span class="m">i</span> eine Zahl <span class="m">α<sub>i</sub></span>, die dessen <b>Relevanz</b> für die Vorhersage angibt. Was Relevanz genau heißt, bleibt absichtlich vage, weil jede präzise Fassung in deep Netzen auf Näherungen führt.</p>
+        <span class="eq">Attribution: (M, x) ↦ (α<sub>1</sub>, …, α<sub>d</sub>)</span>
+        <p>Im linearen Modell ist das trivial: Die Gewichte sind die Attribution. Im Netz gibt es zwei Familien.</p>
+        <div class="cols">
+          <div class="tile"><h4>Störung <span class="en">(perturbation, occlusion)</span></h4><p>Ein Token weglassen oder ersetzen, die Ausgabe neu rechnen, die Differenz ist die Relevanz. Beispiel Sarti: „Welcome back ladies and“ sagt „gentlemen“ mit 90 %; ohne „ladies“ nur 2 %. Teuer (ein Lauf pro Token), und das gelöschte Token erzeugt eine Eingabe, die das Modell nie gesehen hat.</p></div>
+          <div class="tile"><h4>Gradient</h4><p>Ein Vorwärts-, ein Rückwärtslauf, und jedes Eingabe-Element hat eine Ableitung der Zielausgabe. Billig, aber die Gradientenvektoren der Einbettungen müssen pro Token zu einer Zahl zusammengefasst werden; eine L2-Norm macht alles positiv und verliert die Richtung.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Gradient × Eingabe und warum Sättigung es blind macht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die einfachste gradientenbasierte Attribution multipliziert die Ableitung mit dem Wert des Merkmals:</p>
+            <span class="eq">Gradient × Eingabe<sub>i</sub>(M, x) = ∂M(x) / ∂x<sub>i</sub> · x<sub>i</sub></span>
+            <p>Für ein lineares Modell <span class="m">y = w<sub>1x</sub></span>_<span class="m">1 + w<sub>2x</sub></span>_2 ist das genau der Anteil, den Merkmal <span class="m">i</span> zur Ausgabe beisteuert. Die Vorlesung zeigt dazu, dass der Gradient implizit ein Minimalpaar vergleicht: Er ist der Grenzwert von <span class="m">(y<sub>1</sub> − y<sub>2</sub>) / (x<sub>1</sub> − x<sub>2</sub>)</span>.</p>
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 262" width="760" height="262" role="img" aria-label="Links der Graph der Funktion f gleich 1 minus ReLU von 1 minus x: eine steigende Gerade bis x gleich 1, danach flach. Zwei Punkte bei x gleich 0 und x gleich 2 sind markiert. Rechts eine Gerade von einem Baseline-Punkt zum Eingabe-Punkt mit fünf Stützstellen, die Integrated Gradients abtasten.">
+                <defs><marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+                <text x="20" y="24" class="t-b">f(x) = 1 − ReLU(1 − x)</text>
+                <line x1="60" x2="380" y1="114" y2="114" class="axis"/><line x1="140" x2="140" y1="40" y2="230" class="axis"/>
+                <text x="140" y="130" text-anchor="middle" class="t-sm s-muted">0</text><text x="220" y="130" text-anchor="middle" class="t-sm s-muted">1</text><text x="300" y="130" text-anchor="middle" class="t-sm s-muted">2</text><text x="60" y="130" text-anchor="middle" class="t-sm s-muted">−1</text>
+                <text x="128" y="65" text-anchor="end" class="t-sm s-muted">1</text><text x="128" y="171" text-anchor="end" class="t-sm s-muted">−1</text>
+                <path d="M60 167 L220 61 L380 61" stroke="var(--accent)" stroke-width="2.2" fill="none"/>
+                <circle cx="140" cy="114" r="5" fill="var(--muted)"/><circle cx="300" cy="61" r="5" fill="var(--fail)"/>
+                <text x="152" y="104" class="t-sm">x = 0, f = 0</text>
+                <text x="300" y="46" text-anchor="middle" class="t-sm">x = 2, f = 1, Gradient 0</text>
+                <text x="60" y="240" class="t-sm s-muted">Gradient × Eingabe bei x = 2: 0 · 2 = 0,</text><text x="60" y="256" class="t-sm s-muted">obwohl f um 1 gestiegen ist (Potts 2023).</text>
+                <text x="440" y="24" class="t-b">Integrated Gradients: den Pfad abtasten</text>
+                <text x="440" y="46" class="t-sm">IG = (x − x′) · mittlerer Gradient</text>
+                <text x="440" y="62" class="t-sm">entlang der Geraden von x′ nach x</text>
+                <path d="M460 200 L700 80" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#g3)"/>
+                <circle cx="460" cy="200" r="5" fill="var(--muted)"/><circle cx="508" cy="176" r="3.5" fill="var(--ink)"/><circle cx="556" cy="152" r="3.5" fill="var(--ink)"/><circle cx="604" cy="128" r="3.5" fill="var(--ink)"/><circle cx="652" cy="104" r="3.5" fill="var(--ink)"/>
+                <text x="460" y="222" text-anchor="middle" class="t-sm s-muted">x′ (Baseline)</text><text x="714" y="78" class="t-sm s-muted">x</text>
+                <text x="440" y="240" class="t-sm s-muted">m = 5 Stützstellen, an jeder ein Gradient</text>
+                <text x="440" y="256" class="t-sm s-muted">Summe aller IG = f(x) − f(x′) (Vollständigkeit)</text>
+              </svg>
+              </div>
+              <figcaption>Links das Beispiel aus der Vorlesung: Zwischen <span class="m">x = 0</span> und <span class="m">x = 2</span> steigt <span class="m">f</span> um 1, aber bei <span class="m">x = 2</span> ist der Gradient null, und Gradient × Eingabe meldet null Relevanz. Rechts der Ausweg: Nicht nur am Endpunkt ableiten, sondern entlang des ganzen Pfads vom Baseline zur Eingabe, und die Gradienten mitteln.</figcaption>
+            </figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Integrated Gradients: Axiome, Formel, Labor</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sundararajan et al. 2017 fordern von einer Attribution zwei Axiome, die die Vorlesung übernimmt:</p>
+            <ul>
+              <li><b>Sensitivität:</b> Unterscheiden sich zwei Eingaben nur in Merkmal <span class="m">i</span> und ihre Vorhersagen verschieden sind, muss Merkmal <span class="m">i</span> eine Attribution ungleich null bekommen. Gradient × Eingabe verletzt das im Sättigungsbeispiel.</li>
+              <li><b>Implementierungsinvarianz:</b> Zwei Modelle mit identischem Eingabe-Ausgabe-Verhalten bekommen dieselbe Attribution, egal wie sie innen gebaut sind.</li>
+            </ul>
+            <p>Integrated Gradients erfüllen beide, indem sie den Gradienten entlang der Geraden von einem Baseline <span class="m">x′</span> zur Eingabe <span class="m">x</span> integrieren und in der Praxis mit m Stützstellen annähern:</p>
+            <span class="eq">IG<sub>i</sub>(M, x, x′) = (x<sub>i</sub> − x′<sub>i</sub>) · Σ<sub>k=1..m</sub> ∂M(x′ + (k/m) · (x − x′)) / ∂x<sub>i</sub> · (1/m)</span>
+            <p>Aus dem Hauptsatz der Analysis folgt die <b>Vollständigkeit</b> (nicht in der Vorlesung, aber im Papier): Die Summe aller Attributionen ist genau die Änderung der Ausgabe, <span class="m">Σ<sub>i</sub></span> IG_<span class="m">i = M(x) − M(x′)</span>, sobald m groß genug ist. Das Labor rechnet das nach.</p>
+            <div class="lab" id="ig">
+              <div class="controls">
+                <label for="ig-x1">Merkmal <span class="m">x<sub>1</sub></span> = <output id="ig-x1-out">2,0</output><input id="ig-x1" type="range" min="0" max="2" step="0.1" value="2"></label>
+                <label for="ig-x2">Merkmal <span class="m">x<sub>2</sub></span> = <output id="ig-x2-out">1,0</output><input id="ig-x2" type="range" min="0" max="2" step="0.1" value="1"></label>
+                <label for="ig-x3">Merkmal <span class="m">x<sub>3</sub></span> = <output id="ig-x3-out">0,5</output><input id="ig-x3" type="range" min="0" max="2" step="0.1" value="0.5"></label>
+                <label for="ig-m">Stützstellen m = <output id="ig-m-out">5</output><input id="ig-m" type="range" min="1" max="40" step="1" value="5"></label>
+                <label class="toggle" for="ig-sat"><input type="checkbox" id="ig-sat" checked> Sättigung: tanh statt linear</label>
+              </div>
+              <div class="fig"><svg id="ig-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die Funktion f entlang des Pfads vom Baseline zur Eingabe mit Gradienten-Stützstellen und der Tangente am Endpunkt. Rechts je Merkmal zwei Balken: Gradient mal Eingabe und Integrated Gradients."></svg></div>
+              <div class="readout"><div><b id="ig-sum">–</b><span>Summe der IG</span></div><div><b id="ig-diff">–</b><span>Differenz <span class="m">f(x) − f(0)</span></span></div><div><b id="ig-gap">–</b><span>Lücke zur Vollständigkeit</span></div><div><b id="ig-ixg">–</b><span>Summe Gradient × Eingabe</span></div></div>
+              <p id="ig-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: drei Merkmale, Gewichte <span class="m">a = (2, 1, −1,5)</span>, Baseline 0.</p>
+            <p class="en">Mit Sättigung flacht tanh ab 1,5 ab; dann meldet Gradient × Eingabe für das wichtigste Merkmal fast nichts, IG den vollen Beitrag. Die Stützstellen zeigen die Gradienten (kurze Tangenten) entlang des Pfads; die gestrichelte Tangente am Ende ist, was Gradient × Eingabe sieht.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Baselines, Rauschen und die Nachbarn: SmoothGrad, SHAP, LIME</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Der Baseline ist das Problem.</b> Sarti: Für Text gibt es keinen natürlichen. Encoder wie BERT haben ein Masken-Token, Decoder nicht; Null-Einbettungen liegen außerhalb der Verteilung. Ausweg: mehrere zufällige Baselines mitteln, unverzerrt, aber teuer und verrauscht.</li>
+              <li><b>SmoothGrad (Smilkov et al. 2017)</b> mittelt Gradienten über verrauschte Kopien der Eingabe; <b>Discretized IG</b> läuft den Pfad über echte Wort-Einbettungen statt durch den leeren Raum dazwischen. Beides sind Pflaster auf derselben Wunde: rohe Gradienten sind unstetig und reagieren auf winzige Störungen.</li>
+              <li><b>SHAP und LIME in einem Satz:</b> LIME (Ribeiro et al. 2016) passt um eine Eingabe ein lineares Ersatzmodell an gestörte Kopien an; SHAP (Lundberg &amp; Lee 2017) verteilt die Ausgabe nach Shapley-Werten fair auf die Merkmale. Beide sind modellagnostisch, also Verhaltensmethoden nach der Übersichtsarbeit.</li>
+              <li><b>Sartis Urteil:</b> IG ist „eine anständige Methode“, weder die beste noch die schnellste. Die Implementierungsinvarianz spielt in der Praxis kaum eine Rolle; neuere Verfahren (AttnLRP, GIM) bauen eigene Propagationsregeln für Transformer-Eigenheiten und verlieren dafür die Allgemeinheit.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Aufmerksamkeit als Erklärung<span class="oneline">Aufmerksamkeitsgewichte sehen aus wie Attribution und sind es nicht ganz: ein Labor, in dem das meistbeachtete Token nicht das wirksamste ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Transformer liefern scheinbar gratis eine Erklärung: die Aufmerksamkeitsgewichte. Sie sind positiv, summieren sich zu eins und lassen sich als Heatmap zeichnen. Sarti ordnet sie als <b>internals-based attribution</b> ein, mit „gemischtem Erfolg“, und nennt drei Lesarten: Gewichte, Ausgaben der Köpfe und das Mischen des Kontexts.</p>
+        <p>Der Haken: Ein Gewicht <span class="m">α<sub>i</sub></span> sagt, wie stark Token <span class="m">i</span> in die Mischung eingeht, nicht, was es beiträgt. Der Beitrag ist <span class="m">α<sub>i</sub> · v<sub>i</sub></span>, und der Wertvektor <span class="m">v<sub>i</sub></span> kann klein sein oder in eine Richtung zeigen, die der Ausgabe egal ist. Kapitel 2 hat das als OV-Schaltkreis eingeführt.</p>
+        <div class="lab" id="attn">
+          <div class="controls">
+            <label for="at-ln">Aufmerksamkeits-Logit auf „nicht“: <output id="at-ln-out">0,0</output><input id="at-ln" type="range" min="-3" max="3" step="0.1" value="0"></label>
+            <label for="at-lg">Aufmerksamkeits-Logit auf „gut“: <output id="at-lg-out">0,5</output><input id="at-lg" type="range" min="-3" max="3" step="0.1" value="0.5"></label>
+            <label for="at-vd">Wertnorm von „Der“ (Faktor): <output id="at-vd-out">1,0</output><input id="at-vd" type="range" min="0" max="8" step="0.5" value="1"></label>
+          </div>
+          <div class="fig"><svg id="at-svg" viewBox="0 0 640 240" width="640" height="240" role="img" aria-label="Vier Tokens, darüber Balken der Aufmerksamkeitsgewichte, darunter Balken der tatsächlichen Beiträge zur Ausgabe, positiv nach oben, negativ nach unten."></svg></div>
+          <div class="readout"><div><b id="at-top-att">–</b><span>meiste Aufmerksamkeit</span></div><div><b id="at-top-con">–</b><span>größter Beitrag (Betrag)</span></div><div><b id="at-out">–</b><span>Ausgabe-Logit „positiv“</span></div></div>
+          <p id="at-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug: ein Kopf, vier Tokens, Ausgabe-Logit = <span class="m">Σ α</span><sub><span class="m">i</span></sub> · <span class="m">u</span><sub><span class="m">i</span></sub>, wobei <span class="m">u</span><sub><span class="m">i</span></sub> der Wertvektor des Tokens projiziert auf die Ausgaberichtung ist („Der“ 0,1, „Film“ 0,2, „nicht“ −3, „gut“ +2). Die Logits von „Der“ (1,5) und „Film“ (0) sind fest.</p>
+        <p class="en">Das Satzanfangs-Token bekommt in echten Modellen oft die meiste Aufmerksamkeit und trägt fast nichts bei (Attention Sink).</p>
+        <details>
+          <summary><span class="ttl">Die Debatte: „Attention is not Explanation“</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Jain &amp; Wallace 2019</b> (nicht in den Kursquellen, eigene Ergänzung): Aufmerksamkeitsgewichte korrelieren schwach mit Gradienten-Attribution, und man findet oft ganz andere Gewichte, die dieselbe Ausgabe liefern. Also sind sie keine treue Erklärung.</li>
+              <li><b>Wiegreffe &amp; Pinter 2019</b> antworten: Kommt auf die Frage an. Gewichte, die man adversarial erzeugt, sind nicht die, die das Modell trainiert hat; als Beschreibung des Informationsflusses bleiben sie nützlich, als Beweis für „benutzt“ nicht.</li>
+              <li><b>Kobayashi et al. 2020</b> gewichten mit der Norm des Wertvektors, ‖<span class="m">α<sub>i</sub> v<sub>i</sub></span>‖, und zeigen, dass die hohen Gewichte auf Satzanfang und Satzzeichen damit verschwinden. Das ist, was das Labor oben nachstellt.</li>
+              <li><b>Sartis Ausweg</b> ist, Aufmerksamkeit nicht zu lesen, sondern das Modell zu fragen: Kontrastive Attribution der Differenz zweier Ausgaben (Kapitel 5 dieses Abschnitts) und Komponenten-Attribution über Gradienten.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Treue, Plausibilität, Sanity Checks<span class="oneline">Wann eine Erklärung zeigt, was das Modell benutzt, wann sie nur gut aussieht, und wie man beides prüft.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Auf die Studentenfrage „Warum ist Treue wichtig, wenn Modelle sich selbst erklären können?“ antwortet Sarti mit zwei Begriffen, die man auseinanderhalten muss.</p>
+        <div class="cols">
+          <div class="tile"><h4>Treue <span class="en">(faithfulness)</span>, modellzentriert</h4><p>Beschreibt die Erklärung, was das Modell wirklich benutzt? Prüfbar: <b>Comprehensiveness</b>, die markierten Teile löschen, die Ausgabe muss stark fallen; <b>Sufficiency</b>, nur die markierten Teile behalten, die Ausgabe muss fast gleich bleiben (ERASER, DeYoung et al. 2020).</p></div>
+          <div class="tile"><h4>Plausibilität <span class="en">(plausibility)</span>, nutzerzentriert</h4><p>Versteht ein Mensch die Erklärung, hält er sie für vernünftig? Keine Garantie, dass Plausibilität mit Treue zusammenfällt. Prüfbar über <b>kontrafaktische Simulation</b>: Aus der Erklärung vorhersagen, wie sich das Modell auf Varianten verhält, dann nachmessen.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Ein Vierfelder-Schema: Spalten treu und nicht treu, Zeilen plausibel und nicht plausibel. Jedes Feld nennt einen typischen Fall.">
+            <text x="295" y="28" text-anchor="middle" class="t-b">treu</text><text x="565" y="28" text-anchor="middle" class="t-b">nicht treu</text>
+            <text x="20" y="80" class="t-b">plausibel</text><text x="20" y="176" class="t-b">nicht</text><text x="20" y="192" class="t-b">plausibel</text>
+            <rect x="170" y="40" width="250" height="88" rx="8" class="s-safe"/>
+            <text x="182" y="62" class="t-sm t-b">Das Ziel</text><text x="182" y="80" class="t-sm">Karte zeigt, was das Modell nutzt,</text><text x="182" y="96" class="t-sm">und ein Mensch versteht sie.</text><text x="182" y="114" class="t-sm s-muted">Beleg: Löschen senkt die Ausgabe</text>
+            <rect x="440" y="40" width="250" height="88" rx="8" class="s-fail"/>
+            <text x="452" y="62" class="t-sm t-b">Die Falle</text><text x="452" y="80" class="t-sm">Hübsche Karte auf dem Objekt, aber</text><text x="452" y="96" class="t-sm">das Modell nutzt den Hintergrund.</text><text x="452" y="114" class="t-sm s-muted">ERASER: Löschen ändert nichts</text>
+            <rect x="170" y="140" width="250" height="88" rx="8" class="s-box"/>
+            <text x="182" y="162" class="t-sm t-b">Ehrlich, aber hässlich</text><text x="182" y="180" class="t-sm">Das Modell nutzt eine Abkürzung,</text><text x="182" y="196" class="t-sm">die Karte zeigt sie (Wortüberlappung).</text><text x="182" y="214" class="t-sm s-muted">Treue Erklärung eines falschen Grunds</text>
+            <rect x="440" y="140" width="250" height="88" rx="8" class="s-box"/>
+            <text x="452" y="162" class="t-sm t-b">Wertlos</text><text x="452" y="180" class="t-sm">Karte ist bei zufälligen Gewichten</text><text x="452" y="196" class="t-sm">fast dieselbe: ein Kantendetektor.</text><text x="452" y="214" class="t-sm s-muted">Fällt durch den Sanity Check</text>
+            <text x="20" y="244" class="t-sm s-muted">Jacovi &amp; Goldberg 2020; DeYoung et al. 2020 (ERASER); Adebayo et al. 2018 (Sanity Checks), eigene Einordnung der Felder.</text>
+          </svg>
+          </div>
+          <figcaption>Vier Felder, in denen eine Erklärung landen kann. Die gefährlichste ist die obere rechte: Sie überzeugt, obwohl sie nicht stimmt. Sartis Frage dazu lautet, ob eine Erklärung <b>handlungsleitend</b> ist: Wenn ich ihr folge und etwas ändere, passiert das Vorhergesagte?</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Sanity Checks für Saliency-Karten</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Adebayo et al. 2018 (eigene Ergänzung, nicht in den Kursquellen) stellen zwei Mindesttests, die jede Attributionsmethode bestehen sollte, bevor man ihr glaubt:</p>
+            <ul>
+              <li><b>Modell-Parameter-Test:</b> Die Gewichte des Netzes schichtweise durch Zufall ersetzen, von oben nach unten. Eine Methode, die vom Modell abhängt, muss andere Karten liefern. Einige populäre Methoden lieferten fast dieselbe Karte wie vorher: Sie arbeiten als Kantendetektor auf dem Bild.</li>
+              <li><b>Daten-Label-Test:</b> Das Netz auf zufällig permutierten Labels trainieren. Es kann nichts Sinnvolles gelernt haben; die Karten sollten sich von denen des echten Modells unterscheiden. Tun sie es nicht, erklärt die Methode die Eingabe, nicht das Modell.</li>
+              <li><b>Was besteht:</b> Rohe Gradienten und Gradient × Eingabe reagieren auf beide Tests; IG und SmoothGrad meist auch. Die Lehre: Eine Karte, die „vernünftig aussieht“, ist noch kein Befund.</li>
+            </ul>
+            <div class="note def"><b class="h">Kontrastive Attribution (Yin &amp; Neubig 2022, bei Sarti)</b><p>Die Wahl der attributierten Funktion ändert die Erklärung. Attributiert man die Wahrscheinlichkeit von „barking“, erklärt man auch Flüssigkeit und Grammatik.</p><p>Attributiert man die Differenz „barking“ minus „crying“, bleiben nur die Merkmale, die zwischen den beiden entscheiden. Man kann sogar die Entropie attributieren, um Unsicherheitsquellen in der Eingabe zu finden.</p></div>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Kontext-Attribution in der Praxis: PECoRe und MIRAGE</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Sartis eigene Arbeit zeigt, wie man Attribution skaliert, wenn der Kontext lang und das Vokabular groß ist. PECoRe (Sarti et al. 2024) arbeitet in zwei Schritten:</p>
+            <ol>
+              <li><b>Kontextsensitive Tokens finden:</b> Dieselbe Ausgabe einmal mit, einmal ohne Kontext erzeugen (Force Decoding) und mit kontrastiven Maßen (etwa KL-Divergenz) die erzeugten Tokens finden, die vom Kontext abhängen. Beispiel: „buona“ statt „buono“ hängt am Genus von „pizza“ im Vorsatz.</li>
+              <li><b>Kontextuelle Hinweise zuordnen:</b> Nur für diese Tokens eine kontrastive Attribution auf den Kontext rechnen. Ergebnis: Paare (pizza im Quelltext, buona), (pizza im Zieltext, buona).</li>
+            </ol>
+            <p>MIRAGE (Qi, Sarti et al. 2024) wendet das auf RAG an: Zitate aus abgerufenen Dokumenten, die aus dem Modellinneren stammen statt aus der Selbstauskunft des Modells.</p>
+            <p>Sartis Einschränkung gilt auch hier: Attribution erzeugt Hypothesen über den aktuellen Kontext, sie beweist keine kausalen Verbindungen, und Modelle bevorzugen die letzte Erwähnung eines Konzepts (Recency).</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Attribution nach Bau: von Eingaben zu Bauteilen<span class="oneline">Dieselbe Gradientenrechnung auf Komponenten im Inneren, als Näherung für kausale Mediation und als Vorgriff auf Patching und Schaltkreissuche.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Sarti nennt zwei Wege plus einen, auf denen eine Vorhersage zustande kommt: die Eingabe im Kontext (Eingabe-Attribution), die gelernten Gewichte im Gedächtnis (<b>Komponenten-Attribution</b>) und, zweiter Ordnung, die Trainingsdaten (Daten-Attribution). Dieses Kapitel hat den ersten Weg behandelt; der zweite ist die Brücke zu Kapitel 7 und 8.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 260" width="760" height="260" role="img" aria-label="Ein Raster aus vier Token-Zeilen und sechs Schicht-Spalten mit Kreisen als Komponenten. Rechts die Ausgabe Paris minus Rome, von der ein gestrichelter Gradientenpfeil zurück auf eine hervorgehobene Komponente in Schicht 2 läuft.">
+            <defs><marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="g5m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="20" y="24" class="t-b">Komponenten-Attribution: Gradient auf Bauteile statt auf Tokens</text>
+            <text x="120" y="46" text-anchor="middle" class="t-sm s-muted">h₀</text><text x="200" y="46" text-anchor="middle" class="t-sm s-muted">h₁</text><text x="280" y="46" text-anchor="middle" class="t-sm s-muted">h₂</text><text x="360" y="46" text-anchor="middle" class="t-sm s-muted">h₃</text><text x="440" y="46" text-anchor="middle" class="t-sm s-muted">h₄</text><text x="520" y="46" text-anchor="middle" class="t-sm s-muted">h₅</text>
+            <text x="20" y="74" class="t-sm">Eiffel</text><text x="20" y="114" class="t-sm">Tower</text><text x="20" y="154" class="t-sm">is in</text><text x="20" y="194" class="t-sm">…</text>
+            <g class="s-line"><line x1="120" x2="520" y1="70" y2="70"/><line x1="120" x2="520" y1="110" y2="110"/><line x1="120" x2="520" y1="150" y2="150"/><line x1="120" x2="520" y1="190" y2="190"/></g>
+            <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
+              <circle cx="120" cy="70" r="10"/><circle cx="200" cy="70" r="10"/><circle cx="280" cy="70" r="10"/><circle cx="360" cy="70" r="10"/><circle cx="440" cy="70" r="10"/><circle cx="520" cy="70" r="10"/>
+              <circle cx="120" cy="110" r="10"/><circle cx="200" cy="110" r="10"/><circle cx="360" cy="110" r="10"/><circle cx="440" cy="110" r="10"/><circle cx="520" cy="110" r="10"/>
+              <circle cx="120" cy="150" r="10"/><circle cx="200" cy="150" r="10"/><circle cx="280" cy="150" r="10"/><circle cx="360" cy="150" r="10"/><circle cx="440" cy="150" r="10"/><circle cx="520" cy="150" r="10"/>
+              <circle cx="120" cy="190" r="10"/><circle cx="200" cy="190" r="10"/><circle cx="280" cy="190" r="10"/><circle cx="360" cy="190" r="10"/><circle cx="440" cy="190" r="10"/><circle cx="520" cy="190" r="10"/>
+            </g>
+            <circle cx="280" cy="110" r="12" class="s-acc"/>
+            <path d="M530 190 L570 190" class="s-line" marker-end="url(#g5m)"/>
+            <rect x="574" y="172" width="166" height="36" rx="8" class="s-safe"/><text x="657" y="195" text-anchor="middle" class="t-sm t-b">p(Paris) − p(Rome)</text>
+            <path d="M600 170 L292 118" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#g5)"/>
+            <text x="556" y="70" class="t-sm">Wert einer Komponente:</text><text x="556" y="88" class="t-sm">Gradient · Aktivierung</text><text x="556" y="106" class="t-sm s-muted">hier h₂ am Token „Tower“</text>
+            <text x="20" y="232" class="t-sm s-muted">1 Vorwärts- + 1 Rückwärtslauf statt (Länge × Schichten) Vorwärtsläufe beim Patching; findet die frühe Stelle aus ROME.</text>
+            <text x="20" y="250" class="t-sm s-muted">Attribution Patching (Nanda 2023) rechnet gleich, kontrastiert aber zwei Eingaben statt zwei Ausgaben.</text>
+          </svg>
+          </div>
+          <figcaption>Nach Sartis Folie 17: Statt jeden Token einer Eingabe zu bewerten, bewertet man jede Zwischenaktivierung des Netzes mit Gradient mal Aktivierung. Das nähert die kausale Mediation aus Kapitel 7 (eine Aktivierung austauschen, Wirkung messen) in einem einzigen Rückwärtslauf an.</figcaption>
+        </figure>
+        <details>
+          <summary><span class="ttl">Warum das die Brücke zu den kausalen Methoden ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Näherung erster Ordnung.</b> Patching ersetzt eine Aktivierung <span class="m">h</span> durch <span class="m">h*</span> und misst die Ausgabeänderung. Für kleine Änderungen ist das etwa der Gradient nach <span class="m">h</span> mal der Differenz <span class="m">(h* − h)</span>. Ein Rückwärtslauf liefert sie für alle Komponenten zugleich; Patching bräuchte je einen Vorwärtslauf.</li>
+              <li><b>Wo die Näherung bricht.</b> Dieselbe Sättigung, die Gradient × Eingabe blind macht, macht auch die Komponenten-Attribution blind: Wo das Netz flach ist, sagt der Gradient null, obwohl das Austauschen viel ändern würde. Kapitel 7 zeigt das als Vergleich Attribution Patching gegen echtes Patching.</li>
+              <li><b>Alle Schaltkreissuchen benutzen Attribution.</b> Sartis letzte Folie: Kantenattribution (Syed et al. 2023), Attributionsgraphen (Kapitel 8) und automatische Schaltkreissuche sind Gradientenverfahren auf Bauteilen, verfeinert durch Patching dort, wo es darauf ankommt.</li>
+              <li><b>Praktischer Nutzen heute:</b> gezielte Aminosäure-Auswahl im Proteindesign (Ismail et al. 2024), Dekodieren eingeschränkt auf relevante Regionen (Komorowski et al. 2025), Zitate aus dem Modellinneren (MIRAGE).</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Wechselwirkungen zwischen Merkmalen</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Auf die Studentenfrage, ob Attribution Wechselwirkungen erfassen kann, nennt Sarti drei Maße: den Shapley-Interaktionsindex (Sufficiency für Gruppen), die Integrierte Hesse-Matrix (das Gradienten-Gegenstück für Paare) und Archipelago (Comprehensiveness für Gruppen). Alle sind teuer und wurden zuletzt kaum benutzt.</p>
+            <p>Eine einzelne Relevanzzahl pro Merkmal bleibt eine Vereinfachung: Sie sieht nicht, dass „nicht“ nur zusammen mit „gut“ wirkt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was Verhaltenstests und Attribution nicht leisten. Eigene Einordnung aus den Vorlesungen von Huang und Sarti und der Übersichtsarbeit.</p>
+    <div class="note limit"><b class="h">Ein Minimalpaar belegt ein Merkmal, keinen Algorithmus</b><p>Besteht ein Modell alle Distraktor-Paare, benutzt es das Subjekt. Ob es dafür einen Parser oder eine kompliziertere Heuristik gelernt hat, sagt der Test nicht. Verhaltensanalyse grenzt Algorithmen ein, sie identifiziert sie nicht. Dafür braucht es die kausalen Methoden ab Kapitel 7.</p></div>
+    <div class="note limit"><b class="h">Störgrößen in der Vorlage</b><p>Wer in GSM8K eine Zahl tauscht, ändert vielleicht auch, ob das Ergebnis eine Zahl mit zwei Stellen ist oder das Tokenizing der Zahl. Der Prüfschritt im Rezept ist der aufwendigste und wird am häufigsten ausgelassen. Ohne ihn misst der Test eine Mischung.</p></div>
+    <div class="note limit"><b class="h">Kein guter Baseline für Text</b><p>Integrated Gradients brauchen einen Referenzpunkt, und für Decoder-Sprachmodelle gibt es keinen natürlichen. Null-Einbettungen und zufällige Tokens liegen außerhalb der Verteilung; was das Modell dort tut, sagt wenig über das Verhalten in der Verteilung. Jede IG-Karte auf Text trägt diese Wahl mit sich.</p></div>
+    <div class="note limit"><b class="h">Unmöglichkeitssätze</b><p>Bilodeau et al. 2024 (in der Übersichtsarbeit zitiert) zeigen, dass vollständige, lineare Attributionsmethoden wie IG und SHAP im Allgemeinen nicht besser als Zufall vorhersagen, wie sich die Ausgabe bei Änderung eines Merkmals verhält. Attribution ist Hypothesenerzeugung, kein Beweis.</p></div>
+    <div class="note limit"><b class="h">Aggregation versteckt das Vorzeichen</b><p>Gradienten auf Einbettungen sind Vektoren; eine Zahl pro Token entsteht erst durch Zusammenfassen, und eine L2-Norm macht alles positiv. Ob ein Token die Vorhersage stützt oder bremst, geht dabei verloren. Es gibt keine Norm, welche Aggregation richtig ist.</p></div>
+    <div class="note limit"><b class="h">Aktueller Kontext, keine Mechanik</b><p>Attribution erklärt eine Vorhersage für eine Eingabe. Sie sagt nicht, welcher Mechanismus im Netz das tut, und überträgt sich nicht auf andere Eingaben. Die Übersichtsarbeit zählt sie deshalb zu den äußeren Linsen, die das Innere „vernachlässigen“.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Für eine VLA-Policy ist die Eingabe ein Kamerabild plus ein Sprachbefehl plus der Zustand, die Ausgabe ein Aktionsblock. Verhaltenstests und Attribution übertragen sich in der Idee, aber jede Messung kostet einen Rollout, und „Ausgabe“ ist eine Bahn, kein Token. Durchgehendes Beispiel bleibt der Humanoid, der Kisten umsetzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy</th></tr></thead>
+      <tbody>
+        <tr><td><b>Minimalpaar</b></td><td>zwei Sätze, ein Merkmal anders; Vergleich der Logits in Millisekunden</td><td>zwei Szenen oder zwei Befehle, ein Merkmal anders (Objektposition 5 cm verschoben, „nicht“ im Befehl); Vergleich über geschlossene Rollouts</td></tr>
+        <tr><td><b>Hintergrund-Merkmal</b></td><td>ein Name, ein angehängter Satz</td><td>Tischfarbe, Lichtwechsel, ein Störobjekt, Umformulierung des Befehls; darf die Bahn nicht ändern</td></tr>
+        <tr><td><b>Kausales Merkmal</b></td><td>Zahlen, Negation, Numerus</td><td>Zielobjekt, Zielposition, Negation des Befehls; muss die Bahn berechenbar ändern</td></tr>
+        <tr><td><b>Benchmark</b></td><td>MMLU, GSM8K: gelöst heißt Testmenge getroffen</td><td>LIBERO über 90 % gelöst; Objekt um Zentimeter verschoben, Policy scheitert (Grant et al. 2026, Zhou et al. 2025)</td></tr>
+        <tr><td><b>Eingabe-Attribution</b></td><td>Gradient auf Token-Einbettungen, ein Rückwärtslauf</td><td>Gradient auf Bildpatches und Befehls-Tokens pro Aktionsschritt; Okklusion von Bildregionen; treu nur, wenn das Verdecken im Rollout die Bahn ändert</td></tr>
+        <tr><td><b>Treue prüfen</b></td><td>markierte Tokens löschen, Logit fällt?</td><td>markierte Bildregion verdecken, Erfolg fällt? Binär und verrauscht; Jin et al. fordern feinere Bahnmaße</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Verhaltenstests an Policies: kontrafaktische Befehle und Szenen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Das Minimalpaar am Befehl</b><p>Grant et al. 2026 bauen genau die Paare dieses Kapitels: korrekter Befehl, leerer Befehl, Negation („Don'<span class="m">t</span> pick up <span class="m">X</span>“), Objekttausch, Befehlswechsel mitten in der Episode. Ergebnis auf LIBERO: <span class="m">π0.5</span> schafft die Aufgabe mit Negation in 96,7 % der Fälle (Basis 86,7 %), also folgt es dem Befehl nicht.</p><p>Mit leerem Befehl 31,6 % auf libero_object, 5,8 % auf libero_goal: Sprache zählt nur, wo die Szene das Ziel nicht verrät.</p></div>
+        <div class="note robot"><b class="h">Leistung ist nicht Kompetenz, Robotik-Fassung</b><p>Die getesteten VLAs lösen LIBERO mit rund 90 % und mehr. Das Minimalpaar „Objekt wenige Zentimeter verschoben“ lässt sie scheitern, obwohl Befehl und Sichtbarkeit gleich bleiben. Das ist die Benchmark-Schleife aus Abschnitt 1 mit Rollouts statt Sätzen; LIBERO-PRO (Zhou et al. 2025) ist der dazugehörige Stresstest.</p></div>
+        <div class="note robot"><b class="h">Attribution auf Bild und Befehl</b><p>Häon et al. 2025 attributieren nicht auf Eingaben, sondern projizieren FFN-Vektoren in den Token-Raum; was auf Bildregionen fällt, wird dort nicht gemessen.</p><p>VLA-Trace (Shi et al. 2026, bei Grant zitiert) nutzt Attention Knockout und findet, dass die Modelle die Szene gut verankern und Befehle schlecht befolgen.</p><p>Eigene Einordnung: Eine Gradientenkarte über Bildpatches ist für eine Policy billig, treu wird sie erst, wenn Verdecken der Region im Rollout die Bahn ändert.</p></div>
+        <div class="note robot"><b class="h">Die Kosten</b><p>Ein Minimalpaar im Sprachmodell kostet zwei Vorwärtsläufe. In der Policy kostet es zwei Rollouts mit je hunderten Schritten, in Simulation oder am Roboter, und der Erfolg ist binär: Für einen Unterschied von 20 Prozentpunkten braucht man Dutzende Rollouts pro Bedingung.</p><p>Grant et al. kommen so auf über 420.000 Rollouts. Vorlagen (Objekt, Position, Störobjekt als Slots) sind deshalb Pflicht, nicht Kür.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Brücke zum Validierungskurs</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Der <a href="http://localhost:8765/">Validierungskurs</a> nennt die Suche nach Eingaben, bei denen eine Policy scheitert, Falsifikation und sucht sie mit Optimierung oder Fuzzing im Raum der Störungen.</p>
+        <p>Minimalpaare sind Falsifikation mit Hypothese: Man rät das Merkmal, das das Modell missbraucht (Position statt Objekt), und baut das Gegenbeispiel gezielt.</p>
+        <p>Attribution liefert die Hypothese dafür, Rollouts den Beleg. Kapitel 11 des Validierungskurses (Erklärbarkeit) und Kapitel 12 hier führen beides zusammen.</p>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Minimalpaar-Benchmark für Ganzkörper-Policies</b><p>Für Sprachmodelle gibt es BLiMP und HANS, für Arme Grants kontrafaktische Befehle. Für Humanoide fehlt eine Vorlage mit Slots (Kistenposition, Gewicht, Störobjekt, Mensch im Weg), deren Hintergrund- und kausale Merkmale definiert sind.</p><p>Zu klären: Welche Merkmale dürfen die Bahn nicht ändern, und wie viele Rollouts pro Zelle braucht der Nachweis?</p></div>
+    <div class="note idea"><b class="h">Treue von Bildattribution am Roboter messen</b><p>Comprehensiveness und Sufficiency lassen sich auf Bildregionen übertragen: die attributierte Region verdecken, Rollout fahren, Bahnabweichung messen. Offen: ein feineres Maß als die Erfolgsrate (Jin et al. 2026 fordern es), und ob Gradientenkarten über Aktionsschritte stabil bleiben oder flackern.</p></div>
+    <div class="note idea"><b class="h">Sanity Checks für Policy-Erklärungen</b><p>Adebayos Tests sind nie an VLAs gelaufen: Bleibt die Saliency-Karte einer Policy gleich, wenn man die Aktionsexperten-Schichten durch Zufall ersetzt? Wenn ja, erklärt sie das Bild, nicht die Policy. Das wäre ein billiger Vorfilter, bevor man einer Erklärung im Sicherheitsnachweis traut.</p></div>
+    <div class="note idea"><b class="h">Befehlstreue als Sicherheitsmerkmal</b><p>Eine Policy, die „nicht“ ignoriert (96,7 % Ausführung trotz Negation), ist ein Sicherheitsrisiko, bevor sie ein Fähigkeitsproblem ist. Ein Verhaltenstest aus Negations-Minimalpaaren als Abnahmekriterium, verknüpft mit einer Komponenten-Attribution, die zeigt, wo der Befehl im Netz verloren geht (Grant: im Aktionspfad, nicht im VLM).</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Minimalpaare an GPT-2 Small (45 Minuten)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Baue mit TransformerLens 40 Satzpaare zur Subjekt-Verb-Kongruenz nach dem Muster des Labors: „The key to the cabinet“ gegen „The keys to the cabinet“, einmal ohne, einmal mit Attraktor-Nomen anderer Zahl („The key to the cabinets“).</p>
+        <p>Miss je Satz die Logit-Differenz zwischen „is“ und „are“ am letzten Token. Wie oft gewinnt das richtige Verb auf einfachen, wie oft auf Distraktor-Paaren? Fällt GPT-2 unter 50 %?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Vorlage mit Slots für Subjekt, Attraktor und Numerus in einer Python-Liste; <code>model(tokens)[0, -1]</code> liefert die Logits, <code>model.to_single_token(" is")</code> die Indizes.</p><p>Erwartung (Linzen et al. 2016, Gulordava et al. 2018): GPT-2 Small liegt auf einfachen Paaren weit über 90 %, auf Attraktor-Paaren deutlich darunter, aber meist über Zufall. Prüfe den Störgrößen-Schritt: Haben Singular- und Pluralform dieselbe Token-Zahl?</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Integrated Gradients auf Einbettungen (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Nimm GPT-2 Small und den Satz „Welcome back ladies and“. Ziel ist die Log-Wahrscheinlichkeit von „ gentlemen“.</p>
+        <p>Rechne Gradient × Eingabe auf die Token-Einbettungen und Integrated Gradients mit <span class="m">m = 20</span> Stützstellen, Baseline = Null-Einbettung, ein zweites Mal mit der Einbettung des EOS-Tokens als Baseline.</p>
+        <p>Fasse pro Token über die Einbettungsdimension zusammen (Summe, nicht Norm). Prüfe die Vollständigkeit und vergleiche die Ranglisten der Tokens.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mit <code>model.run_with_hooks</code> die Einbettungen an <code>hook_embed</code> durch <span class="m">x′ + (k/m)(x − x′)</span> ersetzen, <code>requires_grad</code> setzen und <code>torch.autograd.grad</code> auf die Ziel-Log-Wahrscheinlichkeit rechnen; Positions-Einbettungen unverändert lassen.</p><p>Die Summe der IG sollte bis auf wenige Prozent <span class="m">M(x) − M(x′)</span> treffen; wenn nicht, m erhöhen.</p><p>Erwartung: „ladies“ dominiert bei beiden Baselines, aber die Werte der übrigen Tokens hängen von der Baseline-Wahl ab. Das ist Sartis Punkt, nicht ein Fehler.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Sanity Check und Treue (60 Minuten)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Wiederhole die Attribution aus Übung 2 für 20 Sätze. Dann (a) ersetze die Gewichte der letzten vier Blöcke durch Zufall (gleiche Verteilung) und rechne die Karten neu: Wie hoch ist die Rang-Korrelation (Spearman) zur Originalkarte?</p>
+        <p>(b) Lösche für jeden Satz das Token mit der höchsten Attribution und das mit der niedrigsten und miss den Abfall der Ziel-Log-Wahrscheinlichkeit.</p>
+        <p>Welche Methode besteht Sanity Check und Comprehensiveness besser, Gradient × Eingabe oder IG?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Zufallsgewichte: <code>torch.nn.init.normal_</code> mit der Standardabweichung der echten Gewichte je Matrix, auf einer Kopie des Modells. Eine Korrelation nahe 1 nach dem Austausch wäre ein Alarm (Adebayo et al. 2018).</p><p>Für (b) ist „löschen“ bei Decodern heikel: Token entfernen ändert Positionen; Alternative ist Ersetzen durch ein seltenes Token.</p><p>Erwartung: Beide Methoden bestehen den Sanity Check; IG ist bei Comprehensiveness meist etwas stabiler, aber der Unterschied ist klein, und mit nnsight läuft dasselbe Experiment auf Llama 3 8B.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Verhaltensanalyse</td><td>behavioral analysis</td><td>Modell als Blackbox, nur Eingabe und Ausgabe werden untersucht</td></tr>
+        <tr><td>das Minimalpaar</td><td>minimal pair</td><td>zwei Eingaben, die sich in genau einem Merkmal unterscheiden</td></tr>
+        <tr><td>das Hintergrund-Merkmal</td><td>background feature</td><td>Merkmal, dessen Änderung die Vorhersage nicht ändern darf</td></tr>
+        <tr><td>das kausale Merkmal</td><td>causal feature</td><td>Merkmal, dessen Änderung die Vorhersage berechenbar ändern muss</td></tr>
+        <tr><td>die Heuristik, die Abkürzung</td><td>heuristic, shortcut</td><td>Regel, die auf der Testmenge stimmt, aber nicht die Aufgabe löst (Wortüberlappung)</td></tr>
+        <tr><td>die Störgröße</td><td>confounder</td><td>zweite Änderung, die mit dem getauschten Merkmal mitwechselt</td></tr>
+        <tr><td>der Stresstest</td><td>stress test</td><td>Fälle außerhalb der Testmenge, innerhalb der Aufgabe</td></tr>
+        <tr><td>die Leistung, die Kompetenz</td><td>performance, competence</td><td>Testmenge richtig gegen jeden Fall richtig (oder richtiger Algorithmus)</td></tr>
+        <tr><td>die Eingabe-Attribution</td><td>input attribution</td><td>Relevanzzahl für jedes Eingabe-Merkmal einer Vorhersage</td></tr>
+        <tr><td>die Okklusion</td><td>occlusion, perturbation</td><td>ein Merkmal weglassen oder ersetzen und die Ausgabedifferenz messen</td></tr>
+        <tr><td>Gradient × Eingabe</td><td>input × gradient</td><td>Ableitung der Ausgabe nach dem Merkmal mal dessen Wert</td></tr>
+        <tr><td>die Sättigung</td><td>saturation</td><td>Bereich, in dem die Ausgabe flach ist und der Gradient null, obwohl das Merkmal wirkt</td></tr>
+        <tr><td>Integrated Gradients</td><td>integrated gradients</td><td>Gradient entlang des Pfads vom Baseline zur Eingabe integriert</td></tr>
+        <tr><td>der Baseline, der Referenzpunkt</td><td>baseline</td><td>Startpunkt des IG-Pfads, für Text ohne natürliche Wahl</td></tr>
+        <tr><td>die Vollständigkeit</td><td>completeness</td><td>Summe der Attributionen gleich Ausgabedifferenz</td></tr>
+        <tr><td>die Treue</td><td>faithfulness</td><td>Erklärung zeigt, was das Modell wirklich benutzt</td></tr>
+        <tr><td>die Plausibilität</td><td>plausibility</td><td>Erklärung ist für Menschen verständlich und überzeugend</td></tr>
+        <tr><td>die Sanity Checks</td><td>sanity checks</td><td>Tests mit zufälligen Gewichten oder Labels, die jede Methode bestehen muss</td></tr>
+        <tr><td>die Komponenten-Attribution</td><td>component attribution</td><td>Gradient mal Aktivierung auf Bauteile im Inneren statt auf Eingaben</td></tr>
+        <tr><td>die kontrastive Attribution</td><td>contrastive attribution</td><td>Differenz zweier Ausgaben attributieren statt einer Wahrscheinlichkeit</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 3 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-02.html">← Kapitel 2 · Der Transformer von innen</a>
+    <a href="kapitel-04.html">Kapitel 4 · Probes und lineare Richtungen →</a>
+  </nav>
+
+  <footer>Quellen: Huang, CS 221M Vorlesung 3 (Folien) · Sarti, CS 7180 Woche 7 (Folien) · Bereska &amp; Gavves 2024, Abschnitt 2 · Kiela et al. 2021 · McCoy et al. 2019 · Jia &amp; Liang 2017 · Mirzadeh et al. 2024 · Thrush et al. 2022 · Sundararajan et al. 2017 · Smilkov et al. 2017 · DeYoung et al. 2020 · Jacovi &amp; Goldberg 2020 · Yin &amp; Neubig 2022 · Sarti et al. 2024 · Bilodeau et al. 2024 · eigene Ergänzungen: Adebayo et al. 2018, Jain &amp; Wallace 2019, Wiegreffe &amp; Pinter 2019, Kobayashi et al. 2020, Linzen et al. 2016 · Robotik: Häon et al. 2025, Grant et al. 2026, Jin et al. 2026. Alle Links stehen auf der Startseite. Die Folien sind privates Studienmaterial ohne Lizenz; eigene Texte, Figuren und Code dieser Seite stehen unter MIT.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet: „Unser Modell erreicht 94 % auf MNLI, fast menschliches Niveau. Folgerungen kann es also.“ Du prüfst mit HANS-Paaren, bei denen die Hypothese nur aus Wörtern der Prämisse besteht, und bekommst 12 %. Was folgt?', opts: ['HANS ist zu schwer und misst in Wahrheit eine andere Aufgabe als MNLI', 'Das Modell hat eine Wortüberlappungs-Heuristik gelernt, die MNLI belohnt', 'Das Modell braucht mehr Trainingsdaten derselben Art wie MNLI, dann klappt HANS', 'Die 94 % waren ein Messfehler und müssen wiederholt werden'], a: 1, why: 'McCoy et al. 2019: Unter Zufall auf Paaren, die die Heuristik gezielt brechen, heißt, das Modell löst eine andere Aufgabe, die auf der Testmenge dieselben Antworten gibt. Denkmuster: Leistung auf der Testmenge belegt nie den Algorithmus.' },
+  { q: 'Du hängst an einen SQuAD-Absatz einen Satz über eine andere Person in einem anderen Jahr an. Die Antwort auf die Frage nach Teslas Stadt wechselt von Prag nach Chicago. Welche Art Merkmal hast du geändert, und was zeigt das?', opts: ['Ein kausales Merkmal; das Modell reagiert korrekt auf neue Information', 'Ein kausales Merkmal; die Frage war mehrdeutig formuliert', 'Ein Hintergrund-Merkmal; der Test ist ungültig, weil der Satz falsch ist', 'Ein Hintergrund-Merkmal; das Modell benutzt Satzmuster statt Lesen'], a: 3, why: 'Jia & Liang 2017: Der angehängte Satz ist für die Frage irrelevant, die Vorhersage dürfte sich nicht ändern. Dass sie es tut, verrät die Abkürzung. Denkmuster: Erst festlegen, ob ein Merkmal Hintergrund oder kausal ist, dann testen.' },
+  { q: 'In GSM-Symbolic tauscht ein Team nur die Namen in den Textaufgaben. Die Genauigkeit fällt um 8 Punkte, und zwischen zwei Vorlagen-Instanzen schwankt sie um 15 Punkte. Ein Kollege schlägt vor, den Durchschnitt zu melden. Was folgt?', opts: ['Der Durchschnitt reicht, weil Schwankung bei Zufallsziehungen normal ist', 'Der Namenstausch ist ein kausales Merkmal, der Abfall ist erwartbar', 'Ein Hintergrund-Merkmal bewegt die Antwort; die Streuung ist der Befund', 'Die Vorlage hat einen Fehler, weil Namen die Rechnung nicht berühren'], a: 2, why: 'Mirzadeh et al. 2024: Namen sind Hintergrund-Merkmale; dass die Antwort auf sie reagiert und die Streuung über Instanzen größer ist als Modellunterschiede, ist das Ergebnis, nicht Rauschen. Denkmuster: Verteilung melden, nicht nur den Mittelwert.' },
+  { q: 'Eine Attribution per Gradient × Eingabe gibt dem Token „ladies“ im Satz „Welcome back ladies and“ den Wert 0,01. Okklusion zeigt: Ohne „ladies“ fällt „gentlemen“ von 90 % auf 2 %. Wie passt das zusammen?', opts: ['Okklusion ist unzuverlässig, weil das gelöschte Token eine ungewöhnliche Eingabe erzeugt', 'Das Modell ist beim Token „ladies“ gesättigt: Gradient fast null, Wirkung groß', 'Gradient × Eingabe ist für Sprache nicht definiert', 'Beide messen verschiedene Tokens, ein Indexfehler liegt vor'], a: 1, why: 'Das Sättigungsbeispiel der Vorlesung: Wo die Ausgabe flach ist, meldet der Gradient null, obwohl das Merkmal die Ausgabe getragen hat. Okklusion sieht den Sprung. Denkmuster: Gradient misst die Steigung am Punkt, nicht den Beitrag.' },
+  { q: 'Du rechnest Integrated Gradients mit m = 3 Stützstellen. Die Summe der Attributionen ist 1,2, aber f(x) − f(x′) ist 2,0. Ein Kollege sagt, IG sei hier ungeeignet. Was folgt?', opts: ['m ist zu klein; mehr Stützstellen schließen die Lücke zur Vollständigkeit', 'IG erfüllt die Vollständigkeit grundsätzlich nicht; die Differenz ist normal', 'Der Baseline ist falsch gewählt, weil die Summe kleiner als die Differenz ist', 'Das Modell ist nichtlinear, also darf die Summe abweichen'], a: 0, why: 'Vollständigkeit gilt für das exakte Integral; die Riemann-Näherung mit wenigen Stützstellen verfehlt es, vor allem bei starker Krümmung. Das Labor zeigt, wie die Lücke mit m schrumpft. Denkmuster: Die Lücke ist ein Prüfwert für die Näherung, kein Urteil über die Methode.' },
+  { q: 'Ein Teammitglied zeigt eine Aufmerksamkeits-Heatmap: 55 % der Aufmerksamkeit liegen auf dem Satzanfang, 12 % auf „nicht“. Es schließt: „Die Negation spielt kaum eine Rolle.“ Was ist das Problem?', opts: ['Aufmerksamkeit summiert sich nicht zu eins, der Vergleich ist ungültig', 'Der Satzanfang ist immer das wichtigste Token für Sentiment', 'Ein Gewicht ohne Wertvektor sagt nicht, was zur Ausgabe beiträgt', 'Negationen werden in Transformern nur über Positions-Einbettungen verarbeitet'], a: 2, why: 'Der Beitrag ist Gewicht mal Wertvektor; Satzanfangs-Tokens bekommen oft viel Aufmerksamkeit mit winzigen Werten (Attention Sink), „nicht“ wenig Aufmerksamkeit mit großem Wert. Denkmuster: Aufmerksamkeit beschreibt das Mischen, nicht die Wirkung.' },
+  { q: 'Eine Saliency-Karte deines Bildklassifikators sieht aus wie ein sauberer Umriss des Objekts. Nach dem Austausch aller Gewichte durch Zufall sieht sie genauso aus. Was folgt?', opts: ['Das Modell hat robuste Merkmale gelernt, die Zufallsgewichte überleben', 'Zufallsgewichte sind kein gültiger Test, weil das Modell dann nichts vorhersagt', 'Die Karte ist treu, weil sie plausibel ist', 'Die Karte erklärt das Bild, nicht das Modell; die Methode fällt durch'], a: 3, why: 'Adebayo et al. 2018: Eine Methode, die auf ein Modell ohne Wissen dieselbe Karte liefert, ist ein Kantendetektor auf dem Bild. Denkmuster: Eine Erklärung muss sich mit dem Erklärten ändern.' },
+  { q: 'Deine Erklärung markiert drei Tokens als entscheidend. Du löschst sie, und die Vorhersage bleibt bei 88 %. Du behältst nur sie, und die Vorhersage fällt auf 20 %. Wie bewertest du die Erklärung?', opts: ['Treu, weil ein Mensch die drei Tokens als wichtig ansehen würde', 'Nicht treu: weder Comprehensiveness noch Sufficiency bestanden', 'Treu, weil Löschen und Behalten verschiedene Ergebnisse liefern', 'Unentscheidbar, solange man die Aufmerksamkeit nicht kennt'], a: 1, why: 'ERASER (DeYoung et al. 2020): Comprehensiveness verlangt einen Abfall beim Löschen, Sufficiency verlangt Erhalt beim Behalten. Beides scheitert; die Erklärung mag plausibel sein, treu ist sie nicht. Denkmuster: Treue misst man am Modell, Plausibilität am Menschen.' },
+  { q: 'Du willst für ein 48-Schichten-Modell wissen, welche Zwischenaktivierung „Paris“ gegen „Rome“ entscheidet. Patching jeder Position in jeder Schicht kostet Länge mal Schichten Vorwärtsläufe. Ein Kollege schlägt Komponenten-Attribution vor. Was gewinnst und was riskierst du?', opts: ['Ein Lauf statt vieler, aber die Näherung übersieht flache Stellen des Netzes', 'Exakte Ergebnisse in einem einzigen Lauf, weil der Gradient linear in h ist', 'Nichts, weil Attribution nur auf Eingaben definiert ist', 'Mehr Genauigkeit, aber doppelte Kosten gegenüber Patching'], a: 0, why: 'Sarti: Komponenten-Attribution ist ein Vorwärts- plus ein Rückwärtslauf und nähert die kausale Mediation erster Ordnung an. Dieselbe Sättigung wie bei Eingaben macht sie blind. Denkmuster: Gradient zum Suchen, Patching zum Bestätigen.' },
+  { q: 'Deine VLA-Policy schafft LIBERO zu 92 %. Mit dem Befehl „Don’t pick up the bowl“ hebt sie die Schüssel in 96 % der Rollouts trotzdem. Was ist das in den Begriffen des Kapitels, und was folgt?', opts: ['Ein bestandener Stresstest, weil die Erfolgsrate steigt', 'Ein Hintergrund-Merkmal; Negation darf die Bahn ohnehin nicht ändern', 'Ein kausales Merkmal ohne Wirkung; die Policy befolgt den Befehl nicht', 'Ein Messfehler, weil Negation im Training nie vorkam'], a: 2, why: 'Grant et al. 2026: Negation ist ein kausales Merkmal und müsste die Bahn ändern. Dass sie es nicht tut, zeigt, dass die Szene die Aktion bestimmt und der Befehl ignoriert wird. Denkmuster: Ein kausales Merkmal ohne Wirkung ist ein Befund, kein Erfolg.' },
+  { q: 'Was wäre, wenn das Modell im IG-Labor exakt linear wäre (f = Σ a_i x_i)?', opts: ['IG bliebe genauer, weil es den ganzen Pfad statt nur den Endpunkt betrachtet', 'Gradient × Eingabe wäre null, weil es keine Sättigung gibt', 'Die Vollständigkeit wäre verletzt, weil kein Baseline nötig ist', 'IG und Gradient × Eingabe fielen zusammen, und eine Stützstelle genügte'], a: 3, why: 'Bei konstantem Gradienten ist der mittlere Gradient gleich dem Gradienten am Endpunkt, also IG = Gradient × Eingabe, exakt und mit m = 1. Denkmuster: IG kostet nur dort etwas, wo das Modell krumm ist.' },
+  { q: 'Was wäre, wenn der Benchmark im Minimalpaar-Labor zur Hälfte aus Distraktor-Sätzen bestünde?', opts: ['Der Score fiele mit der Heuristik deutlich; er verdeckte sie nicht mehr', 'Die Heuristik würde besser, weil sie im Benchmark mehr Distraktoren sieht', 'Die Grammatik-Strategie fiele unter Zufall', 'Nichts; der Score hängt nur vom Anteil Heuristik ab'], a: 0, why: 'Der Score ist das gewichtete Mittel aus einfachen und Distraktor-Paaren. Je mehr harte Fälle in der Testmenge, desto weniger kann eine Abkürzung sich verstecken. Denkmuster: Benchmarks verdecken Heuristiken genau dann, wenn ihre Testmenge die Heuristik belohnt.' },
+  { q: 'Was wäre, wenn es für Decoder-Sprachmodelle ein natürliches Masken-Token gäbe wie bei BERT?', opts: ['Attribution wäre überflüssig, weil das Modell sich selbst erklären könnte', 'IG und Okklusion hätten endlich einen Baseline in der Verteilung', 'Gradienten würden exakt, weil keine Sättigung mehr auftritt', 'Nichts; der Baseline spielt für IG keine Rolle'], a: 1, why: 'Sarti nennt den fehlenden In-Domain-Baseline als Hauptproblem für IG und Störungen auf Text. Ein natives Masken-Token löst genau das, nicht die Sättigung und nicht die Aggregation. Denkmuster: Jede Methode hat eine Stellschraube, die ihre Ergebnisse prägt; hier ist es der Baseline.' },
+  { q: 'Was wäre, wenn die Aufmerksamkeitsgewichte mit der Norm des Wertvektors multipliziert würden, bevor man sie als Erklärung liest?', opts: ['Die Gewichte summierten sich nicht mehr zu eins und wären unbrauchbar', 'Nichts; Wertvektoren haben in allen Köpfen dieselbe Norm', 'Die Karte würde identisch mit Integrated Gradients', 'Die hohen Gewichte auf Satzanfang und Satzzeichen schrumpften'], a: 3, why: 'Kobayashi et al. 2020: Norm-gewichtete Aufmerksamkeit entfernt die Scheinwichtigkeit von Tokens mit kleinen Werten und nähert sich dem Beitrag. Sie ist noch keine Treueprüfung. Denkmuster: Eine Erklärung nach der Größe fragen, die die Ausgabe wirklich bewegt.' },
+  { q: 'Was wäre, wenn man Verhaltenstests an einer Roboter-Policy nicht mit Rollouts, sondern nur mit der ersten vorhergesagten Aktion auswerten würde?', opts: ['Das wäre exakt, weil die erste Aktion die ganze Bahn festlegt', 'Unmöglich, weil Policies keine einzelne Aktion ausgeben', 'Billiger, aber ob die Policy das Ziel erreicht, bliebe offen', 'Genauer, weil spätere Aktionen vom Zufall der Simulation abhängen'], a: 2, why: 'Die Robotik-Brücke: Ausgabe ist eine Bahn, und ob die Kiste auf dem Wagen landet, entscheidet sich nach vielen Schritten. Erste Aktionen sind ein billiger Vorfilter, der Beleg braucht den geschlossenen Rollout. Denkmuster: Erst fragen, welche Ausgabe die Hypothese wirklich prüft.' }
+];
+</script>
+<script src="course.js"></script><script src="kapitel-03.js"></script>
+</body>
+</html>

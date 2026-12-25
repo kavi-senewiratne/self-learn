@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 4 · Probes und lineare Richtungen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="4">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-03.html">← Kapitel 3 · Verhalten und Eingabe-Attribution</a>
+    <span><span class="eyebrow">Kapitel 4 von 12</span> · <a href="kapitel-05.html">Kapitel 5 · Superposition und Sparse Autoencoder →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil B · Repräsentationen</span>
+    <h1>Probes und lineare Richtungen: Konzepte aus Aktivierungen lesen</h1>
+    <p class="lead">Ein Probe ist ein kleiner Klassifikator, der aus den Aktivierungen eines Netzes ein Konzept abliest. Das Kapitel zeigt, wie man ihn trainiert, wie man ihn prüft (Kontrollaufgabe, Selektivität), was die lineare Repräsentationshypothese dahinter behauptet, und warum „Information ist vorhanden“ etwas anderes heißt als „Information wird benutzt“.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Ein Probe liest eine Richtung.</b> Man sammelt Aktivierungen mit Labels (wahr/falsch, Plural/Singular), trainiert darauf einen Klassifikator und misst seine Genauigkeit (Alain &amp; Bengio 2016). Ist er linear, ist das Konzept eine Richtung <span class="m">w</span> im Aktivierungsraum.</span></li>
+      <li><span class="n">2</span><span><b>Genauigkeit ist nicht der Punkt.</b> Ein Probe mit genug Kapazität lernt auch zufällige Labels auswendig. Hewitt und Liang (2019) trainieren dasselbe Probe auf eine sinnlose Kontrollaufgabe; die Differenz, die <b>Selektivität</b>, zeigt, ob das Probe liest oder memoriert.</span></li>
+      <li><span class="n">3</span><span><b>Vorhanden heißt nicht benutzt.</b> Probes beobachten; sie belegen Korrelation. Grant et al. (2026) lesen die Anweisung aus VLA-Policies mit über 99 % aus, und dieselben Policies ignorieren sie, sobald die Szene das Ziel verrät. Ob das Netz eine Information benutzt, zeigt erst ein Eingriff (Kapitel 7).</span></li>
+      <li><span class="n">4</span><span><b>Geometrie der Konzepte.</b> Die lineare Repräsentationshypothese sagt: Ein Konzept ist ein Skalarprodukt <span class="m">a = w · h</span>. Marks und Tegmark (2023) finden so eine Richtung für wahr/falsch. Welche Richtung man nimmt, Mittelwertsdifferenz oder logistische Regression, entscheidet, ob sie zum Eingreifen taugt.</span></li>
+      <li><span class="n">5</span><span><b>Wo und wie tief.</b> Dasselbe Konzept ist in manchen Schichten und an manchen Positionen lesbar, in anderen nicht; ein Probe pro Schicht zeichnet den Weg der Information. Nichtlineare Probes finden mehr, beweisen aber weniger (Othello). Im Betrieb wird das Probe zum Monitor (Kapitel 11).</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 280" width="760" height="280" role="img" aria-label="Links ein Aktivierungsraum mit zwei Punktwolken, einer gestrichelten Trenngeraden und dem Richtungsvektor w. In der Mitte der Probe-Kasten mit der Formel g von h gleich Sigmoid von w mal h plus b. Rechts die drei Schritte: Konzept definieren, Probe trainieren, Genauigkeit und Kontrollaufgabe messen.">
+        <defs><marker id="g0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g0r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker></defs>
+        <text x="40" y="24" class="t-sm s-muted">AKTIVIERUNGSRAUM (2 VON 768 DIMENSIONEN)</text>
+        <line x1="40" y1="245" x2="300" y2="245" class="axis"/><line x1="40" y1="245" x2="40" y2="40" class="axis"/>
+        <text x="300" y="262" text-anchor="end" class="t-sm s-muted">Neuron oder Richtung 1</text><text x="46" y="50" class="t-sm s-muted">Richtung 2</text>
+        <circle cx="116" cy="192" r="4" class="s-box"/> <circle cx="106" cy="191" r="4" class="s-box"/> <circle cx="134" cy="192" r="4" class="s-box"/> <circle cx="146" cy="171" r="4" class="s-box"/> <circle cx="116" cy="174" r="4" class="s-box"/> <circle cx="99" cy="182" r="4" class="s-box"/> <circle cx="119" cy="205" r="4" class="s-box"/> <circle cx="125" cy="221" r="4" class="s-box"/> <circle cx="132" cy="159" r="4" class="s-box"/>
+        <circle cx="234" cy="90" r="4" fill="var(--accent)"/> <circle cx="220" cy="121" r="4" fill="var(--accent)"/> <circle cx="226" cy="69" r="4" fill="var(--accent)"/> <circle cx="236" cy="95" r="4" fill="var(--accent)"/> <circle cx="207" cy="85" r="4" fill="var(--accent)"/> <circle cx="217" cy="100" r="4" fill="var(--accent)"/> <circle cx="250" cy="108" r="4" fill="var(--accent)"/> <circle cx="267" cy="87" r="4" fill="var(--accent)"/> <circle cx="214" cy="112" r="4" fill="var(--accent)"/>
+        <line x1="100" y1="80" x2="250" y2="230" stroke="var(--robot)" stroke-width="2" stroke-dasharray="6 4"/>
+        <path d="M120 100 L177 43" stroke="var(--robot)" stroke-width="2.5" fill="none" marker-end="url(#g0r)"/>
+        <text x="183" y="42" class="t-sm t-b" fill="var(--robot)">w</text>
+        <text x="48" y="150" class="t-sm s-muted">Konzept fehlt</text><text x="180" y="236" class="t-sm" fill="var(--accent)">Konzept vorhanden</text>
+        <rect x="330" y="105" width="170" height="78" rx="8" class="s-acc"/>
+        <text x="415" y="128" text-anchor="middle" class="t-b">Probe</text>
+        <text x="415" y="150" text-anchor="middle" class="t-sm">g(h) = σ(w · h + b)</text>
+        <text x="415" y="170" text-anchor="middle" class="t-sm s-muted">liest eine Richtung ab</text>
+        <path d="M300 144 L328 144" class="s-line" marker-end="url(#g0)"/>
+        <rect x="540" y="30" width="200" height="58" rx="8" class="s-box"/><text x="552" y="52" class="t-sm t-b">1 · Konzept definieren</text><text x="552" y="72" class="t-sm s-muted">Aktivierungen mit Labels</text>
+        <rect x="540" y="111" width="200" height="58" rx="8" class="s-box"/><text x="552" y="133" class="t-sm t-b">2 · Probe trainieren</text><text x="552" y="153" class="t-sm s-muted">auf der Hälfte der Daten</text>
+        <rect x="540" y="192" width="200" height="58" rx="8" class="s-box"/><text x="552" y="214" class="t-sm t-b">3 · Messen</text><text x="552" y="234" class="t-sm s-muted">Genauigkeit und Kontrollaufgabe</text>
+        <path d="M640 88 L640 109" class="s-line" marker-end="url(#g0)"/><path d="M640 169 L640 190" class="s-line" marker-end="url(#g0)"/>
+        <path d="M500 144 L538 144" class="s-line" marker-end="url(#g0)"/>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels: Ein Probe ist ein Klassifikator auf Aktivierungen <span class="m">h</span>. Das lineare Probe findet eine Richtung <span class="m">w</span> und eine Trenngerade; sein Skalarprodukt mit <span class="m">h</span> ist der Wert des Konzepts. Die drei Schritte stammen aus Baus Woche 6 (nach TCAV, Kim et al. 2018).</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Für dieses Kapitel gibt es kein Video. Die Stanford-Vorlesung 4 „Probes“ (Icard, Geiger; 38 Folien) ordnet die Lesemethoden, Baus Woche 4 „Representation Geometry“ und Woche 6 „Probing“ liefern die Geometrie, die Kontrollaufgaben und die Othello-Geschichte. Vier Folien, die etwas zeigen, was die eigenen Bilder nicht zeigen:</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-04/folie-033.webp" alt="Folie: Logistic Regression vs. Difference in Means. Zwei Streudiagramme mit Punkten passed final und failed final, links der Pfeil der logistischen Regression quer zur Trenngeraden, rechts der Pfeil zwischen den Klassenmitteln. Unten: Correlation isn't causation, probes don't inform causal interventions; difference in means is an example of activation transport" loading="lazy"><figcaption><b>Folie 33</b>: Dieselben Daten, zwei Richtungen. Die logistische Regression findet die Normale der Trenngeraden, die Mittelwertsdifferenz den Vektor von einer Wolke zur anderen. Nur die zweite ist ein Transport von Aktivierungen und taugt zum Eingreifen. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 4.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w6/folie-015.webp" alt="Folie: Hewitt's Control Tasks, a simple sanity check. Links die Abbildung aus dem Paper: jedem Worttyp wird eine zufällige Ausgabe zugeordnet, Satz 1 und Satz 2 mit Part-of-speech und Control task. Rechts drei Schritte: sinnloses Konzept definieren, Probe gleicher Kapazität darauf trainieren, Selektivität ist die Lücke" loading="lazy"><figcaption><b>Folie 15</b>: Die Kontrollaufgabe nach Hewitt und Liang (2019). Jedes Wort bekommt ein zufälliges, aber festes Label; wer das lernt, memoriert. Die Lücke zwischen echter und Kontrollgenauigkeit ist die Selektivität. <span class="src">Quelle: Bau, CS 7180 Woche 6.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w6/folie-013.webp" alt="Folie: The Probing Results (linear was bad). Sechs kleine Othello-Netzgrafiken in zwei Zeilen Linear und Nonlinear, Spalten Randomized, Championship, Synthetic. Lineares Probe 76 und 79 Prozent, nichtlineares 91 und 98 Prozent. Text: We needed to use MLPs to make the point. What is wrong with this?" loading="lazy"><figcaption><b>Folie 13</b>: Li et al. (2023) lesen den Othello-Brettzustand mit einem linearen Probe nur zu 76 bis 79 % aus, mit einem MLP zu 91 bis 98 %. Baus Frage „What is wrong with this?“ beantwortet Abschnitt 2: Die Basis war falsch, nicht die Linearität. <span class="src">Quelle: Bau, CS 7180 Woche 6.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w4/folie-008.webp" alt="Folie: Which to layer? Kausale Effekte nächste Stunde; man kann auch die Trennung pro Schicht abtasten mit Cohens d gleich Differenz der Mittelwerte durch interne Streuung. Diagramm: Funny vs. Serious, Separation by Layer, rote Kurve Fisher separation und grüne Kurve Cohens d über 80 Schichten mit Maximum um Schicht 30" loading="lazy"><figcaption><b>Folie 8</b>: Welche Schicht? Baus Abtastung für „witzig gegen ernst“ in einem 80-Schichten-Modell: Die Trennung (Cohens <span class="m">d</span>) steigt bis etwa Schicht 30 und fällt danach wieder. Ein Probe pro Schicht macht genau diese Kurve. <span class="src">Quelle: Bau, CS 7180 Woche 4.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was ein Probe ist und wie man es trainiert<span class="oneline">Drei Arten, Aktivierungen zu lesen; die drei Schritte des klassischen Probings; ein Labor, in dem du selbst eines trainierst.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Stanford-Vorlesung beginnt mit dem Satz „the Eiffel Tower is in“ und der Frage: Steht irgendwo in der Aktivierung über „in“ schon „Paris“, „französisch“, „1888“, „Denkmal“? Sie ordnet die Antworten in drei Familien, die sich darin unterscheiden, was man mitbringt: nichts, viele Aktivierungen oder Labels.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Drei Kästen nebeneinander: Vorhandene Struktur nutzen (Logit Lens), Unüberwacht (PCA, UMAP) und Überwacht (Probe). Jeder Kasten nennt, was man braucht und was man bekommt. Darunter je ein Beleg.">
+            <rect x="20" y="40" width="230" height="124" rx="8" class="s-box"/>
+            <text x="135" y="64" text-anchor="middle" class="t-sm t-b">Vorhandene Struktur nutzen</text>
+            <text x="32" y="88" class="t-sm">Logit Lens: Unembedding auf h</text>
+            <text x="32" y="108" class="t-sm">braucht: keine neuen Parameter</text>
+            <text x="32" y="128" class="t-sm">liefert: Wörter, nur was die</text>
+            <text x="32" y="148" class="t-sm">Ausgabe lesen kann</text>
+            <rect x="265" y="40" width="230" height="124" rx="8" class="s-box"/>
+            <text x="380" y="64" text-anchor="middle" class="t-sm t-b">Unüberwacht</text>
+            <text x="277" y="88" class="t-sm">PCA, UMAP auf vielen Beispielen</text>
+            <text x="277" y="108" class="t-sm">braucht: Aktivierungen, keine Labels</text>
+            <text x="277" y="128" class="t-sm">liefert: Achsen größter Streuung,</text>
+            <text x="277" y="148" class="t-sm">die niemand benannt hat</text>
+            <rect x="510" y="40" width="230" height="124" rx="8" class="s-acc"/>
+            <text x="625" y="64" text-anchor="middle" class="t-sm t-b">Überwacht: das Probe</text>
+            <text x="522" y="88" class="t-sm">Klassifikator auf Aktivierungen</text>
+            <text x="522" y="108" class="t-sm">braucht: Labels, eine Kapazität</text>
+            <text x="522" y="128" class="t-sm">liefert: Richtung w für genau</text>
+            <text x="522" y="148" class="t-sm">das Konzept, das du benannt hast</text>
+            <text x="135" y="190" text-anchor="middle" class="t-sm s-muted">nostalgebraist 2020; Tuned, Future,</text><text x="135" y="206" text-anchor="middle" class="t-sm s-muted">Backward Lens (Belrose, Pal, Katz)</text>
+            <text x="380" y="190" text-anchor="middle" class="t-sm s-muted">Park et al. 2024; Sofroniew et al. 2026:</text><text x="380" y="206" text-anchor="middle" class="t-sm s-muted">Gefühle als UMAP-Karte</text>
+            <text x="625" y="190" text-anchor="middle" class="t-sm s-muted">Alain &amp; Bengio 2016; Belinkov 2021;</text><text x="625" y="206" text-anchor="middle" class="t-sm s-muted">Hewitt &amp; Liang 2019 (Kontrolle)</text>
+            <text x="20" y="22" class="t-sm s-muted">DREI ARTEN, AKTIVIERUNGEN ZU LESEN (CS 221M, VORLESUNG 4)</text>
+          </svg>
+          </div>
+          <figcaption>Die Ordnung der Stanford-Vorlesung. Der Logit Lens ist selbst ein lineares Lesegerät mit festen Gewichten (Bau, Woche 4); PCA findet Struktur ohne Namen; das Probe ist die einzige Methode, bei der du vorher sagst, wonach du suchst. Dieses Kapitel handelt von der dritten Spalte.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Schritt 1 · Konzept definieren</h4><p>Ein Datensatz <span class="m">D = {x : c}</span>: Eingaben mit Label. „Dieser Satz ist wahr“, „dieses Wort steht im Plural“, „dieser Zug ist legal“. Baus Pun-Workflow: 1.000 Wortwitze erzeugen, bewerten, reparieren; rund 205 bleiben übrig, jeder mit einer ernsten Zwillingsfassung.</p></div>
+          <div class="tile"><h4>Schritt 2 · Probe trainieren</h4><p>Aktivierungen <span class="m">h = f(x)</span> an einer Schicht und Position abgreifen, auf der Hälfte der Daten einen Klassifikator <span class="m">g(h)</span> trainieren. Linear: logistische Regression. Nichtlinear: ein kleines MLP. Die Wahl ist eine Entscheidung, keine Nebensache (Abschnitt 2).</p></div>
+          <div class="tile"><h4>Schritt 3 · Messen</h4><p>Genauigkeit auf der anderen Hälfte. Höhere Genauigkeit heißt in der naiven Lesart „das Netz kennt <span class="m">C</span> besser“. Hewitt widerspricht: Genauigkeit ist nicht der Punkt. Dazu gehört immer die Kontrollaufgabe.</p></div>
+        </div>
+        <div class="lab" id="probe">
+          <div class="controls">
+            <label for="pr-sep">Abstand der Klassenmittel: <output id="pr-sep-out">2,0</output><input id="pr-sep" type="range" min="0" max="4" step="0.1" value="2"></label>
+            <label for="pr-noise">Rauschen <span class="m">σ</span> = <output id="pr-noise-out">0,60</output><input id="pr-noise" type="range" min="0.2" max="2" step="0.05" value="0.6"></label>
+            <label class="toggle" for="pr-control"><input type="checkbox" id="pr-control"> Kontrollaufgabe zeigen (zufällige Labels)</label>
+            <label class="toggle" for="pr-mlp"><input type="checkbox" id="pr-mlp"> Nichtlineares Probe (MLP)</label>
+            <button type="button" id="pr-neu">Neue Stichprobe</button>
+          </div>
+          <div class="fig"><svg id="pr-svg" viewBox="0 0 700 300" width="700" height="300" role="img" aria-label="Links hundert Aktivierungspunkte zweier Klassen mit der Trenngeraden und dem Richtungsvektor des Probes, rechts drei Balken: Genauigkeit auf der echten Aufgabe, auf der Kontrollaufgabe und die Selektivität"></svg></div>
+          <div class="readout"><div><b id="pr-acc">–</b><span>Genauigkeit, echte Labels</span></div><div><b id="pr-ctl">–</b><span>Genauigkeit, Kontrollaufgabe</span></div><div><b id="pr-sel">–</b><span>Selektivität (Differenz)</span></div><div><b id="pr-d">–</b><span>Trennbarkeit <span class="m">d</span> = Abstand / <span class="m">σ</span></span></div></div>
+          <p id="pr-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug: 2 × 50 Aktivierungen in zwei Dimensionen, das lineare Probe ist eine logistische Regression (300 Schritte Gradientenabstieg), das MLP hat 32 verborgene Einheiten und Momentum. Die Kontrollaufgabe würfelt die Labels neu und trainiert dasselbe Probe darauf, wie bei Hewitt und Liang. </p>
+        <p class="en">In 768 Dimensionen würde schon das lineare Probe viel mehr memorieren; darum braucht es dort die Kontrolle erst recht.</p>
+
+        <details>
+          <summary><span class="ttl">Was Probes in der maschinellen Übersetzung gezeigt haben</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bau zeigt die klassischen Befunde aus Belinkovs Arbeiten: Man nimmt ein trainiertes Übersetzungsnetz, friert es ein und trainiert auf jeder Schicht ein Probe für ein sprachliches Konzept. Zwei Kurven, die man sich merken sollte:</p>
+            <ul>
+              <li><b>Morphologie</b> (Großschreibung, Plural, Vergangenheit) ist in frühen Schichten am besten lesbar und wird in tieferen Schichten <b>schlechter</b>. Baus Frage dazu: Warum? Weil das Netz die Wortform in Bedeutung umbaut und die Form dabei nicht mehr braucht.</li>
+              <li><b>Syntaktische Beziehungen</b> (hängt dieses Wort von jenem ab?) werden mit der Tiefe <b>besser</b> lesbar. Das Netz baut sie erst auf.</li>
+              <li><b>Vergangene Tokens:</b> Feucht et al. (2024) fragen, ob „mitt“ noch weiß, dass davor „inter“ stand. Am letzten Token eines mehrteiligen Worts fällt die Lesbarkeit der früheren Teile ab; sie lesen das als Fußabdruck eines impliziten Wortschatzes: Das Netz hat die Teile zu einem Wort verschmolzen.</li>
+            </ul>
+            <p>Die Kurven sagen, <b>wo</b> eine Information steht, und sie deuten an, dass das Netz sie verarbeitet. Dass sie fällt, ist kein Fehler des Netzes, sondern ein Hinweis, dass die Information in etwas anderes übergegangen ist. Das Labor in Abschnitt 4 baut genau diesen Fall nach.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung dahinter: logistische Regression als Probe</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Das lineare Probe hat einen Gewichtsvektor <span class="m">w</span> und einen Schwellwert <span class="m">b</span>. Für eine Aktivierung <span class="m">h</span> schätzt es die Wahrscheinlichkeit, dass das Konzept vorliegt:</p>
+            <span class="eq">g(h) = σ(w · h + b),   σ(z) = 1 / (1 + e<sup>−z</sup>)</span>
+            <p>Trainiert wird mit dem Kreuzentropie-Verlust über alle <span class="m">n</span> Beispiele; der Gradient hat eine einfache Form:</p>
+            <span class="eq">∂L/∂w = (1/n) Σ<sub>i</sub> (g(h<sub>i</sub>) − y<sub>i</sub>) · h<sub>i</sub></span>
+            <p>Jeder Schritt zieht <span class="m">w</span> zu den Aktivierungen, die falsch eingeordnet sind. Drei Dinge, die man dabei festlegt und im Papier nennen muss:</p>
+            <ul>
+              <li><b>Regularisierung</b> (L2, Dropout, wenige Schritte): Sie beschränkt die Kapazität. Hewitt zeigt, dass sie die Selektivität hebt, ohne die Genauigkeit zu kosten.</li>
+              <li><b>Trennung von Trainings- und Testdaten:</b> Die Genauigkeit auf den Trainingspunkten ist bei 768 Dimensionen und wenigen hundert Beispielen fast immer 100 %, egal ob das Konzept da ist.</li>
+              <li><b>Die Entscheidungsrichtung:</b> <span class="m">w</span> steht senkrecht auf der Trenn-Hyperebene. Das ist die beste Richtung zum <b>Trennen</b>, nicht unbedingt die beste zum <b>Verschieben</b> (Abschnitt 3).</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Was ein Probe beweist und was nicht<span class="oneline">Kontrollaufgaben und Selektivität nach Hewitt und Liang, die Kapazitätsfalle, die Othello-Geschichte, und warum „vorhanden“ nicht „benutzt“ heißt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Probe kann aus zwei Gründen gut sein: weil das Konzept in den Aktivierungen steht, oder weil das Probe genug Kapazität hat, sich die Beispiele zu merken. Die Übersichtsarbeit nennt das die Kernschwierigkeit: Die Leistung eines Probes spiegelt oft seine eigene Lernfähigkeit, nicht die Repräsentation (Belinkov 2021).</p>
+        <div class="note def"><b class="h">Kontrollaufgabe und Selektivität (Hewitt &amp; Liang 2019)</b><p>Definiere ein sinnloses Konzept <span class="m">C′</span>, das nur durch Auswendiglernen lösbar ist: Jeder Worttyp bekommt ein zufälliges, festes Label. Trainiere dasselbe Probe auf <span class="m">C</span> und auf <span class="m">C′</span>. <b>Selektivität = Genauigkeit(C) − Genauigkeit<span class="m">(C′)</span>.</b> Beispiel aus dem Papier: lineares Wortart-Probe 97,2 % echt, 71,2 % Kontrolle, Selektivität 26,0.</p></div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Balkendiagramm: Links das lineare Probe mit 97 Prozent auf der echten Aufgabe und 71 Prozent auf der Kontrollaufgabe, Selektivität 26 Punkte. Rechts ein MLP-Probe mit 1000 verborgenen Einheiten: 97 Prozent echt, etwa 93 Prozent Kontrolle, Selektivität etwa 4 Punkte.">
+            <defs><marker id="g2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--safe)"/></marker></defs>
+            <text x="20" y="22" class="t-sm s-muted">SELEKTIVITÄT: WORTART-PROBE AUF ELMO (HEWITT &amp; LIANG 2019)</text>
+            <line x1="40" y1="260" x2="720" y2="260" class="axis"/>
+            <text x="170" y="50" text-anchor="middle" class="t-b">lineares Probe</text>
+            <rect x="90" y="85" width="60" height="175" rx="4" class="s-acc"/>
+            <text x="120" y="79" text-anchor="middle" class="t-sm t-b">97 %</text>
+            <text x="120" y="278" text-anchor="middle" class="t-sm">echt</text>
+            <rect x="190" y="132" width="60" height="128" rx="4" class="s-box"/>
+            <text x="220" y="126" text-anchor="middle" class="t-sm t-b">71 %</text>
+            <text x="220" y="278" text-anchor="middle" class="t-sm">Kontrolle</text>
+            <path d="M275 132 L275 88" stroke="var(--safe)" stroke-width="2" fill="none" marker-end="url(#g2)"/>
+            <text x="284" y="114" class="t-sm t-b" fill="var(--safe)">26 Punkte Selektivität</text>
+            <text x="540" y="50" text-anchor="middle" class="t-b">MLP-Probe, 1000 Einheiten</text>
+            <rect x="460" y="85" width="60" height="175" rx="4" class="s-acc"/>
+            <text x="490" y="79" text-anchor="middle" class="t-sm t-b">97 %</text>
+            <text x="490" y="278" text-anchor="middle" class="t-sm">echt</text>
+            <rect x="560" y="93" width="60" height="167" rx="4" class="s-box"/>
+            <text x="590" y="87" text-anchor="middle" class="t-sm t-b">93 %</text>
+            <text x="590" y="278" text-anchor="middle" class="t-sm">Kontrolle</text>
+            <path d="M645 93 L645 86" stroke="var(--fail)" stroke-width="2" fill="none"/>
+            <text x="654" y="94" class="t-sm t-b" fill="var(--fail)">etwa 4 Punkte</text>
+            <text x="380" y="296" text-anchor="middle" class="t-sm s-muted">Gleiche Genauigkeit, ganz andere Aussagekraft: Das große Probe merkt sich auch Unsinn</text>
+          </svg>
+          </div>
+          <figcaption>Zahlen aus Hewitt und Liang (2019): Das lineare Probe liest 97,2 % und schafft bei zufälligen Labels nur 71,2 %. Ein MLP mit 1000 verborgenen Einheiten erreicht dieselbe Genauigkeit, löst aber auch die Kontrolle fast perfekt (aus Hewitts Abbildung abgelesen, etwa 93 %). Hewitts Rat: Komplexität beschränken, auch wenn die Genauigkeit darunter etwas leidet.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Die Othello-Geschichte: Linear war schlecht, bis die Basis stimmte</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Li et al. (2023) trainieren ein Transformer-Modell mit 8 Schichten nur auf Zugfolgen von Othello-Partien, ohne je das Brett zu sehen. Es sagt legale Züge mit über 99 % voraus. Die Frage: Hat es innen ein Brett, ein <b>Weltmodell</b>? Das Probe fragt für jedes Feld: „Ist F5 weiß, schwarz oder leer?“</p>
+            <ul>
+              <li><b>Lineares Probe:</b> 76 % (Meisterschaftspartien) und 79 % (synthetische Partien). Schlecht.</li>
+              <li><b>MLP-Probe:</b> 91 % und 98 %. „We needed to use MLPs to make the point.“ Und mit dem MLP-Probe konnten sie das Brett sogar umschreiben und das Modell andere Züge spielen lassen.</li>
+              <li><b>Nanda (2023):</b> Das Brett ist linear kodiert, nur nicht in Schwarz/Weiß, sondern in „<b>meine</b> Steine / Steine des <b>Gegners</b>“. Weil die Farbe am Zug jedes Mal wechselt, flippt Schwarz/Weiß in jedem Zug; mein/Gegner nicht. In dieser Basis reicht ein lineares Probe.</li>
+            </ul>
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Zwei Vier-mal-vier-Bretter. Links Schwarz und Weiß beschriftet; die Beschriftung flippt mit jedem Zug, lineares Probe schlecht. Rechts dasselbe Brett als meine Steine und Gegner beschriftet, stabil über die Züge, lineares Probe reicht.">
+                <defs><marker id="g3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+                <text x="20" y="22" class="t-sm s-muted">DIESELBE INFORMATION, ZWEI BASEN (LI ET AL. 2023, NANDA 2023)</text>
+                <text x="130" y="50" text-anchor="middle" class="t-b">Basis Schwarz / Weiß</text>
+                <g transform="translate(70 60)">
+                  <rect x="0" y="0" width="120" height="120" class="s-box"/>
+                  <line x1="30" y1="0" x2="30" y2="120" class="axis"/><line x1="60" y1="0" x2="60" y2="120" class="axis"/><line x1="90" y1="0" x2="90" y2="120" class="axis"/>
+                  <line x1="0" y1="30" x2="120" y2="30" class="axis"/><line x1="0" y1="60" x2="120" y2="60" class="axis"/><line x1="0" y1="90" x2="120" y2="90" class="axis"/>
+                  <circle cx="45" cy="45" r="11" fill="var(--ink)"/><circle cx="75" cy="45" r="11" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/>
+                  <circle cx="45" cy="75" r="11" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/><circle cx="75" cy="75" r="11" fill="var(--ink)"/><circle cx="105" cy="75" r="11" fill="var(--ink)"/>
+                </g>
+                <text x="130" y="202" text-anchor="middle" class="t-sm">Zug 7: Schwarz am Zug</text>
+                <text x="130" y="220" text-anchor="middle" class="t-sm">Zug 8: Weiß am Zug, Label flippt</text>
+                <text x="130" y="240" text-anchor="middle" class="t-sm" fill="var(--fail)">lineares Probe: 76 bis 79 %</text>
+                <path d="M300 120 L440 120" class="s-line" marker-end="url(#g3)"/>
+                <text x="370" y="108" text-anchor="middle" class="t-sm">Basiswechsel</text>
+                <text x="370" y="140" text-anchor="middle" class="t-sm s-muted">„wer bin ich“ statt „welche Farbe“</text>
+                <text x="610" y="50" text-anchor="middle" class="t-b">Basis Meine / Gegner</text>
+                <g transform="translate(550 60)">
+                  <rect x="0" y="0" width="120" height="120" class="s-box"/>
+                  <line x1="30" y1="0" x2="30" y2="120" class="axis"/><line x1="60" y1="0" x2="60" y2="120" class="axis"/><line x1="90" y1="0" x2="90" y2="120" class="axis"/>
+                  <line x1="0" y1="30" x2="120" y2="30" class="axis"/><line x1="0" y1="60" x2="120" y2="60" class="axis"/><line x1="0" y1="90" x2="120" y2="90" class="axis"/>
+                  <circle cx="45" cy="45" r="11" fill="var(--accent)"/><circle cx="75" cy="45" r="11" fill="var(--robot)"/>
+                  <circle cx="45" cy="75" r="11" fill="var(--robot)"/><circle cx="75" cy="75" r="11" fill="var(--accent)"/><circle cx="105" cy="75" r="11" fill="var(--accent)"/>
+                </g>
+                <text x="610" y="202" text-anchor="middle" class="t-sm">blau = meine, lila = Gegner</text>
+                <text x="610" y="220" text-anchor="middle" class="t-sm">bleibt in jedem Zug gleich</text>
+                <text x="610" y="240" text-anchor="middle" class="t-sm" fill="var(--safe)">lineares Probe reicht</text>
+              </svg>
+              </div>
+              <figcaption>Dieselben Aktivierungen, dieselbe Information. In der Basis Schwarz/Weiß wechselt das Label mit jedem Zug, und nur ein nichtlineares Probe kann „Farbe mal Zugparität“ ausrechnen. In der Basis Meine/Gegner ist das Brett eine lineare Richtung pro Feld. Die Übersichtsarbeit zieht daraus: Ein scheiternder linearer Probe kann auch heißen, dass du die falsche Variable abfragst.</figcaption>
+            </figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Nichtlineare Probes und ihre Gefahr</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit gibt der linearen Repräsentationshypothese eine praktische Rolle: Unter ihr bedeutet das Scheitern eines linearen Probes, dass das Feature nicht explizit da ist. Gelingt ein komplexeres Probe, wo das lineare scheitert, enthält das Netz Features, aus denen sich das Ziel <b>errechnen</b> lässt, nicht das Ziel selbst.</p>
+            <ul>
+              <li><b>Das MLP rechnet mit.</b> Ein Probe mit verborgener Schicht ist selbst ein kleines Netz. Findet es das Konzept, weiß man nicht, ob das Netz oder das Probe die Arbeit gemacht hat. Othello ist das Lehrbeispiel: Das MLP rechnete „Farbe mal Parität“ selbst aus.</li>
+              <li><b>Die Kontrolle wird teuer.</b> Bei Hewitt fällt die Selektivität mit jeder verborgenen Einheit. Ein MLP-Probe braucht eine Kontrollaufgabe gleicher Kapazität und Regularisierung, sonst ist die Zahl wertlos.</li>
+              <li><b>Was man gewinnt:</b> Für Konzepte, die wirklich nichtlinear kodiert sind (Kreise für Wochentage, Engels et al. 2024), ist ein lineares Probe blind. Dann hilft erst ein nichtlineares, und dann muss man die Geometrie explizit zeigen, nicht nur die Genauigkeit.</li>
+            </ul>
+            <div class="note limit"><b class="h">Faustregel aus beiden Kursen</b><p>Erst linear, mit Kontrolle. Scheitert es: erst die Basis prüfen (Othello), dann den Datensatz (Rices Frage nach Störmerkmalen), erst dann ein nichtlineares Probe, und das nur mit einer Geometrie, die man zeigen kann.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vorhanden ist nicht benutzt: die Grenze jeder Beobachtung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Selbst ein selektives lineares Probe beweist nur, dass die Information <b>lesbar</b> ist. Die Übersichtsarbeit: Probes sind beobachtend, sie zeigen, wie etwas kodiert ist, nicht, wie es benutzt wird. Baus Seminarfrage „use vs. correlation“ hat drei Antworten, die alle über das Probe hinausgehen:</p>
+            <ul>
+              <li><b>TCAV (Kim et al. 2018)</b> fragt nicht nach der Genauigkeit des Probes, sondern: Wie ändert sich die Ausgabe, wenn man die Aktivierung in Richtung des Probes verschiebt? Das ist ein kleiner Eingriff, und damit „ein bisschen Kausalität“.</li>
+              <li><b>Amnesisches Probing (Elazar et al. 2021)</b> projiziert die Probe-Richtung aus den Aktivierungen heraus und misst, ob das Verhalten leidet. Grant et al. prüfen ihre Aktions-Probes an VLA-Policies genau so.</li>
+              <li><b>Patching (Kapitel 7)</b> ersetzt die Aktivierung durch die eines anderen Laufs. Erst das zeigt, ob die Information den Ausgang bestimmt.</li>
+            </ul>
+            <p>Das Gegenbeispiel aus der Robotik: Grant et al. (2026) lesen die Kategorie der Anweisung aus späten Schichten jeder sprachfähigen VLA mit über 99 % aus. Dieselben Modelle erreichen mit leerem Prompt fast dieselbe Erfolgsrate. Die Information ist da und wird nur benutzt, wenn die Szene das Ziel nicht verrät.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Repräsentationsgeometrie: Konzepte als Richtungen<span class="oneline">Die lineare Repräsentationshypothese, die Richtung für wahr und falsch, Mittelwertsdifferenz gegen logistische Regression, und was nicht linear ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Baus Definition aus Woche 4: Liegen die Daten als Vektor <span class="m">x</span> vor, dann ist eine skalare Eigenschaft <span class="m">a</span> <b>linear repräsentiert</b>, wenn man sie mit einem Skalarprodukt lesen kann. Eine Vektor-Eigenschaft entsprechend mit einer Matrix:</p>
+        <span class="eq">a = w · x        v = W x</span>
+        <p>Das ist genau das, was ein lineares Probe tut, und auch, was der Logit Lens tut (W = Unembedding). Baus Randbemerkung: Neuronale Netze lesen sich selbst linear, denn jede Schicht beginnt mit einer Matrixmultiplikation.</p>
+        <p>Die Übersichtsarbeit nennt dasselbe Argument: Lineare Schichten verarbeiten lineare Features am leichtesten; nichtlineare Kodierungen bräuchten mehrere Schichten zum Entschlüsseln.</p>
+        <div class="cols">
+          <div class="tile"><h4>Geometrie der Wahrheit</h4><p>Marks und Tegmark (2023) sammeln wahre und falsche Aussagen („Paris liegt in Frankreich“), lesen die Aktivierung am Satzende und finden eine Richtung, entlang der wahre und falsche Sätze auseinanderliegen, über Datensätze hinweg. Bau zeigt ihre Streubilder in Woche 4.</p></div>
+          <div class="tile"><h4>Vektorarithmetik</h4><p>Mikolov (2013): „king − man + woman“ soll „queen“ ergeben. Bau: Bei echten Einbettungen „funktioniert es nicht wirklich“. Besser belegt sind Konzept-Induktionsköpfe (Feucht), die „boat“ sprachunabhängig in „船“ und „barca“ überführen.</p></div>
+          <div class="tile"><h4>Struktur zwischen Richtungen</h4><p>Park et al. (2024): Kategorien (Säugetier, Vogel) bilden Simplexe, hierarchisch verwandte Konzepte stehen orthogonal. Die Richtungen liegen nicht zufällig im Raum, sie spiegeln Bedeutungsverwandtschaft.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Mittelwertsdifferenz oder logistische Regression? Die Geschichte von Professor X</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Stanford-Vorlesung erzählt es als Lehrgeschichte. Wer die Prüfung besteht, gibt mehr Aufgaben ab und hat bessere Noten; beides hängt zusammen. Die logistische Regression auf (Abgaben, Note) findet eine Trenngerade, deren Normale fast nur auf die Note zeigt. Soll Professor <span class="m">X</span> also Noten anheben und weniger Abgaben verlangen?</p>
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 290" width="760" height="290" role="img" aria-label="Links ein Streudiagramm mit zwei länglichen Wolken für falsch und wahr, dazu zwei Pfeile: die Mittelwertsdifferenz von Wolke zu Wolke und die Normale der logistischen Regression, die quer dazu steht. Rechts drei Kästen: Mittelwertsdifferenz, logistische Regression, LDA mit ihren Formeln und Eignungen.">
+                <defs><marker id="g4r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--robot)"/></marker><marker id="g4a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+                <text x="20" y="22" class="t-sm s-muted">ZWEI RICHTUNGEN FÜR DASSELBE KONZEPT</text>
+                <line x1="40" y1="250" x2="320" y2="250" class="axis"/><line x1="40" y1="250" x2="40" y2="56" class="axis"/>
+                <text x="320" y="268" text-anchor="end" class="t-sm s-muted">Aktivierung 1</text><text x="46" y="66" class="t-sm s-muted">Aktivierung 2</text>
+                <circle cx="99" cy="215" r="4" class="s-box"/> <circle cx="167" cy="191" r="4" class="s-box"/> <circle cx="159" cy="183" r="4" class="s-box"/> <circle cx="134" cy="194" r="4" class="s-box"/> <circle cx="86" cy="216" r="4" class="s-box"/> <circle cx="153" cy="188" r="4" class="s-box"/> <circle cx="113" cy="198" r="4" class="s-box"/> <circle cx="121" cy="198" r="4" class="s-box"/> <circle cx="128" cy="202" r="4" class="s-box"/> <circle cx="60" cy="232" r="4" class="s-box"/> <circle cx="81" cy="215" r="4" class="s-box"/> <circle cx="93" cy="225" r="4" class="s-box"/>
+                <circle cx="256" cy="113" r="4" fill="var(--accent)"/> <circle cx="210" cy="122" r="4" fill="var(--accent)"/> <circle cx="225" cy="127" r="4" fill="var(--accent)"/> <circle cx="235" cy="125" r="4" fill="var(--accent)"/> <circle cx="231" cy="136" r="4" fill="var(--accent)"/> <circle cx="260" cy="123" r="4" fill="var(--accent)"/> <circle cx="241" cy="115" r="4" fill="var(--accent)"/> <circle cx="214" cy="137" r="4" fill="var(--accent)"/> <circle cx="265" cy="106" r="4" fill="var(--accent)"/> <circle cx="246" cy="112" r="4" fill="var(--accent)"/> <circle cx="222" cy="124" r="4" fill="var(--accent)"/> <circle cx="179" cy="141" r="4" fill="var(--accent)"/>
+                <path d="M125 200 L235 125" stroke="var(--robot)" stroke-width="2.5" fill="none" marker-end="url(#g4r)"/>
+                                <line x1="90" y1="100" x2="290" y2="230" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4"/>
+                <path d="M250 204 L283 154" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#g4a)"/>
+                <text x="40" y="42" class="t-sm t-b" fill="var(--robot)">lila: Mittelwertsdifferenz</text><text x="190" y="42" class="t-sm t-b" fill="var(--accent)">blau: Normale der LR</text>
+                <text x="70" y="248" text-anchor="start" class="t-sm s-muted">falsch</text><text x="270" y="98" text-anchor="start" class="t-sm" fill="var(--accent)">wahr</text>
+                <rect x="360" y="40" width="380" height="64" rx="8" class="s-rob"/>
+                <text x="372" y="60" class="t-sm t-b">Mittelwertsdifferenz (mass-mean)</text>
+                <text x="372" y="78" class="t-sm">w = μ(wahr) − μ(falsch); zeigt von Wolke zu Wolke</text>
+                <text x="372" y="96" class="t-sm s-muted">zum Verschieben gut (Transport), zum Trennen mittelmäßig</text>
+                <rect x="360" y="116" width="380" height="64" rx="8" class="s-acc"/>
+                <text x="372" y="136" class="t-sm t-b">Logistische Regression</text>
+                <text x="372" y="154" class="t-sm">w senkrecht zur Trenngeraden; folgt der Form der Wolken</text>
+                <text x="372" y="172" class="t-sm s-muted">zum Trennen gut, zum Verschieben irreführend</text>
+                <rect x="360" y="192" width="380" height="64" rx="8" class="s-box"/>
+                <text x="372" y="212" class="t-sm t-b">LDA: Mittelwertsdifferenz mit Kovarianz-Korrektur</text>
+                <text x="372" y="230" class="t-sm">w = Σ<tspan baseline-shift="super" font-size="9">−1</tspan> (μ(wahr) − μ(falsch))</text>
+                <text x="372" y="248" class="t-sm s-muted">Marks und Tegmark: trennt gut und bleibt ein Transport</text>
+              </svg>
+              </div>
+              <figcaption>Die Wolken sind länglich, weil zwei Merkmale korrelieren. Die Mittelwertsdifferenz zeigt, wohin man eine Aktivierung schieben muss, damit sie zur anderen Klasse gehört. Die Normale der logistischen Regression trennt besser, zeigt aber quer dazu; wer entlang ihr schiebt, verlässt beide Wolken. Nach CS 221M Vorlesung 4 und Bau Woche 4.</figcaption>
+            </figure>
+            <p>Die zwei Lehren der Folie: Erstens, <b>Korrelation ist nicht Ursache</b>; Probes informieren nicht über kausale Eingriffe. Zweitens, die Mittelwertsdifferenz ist ein Beispiel für <b>Aktivierungstransport</b>: Sie bewegt einen Punkt dorthin, wo die andere Klasse wirklich liegt. Kapitel 6 baut daraus Steuervektoren.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: drei Richtungen aus denselben Daten</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Seien <span class="m">μ₁</span> und <span class="m">μ₀</span> die Mittelwerte der Aktivierungen mit und ohne Konzept und <span class="m">Σ</span> die gemeinsame Kovarianz innerhalb der Klassen.</p>
+                <span class="eq">w<sub>MM</sub> = μ₁ − μ₀</span>
+                <span class="eq">w<sub>LDA</sub> = Σ<sup>−1</sup> (μ₁ − μ₀)</span>
+                <span class="eq">w<sub>LR</sub> = arg min<sub>w,b</sub> Σ<sub>i</sub> [ −y<sub>i</sub> log σ(w·h<sub>i</sub>+b) − (1−y<sub>i</sub>) log(1 − σ(w·h<sub>i</sub>+b)) ]</span>
+                <p>Zahlenbeispiel in zwei Dimensionen mit korrelierten Merkmalen:</p>
+                <ul>
+                  <li>Mittelwerte <span class="m">μ₀ = (0, 0)</span>, <span class="m">μ₁ = (2, 1)</span>, also <span class="m">w<sub>MM</sub> = (2, 1)</span>.</li>
+                  <li>Kovarianz <span class="m">Σ</span> mit Varianzen 1 und Korrelation 0,8: <span class="m">Σ<sup>−1</sup></span> hat die Einträge 2,78 auf der Diagonale und −2,22 daneben.</li>
+                  <li><span class="m m-wrap">w<sub>LDA</sub> = (2 · 2,78 − 1 · 2,22, −2 · 2,22 + 1 · 2,78) = (3,33, −1,67)</span>. Sie zeigt nach rechts unten, obwohl die Klassen nach rechts oben auseinanderliegen.</li>
+                  <li>Mit gleichen Kovarianzen und vielen Daten konvergiert <span class="m">w<sub>LR</sub></span> gegen dieselbe Richtung wie <span class="m">w<sub>LDA</sub></span>: besser zum Trennen, falsch als Weg von Wolke zu Wolke.</li>
+                </ul>
+                <p>Bau fasst die Folge zusammen: Wer der LR-Richtung vertraut, würde Studierenden mit schlechten Noten raten, weniger Zeit für Hausaufgaben zu verwenden. Marks und Tegmark benutzen zum Lesen LDA-artige Korrekturen und zum Eingreifen die Mittelwertsdifferenz.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was nicht linear ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Rumelhart 1986.</b> Baus Lieblingsbeispiel: In der berühmten Arbeit zur Fehlerrückführung bedeutet eine verborgene Einheit bei 3,6 „Pixel 1 allein“, bei −7,1 „Pixel 2 allein“, bei −3,5 „beide“, bei 14,2 „Pixel 6 allein“. Doppelter Wert, andere Bedeutung: Das ist keine Richtung, das ist ein Code.</li>
+              <li><b>Kreise.</b> Engels et al. (2024) finden in Sprachmodellen Wochentage und Monate als Kreis in einer Ebene; Eingriffe bestätigen, dass das Modell damit rechnet (modulare Arithmetik). Ein lineares Probe sieht davon nur eine Projektion.</li>
+              <li><b>Polytope.</b> Black et al. (2022) schlagen vor, Features als Zellen zu sehen, die die stückweise linearen Aktivierungen bilden, statt als Richtungen. Die Übersichtsarbeit hält die Frage offen: Ist Linearität eine Eigenschaft der Netze oder ein Artefakt unserer Werkzeuge?</li>
+            </ul>
+            <p>Die Übersichtsarbeit zieht trotzdem Bilanz: Wortvektoren, lineares Probing, Sparse Dictionaries, lineare Dekodierung von Wahrheit, Stimmung, Verweigerung, Aufgaben und Relationen, und funktionierende Steuervektoren; die lineare Hypothese bleibt die beste Vereinfachung, die wir haben.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Wo probieren: Schicht und Position<span class="oneline">Ein Probe pro Schicht zeichnet den Weg einer Information. Cohens d als schnelle Abtastung, die Wahl des Tokens und Baus Pun-Workflow.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Probe liest an <b>einer</b> Schicht und <b>einer</b> Position. Beides muss man wählen, und beides ist ein Befund. Bau nennt zwei Wege: kausale Effekte pro Schicht (Marks; Kapitel 7) oder eine schnelle Abtastung, wie gut sich die Klassen pro Schicht trennen:</p>
+        <span class="eq">d = (μ₁ − μ₂) / σ<sub>innen</sub></span>
+        <p>Cohens <span class="m">d</span> ist die Mittelwertsdifferenz in Einheiten der Streuung innerhalb der Klassen. Im Pun-Projekt steigt die Trennung „witzig gegen ernst“ bis etwa Schicht 30 von 80 und fällt dann wieder. Das Labor baut so eine Kurve mit einem Spielzeugnetz nach, in dem die Information erst entsteht und dann überschrieben wird.</p>
+        <div class="lab" id="schicht">
+          <div class="controls">
+            <label for="sc-layer">Schicht, die du anschaust: <output id="sc-layer-out">3</output><input id="sc-layer" type="range" min="1" max="6" step="1" value="3"></label>
+            <label for="sc-noise">Rauschen <span class="m">σ</span> = <output id="sc-noise-out">0,70</output><input id="sc-noise" type="range" min="0.2" max="2" step="0.05" value="0.7"></label>
+            <label for="sc-n">Trainingspunkte: <output id="sc-n-out">48</output> von 80<input id="sc-n" type="range" min="12" max="80" step="4" value="48"></label>
+            <label class="toggle" for="sc-ueber"><input type="checkbox" id="sc-ueber" checked> Netz überschreibt das Konzept ab Schicht 5</label>
+          </div>
+          <div class="fig"><svg id="sc-svg" viewBox="0 0 740 275" width="740" height="275" role="img" aria-label="Links die Genauigkeit eines linearen Probes über die sechs Schichten eines Spielzeugnetzes mit Schwelle 90 Prozent, rechts die Aktivierungen der gewählten Schicht entlang der Probe-Richtung mit dem Abstand der Klassenmittel"></svg></div>
+          <div class="readout"><div><b id="sc-acc">–</b><span>Genauigkeit in dieser Schicht</span></div><div><b id="sc-from">–</b><span>Information vorhanden</span></div><div><b id="sc-to">–</b><span>lesbar bis</span></div><div><b id="sc-d">–</b><span>Cohens <span class="m">d</span> entlang <span class="m">w</span></span></div></div>
+          <p id="sc-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug: sechs Schichten mit je 8 Dimensionen, 80 Beispiele. Das Konzept wird in Schicht 3 in eine Richtung geschrieben, die sich pro Schicht leicht dreht, und ab Schicht 5 wahlweise überschrieben. Pro Schicht wird eine logistische Regression trainiert und auf den übrigen Punkten getestet.</p>
+        <p class="en">Die Readouts machen, was ein Papier machen sollte: eine Schwelle nennen und sagen, ab wann und bis wann sie erreicht ist.</p>
+
+        <details>
+          <summary><span class="ttl">Welches Token? Und wie man überhaupt zu einem Datensatz kommt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Position.</b> Marks wählt Schicht und Token über kausale Effekte, Tigges über die Aufmerksamkeit. Beide sehen starke Effekte an <b>Interpunktion</b>: Am Punkt oder Komma sammelt das Modell den Satz. Grant et al. lesen die Anweisung an den Instruktions-Tokens, den Zustand an den Aktions-Tokens.</li>
+              <li><b>Kontrastive Paare.</b> Baus Pun-Workflow: Jeder Witz bekommt eine „ernste“ Zwillingsfassung, die sich nur im entscheidenden Wort unterscheidet. Dann sind Probes und Mittelwertsdifferenzen sauber, weil alles andere gleich bleibt.</li>
+              <li><b>Erst das Verhalten prüfen.</b> Schritt 2 des Workflows: Über together.ai schnell messen, welche offenen Modelle den Witz überhaupt verstehen (größere Modelle kennen mehr Witze). Ein Probe auf einem Modell, das das Konzept nicht beherrscht, misst nichts.</li>
+              <li><b>Aktivierungen sammeln.</b> Mit NDIF über alle Schichten und Positionen, dann Streuung visualisieren: „Gibt es ein Token und eine Schicht, wo die Lücke zwischen witzig und ernst klar ist?“ Erst danach ein Probe.</li>
+            </ul>
+            <p class="en">Baus Projektaufgabe der Woche 4 lautet genau so: einen kontrastiven Datensatz sammeln, ein Modell finden, das den Kontrast versteht, Repräsentationen visualisieren und schauen, ob sich die Vektoren trennen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Probes über Schichten in der Literatur</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Gurnee et al. (2023)</b>, sparse probing: Frühe Schichten stellen viele Features als dünne Kombinationen von Neuronen in Superposition dar; mittlere Schichten haben eher eigene, monosemantische Neuronen für kontextuelle Features (Kapitel 5).</li>
+              <li><b>McGrath et al. (2022)</b> probieren AlphaZero über das Training hinweg und sehen, wann Schachkonzepte (Materialvorteil, Königssicherheit) entstehen: Probes über die Zeit statt über die Schichten.</li>
+              <li><b>Grant et al. (2026)</b> am OpenVLA-OFT mit Llama-2-Rückgrat: Ein Regressions-Probe für die Episodenlänge steigt von <span class="m">R² = 0,845</span> in Schicht 0 auf 0,941 in Schicht 24 und fällt bis Schicht 31 auf 0,915; die Aufgabe ist ab Schicht 8 zu 97,7 bis 100 % lesbar.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Probes im Betrieb: vom Messgerät zum Monitor<span class="oneline">Vorgriff auf Kapitel 11: ein Probe als Lügendetektor und Laufzeitwächter, strukturierte Probes ohne Labels, und was dabei schiefgehen kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein trainiertes Probe kostet im Betrieb ein Skalarprodukt pro Schritt. Das macht es zum billigsten Wächter, den man einem Modell beilegen kann: Liegt <span class="m">w · h</span> über der Schwelle, schlägt es an. Kapitel 1 hat das Schläfer-Modell damit entlarvt. Hier steht, was das Probe dafür zusätzlich braucht.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Pipeline von links nach rechts: Eingabe, drei Schichten des Modells, Ausgabe. Aus der mittleren Schicht zweigt ein Probe ab, berechnet w mal h, vergleicht mit einer Schwelle und gibt entweder weiter oder Alarm. Darunter zwei Hinweiskästen: Fehlalarme und verpasste Fälle messen, und die Schwelle pro Einsatz prüfen.">
+            <defs><marker id="g5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="g5s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--safe)"/></marker></defs>
+            <text x="20" y="22" class="t-sm s-muted">PROBE ALS LAUFZEITMONITOR</text>
+            <rect x="20" y="44" width="80" height="48" rx="8" class="s-box"/><text x="60" y="73" text-anchor="middle" class="t-sm t-b">Eingabe</text>
+            <rect x="130" y="40" width="70" height="56" rx="8" class="s-acc"/><text x="165" y="72" text-anchor="middle" class="t-sm t-b">Schicht 1</text>
+            <rect x="230" y="40" width="70" height="56" rx="8" class="s-acc"/><text x="265" y="64" text-anchor="middle" class="t-sm t-b">Schicht k</text><text x="265" y="84" text-anchor="middle" class="t-sm s-muted">h</text>
+            <rect x="330" y="40" width="70" height="56" rx="8" class="s-acc"/><text x="365" y="72" text-anchor="middle" class="t-sm t-b">Schicht L</text>
+            <rect x="430" y="44" width="90" height="48" rx="8" class="s-box"/><text x="475" y="66" text-anchor="middle" class="t-sm t-b">Ausgabe</text><text x="475" y="84" text-anchor="middle" class="t-sm s-muted">Token / Aktion</text>
+            <path d="M100 68 L128 68" class="s-line" marker-end="url(#g5)"/><path d="M200 68 L228 68" class="s-line" marker-end="url(#g5)"/><path d="M300 68 L328 68" class="s-line" marker-end="url(#g5)"/><path d="M400 68 L428 68" class="s-line" marker-end="url(#g5)"/>
+            <path d="M265 96 L265 128" stroke="var(--safe)" stroke-width="1.5" fill="none" stroke-dasharray="4 3" marker-end="url(#g5s)"/>
+            <rect x="180" y="130" width="170" height="48" rx="8" class="s-safe"/><text x="265" y="150" text-anchor="middle" class="t-sm t-b">Probe: s = w · h + b</text><text x="265" y="168" text-anchor="middle" class="t-sm s-muted">ein Skalarprodukt pro Schritt</text>
+            <path d="M350 154 L398 154" class="s-line" marker-end="url(#g5)"/>
+            <rect x="400" y="130" width="120" height="48" rx="8" class="s-box"/><text x="460" y="150" text-anchor="middle" class="t-sm t-b">s &gt; Schwelle?</text><text x="460" y="168" text-anchor="middle" class="t-sm s-muted">pro Einsatz geeicht</text>
+            <path d="M520 146 L568 110" class="s-line" marker-end="url(#g5)"/><path d="M520 162 L568 198" class="s-line" marker-end="url(#g5)"/>
+            <rect x="570" y="86" width="170" height="44" rx="8" class="s-box"/><text x="655" y="104" text-anchor="middle" class="t-sm t-b">nein: weiter</text><text x="655" y="122" text-anchor="middle" class="t-sm s-muted">verpasste Fälle zählen</text>
+            <rect x="570" y="176" width="170" height="44" rx="8" class="s-fail"/><text x="655" y="194" text-anchor="middle" class="t-sm t-b">ja: Alarm, Stopp, Mensch</text><text x="655" y="212" text-anchor="middle" class="t-sm s-muted">Fehlalarme zählen</text>
+            <text x="20" y="212" class="t-sm s-muted">Güte des Monitors: ROC-Kurve und AUC auf zurückgehaltenen Daten,</text><text x="20" y="230" class="t-sm s-muted">dann unter Verteilungsverschiebung neu messen (RoboIRS: AUC 0,88 im Mittel)</text>
+          </svg>
+          </div>
+          <figcaption>Das Probe aus Abschnitt 1, im Betrieb eingebaut. Zwei Zahlen entscheiden über seinen Wert: die Rate der Fehlalarme und die Rate der verpassten Fälle, zusammengefasst in der ROC-Kurve. Beides muss auf Daten gemessen werden, die dem Einsatz gleichen, nicht dem Training; Kapitel 11 vertieft das.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Strukturierte Probes ohne Labels und ihre Kritik</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für einen Lügendetektor hätte man gern ein Probe, das „wahr“ findet, ohne dass ein Mensch Labels liefert. Burns et al. (2023) schlagen <b>Contrast-Consistent Search</b> vor: Suche eine lineare Projektion, bei der eine Aussage und ihre Verneinung logisch konsistente, gegensätzliche Werte bekommen. Die Übersichtsarbeit berichtet auch die Kritik:</p>
+            <ul>
+              <li><b>Beliebige Features erfüllen die Bedingung</b> (Farquhar et al. 2023): Nicht nur Wissen, auch Störmerkmale der Daten sind kontrastkonsistent. Die Suche findet oft das auffälligste Merkmal, nicht das gemeinte.</li>
+              <li><b>Prompt-Empfindlichkeit:</b> Die gefundene Richtung hängt stark von der Formulierung ab, und es gibt keinen Grundsatz, welche Formulierung das „echte Wissen“ hervorholt. Das Modell könnte auch simulieren, was eine Figur im Text glaubt.</li>
+              <li><b>Brücke zur Mechanik:</b> Eine gefundene Wahrheitsrichtung ist ein guter Startpunkt für Patching und Schaltkreissuche, die klären, ob sie das Verhalten trägt.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Checkliste: Was ein Probe-Befund im Papier braucht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Konzept und Datensatz:</b> Wie wurden Labels erzeugt, welche Störmerkmale korrelieren damit (Satzlänge, Thema, Zeichensetzung)?</li>
+              <li><b>Probe-Klasse und Regularisierung:</b> linear oder MLP, welche Kapazität, wie viele Schritte, welche L2.</li>
+              <li><b>Kontrollaufgabe gleicher Kapazität</b> und die Selektivität, nicht nur die Genauigkeit.</li>
+              <li><b>Schicht und Position</b> als Kurve, nicht als eine Zahl; die Schwelle, ab der „vorhanden“ gesagt wird.</li>
+              <li><b>Ein kausaler Zusatztest</b>, wenn das Papier „benutzt“ sagen will: Projektion heraus, TCAV-artiger Schub oder Patching.</li>
+              <li><b>Im Betrieb:</b> ROC und AUC auf zurückgehaltenen Daten und unter der Verschiebung, die im Einsatz erwartet wird.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was ein Probe-Befund stillschweigend voraussetzt. Eigene Einordnung auf Basis der Übersichtsarbeit, Hewitts Papier und der beiden Vorlesungen.</p>
+    <div class="note limit"><b class="h">Das Probe lernt, nicht das Netz</b><p>Jedes Probe hat eine eigene Lernfähigkeit. Ohne Kontrollaufgabe gleicher Kapazität ist eine Genauigkeit keine Aussage über das Modell. Schon ein lineares Probe memoriert in 768 Dimensionen hunderte Beispiele.</p></div>
+    <div class="note limit"><b class="h">Korrelation, nicht Ursache</b><p>Ein Probe belegt Lesbarkeit. Ob das Netz die Information benutzt, zeigt nur ein Eingriff; und die Probe-Richtung ist nicht automatisch die Richtung, in die man eingreifen sollte (logistische Regression gegen Mittelwertsdifferenz).</p></div>
+    <div class="note limit"><b class="h">Der Datensatz färbt ab</b><p>Korreliert das Label mit Satzlänge, Thema oder Zeichensetzung, liest das Probe das Störmerkmal. Kontrastive Paare, die sich nur im entscheidenden Wort unterscheiden, sind der einzige Schutz; sie sind teuer (Baus 205 von 1.000 Witzen).</p></div>
+    <div class="note limit"><b class="h">Linear ist eine Annahme</b><p>Kreise (Wochentage), Codes wie bei Rumelhart und Polytope sind belegte Gegenbeispiele. Ein scheiterndes lineares Probe kann Abwesenheit, falsche Basis (Othello) oder nichtlineare Kodierung bedeuten, und das Probe allein unterscheidet die drei Fälle nicht.</p></div>
+    <div class="note limit"><b class="h">Eine Schicht, eine Position</b><p>Information wandert. Ein Probe an Schicht 12, Position „letztes Token“ sagt nichts über Schicht 8 oder das Komma davor. Ohne Kurve über Schichten und Positionen ist ein Nullbefund wertlos.</p></div>
+    <div class="note limit"><b class="h">Ohne Labels wird es wackelig</b><p>Unüberwachte Wahrheits-Probes (CCS) finden auch beliebige kontrastkonsistente Merkmale und hängen an der Formulierung des Prompts. Für einen Lügendetektor im Betrieb reicht das noch nicht.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Probes sind die Methode, die sich am leichtesten auf VLA-Policies überträgt: Sie brauchen Aktivierungen und Labels, kein Vokabular. Die Labels kommen aus dem Rollout statt aus dem Text. Beispiel durchgehend: ein Humanoid mit VLA-Policy, der Kisten vom Band auf einen Wagen setzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Labels</b></td><td>aus dem Text: wahr/falsch, Wortart, Thema</td><td>aus Simulator, Sensorik oder Rollout: Objektposition, Greifphase (offen, geschlossen, Last), Geschwindigkeit, Erfolg des Rollouts</td></tr>
+        <tr><td><b>Position</b></td><td>ein Token, oft das letzte oder die Interpunktion</td><td>Instruktions-Tokens für das Ziel, Aktions-Tokens für Zustand und Bewegung; bei Diffusions-Experten zusätzlich der Entrauschungsschritt (RoboIRS: 30 Zeitschritte × 18 Schichten × 10 Schritte × 10 Tokens)</td></tr>
+        <tr><td><b>Probe-Art</b></td><td>meist Klassifikation</td><td>oft Regression: Ridge-Probes pro Aktionsdimension (Grant et al.), Klassifikator für Erfolg gegen Scheitern (RoboIRS)</td></tr>
+        <tr><td><b>Kontrolle</b></td><td>zufällige Labels pro Worttyp</td><td>zufällige Labels pro Episode oder Objekt; dazu ein Probe auf Rauschen, weil Zeitschritte innerhalb eines Rollouts stark korrelieren</td></tr>
+        <tr><td><b>Kausaler Zusatztest</b></td><td>Richtung herausprojizieren, Patching, Logit vergleichen</td><td>Richtung herausprojizieren und Rollout wiederholen (Grant et al.); Richtung addieren und Erfolgsrate messen (RoboIRS)</td></tr>
+        <tr><td><b>Kosten des Belegs</b></td><td>ein Vorwärtsdurchlauf</td><td>ein Rollout pro Test; RoboIRS sammelt bis zu 10 erfolgreiche und 10 gescheiterte Rollouts pro Aufgabe, bevor ein Klassifikator trainiert wird</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die vier VLA-Papiere mit Probes tun</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">RoboIRS: der Klassifikator wird zum Steuervektor</b><p>Lei et al. (2026) sammeln Residualströme des Aktionsexperten von <span class="m">π0.5</span> aus erfolgreichen und gescheiterten Rollouts, labeln gescheiterte Rollouts ab dem Schritt, in dem der Endeffektor den Raum der erfolgreichen Bahnen verlässt, und trainieren pro Schicht und Aktions-Token einen linearen Klassifikator. Mittlere Validierungs-AUC: 0,88.</p><p>Das Gewicht <span class="m">w</span> ist dann die Steuerrichtung; Schicht und Token wählen sie über die AUC, weil ein Sweep über Eingriffsorte am Roboter zu teuer wäre.</p></div>
+        <div class="note robot"><b class="h">Lesbar ist nicht steuerbar, auch hier</b><p>Dasselbe Papier sagt es selbst: Eine linear trennende Richtung muss keine kausale Eingriffsrichtung sein. Das Vorzeichen des Eingriffs wählen sie empirisch; für drei Aufgaben ohne Verbesserung liegen die AUC-Werte mit 0,701, 0,827 und 0,820 unter dem Mittel von 0,90.</p><p>Eine Richtung, die für „Schüssel auf Teller“ funktioniert, hebt eine verwandte Störung von 62 % auf 86 %, senkt aber eine andere Aufgabe auf 46 %: Die Richtungen kodieren Fehlerarten, nicht „Erfolg“.</p></div>
+        <div class="note robot"><b class="h">Grant et al.: Probes mit Kausaltest und Basiswahl</b><p>Ridge-Probes pro Aktionsdimension, Kausalität geprüft durch Herausprojizieren der Probe-Richtung. Zustands-Probes lesen aus dem Aktionsexperten 4,5-mal besser als aus dem Sprachteil (Orakel-Verhältnis 0,58 gegen 0,13); der Sprachteil liest das Ziel besser.</p><p>Die Anweisung ist zu über 99 % lesbar und wird nur benutzt, wenn die Szene das Ziel nicht verrät. Ihre Motorprogramme sind an absolute Arbeitsraum-Koordinaten gebunden: Für ein Positions-Probe ist die Basiswahl (absolut oder relativ zum Greifer) die Othello-Frage der Robotik.</p></div>
+        <div class="note robot"><b class="h">Häon et al. und Jin et al.: Richtungen ohne Labels</b><p>Häon et al. (2025) finden Richtungen wie „langsam“ über den Sprachteil der Policy statt über ein Probe, und steuern damit den Endeffektor. Jin et al. (2026) gewinnen die Labels aus Ereignissen der Endeffektor-Bahn. Beides sind Antworten auf dieselbe Frage: Woher kommen die Labels, wenn es keinen Text gibt?</p></div>
+        <div class="note robot"><b class="h">Eigene Einordnung: Probes für den Humanoiden</b><p>Objektposition, Greifphase und Geschwindigkeit sind die drei Probes, die man für die Kisten-Policy zuerst trainieren würde, weil der Simulator die Labels liefert.</p><p>Dabei ist zu beachten: Zeitschritte eines Rollouts sind keine unabhängigen Beispiele (Kontrolle pro Episode, nicht pro Schritt), ein Ganzkörper-Roboter hat mehr Phasen als ein Arm (Schritt, Kontakt, Lastwechsel), und ein Probe als Monitor muss unter der Verschiebung geprüft werden, die im Einsatz kommt: Licht, Kamera, verschobene Wagen.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Ein Vorlauf-Probe für Fehler</b><p>RoboIRS labelt ab dem Schritt, in dem die Bahn den Raum erfolgreicher Bahnen verlässt. Frage: Wie viele Schritte <b>vor</b> diesem Moment ist das Scheitern linear lesbar, und bleibt die Vorlaufzeit unter Verteilungsverschiebung erhalten? Das wäre ein Laufzeitmonitor mit messbarer Vorwarnzeit, geprüft per ROC-Kurve je Verschiebungsart.</p></div>
+    <div class="note idea"><b class="h">Selektivität für Rollout-Daten</b><p>Hewitts Kontrollaufgabe ist für Wörter gebaut. Für Rollouts, in denen aufeinanderfolgende Schritte fast identisch sind, braucht es eine Kontrolle, die Memorieren über die Zeit entlarvt (zufällige Labels pro Episode, pro Objekt, pro Phase). Ein Standard dafür fehlt in allen vier VLA-Papieren.</p></div>
+    <div class="note idea"><b class="h">Die Koordinaten-Basis finden</b><p>Grant et al. zeigen koordinatengebundene Motorprogramme. Ein Probe-Experiment nach Nanda: Ist die Objektposition linear lesbar in absoluten Koordinaten, relativ zum Greifer oder relativ zur Kamera? Die Basis, in der ein lineares Probe am besten liest, verrät, womit die Policy rechnet, und damit, wogegen sie zerbrechlich ist.</p></div>
+    <div class="note idea"><b class="h">Mittelwertsdifferenz gegen Klassifikator am Roboter</b><p>RoboIRS vergleicht beide Steuerrichtungen nur über die Erfolgsrate. Offen ist, welche Richtung als <b>Monitor</b> besser ist (AUC unter Verschiebung) und welche als <b>Eingriff</b> sicherer (Abstand, Kraft). Die Antwort aus der Vorlesung (Trennen gegen Transport) ließe sich an einer Policy nachmessen.</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Ein Probe mit Kontrollaufgabe auf GPT-2 Small (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small mit TransformerLens. Baue 400 Sätze, in denen das letzte Wort groß- oder kleingeschrieben ist, und lies den Residualstrom am letzten Token in jeder der 12 Schichten. Trainiere pro Schicht eine logistische Regression (scikit-learn, L2) auf 300 Sätzen und teste auf 100.</p>
+        <p>Dann die Kontrolle: Jedem Worttyp ein zufälliges festes Label, gleiches Probe, gleiche Schichten. Zeichne Genauigkeit und Selektivität über die Schicht.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Hooks: <code>model.run_with_cache</code>, dann <code>cache["resid_post", layer][:, -1, :]</code>. Erwartung: Großschreibung ist früh fast perfekt lesbar und bleibt es; die Kontrolle liegt in frühen Schichten höher, weil dort die Token-Identität noch roh im Residualstrom steht. Prüfe, ob Satzlänge mit dem Label korreliert; wenn ja, hast du ein Störmerkmal gebaut.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Die Richtung für wahr und falsch, zwei Rezepte (90 Minuten)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Nimm Pythia-410M oder Gemma-2-2B mit nnsight und 200 Aussagen „Stadt <span class="m">X</span> liegt in Land <span class="m">Y</span>“, je zur Hälfte wahr und falsch, im selben Satzbau. Lies die Aktivierung am letzten Token in Schicht 8, 12 und 16. Berechne drei Richtungen: Mittelwertsdifferenz, logistische Regression und LDA.</p>
+        <p>Miss für jede (a) die Testgenauigkeit und (b) die Wirkung, wenn du sie mit Faktor 4 auf eine wahre Aussage addierst und die Wahrscheinlichkeit für „ true“ gegen „ false“ als nächstes Token liest.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Erwartung nach Marks und Tegmark: Die logistische Regression trennt am besten, verschiebt aber am wenigsten; die Mittelwertsdifferenz verschiebt am stärksten. Normiere die Richtungen auf gleiche Länge, sonst vergleichst du Beträge.</p><p>Wenn keine Richtung die Ausgabe ändert, prüfe das Modell zuerst behavioral: Weiß es überhaupt, wo die Städte liegen?</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Probe-Plan für die Kisten-Policy (30 Minuten, schriftlich)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Dein Humanoid setzt Kisten vom Band auf einen Wagen. Entwirf für das Konzept „Greifer trägt Last“ ein Probe nach der Checkliste in Abschnitt 5: Woher kommen die Labels, an welchen Tokens und Schichten liest du, wie sieht die Kontrollaufgabe für Rollout-Daten aus?</p>
+        <p>Welcher kausale Zusatztest zeigt, dass die Policy die Information benutzt, und wie prüfst du das Probe als Monitor vor dem Einsatz?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Labels aus dem Kraftsensor oder Simulator; Aktions-Tokens des Experten, alle Schichten als Kurve; Kontrolle mit zufälligen Labels pro Episode (nicht pro Schritt, sonst memoriert das Probe die Zeit); Kausaltest: Richtung herausprojizieren und sehen, ob der Roboter die Kiste zu früh loslässt (nur in Simulation).</p><p>Monitor: ROC auf neuen Episoden mit verschobenem Wagen und anderem Licht, Fehlalarmrate bei 95 % Trefferquote notieren.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Probe, die Sonde</td><td>probe, probing classifier</td><td>Klassifikator, der ein Konzept aus Aktivierungen liest</td></tr>
+        <tr><td>das lineare Probe</td><td>linear probe</td><td>Probe mit einer Richtung und einem Schwellwert: <span class="m">σ(w · h + b)</span></td></tr>
+        <tr><td>die Kontrollaufgabe</td><td>control task</td><td>sinnlose Aufgabe mit zufälligen festen Labels, die nur durch Memorieren lösbar ist</td></tr>
+        <tr><td>die Selektivität</td><td>selectivity</td><td>Genauigkeit auf der echten Aufgabe minus Genauigkeit auf der Kontrollaufgabe</td></tr>
+        <tr><td>die Kapazität des Probes</td><td>probe complexity</td><td>wie viel das Probe selbst lernen kann; begrenzt durch Linearität, Regularisierung, Schritte</td></tr>
+        <tr><td>die lineare Repräsentation</td><td>linear representation hypothesis</td><td>ein Konzept ist ein Skalarprodukt mit einer Richtung im Aktivierungsraum</td></tr>
+        <tr><td>die Mittelwertsdifferenz</td><td>difference in means, mass-mean</td><td>Richtung von einer Klassenwolke zur anderen; ein Aktivierungstransport</td></tr>
+        <tr><td>die logistische Regression</td><td>logistic regression</td><td>lineares Probe, das die Trenn-Hyperebene optimiert; <span class="m">w</span> ist deren Normale</td></tr>
+        <tr><td>die lineare Diskriminanzanalyse</td><td>LDA</td><td>Mittelwertsdifferenz mit Kovarianz-Korrektur</td></tr>
+        <tr><td>Cohens <span class="m">d</span></td><td>Cohen'<span class="m">s d</span></td><td>Abstand der Klassenmittel in Einheiten der Streuung innerhalb der Klassen</td></tr>
+        <tr><td>der Basiswechsel</td><td>change of basis</td><td>dieselbe Information in anderen Variablen ausdrücken (Schwarz/Weiß gegen Meine/Gegner)</td></tr>
+        <tr><td>das Weltmodell</td><td>world model</td><td>innere Repräsentation des Zustands, den die Eingaben beschreiben (Othello-Brett)</td></tr>
+        <tr><td>das amnesische Probing</td><td>amnesic probing</td><td>Probe-Richtung herausprojizieren und messen, ob das Verhalten leidet</td></tr>
+        <tr><td>der Laufzeitmonitor</td><td>runtime monitor</td><td>Probe, das im Betrieb jede Aktivierung prüft und bei Überschreiten der Schwelle anschlägt</td></tr>
+        <tr><td>die ROC-Kurve, AUC</td><td>ROC curve, area under curve</td><td>Trefferrate gegen Fehlalarmrate über alle Schwellen; AUC 1 = perfekt, 0,5 = Zufall</td></tr>
+        <tr><td>kontrastive Paare</td><td>contrastive pairs</td><td>zwei Eingaben, die sich nur im untersuchten Konzept unterscheiden</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 4 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-03.html">← Kapitel 3 · Verhalten und Eingabe-Attribution</a>
+    <a href="kapitel-05.html">Kapitel 5 · Superposition und Sparse Autoencoder →</a>
+  </nav>
+
+  <footer>Quellen: Icard &amp; Geiger, CS 221M Vorlesung 4 (Folien) · Bau, CS 7180 Woche 4 „Representation Geometry“ und Woche 6 „Probing“ (Folien) · Bereska &amp; Gavves 2024, Abschnitte 3.2 und 4.2 · Alain &amp; Bengio 2016 · Hewitt &amp; Liang 2019 · Belinkov 2021 · Li et al. 2023 und Nanda 2023 (Othello) · Marks &amp; Tegmark 2023 · Kim et al. 2018 (TCAV) · Elazar et al. 2021 · Burns et al. 2023, Farquhar et al. 2023 · Engels et al. 2024 · Park et al. 2024 · Feucht et al. 2024 · Häon et al. 2025 · Grant et al. 2026 · Jin et al. 2026 · Lei et al. 2026 (RoboIRS). Alle Links stehen auf der Startseite.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein lineares Probe liest aus Schicht 6 die Wortart mit 97 % Genauigkeit. Eine Kollegin sagt: „Das Modell kennt Wortarten.“ Du trainierst dasselbe Probe auf zufällige feste Labels pro Worttyp und bekommst 95 %. Was folgt?', opts: ['Das Modell kennt Wortarten und obendrein auch die zufällig gewürfelten Labels', 'Die Kontrollaufgabe war zu leicht; mit mehr Worttypen läge sie sicher bei 50 %', 'Selektivität 2 Punkte: Das Probe memoriert Worttypen, der Befund trägt nicht', 'Das Probe ist kaputt, weil Zufallslabels nie über 50 % lesbar sein können'], a: 2, why: 'Hewitt und Liang: Genauigkeit ist nicht der Punkt. Wer sinnlose Labels fast genauso gut liest, hat memoriert. Das Denkmuster: Zu jeder Zahl die Vergleichszahl verlangen, die herauskäme, wenn die Hypothese falsch wäre.' },
+  { q: 'Ein lineares Probe liest das Othello-Brett (Schwarz/Weiß) nur zu 76 % aus, ein MLP-Probe zu 98 %. Ein Kollege schließt: „Das Brett ist nichtlinear kodiert.“ Was ist der erste Einwand?', opts: ['Das MLP ist nur länger trainiert; mit mehr Schritten erreicht das lineare auch 98 %', 'Ein MLP-Probe kann nie mehr finden als ein lineares, die Zahl ist ein Messfehler', 'Schon 76 % sind linear genug; alles über 70 % gilt im Feld als vorhanden', 'Vielleicht ist nur die Basis falsch: In Meine/Gegner reicht ein lineares Probe'], a: 3, why: 'Nanda zeigte: Weil die Farbe am Zug wechselt, flippt das Label Schwarz/Weiß jeden Zug, und das MLP rechnet „Farbe mal Parität“ selbst aus. In der Basis Meine/Gegner ist das Brett linear. Das Denkmuster: Vor „nichtlinear“ erst fragen, ob ich die richtige Variable abfrage.' },
+  { q: 'Grant et al. lesen die Kategorie der Anweisung aus einer VLA-Policy mit über 99 % aus. Dieselbe Policy erreicht mit leerem Prompt fast dieselbe Erfolgsrate. Was sagt das Probe-Ergebnis dann über die Anweisung?', opts: ['Sie ist lesbar; ob sie benutzt wird, zeigt kein Probe, und hier wird sie kaum benutzt', 'Sie wird sicher benutzt, sonst wäre sie nicht zu 99 % aus den späten Schichten lesbar', 'Das Probe hat ein Störmerkmal gelesen; Anweisungen sind in Policies nie linear kodiert', 'Die Policy ist defekt, weil sie eine Information ignoriert, die lesbar in ihr steht'], a: 0, why: 'Probes beobachten; sie belegen Lesbarkeit, nicht Nutzung. Die Policy nimmt das Ziel aus der Szene, solange die Szene es verrät. Das Denkmuster: „vorhanden“ und „benutzt“ sind zwei Behauptungen mit zwei verschiedenen Belegen.' },
+  { q: 'Professor X will, dass mehr Studierende bestehen. Die logistische Regression auf (Abgaben, Note) zeigt eine Richtung fast nur entlang der Note. Was soll er mit dieser Richtung tun?', opts: ['Noten anheben und weniger Abgaben verlangen, denn genau das sagt die gefundene Richtung', 'Nichts; sie trennt nur, und die Mittelwertsdifferenz zeigt, was Bestehende anders tun', 'Die Richtung umdrehen und die Noten senken, dann steigt die Bestehensquote von selbst', 'Mehr Daten sammeln, bis die Richtung endlich entlang der Abgaben statt der Note zeigt'], a: 1, why: 'Die Folie der Stanford-Vorlesung: Korrelation ist nicht Ursache, Probes informieren nicht über Eingriffe. Die Mittelwertsdifferenz ist ein Transport von einer Wolke zur anderen. Das Denkmuster: Trennen und Verschieben sind zwei Aufgaben mit zwei Richtungen.' },
+  { q: 'Baus Abtastung zeigt für „witzig gegen ernst“ ein Maximum von Cohens d bei Schicht 30 von 80. Ein Kollege will das Probe in Schicht 79 trainieren, „weil dort die Entscheidung fällt“. Was folgt?', opts: ['Schicht 79 ist richtig, weil die letzten Schichten eines Netzes immer alles enthalten', 'Die Abtastung ist wertlos; nur ein Probe mit Labels sagt etwas über eine Schicht aus', 'Erst die Kurve lesen: Bei 30 trennt es am besten; ob 79 noch trennt, sagt die Kurve', 'Schicht 1 wäre richtig, weil frühe Schichten die Eingabe am treuesten abbilden'], a: 2, why: 'Information wandert; die Trennung steigt bis Schicht 30 und fällt danach. Ein Probe misst pro Schicht. Das Denkmuster: Schicht und Position sind Befunde, keine Vorannahmen; die Kurve über Schichten gehört in jedes Papier.' },
+  { q: 'RoboIRS trainiert pro Aufgabe einen linearen Klassifikator für Scheitern. Für Aufgabe L5 ist die Validierungs-AUC 0,70, für die anderen im Mittel 0,90, und das Steuern hilft bei L5 nicht. Was folgt?', opts: ['Die AUC spielt keine Rolle, weil Steuern und Lesen zwei unabhängige Vorgänge sind', 'L5 braucht ein MLP-Probe; mit mehr Kapazität klappt dann auch das Steuern', 'Eine AUC von 0,70 ist gut; der Fehler liegt im Roboter oder im Simulator', 'Die Richtung liest bei L5 schon schlecht; entlang ihr zu steuern bringt nichts'], a: 3, why: 'RoboIRS wählt Schicht und Token über die AUC und findet: Wo das Probe schlecht liest, hilft die Richtung nicht. Das Denkmuster: Ein Eingriff kann nur so gut sein wie das Lesegerät, aus dem seine Richtung stammt, und selbst gut lesbar heißt noch nicht kausal.' },
+  { q: 'Ein Morphologie-Probe (Plural, Vergangenheit) auf einem Übersetzungsnetz fällt von Schicht 2 bis 6 von 95 % auf 70 %. Eine Kollegin: „Das Netz vergisst Grammatik, ein Trainingsfehler.“ Was ist die Lesart der Vorlesung?', opts: ['Ein Fehler; gute Netze halten jede Information bis zur letzten Schicht fest', 'Das Netz baut Form in Bedeutung um; die Form wird nicht mehr gebraucht', 'Das Probe ist in tiefen Schichten zu klein; ein MLP würde die 95 % halten', 'Die Daten waren in tiefen Schichten andere, also ist der Vergleich ungültig'], a: 1, why: 'Belinkovs Kurven: Morphologie fällt, Syntax steigt mit der Tiefe. Fallende Lesbarkeit ist ein Hinweis auf Verarbeitung, nicht auf einen Defekt. Das Denkmuster: Eine Kurve über Schichten erzählt, was das Netz mit einer Information macht.' },
+  { q: 'Ein Kollege findet mit Contrast-Consistent Search ohne Labels eine Richtung, auf der Aussage und Verneinung gegensätzliche Werte haben, und nennt sie „die Wahrheitsrichtung des Modells“. Was wendet Farquhar ein?', opts: ['Ohne Labels kann man gar keine Richtung finden; das Ergebnis ist reiner Zufall und Rauschen', 'Wahrheit ist nie linear kodiert; nur nichtlineare Probes können sie überhaupt finden', 'Auch beliebige auffällige Merkmale sind kontrastkonsistent; die Richtung hängt am Prompt', 'Die Richtung ist richtig, muss aber in jeder Schicht des Modells dieselbe sein'], a: 2, why: 'Die Übersichtsarbeit berichtet Farquhar et al. 2023: Störmerkmale erfüllen die Konsistenzbedingung genauso, und es gibt keinen Grundsatz, welcher Prompt das echte Wissen holt. Das Denkmuster: Eine Suchbedingung, die viele Lösungen zulässt, findet nicht automatisch die gemeinte.' },
+  { q: 'Dein Probe „Greifer trägt Last“ hat auf den Testdaten 97 %. Im Einsatz mit verschobenem Wagen und anderem Licht häufen sich Fehlalarme. Was war der Fehler bei der Prüfung?', opts: ['97 % sind zu wenig; ein Monitor braucht 100 % auf den Testdaten, bevor er eingebaut wird', 'Ein Probe taugt grundsätzlich nicht als Monitor; nur Patching im Betrieb ist belastbar', 'Fehlalarme sind kein Fehler; für einen Monitor zählen allein die verpassten Fälle', 'Die ROC-Kurve wurde nur auf Daten wie im Training gemessen, nicht unter der Verschiebung'], a: 3, why: 'Abschnitt 5: Die Güte eines Monitors (Fehlalarme, verpasste Fälle) muss auf Daten gemessen werden, die dem Einsatz gleichen. Das Denkmuster: Eine Genauigkeit gilt nur für die Verteilung, auf der sie gemessen wurde.' },
+  { q: 'Du trainierst ein lineares Probe mit 20 Beispielen auf 1024-dimensionalen Aktivierungen und bekommst 100 % Trainingsgenauigkeit. Was folgt?', opts: ['Nichts; in 1024 Dimensionen trennt ein lineares Probe 20 Punkte immer, auch Zufallslabels', 'Das Konzept ist perfekt linear kodiert, sonst wären 100 % gar nicht erreichbar gewesen', 'Das Probe ist zu schwach; 100 % auf Trainingsdaten sind nur mit einem MLP ein Beleg', 'Das Modell hat die Trainingsdaten beim Vortraining gesehen und erinnert sich an sie'], a: 0, why: 'Bei mehr Dimensionen als Punkten ist jede Zuordnung linear trennbar. Nur Testdaten und eine Kontrollaufgabe sagen etwas; RoboIRS sammelt deshalb bis zu 10 plus 10 Rollouts mit vielen Zeitschritten. Das Denkmuster: Trainingsgenauigkeit misst die Kapazität des Probes, nicht das Modell.' },
+  { q: 'Was wäre, wenn ein Konzept als Kreis in einer Ebene kodiert wäre, wie die Wochentage bei Engels et al.?', opts: ['Ein lineares Probe läse es trotzdem perfekt, weil ein Kreis vollständig in einer Ebene liegt', 'Ein lineares Probe läse nur eine Projektion; man bräuchte zwei Richtungen und das Bild dazu', 'Das Konzept wäre nicht vorhanden, weil Konzepte per Definition Richtungen sein müssen', 'Nur ein Probe mit tausend verborgenen Einheiten könnte überhaupt noch etwas finden'], a: 1, why: 'Ein Skalarprodukt mit einer Richtung bildet den Kreis auf eine Linie ab; Montag und Donnerstag fallen zusammen. Engels et al. zeigen die Kreise explizit und belegen per Eingriff, dass das Modell mit ihnen rechnet. Das Denkmuster: Scheitert linear, die Geometrie zeigen statt die Kapazität erhöhen.' },
+  { q: 'Was wäre, wenn das Probe unbegrenzte Kapazität hätte, etwa ein tiefes Netz ohne Regularisierung?', opts: ['Es fände jedes Konzept, das im Modell steckt, und sonst nichts, weil es optimal trainiert ist', 'Es wäre das beste Probe, weil Genauigkeit die eigentliche Aussage eines Probes ist', 'Es könnte nur noch nichtlineare Konzepte lesen und verlöre die linearen aus dem Blick', 'Es läse auch die Kontrolle aus; Selektivität nahe null, die Genauigkeit sagte nichts'], a: 3, why: 'Hewitts Kurve: Mit jeder verborgenen Einheit steigt die Kontrollgenauigkeit, bis die Selektivität verschwindet. Die Übersichtsarbeit: Die Leistung spiegelt dann die Lernfähigkeit des Probes. Das Denkmuster: Ein Messgerät, das jedes Ergebnis liefern kann, misst nichts.' },
+  { q: 'Was wäre, wenn das Netz ein Konzept in Schicht 4 berechnet, in Schicht 5 überschreibt, und du nur in Schicht 6 probierst?', opts: ['Du fändest es trotzdem, weil der Residualstrom alles bis zur allerletzten Schicht behält', 'Das wäre unmöglich; ein Netz kann eine berechnete Information nicht überschreiben', 'Du schlössest fälschlich auf Abwesenheit; ein Probe je Schicht zeigt das Fenster 4 bis 5', 'Das Probe in Schicht 6 würde die Berechnung aus Schicht 4 einfach selbst nachholen'], a: 2, why: 'Das Labor in Abschnitt 4 zeigt genau dieses Fenster. Ein Nullbefund an einer Schicht ist nur ein Nullbefund an dieser Schicht. Das Denkmuster: Information hat einen Ort und eine Dauer; man misst beides, bevor man „nicht vorhanden“ sagt.' },
+  { q: 'Was wäre, wenn die beiden Klassen gleiche, aber stark längliche Kovarianz hätten, und du zum Eingreifen die Normale der logistischen Regression statt der Mittelwertsdifferenz nähmest?', opts: ['Du würdest den Punkt quer zu den Wolken schieben und aus beiden Klassen hinaus', 'Beide Richtungen wären gleich, weil gleiche Kovarianz sie zusammenfallen lässt', 'Du würdest besser eingreifen, weil die Normale die Klassen am schärfsten trennt', 'Der Eingriff hätte keine Wirkung, weil Normalen keine Richtungen im Raum sind'], a: 0, why: 'Das Zahlenbeispiel in Abschnitt 3: Bei Korrelation 0,8 zeigt die LDA- und LR-Richtung nach rechts unten, obwohl die Wolken nach rechts oben auseinanderliegen. Das Denkmuster: Die Richtung, die trennt, folgt der Form der Wolken; die Richtung, die verschiebt, folgt ihren Mitten.' },
+  { q: 'Was wäre, wenn du die Labels für ein Wahrheits-Probe nicht aus der Wirklichkeit nähmest, sondern aus dem, was das Modell selbst antwortet?', opts: ['Das wäre besser, weil das Modell seine eigenen Repräsentationen am besten kennt', 'Das Probe läse, was das Modell sagt, nicht, was es weiß; die Lücke bliebe unsichtbar', 'Kein Unterschied, weil Modelle nie etwas anderes sagen, als sie intern wissen', 'Das Probe würde gar nichts lernen, weil Modellantworten keine gültigen Labels sein können'], a: 1, why: 'Baus erster Grund aus Kapitel 1: Zwischen Sagen und Wissen kann eine Lücke liegen. Ein Probe, das auf die Antwort trainiert ist, kodiert die Antwort. Das Denkmuster: Die Herkunft der Labels bestimmt, welche Frage das Probe überhaupt beantworten kann.' }
+];
+</script>
+<script src="course.js"></script><script src="kapitel-04.js"></script>
+</body>
+</html>

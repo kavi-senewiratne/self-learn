@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 7 · Kausale Mediation und Activation Patching</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="7">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="kapitel-06.html">← Kapitel 6 · Steuern</a>
+    <span><span class="eyebrow">Kapitel 7 von 12</span> · <a href="kapitel-08.html">Kapitel 8 · Schaltkreise →</a></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil C · Kausale Methoden</span>
+    <h1>Kausale Mediation und Activation Patching</h1>
+    <p class="lead">Ein Probe sagt, dass eine Information im Netz steht. Patching sagt, ob das Netz sie benutzt: Man rechnet zweimal, einmal sauber und einmal korrumpiert, setzt eine einzige Zwischenaktivierung aus dem einen Lauf in den anderen und misst, wie viel der Antwort zurückkommt. Dieses Kapitel baut das Rezept von Pearls Mediator bis zur Heatmap über Schicht und Position und zeigt, wo es täuscht.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <!-- ÜBERBLICK -->
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Eine Aktivierung ist ein Mediator.</b> Zwischen Eingabe und Ausgabe liegt die Rechnung des Netzes. Pearls Frage „Welcher Anteil des Effekts läuft über diese Zwischengröße?“ ist genau die Frage „Welcher Teil des Netzes trägt die Information?“ (Vig et al. 2020, Icard und Geiger in CS 221M).</span></li>
+      <li><span class="n">2</span><span><b>Das Rezept hat vier Schritte:</b> sauberer Lauf (Aktivierungen speichern), korrumpierter Lauf (Antwort kippt), eine Zelle aus dem sauberen Lauf in den korrumpierten setzen, Änderung der Ausgabe messen. Alle Zellen (Schicht × Position) ergeben eine Heatmap.</span></li>
+      <li><span class="n">3</span><span><b>Causal Tracing fand zwei Stellen für Faktenwissen</b> (Meng et al. 2022): früh am letzten Subjekt-Token in mittleren MLP-Schichten („wissen“) und spät am letzten Token in Attention („sagen“). Daraus wurde ROME, das Fakten gezielt umschreibt.</span></li>
+      <li><span class="n">4</span><span><b>Direkt und indirekt.</b> Ein Bauteil kann auf die Ausgabe direkt wirken oder über spätere Bauteile. Pfad-Patching trennt die Kanten; Attribution Patching ersetzt tausend Läufe durch einen Gradienten, um den Preis einer linearen Näherung.</span></li>
+      <li><span class="n">5</span><span><b>Fallstricke:</b> Patchen auf null bringt das Netz in nie gesehene Zustände; der Mittelwert löscht nur die Abweichung; der Gegen-Lauf bleibt auf der Verteilung. Backup-Köpfe springen ein und lassen wichtige Teile unwichtig aussehen. Die Metrik entscheidet, was man sieht.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 760 300" width="760" height="300" role="img" aria-label="Zwei Läufe desselben Netzes untereinander. Oben der saubere Lauf mit den Tokens Der Eiffel turm steht im Land und der Ausgabe Frankreich. Unten der korrumpierte Lauf mit Tokyo statt Eiffel und der Ausgabe Japan. Ein Pfeil kopiert eine Zwischenaktivierung aus dem sauberen Lauf in den korrumpierten; dessen Ausgabe wird dadurch wieder Frankreich.">
+        <defs><marker id="g1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker>
+        <marker id="g1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+        <text x="20" y="24" class="t-sm s-muted">SAUBERER LAUF</text>
+        <g>
+          <rect x="110" y="104" width="78" height="30" rx="6" class="s-box"/><text x="149" y="124" text-anchor="middle" class="t-sm">Der</text>
+          <rect x="198" y="104" width="78" height="30" rx="6" class="s-acc"/><text x="237" y="124" text-anchor="middle" class="t-sm t-b">Eiffel</text>
+          <rect x="286" y="104" width="78" height="30" rx="6" class="s-box"/><text x="325" y="124" text-anchor="middle" class="t-sm">turm</text>
+          <rect x="374" y="104" width="78" height="30" rx="6" class="s-box"/><text x="413" y="124" text-anchor="middle" class="t-sm">steht im</text>
+          <rect x="462" y="104" width="78" height="30" rx="6" class="s-box"/><text x="501" y="124" text-anchor="middle" class="t-sm">Land</text>
+          <g fill="var(--line)">
+            <circle cx="149" cy="84" r="6"/><circle cx="237" cy="84" r="6" fill="var(--accent)"/><circle cx="325" cy="84" r="6"/><circle cx="413" cy="84" r="6"/><circle cx="501" cy="84" r="6"/>
+            <circle cx="149" cy="62" r="6"/><circle cx="237" cy="62" r="6" fill="var(--accent)"/><circle cx="325" cy="62" r="6"/><circle cx="413" cy="62" r="6"/><circle cx="501" cy="62" r="6"/>
+            <circle cx="149" cy="40" r="6"/><circle cx="237" cy="40" r="6"/><circle cx="325" cy="40" r="6"/><circle cx="413" cy="40" r="6"/><circle cx="501" cy="40" r="6" fill="var(--accent)"/>
+          </g>
+          <text x="98" y="88" text-anchor="end" class="t-sm s-muted">Schicht 1</text><text x="98" y="66" text-anchor="end" class="t-sm s-muted">Schicht 2</text><text x="98" y="44" text-anchor="end" class="t-sm s-muted">Schicht 3</text>
+          <path d="M245 62 L495 42" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>
+          <path d="M512 40 L560 40" class="s-line" marker-end="url(#g1)"/>
+          <rect x="562" y="24" width="150" height="34" rx="6" class="s-safe"/><text x="637" y="46" text-anchor="middle" class="t-sm t-b">Frankreich</text>
+        </g>
+        <text x="20" y="176" class="t-sm s-muted">KORRUMPIERTER LAUF</text>
+        <g>
+          <rect x="110" y="256" width="78" height="30" rx="6" class="s-box"/><text x="149" y="276" text-anchor="middle" class="t-sm">Der</text>
+          <rect x="198" y="256" width="78" height="30" rx="6" class="s-fail"/><text x="237" y="276" text-anchor="middle" class="t-sm t-b">Tokyo *</text>
+          <rect x="286" y="256" width="78" height="30" rx="6" class="s-box"/><text x="325" y="276" text-anchor="middle" class="t-sm">turm</text>
+          <rect x="374" y="256" width="78" height="30" rx="6" class="s-box"/><text x="413" y="276" text-anchor="middle" class="t-sm">steht im</text>
+          <rect x="462" y="256" width="78" height="30" rx="6" class="s-box"/><text x="501" y="276" text-anchor="middle" class="t-sm">Land</text>
+          <g fill="var(--line)">
+            <circle cx="149" cy="236" r="6"/><circle cx="237" cy="236" r="6" fill="var(--fail)"/><circle cx="325" cy="236" r="6"/><circle cx="413" cy="236" r="6"/><circle cx="501" cy="236" r="6"/>
+            <circle cx="149" cy="214" r="6"/><circle cx="237" cy="214" r="6" fill="var(--accent)" stroke="var(--ink)" stroke-width="2"/><circle cx="325" cy="214" r="6"/><circle cx="413" cy="214" r="6"/><circle cx="501" cy="214" r="6"/>
+            <circle cx="149" cy="192" r="6"/><circle cx="237" cy="192" r="6"/><circle cx="325" cy="192" r="6"/><circle cx="413" cy="192" r="6"/><circle cx="501" cy="192" r="6" fill="var(--accent)"/>
+          </g>
+          <text x="98" y="240" text-anchor="end" class="t-sm s-muted">Schicht 1</text><text x="98" y="218" text-anchor="end" class="t-sm s-muted">Schicht 2</text><text x="98" y="196" text-anchor="end" class="t-sm s-muted">Schicht 3</text>
+          <path d="M245 214 L495 194" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="4 3"/>
+          <path d="M512 192 L560 192" class="s-line" marker-end="url(#g1)"/>
+          <rect x="562" y="176" width="150" height="34" rx="6" class="s-safe"/><text x="637" y="198" text-anchor="middle" class="t-sm t-b">Frankreich (statt Japan)</text>
+        </g>
+        <path d="M237 70 C 237 110, 300 150, 300 150 C 300 150, 237 170, 237 206" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#g1a)"/>
+        <text x="312" y="154" class="t-sm t-b">Patch: eine Zelle kopieren</text>
+        <text x="312" y="170" class="t-sm s-muted">Schicht 2, Position „Eiffel“</text>
+        <text x="20" y="294" class="t-sm s-muted">* korrumpiertes Token</text>
+      </svg>
+      </div>
+      <figcaption>Das Grundbild des Kapitels: Activation Patching im Stil des Causal Tracing. Der korrumpierte Lauf antwortet „Japan“; wird eine einzige Zelle (Schicht 2 am Subjekt-Token) aus dem sauberen Lauf eingesetzt, kommt „Frankreich“ zurück. Die Zelle trägt die Information also nicht nur, sie wird auch benutzt. Dasselbe für jede Zelle gerechnet ergibt die Heatmap im Labor unten.</figcaption>
+    </figure>
+  </section>
+
+  <!-- FOLIEN -->
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Stanford CS 221M, Vorlesung 8 „Causal Mediation Analysis“ (Icard und Geiger, 45 Folien) und Northeastern CS 7180, Woche 5 „Causal Mediation Analysis“ (Bau, 55 Folien). Die Stanford-Vorlesung 5 (Geiger, „The Emerging Causal Paradigm“) liefert die Einordnung.</p>
+    <p>Vier Folien, die die Rechnung und die Befunde zeigen; die Dateien liegen lokal unter quellen/cs221m/07_slides.pdf und quellen/bau/week-5.pdf.</p>
+    <figure class="slide"><img src="bilder/folien/cs221m-07/folie-023.webp" alt="Folie Calculating effects: LogOdds(France, Japan | Eiffel Tower) als Differenz zweier Log-Wahrscheinlichkeiten, der Effekt als Differenz der LogOdds ohne und mit Intervention, darunter eine Zahlenachse mit den Werten für Tokyo, Eiffel mit Intervention, 0 und Eiffel" loading="lazy"><figcaption><b>Folie 23</b>: Das Maß der Vorlesung. Die Log-Chancen von „France“ gegen „Japan“ sind beim Eiffelturm positiv, beim Tokyo-Turm negativ. Der Effekt einer Intervention ist der Weg, den die Log-Chancen auf der Achse nach links zurücklegen. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 8.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/cs221m-07/folie-025.webp" alt="Folie Case Study 1 Result: Heatmap Schicht (0 bis 30) gegen Token (Eiffel, Tower, is, in, the, country, of). Dunkle Spalte am Token Eiffel in den Schichten 0 bis 25, dunkler Fleck am Token of in den Schichten 25 bis 31, Farbskala 0 bis 12" loading="lazy"><figcaption><b>Folie 25</b>: Das Ergebnis am Beispiel Eiffel gegen Tokyo. Der Effekt sitzt am Subjekt-Token bis Schicht 25 und springt dann an das letzte Token: Die Information wandert spät nach rechts. Dasselbe Muster hat das Labor unten im Kleinen. <span class="src">Quelle: Icard &amp; Geiger, CS 221M Vorlesung 8.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w5/folie-020.webp" alt="Folie Causal Tracing, Average over 1000 factual statements: drei Heatmaps, Residualstrom lila, MLP grün, Attention rot, jeweils Tokenart gegen Schicht; frühe Stelle am letzten Entitäts-Token in mittleren MLP-Schichten, späte Stelle am letzten Wort in späten Attention-Schichten" loading="lazy"><figcaption><b>Folie 20</b>: Meng et al. 2022, gemittelt über 1.000 Fakten in GPT-2 XL. Zwei Stellen: früh am letzten Subjekt-Token (MLP) und spät am letzten Wort (Attention). Baus Lesart: Die frühe Stelle ist „wissen“, die späte „sagen“. <span class="src">Quelle: Bau, CS 7180 Woche 5.</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/bau-w5/folie-021.webp" alt="Folie Advanced patching (Path patching): links ein Rechengraph mit korrumpierter Eingabe, in dem die MLP-Module vom Pfad des sauberen Zustands abgetrennt sind; rechts Balken des durchschnittlichen indirekten Effekts je Schicht, einmal mit Attention, einmal mit MLP abgetrennt" loading="lazy"><figcaption><b>Folie 21</b>: Pfad-Patching bei Meng et al.: Der Effekt eines Zustands an der frühen Stelle verschwindet, wenn die MLP-Module vom Pfad abgetrennt werden, nicht aber bei Attention. Das belegt, dass mittlere MLP-Schichten die Rechnung tragen. <span class="src">Quelle: Bau, CS 7180 Woche 5.</span></figcaption></figure>
+  </section>
+
+  <!-- INHALTE -->
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Von der Korrelation zur Ursache: Intervention und Mediator<span class="oneline">Pearls Sicht in einem Absatz, und warum eine Aktivierung ein Mediator zwischen Eingabe und Ausgabe ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kapitel 4 bis 6 haben beobachtet und gesteuert. Dieses Kapitel fragt, <b>welcher Teil</b> der Rechnung einen Effekt trägt. Die Sprache dafür stammt aus der Kausalinferenz (Robins und Greenland 1992, Pearl 2001): Ein <b>Eingriff</b> setzt eine Variable auf einen Wert, unabhängig davon, was sie sonst gewesen wäre. Pearl schreibt das als do-Operator:</p>
+        <span class="eq">P(Y | do(M = m))</span>
+        <p>Das ist etwas anderes als <span class="m">P(Y | M = m)</span>: Beobachten, dass <span class="m">M</span> den Wert m hat, lässt alle Ursachen von <span class="m">M</span> mitlaufen. Setzen schneidet sie ab. Ein neuronales Netz ist dafür ein Glücksfall: Jede Aktivierung lässt sich setzen, und der Rechengraph ist der Kausalgraph (Bereska und Gavves 2024, Abschnitt 4.3).</p>
+        <div class="cols">
+          <div class="tile"><h4>Eingabe <span class="en">(treatment)</span></h4><p>Das, was man ändert: Eiffelturm gegen Tokyo-Turm, „he“ gegen „she“ bei Vig et al. 2020. Der Unterschied muss klein und gezielt sein, ein Minimalpaar.</p></div>
+          <div class="tile"><h4>Mediator <span class="en">(mediator)</span></h4><p>Eine Zwischengröße auf dem Weg: hier eine Aktivierung an einer Schicht und Position, ein Kopf, ein Neuron. Die Frage ist, wie viel des Effekts durch ihn hindurchläuft.</p></div>
+          <div class="tile"><h4>Ausgabe <span class="en">(outcome)</span></h4><p>Eine Zahl, die das Verhalten misst: Log-Chancen von „France“ gegen „Japan“, Logit-Differenz, Wahrscheinlichkeit. Die Wahl ist nicht harmlos (Abschnitt 4).</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Links ein Kausalgraph: Eingabe X unten links, Mediator M oben in der Mitte, Ausgabe Y unten rechts; ein direkter Pfeil von X nach Y und ein indirekter über M. Rechts zwei Läufe untereinander: Eiffel mit Mediator 1 gibt Frankreich; Eiffel mit eingesetztem Mediator 2 aus dem Tokyo-Lauf gibt Japan, beschriftet indirekter Effekt.">
+            <defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <text x="150" y="22" text-anchor="middle" class="t-b">Mediator im Kausalgraph</text>
+            <rect x="20" y="150" width="90" height="40" rx="8" class="s-box"/><text x="65" y="170" text-anchor="middle" class="t-sm t-b">Eingabe X</text><text x="65" y="184" text-anchor="middle" class="t-sm s-muted">Prompt</text>
+            <rect x="105" y="50" width="90" height="40" rx="8" class="s-acc"/><text x="150" y="70" text-anchor="middle" class="t-sm t-b">Mediator M</text><text x="150" y="84" text-anchor="middle" class="t-sm s-muted">Aktivierung</text>
+            <rect x="190" y="150" width="90" height="40" rx="8" class="s-box"/><text x="235" y="170" text-anchor="middle" class="t-sm t-b">Ausgabe Y</text><text x="235" y="184" text-anchor="middle" class="t-sm s-muted">Logits</text>
+            <path d="M95 150 L125 92" class="s-line" marker-end="url(#m1)"/><path d="M175 92 L205 150" class="s-line" marker-end="url(#m1)"/>
+            <path d="M112 170 L188 170" stroke="var(--robot)" stroke-width="1.5" fill="none" marker-end="url(#m1)"/>
+            <text x="150" y="212" text-anchor="middle" class="t-sm">direkt (unten) · indirekt über M (oben)</text>
+
+            <text x="530" y="22" text-anchor="middle" class="t-b">Indirekter Effekt als Austausch</text>
+            <rect x="330" y="44" width="80" height="34" rx="7" class="s-box"/><text x="370" y="66" text-anchor="middle" class="t-sm">Eiffel</text>
+            <rect x="470" y="44" width="110" height="34" rx="7" class="s-acc"/><text x="525" y="66" text-anchor="middle" class="t-sm">Mediator 1</text>
+            <rect x="640" y="44" width="100" height="34" rx="7" class="s-safe"/><text x="690" y="66" text-anchor="middle" class="t-sm t-b">Frankreich</text>
+            <path d="M412 61 L468 61" class="s-line" marker-end="url(#m1)"/><path d="M582 61 L638 61" class="s-line" marker-end="url(#m1)"/>
+            <rect x="330" y="140" width="80" height="34" rx="7" class="s-box"/><text x="370" y="162" text-anchor="middle" class="t-sm">Eiffel</text>
+            <rect x="470" y="140" width="110" height="34" rx="7" class="s-fail"/><text x="525" y="162" text-anchor="middle" class="t-sm">Mediator 2</text>
+            <rect x="640" y="140" width="100" height="34" rx="7" class="s-box"/><text x="690" y="162" text-anchor="middle" class="t-sm t-b">Japan?</text>
+            <path d="M412 157 L468 157" class="s-line" marker-end="url(#m1)"/><path d="M582 157 L638 157" class="s-line" marker-end="url(#m1)"/>
+            <text x="525" y="110" text-anchor="middle" class="t-sm s-muted">Mediator 2 stammt aus dem Tokyo-Lauf</text>
+            <path d="M690 82 L690 136" stroke="var(--accent)" stroke-width="2" fill="none" marker-end="url(#m1)"/>
+            <text x="530" y="208" text-anchor="middle" class="t-sm">Änderung der Ausgabe = indirekter Effekt von M</text>
+          </svg>
+          </div>
+          <figcaption>Links der Graph aus der Stanford-Vorlesung: Der totale Effekt der Eingabe zerfällt in einen direkten Pfad und einen indirekten über den Mediator. Rechts die Operationalisierung: Eingabe festhalten (Eiffel), Mediator durch den Wert aus dem anderen Lauf ersetzen, Ausgabe vergleichen. Das ist Activation Patching.</figcaption>
+        </figure>
+        <div class="note def"><b class="h">Das Rezept der Vorlesung</b><p>1. Ein Bauteil des Modells als Mediator wählen. 2. Seinen indirekten Effekt berechnen. 3. Für alle Bauteile wiederholen. Mehr ist Causal Mediation Analysis nicht; der Rest sind Entscheidungen über Minimalpaar, Maß und Art der Ersetzung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Direkter und indirekter Effekt, die Formeln von Vig et al. 2020</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Vig et al. untersuchten Geschlechter-Bias („The nurse said that …“) und übernahmen Pearls Zerlegung. Sei <span class="m">x</span> die Eingabe, <span class="m">m(x)</span> der Wert, den der Mediator bei dieser Eingabe natürlicherweise annimmt, und <span class="m">y(x, m)</span> die Ausgabe. Dann gilt für den Wechsel von <span class="m">x₀</span> (Tokyo) zu <span class="m">x₁</span> (Eiffel):</p>
+            <span class="eq">TE = y(x₁, m(x₁)) − y(x₀, m(x₀))</span>
+            <span class="eq">NIE = y(x₀, m(x₁)) − y(x₀, m(x₀))</span>
+            <span class="eq">NDE = y(x₁, m(x₀)) − y(x₀, m(x₀))</span>
+            <ul>
+              <li><b>Totaler Effekt</b> TE: beide Läufe, nichts gepatcht.</li>
+              <li><b>Natürlicher indirekter Effekt</b> NIE: Eingabe bleibt Tokyo, nur der Mediator bekommt seinen Eiffel-Wert. Das ist der Patch „sauber in korrumpiert“.</li>
+              <li><b>Natürlicher direkter Effekt</b> NDE: Eingabe wird Eiffel, der Mediator wird auf seinem Tokyo-Wert festgehalten. Das ist der Patch „korrumpiert in sauber“.</li>
+            </ul>
+            <p>Im Allgemeinen gilt TE ≠ NDE + NIE: Wenn direkter Pfad und Mediator zusammenwirken, bleibt ein Rest. Das Labor zeigt das mit einem Regler für die Wechselwirkung.</p>
+            <div class="lab" id="mediator">
+              <div class="controls">
+                <label for="md-beta">Mediatorstärke <span class="m">β</span> = <output id="md-beta-out">1,5</output><input id="md-beta" type="range" min="0" max="3" step="0.1" value="1.5"></label>
+                <label for="md-gamma">Direkter Pfad <span class="m">γ</span> = <output id="md-gamma-out">0,5</output><input id="md-gamma" type="range" min="0" max="3" step="0.1" value="0.5"></label>
+                <label for="md-iota">Wechselwirkung <span class="m">ι</span> = <output id="md-iota-out">0,0</output><input id="md-iota" type="range" min="0" max="2" step="0.1" value="0"></label>
+              </div>
+              <div class="fig"><svg id="md-svg" viewBox="0 0 800 240" width="800" height="240" role="img" aria-label="Links der Kausalgraph mit Eingabe, Mediator und Ausgabe, Pfeildicke nach Effektgröße; rechts vier Balken: totaler, direkter, indirekter Effekt und ihre Summe"></svg></div>
+              <div class="readout"><div><b id="md-te">–</b><span>totaler Effekt TE</span></div><div><b id="md-nde">–</b><span>direkt NDE</span></div><div><b id="md-nie">–</b><span>indirekt NIE</span></div><div><b id="md-share">–</b><span>Anteil über den Mediator</span></div></div>
+              <p id="md-msg" class="en"></p>
+            </div>
+            <p class="en">Eigenes Spielzeug: Eingabe <span class="m">x ∈ {0, 1}</span>, Mediator m = tanh<span class="m">(β · x)</span>, Ausgabe <span class="m m-wrap">y = γ · x + 2 · m + ι · x · m</span>. Die drei Effekte werden genau nach den Formeln oben ausgerechnet. Bei <span class="m">ι = 0</span> addieren sich direkt und indirekt zum totalen Effekt, sonst nicht.</p>
+            <details>
+              <summary><span class="ttl">Die Rechnung dahinter: ein Zahlenbeispiel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit <span class="m">β = 1,5</span>, <span class="m">γ = 0,5</span> und <span class="m">ι = 0</span>:</p>
+                <ul>
+                  <li><span class="m">m(0)</span> = tanh(0) = 0, <span class="m">m(1)</span> = tanh(1,5) = 0,905.</li>
+                  <li><span class="m">y(0, 0) = 0</span>; <span class="m m-wrap">y(1, 0,905) = 0,5 + 1,810 = 2,310</span>; also TE = 2,31.</li>
+                  <li>NIE = <span class="m">y(0, 0,905) − 0 = 1,81</span>: 78 % des Effekts laufen über den Mediator.</li>
+                  <li>NDE = <span class="m">y(1, 0) − 0 = 0,50</span>; Summe 2,31, gleich TE.</li>
+                </ul>
+                <p>Mit <span class="m">ι = 1</span> wird <span class="m m-wrap">y(1, 0,905) = 0,5 + 1,810 + 0,905 = 3,215</span>, aber NIE und NDE bleiben 1,81 und 0,50. Der Rest 0,905 ist die Wechselwirkung: Er gehört keinem Pfad allein. Pearl 2001 löst das, indem er den indirekten Effekt in der Gegenrichtung definiert: TE = NDE − NIE_umgekehrt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Activation Patching: das Rezept und die Heatmap<span class="oneline">Sauberer Lauf, korrumpierter Lauf, eine Zelle ersetzen, Wiederherstellung messen; alle Zellen ergeben die Karte Schicht × Position.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Activation Patching ist der Sammelname für Causal Tracing, Interchange Interventions, Causal Mediation Analysis und kausale Ablation (Bereska und Gavves 2024): Immer wird eine Aktivierung durch einen anderen Wert ersetzt und die Ausgabe verglichen. Das Standardprotokoll hat vier Schritte.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 150" width="760" height="150" role="img" aria-label="Vier Kästen nebeneinander mit Pfeilen: 1 sauberer Lauf, Aktivierungen speichern; 2 korrumpierter Lauf, Antwort kippt; 3 Patchen, eine Zelle aus Lauf 1 einsetzen; 4 Messen, Logit-Differenz und Anteil der Wiederherstellung.">
+            <defs><marker id="r1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="10" y="30" width="170" height="90" rx="8" class="s-safe"/><text x="95" y="56" text-anchor="middle" class="t-sm t-b">1 · Sauberer Lauf</text><text x="95" y="78" text-anchor="middle" class="t-sm">„Der Eiffelturm steht im“</text><text x="95" y="96" text-anchor="middle" class="t-sm s-muted">alle Aktivierungen speichern</text>
+            <rect x="200" y="30" width="170" height="90" rx="8" class="s-fail"/><text x="285" y="56" text-anchor="middle" class="t-sm t-b">2 · Korrumpierter Lauf</text><text x="285" y="78" text-anchor="middle" class="t-sm">„Der Tokyo-Turm steht im“</text><text x="285" y="96" text-anchor="middle" class="t-sm s-muted">Antwort kippt: Japan</text>
+            <rect x="390" y="30" width="170" height="90" rx="8" class="s-acc"/><text x="475" y="56" text-anchor="middle" class="t-sm t-b">3 · Patchen</text><text x="475" y="78" text-anchor="middle" class="t-sm">Lauf 2 mit einer Zelle aus 1</text><text x="475" y="96" text-anchor="middle" class="t-sm s-muted">Schicht l, Position p</text>
+            <rect x="580" y="30" width="170" height="90" rx="8" class="s-box"/><text x="665" y="56" text-anchor="middle" class="t-sm t-b">4 · Messen</text><text x="665" y="78" text-anchor="middle" class="t-sm">Logit-Differenz nach Patch</text><text x="665" y="96" text-anchor="middle" class="t-sm s-muted">Anteil wiederhergestellt</text>
+            <path d="M182 75 L198 75" class="s-line" marker-end="url(#r1)"/><path d="M372 75 L388 75" class="s-line" marker-end="url(#r1)"/><path d="M562 75 L578 75" class="s-line" marker-end="url(#r1)"/>
+            <text x="380" y="140" text-anchor="middle" class="t-sm s-muted">Schritt 3 und 4 für jede Zelle (Schicht × Position) wiederholen: die Heatmap</text>
+          </svg>
+          </div>
+          <figcaption>Das Protokoll nach Bereska und Gavves, Abschnitt 4.3.1. Der saubere Lauf zeigt das Verhalten, der korrumpierte unterscheidet sich nur im entscheidenden Detail. Nur so kontrolliert man alle anderen Schaltkreise, die bei beiden Prompts gleich arbeiten.</figcaption>
+        </figure>
+        <p>Als Maß dient meist der Anteil der Wiederherstellung, damit Zellen vergleichbar sind:</p>
+        <span class="eq">Wiederherstellung(l, p) = (M<sub>patched</sub> − M<sub>korrumpiert</sub>) / (M<sub>sauber</sub> − M<sub>korrumpiert</sub>)</span>
+        <p>Dabei ist <span class="m">M</span> die Metrik, etwa die Logit-Differenz Frankreich minus Japan. 0 heißt: Die Zelle ändert nichts. 1 heißt: Diese eine Zelle holt die saubere Antwort vollständig zurück.</p>
+        <div class="lab" id="patch">
+          <div class="controls">
+            <label for="pt-noise">Korrumpierung des Subjekts <span class="m">c</span> = <output id="pt-noise-out">1,00</output> (1 = voller Tausch Eiffel gegen Tokyo)<input id="pt-noise" type="range" min="0.1" max="1" step="0.05" value="1"></label>
+            <label class="toggle" for="pt-backup"><input type="checkbox" id="pt-backup"> Backup-Pfad über „turm“ einschalten</label>
+            <label class="toggle" for="pt-rev"><input type="checkbox" id="pt-rev"> Richtung umkehren: korrumpiert in sauber</label>
+          </div>
+          <span class="en">Was wird ersetzt:</span>
+          <div class="controls">
+            <button type="button" id="pt-mlp" aria-pressed="false">nur MLP-Ausgabe</button>
+            <button type="button" id="pt-attn" aria-pressed="false">nur Attention-Ausgabe</button>
+            <button type="button" id="pt-resid" aria-pressed="true">Residualstrom (alles)</button>
+          </div>
+          <div class="fig"><svg id="pt-svg" viewBox="0 0 660 300" width="660" height="300" role="img" aria-label="Heatmap mit vier Schichten als Zeilen und fünf Token-Positionen als Spalten; jede Zelle zeigt den Anteil der wiederhergestellten Antwort in Prozent, die beste Zelle ist umrandet"></svg></div>
+          <div class="readout"><div><b id="pt-clean">–</b><span>Logit-Differenz sauber</span></div><div><b id="pt-corr">–</b><span>Logit-Differenz korrumpiert</span></div><div><b id="pt-best">–</b><span>beste Zelle</span></div><div><b id="pt-bestr">–</b><span>Wiederherstellung dort</span></div></div>
+          <p id="pt-msg" class="en"></p>
+        </div>
+        <p class="en">Eigenes Spielzeug-Netz: fünf Positionen, vier Schichten, eine Zahl pro Position (die Richtung „Frankreich minus Japan“). Schicht 1 und 2 sind MLPs, die am Subjekt das Wissen eintragen, Schicht 3 ist Attention, die den Zustand ans letzte Token holt, Schicht 4 ein MLP, das ihn schärft.</p>
+        <p class="en">Logit-Differenz = 2 × Wert am letzten Token. Jede Zelle wird einzeln gepatcht, wie im Rezept; die Prozentzahl ist die Wiederherstellung aus der Formel oben.</p>
+
+        <details>
+          <summary><span class="ttl">Die Richtung entscheidet: hinreichend oder notwendig</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Übersichtsarbeit hebt einen Punkt hervor, der oft untergeht: <b>Sauber in korrumpiert</b> (Causal Tracing) findet Zellen, die <b>hinreichend</b> sind, die saubere Antwort zurückzuholen. <b>Korrumpiert in sauber</b> (Resample-Ablation) findet Zellen, die <b>notwendig</b> sind, damit die saubere Antwort bestehen bleibt.</p>
+            <div class="cols">
+              <div class="tile"><h4>ODER-Logik</h4><p>Zwei Pfade tragen dieselbe Information. Jeder allein genügt: Sauber-in-korrumpiert zeigt beide. Korrumpiert-in-sauber zeigt keinen, weil der andere Pfad einspringt.</p></div>
+              <div class="tile"><h4>UND-Logik</h4><p>Beide Pfade werden gebraucht. Korrumpiert-in-sauber zeigt beide (jeder bricht die Antwort). Sauber-in-korrumpiert zeigt keinen, weil ein Pfad allein nichts zurückholt.</p></div>
+            </div>
+            <p>Im Labor oben ist das „Richtung umkehren“. Mit Backup-Pfad sieht man den Unterschied: Der Hauptpfad am Subjekt ist hinreichend für 87 %, aber nicht allein notwendig. Nanda (2023) nennt deshalb beide Richtungen Pflicht, bevor man ein Bauteil für wichtig oder unwichtig erklärt.</p>
+            <details>
+              <summary><span class="ttl">So sieht ein Patch in TransformerLens aus</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Baus Colab und ARENA arbeiten mit Haken: Der saubere Lauf füllt einen Cache, der korrumpierte Lauf bekommt an einer Stelle einen Hook, der den Cache-Wert einsetzt.</p>
+<pre><code>_, clean_cache = model.run_with_cache(clean_tokens)
+def patch(resid, hook, layer, pos):
+    resid[:, pos, :] = clean_cache[f"blocks.{layer}.hook_resid_post"][:, pos, :]
+    return resid
+for layer in range(model.cfg.n_layers):
+    for pos in range(n_tokens):
+        hook = (f"blocks.{layer}.hook_resid_post", partial(patch, layer=layer, pos=pos))
+        logits = model.run_with_hooks(corrupt_tokens, fwd_hooks=[hook])
+        recov[layer, pos] = (metric(logits) - m_corrupt) / (m_clean - m_corrupt)</code></pre>
+                <p>Jede Zelle kostet einen Vorwärtsdurchlauf: bei GPT-2 Small 12 Schichten × Tokens, bei einem 70B-Modell 80 Schichten × Tokens × Köpfe. Abschnitt 5 zeigt, wie Attribution Patching das abkürzt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Causal Tracing: Wo sitzt Faktenwissen? (Meng et al. 2022)<span class="oneline">Rauschen auf das Subjekt, Zustand zurücksetzen, zwei Stellen finden; und was ROME daraus gemacht hat.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bau eröffnet seine Vorlesung mit zwei Prinzipien: <b>Causal Tracing enthüllt Mechanismen</b>, und <b>Verstehen heißt, etwas ändern zu können</b>. Die Frage war: Wo in GPT-2 XL steht, dass Miles Davis Trompete spielt? Das Rezept von Meng, Bau, Andonian und Belinkov (2022) ist das Protokoll aus Abschnitt 2 mit zwei Besonderheiten.</p>
+        <ul>
+          <li><b>Korrumpierung durch Rauschen.</b> Der korrumpierte Lauf tauscht nicht gegen einen anderen Satz, sondern addiert Gaußsches Rauschen auf die Embeddings der Subjekt-Tokens („Miles Davis“ wird unkenntlich). Das Modell antwortet dann beliebig.</li>
+          <li><b>Wiederherstellung je Zelle.</b> Für jede Schicht und jede Position wird der verborgene Zustand aus dem sauberen Lauf eingesetzt und die Wahrscheinlichkeit von „Trumpet“ gemessen. MLP- und Attention-Anteile werden in Fenstern von zehn Schichten gepatcht.</li>
+        </ul>
+        <p>Das Ergebnis, gemittelt über 1.000 Fakten: <b>zwei entscheidende Stellen</b>.</p>
+        <ul>
+          <li><b>Früh:</b> am letzten Subjekt-Token in mittleren Schichten, getragen von MLPs. Baus Hypothese: Das ist das Wissen.</li>
+          <li><b>Spät:</b> am letzten Token in späten Schichten, getragen von Attention. Das ist nur das Sagen: Attention bewegt die Information zum letzten Token, wie Elhage et al. 2021 es beschrieben haben.</li>
+        </ul>
+        <div class="note def"><b class="h">Was das Spielzeug oben nachbaut</b><p>Die beiden Stellen des Labors (Schicht 1 und 2 am Subjekt, Schicht 3 und 4 am Ende) sind das Muster von Meng et al. im Kleinen. Der Knopf „nur MLP-Ausgabe“ lässt die frühe Stelle stehen und die Attention-Schicht verschwinden; „nur Attention-Ausgabe“ zeigt nur die Bewegung in Schicht 3.</p></div>
+
+        <details>
+          <summary><span class="ttl">Von der Stelle zum Eingriff: ROME</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Wenn mittlere MLPs das Wissen tragen, dann sollte man es dort ändern können. ROME (Rank-One Model Editing) sieht eine MLP-Schicht als assoziativen Speicher: Schlüssel <span class="m">k</span> aus dem Subjekt, Wert <span class="m">v</span> mit dem Fakt. Eine Rang-1-Änderung der Gewichtsmatrix setzt ein neues Paar ein:</p>
+            <span class="eq">W₁ = W₀ + Λ (C<sup>−1</sup> k<sub>*</sub>)<sup>T</sup></span>
+            <p>Danach sagt GPT-2 XL, die Space Needle stehe in Rom, und zwar auch auf Umschreibungen („Von der Space Needle sieht man den Tiber“), während der Eiffelturm in Paris bleibt.</p>
+            <ul>
+              <li><b>Bewertung</b> mit 21.919 Gegenfakten: Generalisierung (Umschreibungen), Spezifität (Nachbarfakten bleiben), Konsistenz (erzeugter Text).</li>
+              <li><b>MEMIT</b> erweitert das auf 10.000 Bearbeitungen, verteilt über mehrere Schichten.</li>
+            </ul>
+            <div class="note limit"><b class="h">Lokalisieren und Bearbeiten sind zwei Fragen</b><p>Dass Causal Tracing eine Stelle findet, heißt nicht, dass Bearbeiten dort am besten wirkt: Hase et al. 2023 zeigten, dass ROME auch an Schichten funktioniert, die das Tracing nicht markiert. Eigene Einordnung: Patching misst Hinlänglichkeit; Bearbeiten braucht eine Stelle, deren Änderung überall durchschlägt.</p></div>
+            <details>
+              <summary><span class="ttl">Entitäten und Funktionen: Ist Wissen als Wörter gespeichert?</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Baus Vorlesung endet mit zwei Studien, die dasselbe Tracing anders einsetzen. Bei „Megan Rapinoe plays the sport of“ trägt schon das Token „oe“ einen Wert, der „Fußballspielerin“ bedeutet: Man kann ihn in den Satz über Shaq verpflanzen, und GPT-2 XL sagt „soccer“.</p>
+                <p>Bei Prakash et al. 2024 („The doll is in box A. The fiddle is in box <span class="m">B</span>.“) zeigt Patching, dass „Box <span class="m">A</span>“ keinen Wert speichert und auch keinen Namen, sondern einen <b>Verweis</b> auf die Stelle im Kontext, an der zuletzt von <span class="m">A</span> die Rede war.</p>
+                <p>Das führt zum Lookback-Mechanismus (Kapitel 8 und 9): Ein Zeiger wird dorthin bewegt, wo die Information gebraucht wird, und bei Bedarf dereferenziert. Bau folgert: Wissen ist nicht als Wörter gespeichert, wenn es ein zeitlicher Verweis oder eine Funktion ist.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Metriken: Logit-Differenz, Wahrscheinlichkeit, KL<span class="oneline">Welche Zahl man misst, entscheidet, welche Zellen leuchten. Die Empfehlungen aus der Vorlesung und aus Zhang und Nanda 2023.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Stanford-Vorlesung definiert ihr Maß als Log-Chancen zwischen der richtigen und der Gegen-Antwort und den Effekt als Differenz davor und danach:</p>
+        <span class="eq">LogOdds(Fr, Jp | Eiffel) = log P(France | Eiffel) − log P(Japan | Eiffel)</span>
+        <span class="eq">Effekt = LogOdds(Fr, Jp | Eiffel) − LogOdds(Fr, Jp | Eiffel mit Intervention)</span>
+        <p>Auf der Achse der Folie 23 liegt der Tokyo-Wert links von null, der Eiffel-Wert rechts; die Intervention schiebt den Eiffel-Wert nach links, und der zurückgelegte Weg ist der Effekt. Log-Chancen sind dasselbe wie die Logit-Differenz, weil der Softmax-Nenner sich wegkürzt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Logit-Differenz</h4><p>Richtig minus Gegen-Antwort. Linear in den Aktivierungen, sättigt nicht, ignoriert alle übrigen Tokens. Zhang und Nanda 2023 empfehlen sie als Standard.</p></div>
+          <div class="tile"><h4>Wahrscheinlichkeit</h4><p>Meng et al. messen <span class="m">P</span>(Trumpet). Anschaulich, aber sättigend: Ob eine Zelle den Logit von 2 auf 6 hebt, sieht man bei <span class="m">P ≈ 1</span> nicht mehr. Kleine Effekte verschwinden.</p></div>
+          <div class="tile"><h4>KL-Divergenz</h4><p>Abstand der ganzen Verteilung vom sauberen Lauf. Sieht auch Änderungen fern der beiden Zielantworten, hat aber kein Vorzeichen: „anders“ ist nicht „schlechter“.</p></div>
+        </div>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 170" width="760" height="170" role="img" aria-label="Eine Zahlenachse der Log-Chancen von minus nach plus mit vier Marken: Tokyo-Lauf links, Eiffel mit Intervention, null, Eiffel-Lauf rechts. Ein Pfeil vom Eiffel-Wert nach links zur Intervention ist als Effekt beschriftet.">
+            <defs><marker id="k1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="k1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+            <line x1="40" y1="100" x2="720" y2="100" class="axis"/><path d="M700 100 L722 100" class="s-line" marker-end="url(#k1)"/>
+            <line x1="120" y1="88" x2="120" y2="112" stroke="var(--fail)" stroke-width="2"/><line x1="330" y1="88" x2="330" y2="112" stroke="var(--accent)" stroke-width="2"/><line x1="420" y1="88" x2="420" y2="112" stroke="var(--muted)" stroke-width="2"/><line x1="640" y1="88" x2="640" y2="112" stroke="var(--safe)" stroke-width="2"/>
+            <text x="120" y="132" text-anchor="middle" class="t-sm">Tokyo-Lauf</text><text x="120" y="148" text-anchor="middle" class="t-sm s-muted">LogOdds &lt; 0</text>
+            <text x="330" y="132" text-anchor="middle" class="t-sm">Eiffel mit Patch</text><text x="330" y="148" text-anchor="middle" class="t-sm s-muted">Mediator aus Tokyo</text>
+            <text x="420" y="132" text-anchor="middle" class="t-sm s-muted">0</text>
+            <text x="640" y="132" text-anchor="middle" class="t-sm">Eiffel-Lauf</text><text x="640" y="148" text-anchor="middle" class="t-sm s-muted">LogOdds &gt; 0</text>
+            <path d="M640 60 L336 60" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#k1a)"/>
+            <text x="488" y="50" text-anchor="middle" class="t-sm t-b">Effekt der Intervention</text>
+            <text x="380" y="24" text-anchor="middle" class="t-sm s-muted">Log-Chancen Frankreich gegen Japan</text>
+          </svg>
+          </div>
+          <figcaption>Die Achse der Vorlesung (Folie 23). Der totale Effekt wäre der Weg bis zum Tokyo-Lauf; der indirekte Effekt eines Mediators ist nur der Weg bis „Eiffel mit Patch“. Teilt man den einen durch den anderen, steht die Wiederherstellung in Prozent da, wie im Labor.</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Normieren oder nicht, und warum Prozent täuschen kann</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Rohe Differenz</b> (Vorlesung): vergleichbar zwischen Zellen eines Prompts, nicht zwischen Prompts mit verschieden starkem Effekt.</li>
+              <li><b>Normiert auf die Spanne</b> (Labor, ARENA): 0 bis 1, vergleichbar über Prompts. Gefährlich, wenn die Spanne klein ist: Bei schwacher Korrumpierung (Regler <span class="m">c</span> klein) wird aus winzigen Änderungen ein hoher Prozentwert.</li>
+              <li><b>Gemittelt über viele Prompts</b> (Meng: 1.000 Fakten): Erst der Durchschnitt zeigt das systematische Muster; ein einzelner Prompt hat Ausreißer.</li>
+              <li><b>Vorsicht bei der Wahrscheinlichkeit</b>: Meng et al. berichten <span class="m">P</span>; Zhang und Nanda zeigen an denselben Daten, dass Logit-Differenz und Wahrscheinlichkeit verschiedene Schichten hervorheben können.</li>
+            </ul>
+            <p class="en">Eigene Einordnung: Für ein erstes Bild die Logit-Differenz, normiert, über mindestens 50 Prompts; die Wahrscheinlichkeit nur zum Berichten, nie zum Entscheiden.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Pfad-Patching und Attribution Patching<span class="oneline">Kanten statt Knoten patchen, und tausend Läufe durch einen Gradienten ersetzen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Kopf wirkt auf die Ausgabe auf zwei Arten: <b>direkt</b>, indem sein Beitrag im Residualstrom bis zu den Logits durchgereicht wird, und <b>indirekt</b>, indem spätere Köpfe und MLPs ihn lesen. Patcht man den ganzen Zustand, mischt man beides.</p>
+        <p><b>Pfad-Patching</b> (Wang et al. 2023, Goldowsky-Dill et al. 2023) patcht nur eine Kante: den Beitrag von Kopf <span class="m">A</span>, wie er bei Kopf <span class="m">B</span> ankommt, während alle anderen Eingänge von <span class="m">B</span> sauber bleiben.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 230" width="760" height="230" role="img" aria-label="Rechengraph: Kopf A in Schicht 3 links, Kopf B in Schicht 5 in der Mitte, Logits rechts. Eine direkte Kante von A zu den Logits und eine indirekte Kante von A über B. Beim Pfad-Patching wird nur die Kante von A nach B ersetzt, markiert; die direkte Kante bleibt sauber.">
+            <defs><marker id="p1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="p1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker></defs>
+            <rect x="40" y="90" width="120" height="50" rx="8" class="s-acc"/><text x="100" y="112" text-anchor="middle" class="t-sm t-b">Kopf A</text><text x="100" y="128" text-anchor="middle" class="t-sm s-muted">Schicht 3</text>
+            <rect x="320" y="30" width="120" height="50" rx="8" class="s-box"/><text x="380" y="52" text-anchor="middle" class="t-sm t-b">Kopf B</text><text x="380" y="68" text-anchor="middle" class="t-sm s-muted">Schicht 5</text>
+            <rect x="320" y="150" width="120" height="50" rx="8" class="s-box"/><text x="380" y="172" text-anchor="middle" class="t-sm t-b">MLP 6</text><text x="380" y="188" text-anchor="middle" class="t-sm s-muted">liest A auch</text>
+            <rect x="600" y="90" width="120" height="50" rx="8" class="s-safe"/><text x="660" y="112" text-anchor="middle" class="t-sm t-b">Logits</text><text x="660" y="128" text-anchor="middle" class="t-sm s-muted">Frankreich − Japan</text>
+            <path d="M162 100 L318 60" stroke="var(--accent)" stroke-width="3" fill="none" marker-end="url(#p1a)"/>
+            <path d="M162 130 L318 170" class="s-line" marker-end="url(#p1)"/>
+            <path d="M162 115 L598 115" class="s-line" stroke-dasharray="5 4" marker-end="url(#p1)"/>
+            <path d="M442 60 L598 100" class="s-line" marker-end="url(#p1)"/><path d="M442 170 L598 130" class="s-line" marker-end="url(#p1)"/>
+            <text x="200" y="44" text-anchor="middle" class="t-sm t-b">nur diese Kante patchen</text>
+            <text x="380" y="106" text-anchor="middle" class="t-sm s-muted">direkte Kante (bleibt sauber)</text>
+            <text x="380" y="222" text-anchor="middle" class="t-sm s-muted">Effekt von A über B = Pfad-Patching der Kante A nach B; alle anderen Eingänge von B sauber</text>
+          </svg>
+          </div>
+          <figcaption>Pfad-Patching im Bild. Wang et al. 2023 haben damit den IOI-Schaltkreis von GPT-2 Small zerlegt (Kapitel 8): Welcher Kopf wirkt direkt auf die Logits, welcher nur über die Namensbeweger? Meng et al. nutzen dieselbe Idee, um MLPs vom Pfad abzutrennen (Folie 21).</figcaption>
+        </figure>
+
+        <details>
+          <summary><span class="ttl">Attribution Patching: Gradient statt Lauf</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein 70B-Modell hat Zehntausende Zellen; ein Vorwärtsdurchlauf pro Zelle ist unbezahlbar. Nanda (2023) und Syed, Rager und Conmy (2023) nähern den Effekt jedes Patches linear: Die Änderung der Metrik ist ungefähr der Gradient mal die Differenz der Aktivierungen.</p>
+            <span class="eq">ΔM(l, p) ≈ (a<sub>sauber</sub>(l, p) − a<sub>korrumpiert</sub>(l, p)) · ∂M/∂a(l, p)</span>
+            <p>Der Gradient wird einmal im korrumpierten Lauf berechnet. Zwei Vorwärtsläufe plus ein Rückwärtslauf liefern Schätzwerte für alle Zellen gleichzeitig, bei jeder Modellgröße.</p>
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 760 240" width="760" height="240" role="img" aria-label="Kurve der Metrik über dem Aktivierungswert, S-förmig. Zwei Punkte: korrumpierte Aktivierung links unten, saubere rechts oben. Am korrumpierten Punkt eine Tangente; der wahre Sprung der Metrik und die lineare Schätzung entlang der Tangente sind als zwei vertikale Spannen eingezeichnet.">
+                <defs><marker id="t1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+                <line x1="60" y1="200" x2="720" y2="200" class="axis"/><line x1="60" y1="200" x2="60" y2="20" class="axis"/>
+                <text x="720" y="220" text-anchor="end" class="t-sm s-muted">Aktivierung a(l, p)</text><text x="66" y="30" class="t-sm s-muted">Metrik M</text>
+                <path d="M80 190 C 200 188, 260 180, 320 150 C 380 120, 440 70, 560 50 C 620 42, 680 40, 700 40" stroke="var(--muted)" stroke-width="2" fill="none"/>
+                <circle cx="300" cy="158" r="5" fill="var(--fail)"/><text x="300" y="218" text-anchor="middle" class="t-sm">korrumpiert</text>
+                <circle cx="560" cy="50" r="5" fill="var(--safe)"/><text x="560" y="218" text-anchor="middle" class="t-sm">sauber</text>
+                <line x1="300" y1="200" x2="300" y2="162" stroke="var(--line)" stroke-dasharray="3 3"/><line x1="560" y1="200" x2="560" y2="54" stroke="var(--line)" stroke-dasharray="3 3"/>
+                <path d="M180 215 L560 34" stroke="var(--accent)" stroke-width="1.5" fill="none" stroke-dasharray="6 4"/>
+                <path d="M600 158 L600 54" stroke="var(--safe)" stroke-width="2.5" fill="none" marker-end="url(#t1)"/><text x="592" y="126" text-anchor="end" class="t-sm">wahrer Effekt</text>
+                <path d="M650 158 L650 34" stroke="var(--accent)" stroke-width="2.5" fill="none" marker-end="url(#t1)"/><text x="660" y="70" class="t-sm">linear geschätzt</text>
+                <text x="90" y="60" class="t-sm s-muted">Tangente am korrumpierten Punkt</text>
+                <text x="90" y="76" text-anchor="start" class="t-sm s-muted">(Gradient ∂M/∂a)</text>
+              </svg>
+              </div>
+              <figcaption>Attribution Patching ist der erste Term der Taylor-Reihe. Hier ist die Schätzung zu groß, weil die Metrik sättigt; bei kleinen Differenzen stimmt sie gut. Syed et al. 2023 zeigen, dass die Näherung ganze Schaltkreise findet, Kramár et al. 2024 (AtP*) korrigieren die größten Fehler, etwa in der Attention-Softmax.</figcaption>
+            </figure>
+            <details>
+              <summary><span class="ttl">Kosten im Vergleich</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <div class="tbl"><table>
+                  <thead><tr><th>Methode</th><th>Läufe für <span class="m">N</span> Zellen</th><th>Was man bekommt</th><th>Wo es bricht</th></tr></thead>
+                  <tbody>
+                    <tr><td>Activation Patching</td><td><span class="m">N</span> Vorwärtsläufe</td><td>exakter Effekt jeder Zelle</td><td>Kosten bei großen Modellen; Backup-Effekte</td></tr>
+                    <tr><td>Pfad-Patching</td><td><span class="m">N</span> Läufe je Zielknoten</td><td>Effekt je Kante, direkt und indirekt getrennt</td><td>Zahl der Kanten wächst quadratisch</td></tr>
+                    <tr><td>Attribution Patching</td><td>2 vorwärts + 1 rückwärts</td><td>Schätzung für alle Zellen, auch Kanten</td><td>Nichtlinearität: Sättigung, Softmax, LayerNorm</td></tr>
+                  </tbody>
+                </table></div>
+                <p class="en">Zahlenbeispiel GPT-2 Small, 12 Schichten, 12 Köpfe, 20 Tokens: 2.880 Kopf-Zellen, also 2.880 Läufe gegen 3. Eigene Rechnung aus den Modellmaßen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Fallstricke: Null, Mittelwert, Gegen-Lauf, Backup-Köpfe<span class="oneline">Womit man ersetzt, ändert das Ergebnis; und Netze reparieren sich selbst, wenn man ihnen ein Bauteil nimmt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>„Korrumpiert“ kann vieles heißen. Die Übersichtsarbeit zählt vier Arten, eine Aktivierung zu ersetzen: Null, Mittelwert über viele Eingaben, Zufallsrauschen, oder der Wert aus einem anderen Lauf (Resample). Welche man wählt, bestimmt, ob das Netz auf seiner Verteilung bleibt.</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 760 250" width="760" height="250" role="img" aria-label="Eine Achse der Aktivierungswerte mit einer Glockenkurve, die die Werte zeigt, die das Netz im Training gesehen hat. Marken: Null weit links außerhalb der Kurve, Mittelwert in der Mitte, Gegen-Lauf und sauberer Lauf als zwei Punkte innerhalb der Kurve. Darunter drei Kästen, die Null, Mittelwert und Gegen-Lauf erklären.">
+            <line x1="40" y1="130" x2="720" y2="130" class="axis"/>
+            <path d="M250 130 C 330 128, 370 40, 450 40 C 530 40, 570 128, 650 130" stroke="var(--muted)" stroke-width="2" fill="var(--accent-soft)" fill-opacity=".5"/>
+            <text x="450" y="30" text-anchor="middle" class="t-sm s-muted">Werte, die das Netz im Training gesehen hat</text>
+            <line x1="80" y1="118" x2="80" y2="142" stroke="var(--fail)" stroke-width="2.5"/><text x="80" y="160" text-anchor="middle" class="t-sm t-b">Null</text><text x="80" y="176" text-anchor="middle" class="t-sm s-muted">nie gesehen</text>
+            <line x1="470" y1="118" x2="470" y2="142" stroke="var(--warn)" stroke-width="2.5"/><text x="470" y="160" text-anchor="middle" class="t-sm t-b">Mittelwert</text><text x="470" y="176" text-anchor="middle" class="t-sm s-muted">typisch, kein echter Lauf</text>
+            <circle cx="300" cy="130" r="6" fill="var(--accent)"/><text x="300" y="160" text-anchor="middle" class="t-sm t-b">Gegen-Lauf</text><text x="300" y="176" text-anchor="middle" class="t-sm s-muted">Tokyo: ein echter Wert</text>
+            <circle cx="580" cy="130" r="6" fill="var(--safe)"/><text x="580" y="160" text-anchor="middle" class="t-sm t-b">sauber</text><text x="580" y="176" text-anchor="middle" class="t-sm s-muted">Eiffel</text>
+            <text x="380" y="222" text-anchor="middle" class="t-sm">Je weiter der Ersatzwert aus der Kurve fällt, desto weniger sagt der Effekt über den normalen Betrieb.</text>
+          </svg>
+          </div>
+          <figcaption>Die drei üblichen Ersatzwerte. Zhang und Nanda 2023: Resample-Ablation (Gegen-Lauf) hält das Verhalten am ehesten stabil, weil sie die Verteilung kaum verlässt. Nanda 2023: Ein Verhalten zu brechen, indem man das Netz von seiner Verteilung schiebt, ist für die Schaltkreissuche uninteressant.</figcaption>
+        </figure>
+        <div class="lab" id="ablart">
+          <span class="en">Der „Sage“-Kopf in Schicht 3 wird abliert. Womit?</span>
+          <div class="controls">
+            <button type="button" id="ab-zero" aria-pressed="false">Null</button>
+            <button type="button" id="ab-mean" aria-pressed="false">Mittelwert über 5 Prompts</button>
+            <button type="button" id="ab-resample" aria-pressed="true">Gegen-Lauf (Tokyo)</button>
+          </div>
+          <div class="controls">
+            <label class="toggle" for="ab-hydra"><input type="checkbox" id="ab-hydra"> Backup-Kopf vorhanden (Hydra-Effekt)</label>
+          </div>
+          <div class="fig"><svg id="ab-svg" viewBox="0 0 680 200" width="680" height="200" role="img" aria-label="Links die Beiträge von Hauptkopf, Backup-Kopf und Summe am letzten Token als Balken; rechts drei Balken mit dem gemessenen Effekt des Hauptkopfs je Ablationsart"></svg></div>
+          <div class="readout"><div><b id="ab-clean">–</b><span>Logit-Differenz sauber</span></div><div><b id="ab-abl">–</b><span>nach der Ablation</span></div><div><b id="ab-eff">–</b><span>gemessener Effekt des Kopfs</span></div><div><b id="ab-ratio">–</b><span>Null-Effekt im Verhältnis zum Gegen-Lauf</span></div></div>
+          <p id="ab-msg" class="en"></p>
+        </div>
+        <p class="en">Dasselbe Spielzeug-Netz wie oben. Der Backup-Kopf liest dasselbe Subjekt, hält aber still, solange der Hauptkopf stark schreibt, und füllt die Lücke, wenn der Hauptkopf schwach wird: das Muster der Backup-Namensbeweger (Wang et al. 2023) und des Hydra-Effekts (McGrath et al. 2023).</p>
+        <p class="en">Mittelwert über fünf Referenz-Subjekte mit verschiedenen Ländern.</p>
+
+        <details>
+          <summary><span class="ttl">Backup-Köpfe, Ausgleich und die Patching-Illusion</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Hydra-Effekt</b> (McGrath et al. 2023): Abliert man einen Kopf, der die Antwort trägt, übernimmt ein anderer einen Teil seiner Arbeit. Der gemessene Effekt unterschätzt die Rolle des Kopfs; das Netz reorganisiert sich im Kontext, ohne Training.</li>
+              <li><b>Backup-Namensbeweger</b> (Wang et al. 2023): Im IOI-Schaltkreis gibt es Köpfe, die nur aktiv werden, wenn die Haupt-Namensbeweger abliert sind. Ohne Ablation sieht man sie im Pfad-Patching nicht.</li>
+              <li><b>Ausgleich im Modell</b> (Rushing und Nanda 2024): Ein Teil der Selbstreparatur ist schlicht LayerNorm, die den verbliebenen Beitrag hochskaliert; ein anderer Teil sind Köpfe, die den Ausfall anti-korreliert ausgleichen.</li>
+              <li><b>Patching-Illusion</b> (Lange, Makelov und Nanda 2023): Patcht man einen beliebigen Unterraum, kann man Verhalten ändern, das das Modell dort gar nicht berechnet, indem man ruhende Richtungen aktiviert. Ein Patch-Effekt beweist nicht, dass die gepatchte Stelle im normalen Betrieb benutzt wird.</li>
+            </ul>
+            <div class="note limit"><b class="h">Die Grenzen der Vorlesung</b><p>Icard nennt drei: Man braucht für jeden Aspekt des Verhaltens ein passendes Minimalpaar; Patching liefert nur eine Hinlänglichkeits-Bedingung; und es ist rechenaufwendig.</p><p>Baus Antwort auf die Studentenfrage „Woher wissen wir, dass wir die Stelle gefunden haben?“: gar nicht sicher, aber ein Muster, das über 1.000 Fakten stabil bleibt und eine Bearbeitung ermöglicht, ist ein starker Beleg.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <!-- GRENZEN -->
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Was Patching stillschweigend voraussetzt. Eine eigene Einordnung aus der Übersichtsarbeit, den beiden Vorlesungen und den zitierten Methodenpapieren.</p>
+    <div class="note def"><b class="h">Was Patching belegt</b><p>Ein hoher Wert in einer Zelle heißt: Diese Aktivierung genügt, um die Antwort in diesem Minimalpaar zurückzuholen. Nicht mehr. Ob die Stelle in anderen Kontexten dieselbe Rolle spielt, ob sie notwendig ist und ob sie das Konzept „kodiert“, sind drei weitere Fragen.</p></div>
+    <div class="note limit"><b class="h">Das Minimalpaar ist eine Hypothese</b><p>Eiffel gegen Tokyo unterscheidet Land und Stadt und Kontinent zugleich. Was die Heatmap zeigt, hängt davon ab, was das Paar verändert; ein schlecht gewähltes Paar findet den Schaltkreis für den Unterschied, nicht den für die Aufgabe. Kapitel 9 widmet sich dem Entwurf von Kontrafaktischen.</p></div>
+    <div class="note limit"><b class="h">Zellen sind keine Mechanismen</b><p>Eine Zelle (Schicht, Position) enthält Hunderte Features in Superposition. Dass sie den Effekt trägt, sagt nicht, welche Richtung darin es tut. Unterraum-Patching (DAS, Kapitel 9) und SAE-Features (Kapitel 5) verfeinern die Einheit, erben aber die Patching-Illusion.</p></div>
+    <div class="note limit"><b class="h">Selbstreparatur verfälscht die Rangliste</b><p>Backup-Köpfe und LayerNorm-Ausgleich machen notwendige Bauteile unauffällig. Wer nur eine Richtung patcht und nur einzeln abliert, übersieht ODER-Strukturen. Gegenmittel: beide Richtungen, Paare von Bauteilen, Pfad-Patching.</p></div>
+    <div class="note limit"><b class="h">Lineare Näherung an der falschen Stelle</b><p>Attribution Patching versagt, wo die Metrik sättigt oder Softmax und LayerNorm stark krümmen, also gerade bei den wichtigsten Köpfen. Kramár et al. 2024 beziffern das: Ohne Korrektur werden einzelne starke Effekte um Größenordnungen unterschätzt.</p></div>
+    <div class="note limit"><b class="h">Keine Garantie für Vollständigkeit</b><p>Eine Heatmap zeigt die stärksten Zellen. Dass ein Schaltkreis aus diesen Zellen das Verhalten vollständig erklärt, prüft erst Causal Scrubbing oder kausale Abstraktion (Kapitel 9). Patching findet Kandidaten; es beweist keine Erklärung.</p></div>
+  </section>
+
+  <!-- ROBOTIK -->
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Patching in einer Roboter-Policy heißt: Aktivierungen aus einem Rollout in einen anderen spritzen. Grant, Zhao und Wang (NeurIPS 2026) nennen das <b>Activation Injection</b> und benutzen es als Hauptwerkzeug: Sie zeichnen die Aktivierungen von Aufgabe <span class="m">A</span> in Szene <span class="m">A</span> auf und schreiben sie in jedem Zeitschritt in den Lauf von Aufgabe <span class="m">B</span> in Szene <span class="m">B</span>.</p>
+    <p>Durchgehendes Beispiel: ein Humanoid mit VLA-Policy, der Kisten vom Band auf einen Wagen setzt.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Baustein des Rezepts</th><th>Im Sprachmodell</th><th>In der VLA-Policy des Humanoiden</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ein Lauf</b></td><td>ein Vorwärtsdurchlauf, Millisekunden</td><td>ein geschlossener Rollout: jeder Zeitschritt ein Vorwärtsdurchlauf, die Welt antwortet dazwischen; Sekunden bis Minuten, am echten Roboter mit Sicherheitsrisiko</td></tr>
+        <tr><td><b>Minimalpaar</b></td><td>zwei Prompts, ein Token verschieden</td><td>zwei Szenen oder zwei Anweisungen; Grant et al.: gleiche Szene mit anderem Zielobjekt, oder andere Szene und andere Aufgabe</td></tr>
+        <tr><td><b>Zelle</b></td><td>Schicht × Token-Position</td><td>Schicht × Aktions-Token × Zeitschritt; Grant et al. überschreiben Schicht 16 und 17 des Aktionsexperten an allen 50 Aktions-Tokens in jedem Schritt</td></tr>
+        <tr><td><b>Korrumpierung</b></td><td>Rauschen auf Subjekt-Embeddings, Gegen-Prompt</td><td>Objekt um 10 bis 15 cm verschieben, Anweisung weglassen oder negieren, Null auf eine Schicht</td></tr>
+        <tr><td><b>Metrik</b></td><td>Logit-Differenz, Wahrscheinlichkeit, KL</td><td>Erfolgsrate (binär, verrauscht), Kosinus der Aktionsvektoren, Override-Rate: Wie oft folgt die Bahn der eingespritzten Aufgabe?</td></tr>
+        <tr><td><b>Stichprobe</b></td><td>1.000 Fakten in Minuten</td><td>Grant et al.: über 420.000 Rollouts in Simulation; am UR10e 26 Rollouts pro Bedingung</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was Grant et al. mit Patching gefunden haben</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Die Bahn folgt dem Patch, nicht der Szene</b><p>Mit den Aktivierungen aus Aufgabe <span class="m">A</span> im Aktionsexperten spielt <span class="m">π0.5</span> in 99,6 % von 1.968 Episoden die Bahn von <span class="m">A</span> nach, obwohl es Szene <span class="m">B</span> sieht; die Erfolgsrate der Zielaufgabe fällt auf 2,6 %. Eine Zufallsrichtung gleicher Norm an denselben Schichten ergibt Zufallsniveau.</p><p>Das ist Causal Tracing mit Rollouts statt Logits: Der Mediator „Expertenschicht 16/17“ trägt ein koordinatengebundenes Motorprogramm.</p></div>
+        <div class="note robot"><b class="h">Null-Ablation am Roboter</b><p>Bei X-VLA und GR00T N1.5 genügt das Nullen einer einzigen Schicht, um die Erfolgsrate auf 0 % zu bringen; SmolVLA überlebt das Nullen einer Expertenschicht mit 19 bis 77 %.</p><p>Eigene Einordnung: Das ist die Warnung aus Abschnitt 6 in Reinform. Null-Ablation misst bei X-VLA nicht, was die Schicht tut, sondern dass das Netz jenseits seiner Verteilung zusammenbricht; bei SmolVLA zeigt sich Redundanz, der Hydra-Effekt der Robotik.</p></div>
+        <div class="note robot"><b class="h">Der Beleg am echten Arm</b><p>Am UR10e ersetzt die gerichtete Injektion in 26 von 26 Rollouts die befohlene Aufgabe durch die eingespritzte, in der Gegenrichtung in 18 von 26; ohne Injektion 0 von 24.</p><p>Wird das Objekt 10 bis 15 cm verschoben, greift der Arm mit Patch in 50 von 50 Fällen an der alten Stelle. Das Minimalpaar „Objekt verschoben“ trennt Objektverfolgung von Koordinatenbindung.</p></div>
+        <div class="note robot"><b class="h">Architektur ändert die Heatmap</b><p>Der Override-Effekt liegt bei <span class="m">π0.5</span>, OpenVLA-OFT und X-VLA über 96 %, bei SmolVLA nur bei 52 % und bei GR00T bei 57 %.</p><p>SmolVLA verschränkt Sprach- und Aktionspfad in jeder Schicht; der Expertenpfad überschreibt dort dreimal stärker als der Sprachpfad. Eine Patching-Stelle, die bei einem Modell entscheidend ist, kann beim nächsten nebensächlich sein.</p></div>
+        <div class="note robot"><b class="h">Kosten und Metrik</b><p>Ein Patch kostet einen Rollout statt eines Vorwärtsdurchlaufs, und der Erfolg ist binär. Grant et al. messen deshalb zusätzlich den Kosinus der Aktionsvektoren und eine Override-Rate mit Toleranzband (0,05), weil bei X-VLA 60 % der Schritte im Unentschieden liegen.</p><p>Eigene Einordnung: Das ist die Logit-Differenz der Robotik, eine stetige Zahl statt Erfolg oder Misserfolg; ohne sie bräuchte man Hunderte Rollouts pro Zelle.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Was für den Humanoiden daraus folgt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Die Heatmap wird dreidimensional.</b> Schicht × Aktions-Token × Zeitschritt. Grant et al. patchen alle Tokens und alle Schritte auf einmal; eine feinere Karte (nur beim Greifen, nur ein Token) ist offen und teuer.</li>
+          <li><b>Das Minimalpaar ist physisch.</b> Wagen 20 cm verschieben ist das Gegenstück zu Tokyo statt Eiffel. Sauber und korrumpiert müssen in derselben Session aufgenommen werden, sonst unterscheiden sich Licht und Reibung mit.</li>
+          <li><b>Sicherheit vor dem Patch.</b> Ein eingespritztes Motorprogramm greift an der alten Stelle zu, auch wenn dort eine Hand ist. Patching am echten Humanoiden braucht einen Sicherheitsfilter, der die Bahn prüft (Validierungskurs, Teil II).</li>
+        </ul>
+      </div>
+    </details>
+  </section>
+
+  <!-- PROMOTION -->
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <p>Anknüpfungspunkte aus diesem Kapitel für physische KI-Sicherheit bei Humanoiden. Vorschläge zum Weiterdenken, keine fertigen Themen.</p>
+    <div class="note idea"><b class="h">Causal Tracing für die Objektposition</b><p>Grant et al. patchen zwei Schichten des Experten auf einmal. Die Heatmap über alle Schichten und Zeitschritte fehlt: Wo verliert „Objekt im Bild“ gegen „gespeicherte Koordinate“? Objekt-Verschiebung als Minimalpaar, Kosinus der Aktionen als Metrik, 50 Rollouts pro Zelle in Simulation: die Robotik-Fassung von Meng et al.</p></div>
+    <div class="note idea"><b class="h">Attribution Patching für Rollouts</b><p>Ein Rollout pro Zelle ist unbezahlbar. Lässt sich der Gradient der Aktion nach der Aktivierung in einem Schritt als Näherung nutzen, und wie gut sagt er den Rollout-Effekt voraus? Zu messen: Rangkorrelation zwischen Näherung und echten Patches auf 100 Zellen.</p></div>
+    <div class="note idea"><b class="h">Backup-Pfade als Sicherheitsreserve</b><p>SmolVLA überlebt das Nullen einer Schicht, X-VLA nicht. Redundanz, die Patching als Hydra-Effekt stört, ist für einen Humanoiden ein Vorteil. Frage: Lässt sich die Zahl der Backup-Pfade messen und als Robustheitsmaß beim Modellvergleich nutzen?</p></div>
+    <div class="note idea"><b class="h">Null, Mittelwert, Gegen-Lauf am Roboter</b><p>Die drei Ersatzwerte ergeben im Sprachmodell drei verschiedene Ranglisten. Am Roboter ist das ungemessen: Mittelwert über Rollouts derselben Aufgabe, Gegen-Rollout mit verschobenem Objekt, Null. Welche Rangliste sagt den Erfolg einer Bearbeitung voraus?</p></div>
+  </section>
+
+  <!-- QUIZ -->
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p class="score" id="quiz-score"></p>
+    <div id="quiz" class="stack"></div>
+  </section>
+
+  <!-- ÜBUNGEN -->
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Die Heatmap an GPT-2 Small (60 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade GPT-2 Small mit TransformerLens. Sauber: „The Eiffel Tower is in the country of“, korrumpiert: „The Tokyo Tower is in the country of“. Metrik: Logit „ France“ minus Logit „ Japan“.</p>
+        <ul>
+          <li>Patche den Residualstrom nach jeder Schicht an jeder Position vom sauberen in den korrumpierten Lauf; zeichne die Heatmap, normiert auf die Spanne.</li>
+          <li>Wiederhole mit <code>hook_mlp_out</code> und <code>hook_attn_out</code>.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Der Code aus Abschnitt 2, Ebene 3. Erwartung: eine Spalte am Token „ Eiffel“ in den frühen und mittleren Schichten, dann ein Fleck am letzten Token „ of“ in den späten Schichten (vergleiche Folie 25).</p><p>Mit <code>hook_attn_out</code> bleibt nur der Übergang zum letzten Token; mit <code>hook_mlp_out</code> die Subjekt-Spalte. Prüfe die Spanne: Ist die Logit-Differenz des korrumpierten Laufs nicht deutlich negativ, taugt das Paar nicht.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Drei Ersatzwerte, drei Ranglisten (45 Minuten)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Nimm die Köpfe der Schichten 8 bis 11 von GPT-2 Small an der letzten Position. Abliere jeden Kopf einzeln dreimal: auf null, auf den Mittelwert über 50 zufällige Sätze gleicher Länge, auf den Wert aus dem Tokyo-Lauf.</p><p>Sortiere die Köpfe nach Effekt auf die Logit-Differenz. Wie stark stimmen die drei Ranglisten überein (Spearman-Korrelation)? Welche Köpfe wechseln die Seite?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Mittelwert: einen Cache über die 50 Sätze bilden und <code>hook_z</code> oder <code>hook_result</code> des Kopfes auf den Mittelwert setzen. Erwartung nach Zhang und Nanda: Null und Mittelwert korrelieren mäßig, Resample unterscheidet sich am stärksten, weil es gezielt die Gegen-Antwort einsetzt.</p><p>Köpfe mit großem Null-Effekt und kleinem Resample-Effekt sind Kandidaten für „hält das Netz auf der Verteilung“, nicht für „trägt die Antwort“.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Patching-Experiment für die Policy entwerfen (30 Minuten, schriftlich)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Dein Humanoid setzt die Kiste neben den Wagen, wenn der Wagen 20 cm verschoben wurde. Entwirf Causal Tracing nach Meng et al. für diese Policy.</p>
+        <ul>
+          <li>Was ist der saubere Lauf, was der korrumpierte?</li>
+          <li>Welche Zellen (Schicht, Token, Zeitschritt) patchst du zuerst, welche Metrik nimmst du, wie viele Rollouts brauchst du pro Zelle?</li>
+          <li>Nenne eine Stelle, an der der Hydra-Effekt dein Ergebnis verfälschen könnte.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>Läufe:</b> sauber = Wagen an der Trainingsposition, Rollout aufgezeichnet; korrumpiert = Wagen verschoben.</li>
+          <li><b>Zellen:</b> Patch sauber in korrumpiert, Schicht für Schicht im Aktionsexperten, zunächst alle Aktions-Tokens und Schritte wie Grant et al., dann nur die Schritte vor dem Loslassen.</li>
+          <li><b>Metrik:</b> Abstand der Ablageposition zum Wagen (stetig), nicht Erfolg. Rollouts: in Simulation 30 pro Zelle für einen Unterschied von 5 cm bei 3 cm Streuung.</li>
+          <li><b>Hydra:</b> Patcht man nur eine Schicht, kann eine spätere die Koordinate aus dem Bild neu berechnen und die Wirkung verschleiern; also Fenster von mehreren Schichten patchen.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <!-- GLOSSAR -->
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Eingriff, die Intervention</td><td>intervention, do-operator</td><td>eine Variable auf einen Wert setzen, unabhängig von ihren Ursachen</td></tr>
+        <tr><td>der Mediator</td><td>mediator</td><td>Zwischengröße auf dem Weg von Eingabe zu Ausgabe; hier eine Aktivierung</td></tr>
+        <tr><td>der totale Effekt</td><td>total effect</td><td>Änderung der Ausgabe beim Wechsel der Eingabe, nichts gepatcht</td></tr>
+        <tr><td>der indirekte Effekt</td><td>(natural) indirect effect</td><td>Anteil des Effekts, der über den Mediator läuft</td></tr>
+        <tr><td>der direkte Effekt</td><td>(natural) direct effect</td><td>Anteil, der am Mediator vorbei wirkt</td></tr>
+        <tr><td>das Activation Patching</td><td>activation patching</td><td>eine Aktivierung durch den Wert aus einem anderen Lauf ersetzen und die Ausgabe vergleichen</td></tr>
+        <tr><td>das Causal Tracing</td><td>causal tracing</td><td>Patching nach Meng et al.: Rauschen auf das Subjekt, Zustand zurücksetzen, Wiederherstellung je Zelle</td></tr>
+        <tr><td>sauberer / korrumpierter Lauf</td><td>clean / corrupted run</td><td>Lauf mit dem Verhalten und Lauf, in dem ein Detail es verhindert</td></tr>
+        <tr><td>die Wiederherstellung</td><td>recovery, normalized metric</td><td>(gepatcht − korrumpiert) / (sauber − korrumpiert)</td></tr>
+        <tr><td>die Logit-Differenz</td><td>logit difference, LogOdds</td><td>Logit der richtigen minus Logit der Gegen-Antwort</td></tr>
+        <tr><td>die Ablation</td><td>ablation (zero, mean, resample)</td><td>eine Aktivierung auf null, einen Mittelwert oder einen Wert aus einem anderen Lauf setzen</td></tr>
+        <tr><td>das Pfad-Patching</td><td>path patching</td><td>nur eine Kante des Rechengraphen ersetzen, um direkte und indirekte Effekte zu trennen</td></tr>
+        <tr><td>das Attribution Patching</td><td>attribution patching</td><td>lineare Näherung des Patch-Effekts aus Gradient mal Aktivierungsdifferenz</td></tr>
+        <tr><td>der Backup-Kopf, Hydra-Effekt</td><td>backup head, hydra effect</td><td>ein Bauteil, das einspringt, wenn ein anderes abliert wird</td></tr>
+        <tr><td>das Minimalpaar</td><td>minimal pair, counterfactual</td><td>zwei Eingaben, die sich nur im entscheidenden Detail unterscheiden</td></tr>
+        <tr><td>ROME</td><td>rank-one model editing</td><td>ein Fakt durch eine Rang-1-Änderung einer MLP-Matrix umschreiben</td></tr>
+        <tr><td>die Aktivierungs-Injektion</td><td>activation injection</td><td>Patching über einen ganzen Rollout einer Roboter-Policy (Grant et al. 2026)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <div class="done-row"><input type="checkbox" id="chapter-done"><label for="chapter-done">Kapitel 7 als gelernt markieren</label></div>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-06.html">← Kapitel 6 · Steuern: Interventionen auf Aktivierungen</a>
+    <a href="kapitel-08.html">Kapitel 8 · Schaltkreise →</a>
+  </nav>
+
+  <footer>Quellen: Icard &amp; Geiger, CS 221M Vorlesung 8 (Folien) · Geiger, CS 221M Vorlesung 5 (Folien) · Bau, CS 7180 Woche 5 (Folien) · Bereska &amp; Gavves 2024, Abschnitt 4.3 · Vig et al. 2020 · Meng et al. 2022 (ROME) · Wang et al. 2023 · Goldowsky-Dill et al. 2023 · Nanda 2023 · Syed et al. 2023 · Zhang &amp; Nanda 2023 · McGrath et al. 2023 · Lange et al. 2023 · Kramár et al. 2024 · Grant et al. 2026 (PDF gelesen). Alle Links stehen auf der Startseite. Kurstext eigene Arbeit; Folien nur zum privaten Studium.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Probe liest aus Schicht 12 den Namen des Landes mit 98 % Genauigkeit. Ein Kollege schlägt vor, damit die Lokalisierung des Faktenwissens als erledigt zu betrachten. Was folgt aus dem Kapitel?', opts: ['Die Probe genügt, weil 98 % über der Schwelle für kausale Belege liegen', 'Erst ein Patch an dieser Stelle zeigt, ob das Netz die Information benutzt', 'Die Probe ist wertlos, weil Faktenwissen ausschließlich in Attention-Köpfen sitzt', 'Man muss die Probe in allen Schichten wiederholen, dann ist es bewiesen'], a: 1, why: 'Beobachten belegt, dass die Information da ist; nur der Eingriff belegt, dass sie den Ausgang trägt. Das Denkmuster: Zu jeder Korrelation den Eingriff suchen, der sie zur Ursache macht.' },
+  { q: 'In deiner Heatmap leuchtet eine Zelle in Schicht 3 am Subjekt-Token mit 95 % Wiederherstellung, aber in Schicht 4 am selben Token steht 0 %. Ein Kollege sagt, Schicht 4 habe die Information gelöscht. Was ist die bessere Lesart?', opts: ['Die Information wurde in Schicht 4 wirklich gelöscht und aus dem Kontext neu berechnet', 'Schicht 4 ist beim Training beschädigt worden und sollte beim Patchen übersprungen werden', 'Nach Schicht 3 liest niemand mehr am Subjekt; die Information ist zum letzten Token gewandert', 'Die Metrik sättigt in Schicht 4, deshalb sieht man den Effekt dort nicht mehr'], a: 2, why: 'Das Muster von Meng et al.: Attention bewegt den Zustand zum letzten Token, danach ist ein Patch am Subjekt wirkungslos, weil nichts mehr dort liest. Das Denkmuster: Eine leere Zelle heißt „wird hier nicht mehr gelesen“, nicht „ist weg“.' },
+  { q: 'Du patchst sauber in korrumpiert und findest, dass Kopf A allein die Antwort vollständig zurückholt. Dann ablierst du Kopf A im sauberen Lauf, und die Antwort bleibt richtig. Was folgt?', opts: ['Dein erstes Experiment war fehlerhaft; einer der beiden Befunde muss falsch sein', 'Kopf A ist notwendig, aber nicht hinreichend, weil Ablation stärker wirkt als Patching', 'Die Metrik ist ungeeignet; mit KL-Divergenz wären beide Befunde gleich ausgefallen', 'Kopf A ist hinreichend, aber nicht notwendig: Ein zweiter Pfad trägt dieselbe Information'], a: 3, why: 'ODER-Logik aus der Übersichtsarbeit: Sauber-in-korrumpiert zeigt hinreichende Zellen, korrumpiert-in-sauber notwendige. Beide Befunde sind wahr. Das Denkmuster: Immer beide Richtungen patchen, bevor man „wichtig“ oder „unwichtig“ sagt.' },
+  { q: 'Meng et al. berichten die Wahrscheinlichkeit des richtigen Tokens. Ein Kollege wiederholt das Experiment mit der Logit-Differenz und bekommt in den mittleren Schichten ein stärkeres Signal. Was ist passiert?', opts: ['Die Wahrscheinlichkeit sättigt nahe 1 und verbirgt Unterschiede, die der Logit noch zeigt', 'Die Logit-Differenz ist falsch berechnet, weil sie negativ werden kann und Prozent nicht', 'Die beiden Maße sind mathematisch identisch; der Unterschied ist Zufall im Rauschen der Läufe', 'Die Logit-Differenz misst nur die Gegen-Antwort und übertreibt deshalb in der Mitte'], a: 0, why: 'Zhang und Nanda 2023: Die Wahrscheinlichkeit ist nichtlinear und sättigt; die Logit-Differenz bleibt linear in den Aktivierungen. Das Denkmuster: Die Metrik vor dem Experiment wählen und begründen, nicht danach.' },
+  { q: 'Ein Kollege abliert einen Kopf auf null und misst nur 20 % Effekt. Mit dem Wert aus dem Gegen-Lauf misst er 100 %. Er will den Kopf als unwichtig abhaken. Was sagst du?', opts: ['Null-Ablation ist der Standard des Feldes, also gilt 20 %, und der Kopf ist tatsächlich unwichtig', 'Der Gegen-Lauf überschätzt grundsätzlich; der wahre Wert ist das arithmetische Mittel, also 60 %', 'Null ist ein nie gesehener Zustand, Backup-Köpfe gleichen ihn aus; der Gegen-Lauf bleibt bekannt', 'Beide Zahlen sind unbrauchbar, weil der Effekt eines einzelnen Kopfs nie messbar ist'], a: 2, why: 'Null-Ablation schiebt das Netz von seiner Verteilung, und Backup-Köpfe füllen die Lücke (Hydra-Effekt). Resample-Ablation bleibt im Bekannten. Das Denkmuster: Welchen Zustand erzeugt mein Ersatzwert, und hat das Netz ihn je gesehen?' },
+  { q: 'Du willst 40.000 Zellen eines 70B-Modells patchen. Dein Rechner schafft 2 Vorwärtsläufe pro Sekunde. Ein Kollege schlägt Attribution Patching vor. Was gewinnst du und was riskierst du?', opts: ['Du sparst nichts, weil der Gradient für jede Zelle einen eigenen Rückwärtslauf braucht', 'Drei Läufe statt 40.000, aber die Schätzung ist linear und versagt bei Sättigung und Softmax', 'Drei Läufe statt 40.000 ohne jeden Verlust, weil Gradienten den Patch-Effekt exakt liefern', 'Du brauchst weiterhin 40.000 Läufe, aber jeder einzelne wird durch den Gradienten schneller'], a: 1, why: 'Attribution Patching ist der erste Taylor-Term: zwei Vorwärts- und ein Rückwärtslauf für alle Zellen. Der Preis ist die lineare Näherung, die bei starken Effekten versagt (Kramár et al. 2024). Das Denkmuster: Erst grob mit Gradienten sieben, dann die Spitzenkandidaten exakt patchen.' },
+  { q: 'Im Pfad-Patching hat Kopf A einen großen direkten Effekt auf die Logits und fast keinen über Kopf B. Beim gewöhnlichen Patching des Residualstroms nach A ist der Effekt trotzdem größer als beide zusammen. Was folgt?', opts: ['Pfad-Patching ist fehlerhaft, weil sich Kanten immer genau zum Knoten-Effekt addieren', 'Kopf B wurde falsch gewählt; ein anderer Kopf trägt den Rest, also muss man alle Köpfe addieren', 'Die direkte Kante wurde im Pfad-Patching doppelt gezählt und der Rest ist ein Rundungsfehler', 'Der Residualstrom nach A enthält auch alle früheren Bauteile, nicht nur den Beitrag von A'], a: 3, why: 'Ein Residualstrom-Patch ersetzt den ganzen Zustand, also auch Embeddings und frühere Schichten; Pfad-Patching ersetzt nur den Beitrag von A auf einer Kante. Das Denkmuster: Genau benennen, was gepatcht wird, der Knoten oder eine Kante.' },
+  { q: 'Deine Heatmap über ein einzelnes Minimalpaar zeigt eine Zelle mit 100 % in Schicht 9. Über 500 Paare gemittelt bleibt davon 12 % übrig. Ein Kollege will die Schicht-9-Stelle trotzdem veröffentlichen. Was folgt?', opts: ['Veröffentlichen, weil 100 % in einem Paar ein stärkerer Beleg ist als 12 % im Durchschnitt', 'Die Mittelung ist fehlerhaft, weil man normierte Prozentwerte verschiedener Paare nicht mitteln darf', 'Die Zelle war ein Ausreißer dieses Paars; das systematische Muster zeigt erst der Durchschnitt', 'Beides berichten, aber die Mittelung nur als Nebenergebnis im Anhang erwähnen'], a: 2, why: 'Meng et al. mitteln über 1.000 Fakten, weil ein Prompt Ausreißer hat. Das Denkmuster: Ein Patching-Befund gilt für das Minimalpaar; erst viele Paare machen eine Aussage über das Modell.' },
+  { q: 'Grant et al. spritzen die Aktivierungen aus Aufgabe A in den Lauf von Aufgabe B. π0.5 folgt in 99,6 % der Episoden der Bahn von A. Ein Kollege fragt, ob das nicht bloß zeigt, dass jede starke Störung die Policy verwirrt. Welche Kontrolle beantwortet das?', opts: ['Eine Zufallsrichtung gleicher Norm an denselben Schichten: Sie ergibt nur Zufallsniveau', 'Dieselbe Injektion in ein Sprachmodell, das keine Aktionen ausgibt, sondern nur Text erzeugt', 'Die Policy ohne jede Anweisung laufen lassen und die Erfolgsrate mit der Baseline vergleichen', 'Die Injektion auf alle Schichten ausdehnen, bis die Policy vollständig stillsteht'], a: 0, why: 'Grant et al. berichten genau diese Kontrolle: Zufallsrichtungen gleicher Norm wirken nicht, also trägt die eingespritzte Richtung die Bahn. Das Denkmuster: Jeder Patch-Effekt braucht eine Kontrolle, die Störung von Information trennt.' },
+  { q: 'Am UR10e wird das Objekt 12 cm verschoben. Ohne Patch greift der Arm das verschobene Objekt; mit dem Patch aus dem alten Rollout greift er in 50 von 50 Fällen an der alten Stelle. Was ist das im Vokabular des Kapitels?', opts: ['Ein Steering-Experiment mit einem Konzeptvektor für die Richtung „links“ im Aktionsexperten', 'Ein Probe-Ergebnis: Die alte Koordinate ist aus den Aktivierungen linear auslesbar', 'Eine Null-Ablation der Sichtverarbeitung, die den Arm für das verschobene Objekt blind macht', 'Causal Tracing mit dem Minimalpaar „Objekt verschoben“ und einem Mediator, der Koordinaten trägt'], a: 3, why: 'Sauberer Lauf (alte Position), korrumpierter Lauf (verschoben), Patch sauber in korrumpiert, Metrik Greifposition: Das ist das Rezept dieses Kapitels mit Rollouts. Das Denkmuster: Methoden am Rezept erkennen, nicht am Namen im Paper.' },
+  { q: 'Was wäre, wenn Faktenwissen nicht in mittleren MLPs, sondern gleichmäßig über alle Schichten verteilt gespeichert wäre? Wie sähe die Heatmap von Meng et al. aus?', opts: ['Unverändert, weil die Heatmap nur den Fluss der Information zeigt, nicht ihren Speicherort', 'Eine durchgehend schwache Spalte am Subjekt-Token statt eines hellen Flecks in der Mitte', 'Ein einzelner heller Fleck in der letzten Schicht, weil dort alle Beiträge zusammenlaufen', 'Eine Heatmap voller Nullen, weil verteiltes Wissen durch Patching nicht erreichbar ist'], a: 1, why: 'Ein Patch einer Zelle holt dann nur den Anteil zurück, den diese Schicht trägt; das Signal verteilt sich über die Spalte. Das Denkmuster: Aus einer Hypothese über den Mechanismus die erwartete Heatmap ableiten und dann vergleichen.' },
+  { q: 'Was wäre, wenn im Labor die Wechselwirkung zwischen direktem Pfad und Mediator null wäre, aber beide Pfade stark? Wie verhielten sich direkter, indirekter und totaler Effekt?', opts: ['Direkt plus indirekt ergäbe genau den totalen Effekt, ohne Rest', 'Der totale Effekt wäre null, weil sich die beiden Pfade aufheben', 'Der indirekte Effekt wäre null, weil der direkte Pfad den Mediator überdeckt', 'Der totale Effekt wäre das Produkt der beiden Pfadeffekte'], a: 0, why: 'Ohne Wechselwirkung ist die Ausgabe additiv in beiden Pfaden, und die Zerlegung geht auf. Erst ein Produktterm erzeugt den Rest, den keinem Pfad allein gehört. Das Denkmuster: Additivität ist eine Annahme, keine Eigenschaft von Netzen.' },
+  { q: 'Was wäre, wenn das Netz keinen Backup-Kopf hätte? Wie änderten sich die drei Ablationsarten im Labor?', opts: ['Alle drei Arten ergäben genau denselben Effekt, weil allein ein Backup-Kopf sie voneinander unterscheiden könnte', 'Der Gegen-Lauf würde wirkungslos, weil ohne Backup-Kopf nichts mehr im Netz die Antwort kippen könnte', 'Null und Mittelwert unterschätzten den Kopf nicht mehr; der Gegen-Lauf bliebe am größten, er kippt die Antwort', 'Nur die Null-Ablation hätte noch einen messbaren Effekt, die anderen beiden keinen'], a: 2, why: 'Ohne Backup fehlt die Selbstreparatur, aber die Ersatzwerte bleiben verschieden: Null und Mittelwert löschen den Beitrag, der Gegen-Lauf setzt die falsche Antwort ein. Das Denkmuster: Zwei Fehlerquellen (Ersatzwert und Selbstreparatur) getrennt denken.' },
+  { q: 'Was wäre, wenn ein Patch pro Zelle am Roboter nicht einen Rollout, sondern nur einen Vorwärtsdurchlauf kostete, weil man eine perfekte Simulation des nächsten Schritts hätte?', opts: ['Dann wäre Patching am Roboter in jeder Hinsicht identisch mit dem Patching im Sprachmodell', 'Dann bräuchte man keine Minimalpaare mehr, weil die perfekte Simulation alle möglichen Fälle abdeckt', 'Patching würde unmöglich, weil eine Simulation keine Aktivierungen der Policy liefert', 'Die Kosten fielen, aber die Metrik bliebe das Problem: Ein Schritt sagt nicht, wo die Kiste landet'], a: 3, why: 'Die zweite Hürde der Robotik-Brücke ist die Metrik: Erfolg zeigt sich erst nach vielen Schritten, und eine Aktionsänderung kann Rauschen sein. Das Denkmuster: Kosten und Beweiskraft eines Experiments getrennt betrachten.' },
+  { q: 'Was wäre, wenn du beim Causal Tracing statt Rauschen auf das Subjekt die Embeddings aller Tokens verrauschen würdest?', opts: ['Das Minimalpaar wäre zerstört: Jede Zelle könnte etwas zurückholen, nichts wäre dem Fakt zuzuordnen', 'Die Heatmap bliebe gleich, weil nur das Subjekt-Token Faktenwissen trägt und der Rest Füllmaterial ist', 'Das Experiment würde genauer, weil mehr Störung im korrumpierten Lauf eine größere Spanne ergibt', 'Die Heatmap zeigte dann nur noch die letzte Schicht, weil alles andere vom Rauschen überdeckt wäre'], a: 0, why: 'Das Rezept lebt davon, dass sauber und korrumpiert sich nur im entscheidenden Detail unterscheiden; sonst kontrolliert man die anderen Schaltkreise nicht mehr. Das Denkmuster: Was mein Minimalpaar ändert, bestimmt, was meine Heatmap bedeutet.' }
+];
+</script>
+<script src="course.js"></script>
+<script src="kapitel-07.js"></script>
+</body>
+</html>
