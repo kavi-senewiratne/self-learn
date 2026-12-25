@@ -33,6 +33,12 @@ Mehrere Kurse in einem Repo. Sprache der Lernseiten: Deutsch. Code, Kommentare, 
   Validierungskurs; Server `./start.sh` auf Port 8767; YouTube-Chips in EINEM Tab `mi-video`. Jedes Kapitel mit eigenen
   SVG-Figuren und Laboren (Kavi 2026-12-24: „Visualisierungen sind sehr wichtig“) und einer Robotik-Brücke zu VLA-Policies.
 
+## deep-learning-kurs/ (Goodfellow, Bengio, Courville: *Deep Learning*)
+
+- Quellen, Stand und Regeln: `deep-learning-kurs/CLAUDE.md` (zuerst lesen). Aufbau, Werkzeuge und Quiz-/Formelregeln wie im
+  Validierungskurs; Server `./start.sh` auf Port 8766. Eine Seite pro Buchkapitel (20) mit Buchfiguren, Folien der Autoren,
+  Laboren und Robotik-Brücke. Lesbarkeit: kein `<p>` über 340 Zeichen oder drei Sätze (`tools/absaetze.py`, Kavi 2026-12-24).
+
 ## zero_to_hero/ (Karpathy)
 
 - Notebooks laufen im venv `~/.venvs/jupyter` (torch cu130, RTX 5080). Keine Ausgaben mit großen Tensoren einchecken.

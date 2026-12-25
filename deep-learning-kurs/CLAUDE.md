@@ -15,7 +15,7 @@ Allgemeine Bauregeln stehen in `../CLAUDE.md`. Diese Datei sagt, WO die Quellen 
   Unicode-Hoch-/Tiefbuchstaben; Fallen bleiben: implizite Produkte `x₁x₂` (mit `·` schreiben), `(μP)` (als `<code>`),
   Formeln mit `‖`/`⊙` als `.eq`-Zeile. Bewusst weggelassen (Personenfotos): Abb. 1.2, 5.13, 14.8, 15.9, 20.6 sowie einzelne
   Folien. Abb. 6.6/11.2: Achsentitel bzw. Teilüberschriften fehlen schon in der Online-Fassung (unsichtbare Schrift).
-  Nichts committet.
+  Committet und gepusht (2026-12-24).
 
 - 2026-12-24: Kurs angelegt (Auftrag Kavi: „genau wie die Stanford-Vorlesung, Bilder sind gut, allmählich lernen, visuell“).
   Startseite `index.html`, Kapitel 1–20 (`kapitel-NN.html`), je eine Seite pro Unteragent nach `tools/brief-kapitelseite.md`.
