@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 19 · Näherungsweise Inferenz</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="19">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-18.html">← Kapitel 18</a> · <span class="eyebrow">Kapitel 19 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Näherungsweise Inferenz</h1>
+    <p class="lead">Ein Modell mit verborgenen Variablen muss beim Lernen ständig raten, welche verborgenen Werte hinter einer Beobachtung stecken. Sobald die verborgenen Variablen miteinander wechselwirken, wird dieses Raten exakt unbezahlbar. Dieses Kapitel macht aus der Inferenz ein Optimierungsproblem mit einer unteren Schranke und zeigt, wie EM, MAP, Mean-Field und gelernte Inferenznetze alle dieselbe Schranke auf verschiedene Weise nach oben schieben.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Inferenz</b> <span class="en">(inference)</span> heißt hier: die Verteilung der verborgenen Variablen <span class="m">h</span> bei gegebener Beobachtung <span class="m">v</span> berechnen, also <span class="m">p(h | v)</span>, oder Erwartungswerte darunter. Sobald verborgene Variablen über direkte Kanten oder über <b>Explaining Away</b> gekoppelt sind, kostet das exponentiell viel Zeit.</span></li>
+      <li><span class="n">2</span><span>Die <b>Evidenz-Untergrenze</b> <span class="en">(evidence lower bound, ELBO)</span> <span class="m">L(v, θ, q)</span> ist <span class="m">log p(v)</span> minus die KL-Divergenz zwischen einem frei wählbaren <span class="m">q(h | v)</span> und dem wahren Posterior. Sie liegt nie über <span class="m">log p(v)</span> und ist für einfaches <span class="m">q</span> leicht zu berechnen; Inferenz wird zur Suche nach dem <span class="m">q</span>, das <span class="m">L</span> maximiert.</span></li>
+      <li><span class="n">3</span><span><b>EM</b> <span class="en">(expectation maximization)</span> ist Koordinatenaufstieg auf <span class="m">L</span>: Der E-Schritt setzt <span class="m">q</span> auf den exakten Posterior, der M-Schritt bewegt <span class="m">θ</span> bei festgehaltenem <span class="m">q</span>. <b>MAP-Inferenz</b> <span class="en">(maximum-a-posteriori)</span> schränkt <span class="m">q</span> auf eine Dirac-Spitze ein; das trägt Sparse Coding.</span></li>
+      <li><span class="n">4</span><span><b>Variationsinferenz</b> <span class="en">(variational inference)</span> schränkt <span class="m">q</span> auf eine Familie ein, meist die faktorisierende <b>Mean-Field</b>-Familie; die Form jedes Faktors folgt aus einer Fixpunktgleichung. Der Preis: Die Richtung <span class="m">D<sub>KL</sub>(q || p)</span> lässt <span class="m">q</span> Moden ignorieren und Breiten unterschätzen.</span></li>
+      <li><span class="n">5</span><span><b>Gelernte Inferenz</b> <span class="en">(learned approximate inference)</span> ersetzt die Optimierung pro Beispiel durch ein Netz <span class="m">f̂(v)</span>, das <span class="m">q</span> direkt ausgibt: Wake-Sleep, Inferenznetze für DBMs und schließlich der Variations-Autoencoder in Kapitel 20.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 236" width="800" height="236" role="img" aria-label="Oben: log p(v) ist unerreichbar, die ELBO ist eine untere Schranke, Maximieren über q ist Inferenz und über θ Lernen. Unten vier Wege, die Schranke zu heben: EM, MAP, Variationsinferenz, gelernte Inferenz; rechts der Ausblick auf Kapitel 20.">
+        <defs><marker id="a19" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="190" height="66" rx="8" class="s-box"/><text x="105" y="48" text-anchor="middle" class="t-b">log p(v; θ)</text><text x="105" y="67" text-anchor="middle" class="t-sm">braucht die Summe über alle h</text><text x="105" y="82" text-anchor="middle" class="t-sm s-muted">exponentiell, Abschnitt 1</text>
+        <rect x="250" y="14" width="300" height="82" rx="8" class="s-acc"/><text x="400" y="40" text-anchor="middle" class="t-b">ELBO  L(v, θ, q) = log p(v) − D(q ‖ p)</text><text x="400" y="60" text-anchor="middle" class="t-sm">= E<tspan baseline-shift="sub" font-size="9">h∼q</tspan>[log p(h, v)] + H(q)</text><text x="400" y="78" text-anchor="middle" class="t-sm s-muted">untere Schranke für jedes q, Abschnitt 2</text>
+        <rect x="600" y="22" width="190" height="66" rx="8" class="s-safe"/><text x="695" y="44" text-anchor="middle" class="t-b">zwei Richtungen</text><text x="695" y="63" text-anchor="middle" class="t-sm">max über q: Inferenz</text><text x="695" y="80" text-anchor="middle" class="t-sm">max über θ: Lernen</text>
+        <path d="M200 55 L248 55" class="s-line" marker-end="url(#a19)"/><text x="224" y="47" text-anchor="middle" class="t-sm s-muted">statt</text>
+        <path d="M550 55 L598 55" class="s-line" marker-end="url(#a19)"/>
+        <path d="M400 96 L400 118" class="s-line"/><path d="M85 118 L715 118" class="s-line"/>
+        <path d="M85 118 L85 140" class="s-line" marker-end="url(#a19)"/><path d="M290 118 L290 140" class="s-line" marker-end="url(#a19)"/><path d="M500 118 L500 140" class="s-line" marker-end="url(#a19)"/><path d="M715 118 L715 140" class="s-line" marker-end="url(#a19)"/>
+        <rect x="10" y="142" width="150" height="66" rx="8" class="s-box"/><text x="85" y="164" text-anchor="middle" class="t-b">EM</text><text x="85" y="182" text-anchor="middle" class="t-sm">q = p(h | v) exakt,</text><text x="85" y="198" text-anchor="middle" class="t-sm">große Schritte in θ</text>
+        <rect x="200" y="142" width="180" height="66" rx="8" class="s-box"/><text x="290" y="164" text-anchor="middle" class="t-b">MAP</text><text x="290" y="182" text-anchor="middle" class="t-sm">q = Dirac-Spitze bei h*,</text><text x="290" y="198" text-anchor="middle" class="t-sm">Sparse Coding</text>
+        <rect x="420" y="142" width="160" height="66" rx="8" class="s-acc"/><text x="500" y="164" text-anchor="middle" class="t-b">Variational</text><text x="500" y="182" text-anchor="middle" class="t-sm">q faktorisiert (Mean-Field),</text><text x="500" y="198" text-anchor="middle" class="t-sm">Fixpunktgleichungen</text>
+        <rect x="620" y="142" width="170" height="66" rx="8" class="s-rob"/><text x="705" y="164" text-anchor="middle" class="t-b">Gelernt</text><text x="705" y="182" text-anchor="middle" class="t-sm">Netz f̂(v) gibt q aus,</text><text x="705" y="198" text-anchor="middle" class="t-sm">Wake-Sleep, VAE</text>
+        <text x="400" y="228" text-anchor="middle" class="t-sm s-muted">Abschnitte 3 bis 6; Kapitel 20 trainiert damit tiefe Boltzmann-Maschinen und Variations-Autoencoder</text>
+      </svg>
+      </div>
+      <figcaption>Die Landkarte des Kapitels: Ein unerreichbarer Log-Likelihood wird durch eine Schranke ersetzt, und vier Verfahren unterscheiden sich nur darin, welche <span class="m">q</span> sie zulassen und wie sie darüber optimieren.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum Inferenz schwer wird<span class="oneline">Verborgene Variablen, die sich gegenseitig erklären, machen den Posterior zu einer einzigen großen Clique.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Sichtbar und verborgen:</b> Ein probabilistisches Modell hat sichtbare Variablen <span class="m">v</span> (die Daten) und verborgene Variablen <span class="m">h</span> (Merkmale, Ursachen, Zustände).</p>
+        <ul>
+          <li><b>Inferenz heißt:</b> aus einer Beobachtung auf die verborgenen Werte schließen, also <span class="m">p(h | v)</span> berechnen oder Erwartungswerte darunter bilden.</li>
+          <li><b>Warum das Lernen sie braucht:</b> Der Gradient des Log-Likelihoods ist ein Erwartungswert unter dem Posterior. Ohne Inferenz kein Maximum-Likelihood-Schritt.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Einfach</h4><p>Modelle mit einer verborgenen Schicht und passender Struktur: die <b>RBM</b> (Kapitel 20) und die probabilistische PCA (Kapitel 13). Dort zerfällt <span class="m">p(h | v)</span> in unabhängige Faktoren.</p></div>
+          <div class="tile"><h4>Schwer</h4><p>Fast jedes Modell mit mehreren verborgenen Schichten, und schon einschichtige wie <b>Sparse Coding</b>. Exakte Inferenz braucht dort eine Summe über alle Belegungen von <span class="m">h</span>, also exponentiell viele Terme.</p></div>
+          <div class="tile"><h4>Die Ursache</h4><p>Wechselwirkungen zwischen den verborgenen Variablen: direkte Kanten in ungerichteten Modellen oder <b>Explaining Away</b> zwischen gemeinsamen Eltern einer beobachteten Variablen in gerichteten Modellen.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-19/fig-19-1.png" alt="Drei Graphen mit grauen sichtbaren Knoten unten und weißen verborgenen Knoten oben: links verborgene Knoten mit Kanten untereinander, in der Mitte zwei Schichten verborgener Knoten übereinander, rechts verborgene Knoten mit Pfeilen auf dieselben sichtbaren Knoten" loading="lazy" style="max-width:382px"><figcaption><b>Abbildung 19.1</b> aus dem Buch: drei Strukturen mit schwerem Posterior. Links eine semi-restringierte Boltzmann-Maschine mit Kanten zwischen verborgenen Einheiten (große Cliquen), in der Mitte eine tiefe Boltzmann-Maschine, deren Schichten sich gegenseitig koppeln, rechts ein gerichtetes Modell, in dem alle verborgenen Variablen gemeinsame Eltern jeder sichtbaren Variablen sind. Ob die Inferenz trotzdem einfach ist, entscheidet nicht nur der Graph: Die probabilistische PCA hat die rechte Struktur und bleibt dank linear-gaußscher Bedingtverteilungen mit orthogonalen Basisvektoren einfach. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Explaining Away in einem Satz</b><p>Zwei Ursachen, die beide dieselbe Beobachtung erklären können, sind vor der Beobachtung unabhängig und nach der Beobachtung negativ gekoppelt: Weiß man, dass die eine zutrifft, wird die andere unwahrscheinlicher. Dieser „aktive Pfad“ über das beobachtete Kind einer V-Struktur verbindet im Posterior alle Eltern miteinander.</p></div>
+        <details>
+          <summary><span class="ttl">Explaining Away mit Zahlen<span class="oneline">Zwei binäre Ursachen, eine Beobachtung, und ein Posterior, der nicht faktorisiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwei Ursachen <span class="m">h₁</span> und <span class="m">h₂</span> sind unabhängig, jede mit Wahrscheinlichkeit 0,2 aktiv. Die Beobachtung <span class="m">v</span> ist 1, sobald mindestens eine Ursache aktiv ist (eine deterministische ODER-Verknüpfung, die einfachste V-Struktur).</p>
+            <ul>
+              <li>Vor der Beobachtung: <span class="m">p(h₁ = 1) = 0,2</span>, unabhängig von <span class="m">h₂</span>.</li>
+              <li><span class="m m-wrap">p(v = 1) = 1 − 0,8 · 0,8 = 0,36</span></li>
+              <li>Nach der Beobachtung <span class="m">v = 1</span>: <span class="m m-wrap">p(h₁ = 1 | v = 1) = 0,2 / 0,36 ≈ 0,56</span></li>
+              <li>Weiß man zusätzlich <span class="m">h₂ = 1</span>: <span class="m m-wrap">p(h₁ = 1 | v = 1, h₂ = 1) = 0,2</span>, denn <span class="m">h₂</span> erklärt <span class="m">v</span> schon allein.</li>
+              <li>Weiß man stattdessen <span class="m">h₂ = 0</span>: <span class="m m-wrap">p(h₁ = 1 | v = 1, h₂ = 0) = 1</span>, jemand muss <span class="m">v</span> ja erklären.</li>
+            </ul>
+            <p>Der Posterior über <span class="m">(h₁, h₂)</span> springt also zwischen 0,2 und 1, je nach dem Wert der anderen Variablen. Ein faktorisierendes <span class="m">q(h₁) q(h₂)</span> kann das nicht darstellen; genau diese Kopplung macht später der Mean-Field-Näherung zu schaffen (Abschnitt 5).</p>
+            <details>
+              <summary><span class="ttl">Warum die Kosten exponentiell wachsen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für m binäre verborgene Variablen hat <span class="m">h</span> genau 2<sup>m</sup> Belegungen. Der Posterior ist</p>
+                <span class="eq">p(h | v) = p(h, v) / Σ<sub>h′</sub> p(h′, v)</span>
+                <p>und die Summe im Nenner läuft über alle Belegungen. Sind die verborgenen Variablen im Posterior paarweise gekoppelt (eine Clique), hilft auch die Variablenelimination aus Kapitel 16 nicht, weil sich nichts ausklammern lässt.</p>
+                <ul>
+                  <li><span class="m">m = 10</span>: 1 024 Terme, auf jedem Laptop sofort</li>
+                  <li><span class="m">m = 30</span>: rund 10⁹ Terme, Minuten pro Beispiel</li>
+                  <li><span class="m">m = 100</span>: rund 10³⁰ Terme, nie</li>
+                </ul>
+                <p>Ein Modell mit 500 verborgenen Einheiten pro Schicht ist Alltag. Deshalb ist Näherung keine Bequemlichkeit, sondern die einzige Option.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Weltmodell für einen Humanoiden hat als verborgene Variablen Kontaktzustände, Objektlagen und Absichten von Menschen, die sich gegenseitig erklären (ein Ruck im Arm kann Kontakt oder Reglerfehler sein). Der Posterior darüber ist aus demselben Grund schwer wie in Abbildung 19.1.</p></div>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Inferenz als Optimierung: die ELBO<span class="oneline">Eine untere Schranke für log p(v), die für jedes q gilt und für gutes q straff wird.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Der Trick des Kapitels:</b> Exakte Inferenz lässt sich als Optimierungsproblem schreiben, und jede Näherung ist dann eine Näherung dieses Optimierungsproblems.</p>
+        <p><b>Die Schranke statt der Zahl:</b> Man möchte <span class="m">log p(v; θ)</span> kennen, kann aber <span class="m">h</span> nicht herausintegrieren. Stattdessen berechnet man für eine beliebige Verteilung <span class="m">q(h | v)</span> die <b>Evidenz-Untergrenze</b> <span class="en">(evidence lower bound, ELBO)</span>, auch negative variationelle freie Energie genannt:</p>
+        <span class="eq">L(v, θ, q) = log p(v; θ) − D<sub>KL</sub>(q(h | v) ‖ p(h | v; θ))</span>
+        <p>Weil die KL-Divergenz nie negativ ist, gilt immer <span class="m">L ≤ log p(v)</span>, mit Gleichheit genau dann, wenn <span class="m">q</span> der wahre Posterior ist. Die Definition hilft so noch nicht, denn sie enthält den unbekannten Posterior. Etwas Algebra liefert die Form, mit der man rechnen kann:</p>
+        <span class="eq">L(v, θ, q) = E<sub>h∼q</sub>[log p(h, v; θ)] + H(q)</span>
+        <p>Darin steht nur die gemeinsame Verteilung <span class="m">p(h, v)</span>, die man in jedem Modell direkt hinschreiben kann, und die Entropie von <span class="m">q</span>. Für einfaches <span class="m">q</span> sind beide Terme billig.</p>
+        <div class="cols">
+          <div class="tile"><h4>Die Schranke</h4><p>Für <b>jedes</b> <span class="m">q</span> gilt <span class="m">L ≤ log p(v)</span>. Man darf <span class="m">q</span> also so schlecht wählen, wie man will, und bekommt trotzdem eine gültige Aussage über die Daten.</p></div>
+          <div class="tile"><h4>Die Lücke</h4><p>Der Abstand <span class="m">log p(v) − L</span> ist genau <span class="m">D<sub>KL</sub>(q || p)</span>. Je besser <span class="m">q</span> den Posterior trifft, desto straffer die Schranke.</p></div>
+          <div class="tile"><h4>Inferenz = Maximieren</h4><p>Das <span class="m">q</span>, das <span class="m">L</span> maximiert, ist der Posterior selbst. Exakte Inferenz sucht über alle Verteilungen; Näherungen sparen an der Familie oder an der Optimierung.</p></div>
+        </div>
+        <div class="note def"><b class="h">Zwei Stellschrauben zum Sparen</b><p>Entweder man schränkt die <b>Familie</b> von <span class="m">q</span> ein (Dirac bei MAP, faktorisierend bei Mean-Field) und optimiert darin perfekt, oder man lässt die Familie groß und optimiert <b>unvollständig</b>, etwa mit wenigen Gradientenschritten. Beides liefert eine gültige, nur losere Schranke.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Die ELBO als untere Schranke<span class="oneline">Ein Gauß-q gegen einen zweigipfligen Posterior. Die Lücke zur Evidenz ist genau die KL-Divergenz.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="elbo">
+              <div class="controls">
+                <label for="elbo-mu">Mittelwert von <span class="m">q</span>: <span class="m">μ</span> = <output id="elbo-mu-out">1,00</output><input id="elbo-mu" type="range" min="-3" max="3" step="0.05" value="1"></label>
+                <label for="elbo-sg">Breite von <span class="m">q</span>: <span class="m">σ</span> = <output id="elbo-sg-out">1,00</output><input id="elbo-sg" type="range" min="0.2" max="2.5" step="0.05" value="1"></label>
+                <label for="elbo-d">Abstand der Moden von <span class="m">p(h | v)</span>: <span class="m">d</span> = <output id="elbo-d-out">4,0</output><input id="elbo-d" type="range" min="0" max="5" step="0.1" value="4"></label>
+              </div>
+              <div class="fig"><svg id="elbo-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links der zweigipflige Posterior und die Gauß-Näherung q, rechts log p(v) als Linie und die ELBO als Balken mit der KL-Lücke dazwischen"></svg></div>
+              <div class="readout">
+                <div><b id="elbo-lp">0</b><span><span class="m">log p(v)</span>, fest</span></div>
+                <div><b id="elbo-l">0</b><span>ELBO <span class="m">L(v, θ, q)</span></span></div>
+                <div><b id="elbo-kl">0</b><span>Lücke <span class="m">D<sub>KL</sub>(q || p)</span></span></div>
+                <div><b id="elbo-n">0</b><span>Aufstiegsschritte</span></div>
+              </div>
+              <div class="row"><button type="button" id="elbo-step">Schritt bergauf auf <span class="m">L</span></button><button type="button" id="elbo-reset">Zurücksetzen</button></div>
+              <p id="elbo-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Der Posterior <span class="m">p(h | v)</span> (blau) ist eine Mischung aus zwei Gaußkurven mit Abstand <span class="m">d</span>; die Evidenz ist fest auf <span class="m">p(v) = 0,2</span> gesetzt. Die Näherung <span class="m">q</span> (violett) ist eine einzelne Gaußkurve.</p>
+            <ul>
+              <li><b>Immer eine Schranke:</b> Egal wie du <span class="m">μ</span> und <span class="m">σ</span> verschiebst, der ELBO-Balken bleibt unter der Linie <span class="m">log p(v)</span>. Der Abstand ist die KL-Divergenz.</li>
+              <li><b>Schritt bergauf:</b> <span class="m">q</span> folgt dem Gradienten von <span class="m">L</span>, rutscht aus der Startlage auf die rechte Mode und bleibt bei einer Lücke von <span class="m">log</span> 2 ≈ 0,69 nats stehen. Unter <span class="m">D<sub>KL</sub>(q || p)</span> ist Ignorieren der anderen Mode billiger als Überdecken.</li>
+              <li><b>Kleiner Abstand:</b> Schiebst du <span class="m">d</span> unter etwa 3,3, gewinnt ein breites <span class="m">q</span> in der Mitte. Genau in der Mitte gestartet, bleibt der Aufstieg aus Symmetrie dort hängen.</li>
+              <li><b>Erfunden:</b> Die Verteilungen sind fürs Labor konstruiert.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Umformung Schritt für Schritt<span class="oneline">Von der Definition mit dem unbekannten Posterior zur Form, die man ausrechnen kann (Gleichungen 19.2 bis 19.7).</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Start ist die Definition. Die KL-Divergenz wird als Erwartungswert unter <span class="m">q</span> ausgeschrieben:</p>
+            <span class="eq">L = log p(v) − E<sub>h∼q</sub>[log q(h | v) − log p(h | v)]</span>
+            <p>Den Posterior ersetzt die Produktregel, <span class="m">p(h | v) = p(h, v) / p(v)</span>:</p>
+            <span class="eq">L = log p(v) − E<sub>h∼q</sub>[log q(h | v) − log p(h, v) + log p(v)]</span>
+            <p><span class="m">log p(v)</span> hängt nicht von <span class="m">h</span> ab, der Erwartungswert davon ist die Zahl selbst, und sie hebt sich gegen den ersten Term weg:</p>
+            <span class="eq">L = − E<sub>h∼q</sub>[log q(h | v) − log p(h, v)]</span>
+            <span class="eq">L = E<sub>h∼q</sub>[log p(h, v)] + H(q)</span>
+            <p>Der unbekannte Normierer <span class="m">p(v)</span> ist verschwunden. Übrig bleiben die gemeinsame Verteilung, die das Modell definiert, und die Entropie von <span class="m">q</span>. Dass sich die Schranke so leicht ausrechnen lässt, nennt das Buch „überraschend“; es ist der Grund, warum das ganze Kapitel funktioniert.</p>
+            <details>
+              <summary><span class="ttl">Zahlenbeispiel mit einer binären verborgenen Variablen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ein Modell mit <span class="m">h ∈ {0, 1}</span> und fester Beobachtung <span class="m">v</span>: <span class="m">p(h = 0, v) = 0,3</span> und <span class="m">p(h = 1, v) = 0,1</span>.</p>
+                <ul>
+                  <li><span class="m">p(v) = 0,4</span>, also <span class="m">log p(v) = −0,916</span></li>
+                  <li>wahrer Posterior: <span class="m">p(h = 0 | v) = 0,75</span>, <span class="m">p(h = 1 | v) = 0,25</span></li>
+                  <li>Näherung <span class="m">q = (0,5; 0,5)</span>: <span class="m m-wrap">E<sub>q</sub>[log p(h, v)] = 0,5 · (−1,204) + 0,5 · (−2,303) = −1,753</span></li>
+                  <li><span class="m">H(q) = log</span> 2 = 0,693, also <span class="m">L = −1,060</span></li>
+                  <li>Lücke: <span class="m m-wrap">D<sub>KL</sub>(q || p) = 0,5 · log(0,5/0,75) + 0,5 · log(0,5/0,25) = 0,144</span></li>
+                </ul>
+                <p>Probe: −0,916 − 0,144 = −1,060. Beide Wege liefern dieselbe Schranke. Setzt man <span class="m">q</span> auf den wahren Posterior (0,75; 0,25), wird die Lücke null und <span class="m">L = log p(v)</span>.</p>
+<pre><code>import numpy as np
+pj = np.array([0.3, 0.1])            # p(h, v) fuer h = 0, 1
+q  = np.array([0.5, 0.5])
+elbo = (q * np.log(pj)).sum() - (q * np.log(q)).sum()
+print(elbo, np.log(pj.sum()))        # -1.060  -0.916 : L &lt;= log p(v)</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Weltmodell, das aus Kamerabildern und Gelenkwinkeln einen latenten Zustand schätzt, wird fast immer über genau diese Schranke trainiert. „Rekonstruktionsfehler plus KL-Term“ in einem Trainingslog ist die ELBO aus dieser Box.</p></div>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Expectation-Maximization<span class="oneline">Koordinatenaufstieg auf der Schranke: erst q auf den Posterior setzen, dann θ bewegen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <b>EM-Algorithmus</b> <span class="en">(expectation maximization)</span> ist das erste Verfahren, das die Schranke <span class="m">L</span> maximiert, hier in der Sicht von Neal und Hinton (1999). Anders als der Rest des Kapitels ist EM kein Näherungsverfahren für die Inferenz, sondern ein Lernverfahren, das mit einem Posterior arbeitet, der während des Lernschritts veraltet.</p>
+        <div class="cols">
+          <div class="tile"><h4>E-Schritt</h4><p>Mit den aktuellen Parametern <span class="m">θ⁽⁰⁾</span> wird für jedes Trainingsbeispiel <span class="m m-wrap">q(h⁽ⁱ⁾ | v⁽ⁱ⁾) = p(h⁽ⁱ⁾ | v⁽ⁱ⁾; θ⁽⁰⁾)</span> gesetzt. Das ist exakte Inferenz; <span class="m">q</span> bleibt danach eingefroren, auch wenn <span class="m">θ</span> sich bewegt.</p></div>
+          <div class="tile"><h4>M-Schritt</h4><p>Die Summe <span class="m">Σ<sub>i</sub> L(v⁽ⁱ⁾, θ, q)</span> wird ganz oder teilweise über <span class="m">θ</span> maximiert, mit einem beliebigen Optimierer. Für manche Modellfamilien geht das in einem Zug analytisch.</p></div>
+          <div class="tile"><h4>Zusammen</h4><p>Koordinatenaufstieg auf <span class="m">L</span>: einmal über <span class="m">q</span>, einmal über <span class="m">θ</span>. Jede Runde erhöht die Schranke, und weil sie unter <span class="m">log p(v)</span> liegt, steigt auch der Log-Likelihood.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die Lücke atmet</b><p><b>E-Schritt:</b> <span class="m">q</span> ist der Posterior, die Lücke null. <b>M-Schritt:</b> <span class="m">θ</span> bewegt sich weg, <span class="m">q</span> veraltet, <span class="m">L</span> fällt unter <span class="m">log p(v)</span> zurück; der nächste E-Schritt schließt die Lücke wieder.</p><p><b>Sonderfall SGD:</b> Stochastischer Gradientenaufstieg auf einem Modell mit verborgenen Variablen ist EM mit einem einzigen Gradientenschritt als M-Schritt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: EM an einer Mischung aus zwei Gaußkurven<span class="oneline">E-Schritt und M-Schritt einzeln ausführen und zusehen, wie sich die Lücke öffnet und schließt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="em">
+              <div class="controls">
+                <label for="em-a">Startabstand der Mittelwerte: ±<span class="m">a</span> = <output id="em-a-out">0,5</output><input id="em-a" type="range" min="0.1" max="3" step="0.1" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="em-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links 80 Datenpunkte mit den beiden Komponenten und der Mischdichte, rechts der Log-Likelihood als Linie und die ELBO mit der Lücke"></svg></div>
+              <div class="readout">
+                <div><b id="em-ll">0</b><span><span class="m">log p(v; θ)</span> über alle Punkte</span></div>
+                <div><b id="em-lb">0</b><span>ELBO mit aktuellem <span class="m">q</span></span></div>
+                <div><b id="em-gap">0</b><span>Lücke</span></div>
+                <div><b id="em-mu">0</b><span>Mittelwerte <span class="m">μ₁</span>, <span class="m">μ₂</span></span></div>
+                <div><b id="em-n">0 / 0</b><span>E-Schritte / M-Schritte</span></div>
+              </div>
+              <div class="row"><button type="button" id="em-e">E-Schritt</button><button type="button" id="em-m">M-Schritt</button><button type="button" id="em-both">Ein ganzer EM-Schritt</button><button type="button" id="em-reset">Zurücksetzen</button></div>
+              <p id="em-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 80 Punkte stammen aus zwei Gaußkurven (wahre Mittelwerte −2 und 2). Das Modell startet mit zwei breiten Komponenten nahe null.</p>
+            <ul>
+              <li><b>E-Schritt:</b> färbt jeden Punkt nach seiner Zugehörigkeit <span class="m">q(h = k | x)</span> und schließt die Lücke zwischen ELBO und Log-Likelihood.</li>
+              <li><b>M-Schritt:</b> verschiebt Mittelwerte, Breiten und Gewichte bei festem <span class="m">q</span>. Beide Werte steigen, aber der Log-Likelihood steigt weiter als die Schranke, und die Lücke öffnet sich.</li>
+              <li><b><span class="m">M</span> ohne <span class="m">E</span>:</b> rechnet mit <span class="m">q = 50/50</span> und zieht beide Mittelwerte auf denselben Punkt; aus dieser Symmetrie kommt EM nie wieder heraus.</li>
+              <li><b>Erfunden:</b> Daten und Modell sind fürs Labor konstruiert.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die beiden Schritte als Formeln für die Gaußmischung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für eine Mischung aus <span class="m">K</span> Gaußkurven mit Gewichten <span class="m">π<sub>k</sub></span> ist die verborgene Variable die Komponente <span class="m">h ∈ {1, …, K}</span>. Der E-Schritt ist die Bayes-Regel für jeden Punkt:</p>
+            <span class="eq">r<sub>ik</sub> = q(h⁽ⁱ⁾ = k) = π<sub>k</sub> N(x⁽ⁱ⁾; μ<sub>k</sub>, σ<sub>k</sub>²) / Σ<sub>j</sub> π<sub>j</sub> N(x⁽ⁱ⁾; μ<sub>j</sub>, σ<sub>j</sub>²)</span>
+            <p>Der M-Schritt maximiert <span class="m m-wrap">Σ<sub>i</sub> Σ<sub>k</sub> r<sub>ik</sub> log[π<sub>k</sub> N(x⁽ⁱ⁾; μ<sub>k</sub>, σ<sub>k</sub>²)]</span> analytisch, mit <span class="m">N<sub>k</sub> = Σ<sub>i</sub> r<sub>ik</sub></span>:</p>
+            <span class="eq">μ<sub>k</sub> = (1/N<sub>k</sub>) Σ<sub>i</sub> r<sub>ik</sub> x⁽ⁱ⁾</span>
+            <span class="eq">σ<sub>k</sub>² = (1/N<sub>k</sub>) Σ<sub>i</sub> r<sub>ik</sub> (x⁽ⁱ⁾ − μ<sub>k</sub>)²</span>
+            <span class="eq">π<sub>k</sub> = N<sub>k</sub> / N</span>
+            <p>Das ist der „vollständige Datensatz“, von dem das Buch spricht: Jeder Punkt wird so behandelt, als wüsste man anteilig, aus welcher Komponente er stammt, und dann rechnet man gewöhnliche gewichtete Mittelwerte. Die Entropie von <span class="m">q</span> hängt nicht von <span class="m">θ</span> ab und fällt beim Maximieren weg.</p>
+            <div class="note def"><b class="h">Zwei Einsichten, eine davon selten genutzt</b><p><b>Vervollständigter Datensatz:</b> Der Posterior ersetzt die fehlenden Werte, und man lernt wie mit vollständigen Daten. Das hat auch der gewöhnliche Gradientenabstieg.</p><p><b>Altes <span class="m">q</span> weiterbenutzen:</b> Man darf dasselbe <span class="m">q</span> behalten, nachdem <span class="m">θ</span> sich bewegt hat, und deshalb große M-Schritte machen. Das klassische maschinelle Lernen nutzt das überall; im Deep Learning sind die Modelle meist zu komplex für einen analytischen großen Schritt.</p></div>
+            <details>
+              <summary><span class="ttl">Code: EM für eine 1-D-Mischung in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+from scipy.stats import norm
+
+def em(x, mu, sg, pi, rounds=20):
+    for _ in range(rounds):
+        # E-step: responsibilities r[i, k] = q(h_i = k | x_i)
+        dens = np.stack([p * norm.pdf(x, m, s) for p, m, s in zip(pi, mu, sg)], 1)
+        r = dens / dens.sum(1, keepdims=True)
+        # M-step: closed-form maximisation of the bound with r held fixed
+        nk = r.sum(0)
+        mu = (r * x[:, None]).sum(0) / nk
+        sg = np.sqrt((r * (x[:, None] - mu) ** 2).sum(0) / nk)
+        pi = nk / len(x)
+        loglik = np.log(dens.sum(1)).sum()
+        print(f"log p(v) = {loglik:8.3f}  mu = {mu.round(2)}")
+    return mu, sg, pi
+
+x = np.r_[np.random.normal(-2, 0.7, 32), np.random.normal(2, 1.0, 48)]
+em(x, mu=np.array([-0.5, 0.5]), sg=np.array([1.5, 1.5]), pi=np.array([0.5, 0.5]))</code></pre>
+                <p>Der Log-Likelihood steigt in jeder Runde oder bleibt gleich; das garantiert die Schranke. Mit <code>mu = [0, 0]</code> bleibt alles symmetrisch, das Programm sitzt dann in einem Sattelpunkt fest.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Demonstrationen in Fertigkeiten zerlegen („greifen“, „tragen“, „ablegen“) ist ein EM-Problem: Die Fertigkeit pro Zeitschritt ist die verborgene Variable, der E-Schritt ordnet zu, der M-Schritt passt die Teilpolicies an.</p></div>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · MAP-Inferenz und Sparse Coding<span class="oneline">Statt der ganzen Verteilung nur der wahrscheinlichste Wert, als q eine Dirac-Spitze.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Inferenz meint meist die ganze Verteilung <span class="m">p(h | v)</span>. Eine andere Form fragt nur nach dem wahrscheinlichsten Wert:</p>
+        <span class="eq">h* = argmax<sub>h</sub> p(h | v)</span>
+        <p>Das ist <b>MAP-Inferenz</b> <span class="en">(maximum-a-posteriori inference)</span>. Für sich genommen ist sie exakt, denn sie liefert wirklich den Modus. Als Lieferant für ein <span class="m">q</span> im Sinne der Schranke ist sie aber eine Näherung, und zwar die gröbste: Man verlangt, dass <span class="m">q</span> eine Dirac-Verteilung ist.</p>
+        <span class="eq">q(h | v) = δ(h − μ)</span>
+        <p>Dann steuert allein <span class="m">μ</span> die Verteilung. Streicht man aus <span class="m">L</span> alles, was nicht von <span class="m">μ</span> abhängt, bleibt</p>
+        <span class="eq">μ* = argmax<sub>μ</sub> log p(h = μ, v)</span>
+        <p>und das ist genau das MAP-Problem.</p>
+        <ul>
+          <li><b>Lernen wie EM:</b> abwechselnd <span class="m">h*</span> per MAP bestimmen und <span class="m">θ</span> so bewegen, dass <span class="m">log p(h*, v)</span> steigt.</li>
+          <li><b>Hohle Rechtfertigung:</b> Die Dirac-Verteilung hat differentielle Entropie −<span class="m">∞</span>, die Schranke ist also unendlich lose. Etwas Rauschen auf <span class="m">μ</span> macht sie wieder sinnvoll.</li>
+        </ul>
+        <div class="tbl"><table>
+          <thead><tr><th>Frage</th><th>Volle Inferenz</th><th>MAP-Inferenz</th></tr></thead>
+          <tbody>
+            <tr><td>Was wird berechnet?</td><td>Verteilung <span class="m">p(h | v)</span> oder Erwartungswerte darunter</td><td>ein Punkt <span class="m">h*</span></td></tr>
+            <tr><td>Als <span class="m">q</span> gesehen</td><td>beliebige Verteilung</td><td>Dirac-Spitze, Entropie −<span class="m">∞</span></td></tr>
+            <tr><td>Unsicherheit</td><td>steckt in der Breite von <span class="m">q</span></td><td>geht verloren</td></tr>
+            <tr><td>Kosten</td><td>Summe oder Integral über <span class="m">h</span></td><td>ein Optimierungsproblem über <span class="m">h</span></td></tr>
+            <tr><td>Typische Anwendung</td><td>Boltzmann-Maschinen, VAE</td><td>Sparse Coding, Merkmalsextraktion</td></tr>
+          </tbody>
+        </table></div>
+
+        <details>
+          <summary><span class="ttl">Sparse Coding: warum MAP hier der Standard ist<span class="oneline">Ein Laplace-Prior macht den Posterior nicht-gaußsch, und alle verborgenen Einheiten landen in einer Clique.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sparse Coding (Kapitel 13) ist ein lineares Faktormodell mit einem Prior, der kleine Codes erzwingt. Üblich ist ein faktorieller Laplace-Prior, und die sichtbaren Einheiten entstehen linear plus Rauschen:</p>
+            <span class="eq">p(h<sub>i</sub>) = (λ/2) · e<sup>−λ|h<sub>i</sub>|</sup></span>
+            <span class="eq">p(v | h) = N(v; Wh + b, β<sup>−1</sup>I)</span>
+            <p><b>Warum der Posterior schwer ist:</b> Jedes Paar <span class="m">h<sub>i</sub></span>, <span class="m">h<sub>j</sub></span> sind gemeinsame Eltern von <span class="m">v</span>, nach der Beobachtung also über einen aktiven Pfad verbunden. Alle verborgenen Einheiten bilden eine einzige Clique.</p>
+            <ul>
+              <li><b>Nicht-gaußsch:</b> Wäre das Modell gaußsch, ließe sich die Clique über eine Kovarianzmatrix beherrschen; der spärliche Prior macht die Wechselwirkung nicht-gaußsch.</li>
+              <li><b>Folge:</b> Log-Likelihood und Gradient sind unerreichbar. Man lernt stattdessen mit MAP und der Dirac-Schranke.</li>
+            </ul>
+            <p>Mit allen Codes als Zeilen einer Matrix <span class="m">H</span> und allen Daten als Zeilen von <span class="m">V</span> wird aus dem Lernen die Minimierung von</p>
+            <span class="eq">J(H, W) = Σ<sub>i,j</sub> |H<sub>i,j</sub>| + Σ<sub>i,j</sub> (V − HW)<sub>i,j</sub>²</span>
+            <ul>
+              <li>Über <span class="m">H</span> allein und über <span class="m">W</span> allein ist das Problem <b>konvex</b>; über beide zusammen meist nicht.</li>
+              <li>Der Schritt über <span class="m">W</span> ist eine lineare Regression.</li>
+              <li>Der Schritt über <span class="m">H</span> braucht Spezialverfahren wie Feature-Sign-Search (Lee et al., 2007).</li>
+              <li>Fast immer kommt eine Normbeschränkung auf die Spalten von <span class="m">W</span> dazu, sonst flieht die Lösung zu winzigem <span class="m">H</span> und riesigem <span class="m">W</span>.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">MAP mit einer einzigen Einheit: weiches Abschneiden</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit <span class="m">W = 1</span>, <span class="m">b = 0</span>, <span class="m">β = 1</span> und <span class="m">λ = 1</span> ist das MAP-Problem für eine Einheit</p>
+                <span class="eq">h* = argmin<sub>h</sub> ½(v − h)² + |h|</span>
+                <p>Die Lösung ist der <b>Soft-Threshold</b>: <span class="m m-wrap">h* = sign(v) · max(|v| − 1, 0)</span>.</p>
+                <ul>
+                  <li><span class="m">v = 2,5</span>: <span class="m">h* = 1,5</span>, der Code wird um 1 zur Null gezogen</li>
+                  <li><span class="m">v = 0,7</span>: <span class="m">h* = 0</span>, die Einheit bleibt aus</li>
+                  <li><span class="m">v = −3</span>: <span class="m">h* = −2</span></li>
+                </ul>
+                <p>Genau diese Spärlichkeit will man. Mit vielen Einheiten koppelt der Term (v − Wh)² die Einheiten, und der Soft-Threshold wird zur iterativen Regel ISTA, die unten in Abschnitt 6 als „gelerntes“ Netz wiederkehrt.</p>
+<pre><code>import numpy as np
+
+def ista(v, W, lam=1.0, steps=100):
+    """MAP code for sparse coding: proximal gradient with soft-threshold."""
+    L = np.linalg.norm(W, 2) ** 2          # Lipschitz constant of the quadratic part
+    h = np.zeros(W.shape[1])
+    for _ in range(steps):
+        g = W.T @ (W @ h - v)              # gradient of 0.5 * ||v - W h||^2
+        z = h - g / L
+        h = np.sign(z) * np.maximum(np.abs(z) - lam / L, 0.0)
+    return h
+
+W = np.random.randn(16, 32) / 4
+v = W[:, 3] * 2.0 - W[:, 7] * 1.5 + 0.05 * np.random.randn(16)
+print(np.nonzero(ista(v, W, lam=0.1))[0])  # ideally [3, 7]</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Die Zustandsschätzung eines Roboters (Lage, Geschwindigkeit, Kontakte) läuft in der Praxis fast immer als MAP über einen Faktorgraphen. Die Unsicherheit wird dabei nachträglich aus der Krümmung am Optimum geschätzt, genau das „Rauschen auf <span class="m">μ</span>“, das die Schranke wieder endlich macht.</p></div>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Variationsinferenz und Variationslernen<span class="oneline">Eine Familie für q festlegen, meist faktorisierend, und das Optimum darin per Fixpunktgleichung finden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die allgemeine Form des Variationslernens: <span class="m">L</span> über eine <b>eingeschränkte Familie</b> von Verteilungen <span class="m">q</span> maximieren, die so gewählt ist, dass <span class="m">E<sub>q</sub> log p(h, v)</span> leicht zu berechnen ist. Meist legt man dazu fest, wie <span class="m">q</span> faktorisiert. Die häufigste Wahl ist der <b>Mean-Field</b>-Ansatz <span class="en">(mean field)</span>, bei dem alle verborgenen Variablen unter <span class="m">q</span> unabhängig sind:</p>
+        <span class="eq">q(h | v) = Π<sub>i</sub> q(h<sub>i</sub> | v)</span>
+        <ul>
+          <li><b>Strukturierte Variationsinferenz:</b> Allgemeiner darf <span class="m">q</span> jede Graphstruktur haben, die man ihm gibt (Saul und Jordan, 1996).</li>
+          <li><b>Nur die Faktorisierung vorgeben:</b> Die Form der Faktoren folgt aus der Optimierung. Für diskrete Variablen sind das endlich viele Zahlen, für stetige bestimmt die <b>Variationsrechnung</b> <span class="en">(calculus of variations)</span> die Funktion selbst.</li>
+          <li><b>Daher der Name:</b> „variational“ stammt aus der Variationsrechnung, wird aber auch für den diskreten Fall benutzt.</li>
+        </ul>
+        <div class="note def"><b class="h">Die Richtung der KL-Divergenz</b><p><b>Umgekehrt zu Maximum Likelihood:</b> Maximieren von <span class="m">L</span> über <span class="m">q</span> heißt Minimieren von <span class="m">D<sub>KL</sub>(q || p)</span>; Maximum Likelihood minimiert <span class="m">D<sub>KL</sub>(p<sub>Daten</sub> || p<sub>Modell</sub>)</span>.</p><p><b>Was das bewirkt:</b> Maximum Likelihood will Masse überall, wo die Daten Masse haben. Die Inferenz will, dass <span class="m">q</span> klein ist, wo der Posterior klein ist; also hängt sich <span class="m">q</span> lieber an eine Mode und unterschätzt Breiten.</p><p><b>Warum trotzdem:</b> Diese Richtung braucht nur Erwartungswerte unter <span class="m">q</span>. Die andere bräuchte Erwartungswerte unter dem unbekannten Posterior.</p></div>
+
+        <details>
+          <summary><span class="ttl">Diskrete verborgene Variablen: Binary Sparse Coding<span class="oneline">Jeder Faktor ist eine Bernoulli-Zahl ĥ, und die Fixpunktgleichung wird zu einem rekurrenten Netz.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Bernoulli-Faktoren:</b> Für binäre <span class="m">h</span> reicht ein Vektor ĥ mit <span class="m">q(h<sub>i</sub> = 1 | v)</span> = ĥ_<span class="m">i</span>.</p>
+            <ul>
+              <li><b>Schnell statt Gradient:</b> Die Optimierung über ĥ läuft im inneren Lernkreis. Statt Gradientenabstieg löst man die <b>Fixpunktgleichungen</b> <span class="m">∂L/∂</span>ĥ_<span class="m">i = 0</span>, eine Koordinate nach der anderen.</li>
+              <li><b>Das Beispielmodell:</b> Binary Sparse Coding (Henniges et al., 2010): m Komponenten, jede an oder aus, deren Summe plus Gauß-Rauschen die Eingabe ergibt.</li>
+            </ul>
+            <span class="eq">p(h<sub>i</sub> = 1) = σ(b<sub>i</sub>)</span>
+            <span class="eq">p(v | h) = N(v; Wh, β<sup>−1</sup>)</span>
+            <figure class="book"><img src="bilder/buch/kapitel-19/fig-19-2.png" alt="Links vier verborgene Knoten h1 bis h4 mit Pfeilen auf drei graue sichtbare Knoten v1 bis v3, rechts die vier verborgenen Knoten mit Kanten zwischen allen Paaren" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 19.2</b> aus dem Buch: die Graphstruktur des Binary-Sparse-Coding-Modells mit vier verborgenen Einheiten. Links die gemeinsame Verteilung <span class="m">p(h, v)</span>: gerichtete Kanten, jedes Paar verborgener Einheiten sind gemeinsame Eltern jeder sichtbaren Einheit. Rechts der Posterior <span class="m">p(h | v)</span>: Wegen der aktiven Pfade zwischen gemeinsamen Eltern braucht er eine Kante zwischen allen verborgenen Einheiten, ein vollständiger Graph. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p>Der Gradient nach einem Bias ist ein Erwartungswert unter dem Posterior, <span class="m">E<sub>h∼p(h|v)</sub> ∂/∂b<sub>i</sub> log p(h)</span>, und weil der Posterior ein vollständiger Graph ist, hilft keine Variablenelimination. Mit der Mean-Field-Näherung wird die Schranke dagegen zu einer kurzen Formel aus <span class="m">ĥ</span>, <span class="m">b</span>, <span class="m">W</span> und <span class="m">β</span>, und die Fixpunktgleichung lautet</p>
+            <span class="eq">ĥ<sub>i</sub> = σ( b<sub>i</sub> + vᵀβW<sub>:,i</sub> − ½ W<sub>:,i</sub>ᵀβW<sub>:,i</sub> − Σ<sub>j≠i</sub> W<sub>:,j</sub>ᵀβW<sub>:,i</sub> ĥ<sub>j</sub> )</span>
+            <div class="cols">
+              <div class="tile"><h4>Ein rekurrentes Netz</h4><p>Die Eingabe schickt die feste Botschaft <span class="m">vᵀβW</span>; die verborgenen Einheiten aktualisieren einander laufend. Die Fixpunktgleichungen <b>definieren</b> ein rekurrentes Netz, dessen Aufgabe Inferenz ist. Man kann es auch direkt trainieren (Abschnitt 6).</p></div>
+              <div class="tile"><h4>Wettbewerb</h4><p>Zwei Einheiten mit ähnlichen Gewichtsvektoren hemmen sich über den Term <span class="m">W<sub>:,j</sub>ᵀβW<sub>:,i</sub> ĥ<sub>j</sub></span>. Nur die, die die Eingabe am besten erklärt, bleibt aktiv: der Versuch von Mean-Field, Explaining Away nachzubilden.</p></div>
+              <div class="tile"><h4>Eine Mode</h4><p>Der echte Posterior ist mehrgipflig: mal die eine, mal die andere Einheit aktiv, selten beide. Ein faktorielles <span class="m">q</span> kann das nicht darstellen und muss sich für eine Mode entscheiden.</p></div>
+            </div>
+            <ul>
+              <li><b>Rest kodieren:</b> Umgeschrieben lautet die Eingabe <span class="m">v − Σ<sub>j≠i</sub> W<sub>:,j</sub></span> ĥ_<span class="m">j</span>: Jede Einheit kodiert, was die anderen nicht erklären.</li>
+              <li><b>Iterativer Autoencoder:</b> Sparse Coding wechselt Eingabe und Rekonstruktion ab und bessert nach jeder Runde den Fehler nach.</li>
+              <li><b>Dämpfung</b> <span class="en">(damping)</span><b>:</b> Die Regel aktualisiert nur eine Einheit auf einmal. In der Praxis schiebt man alle Einheiten gleichzeitig ein Stück zum Einzeloptimum; das garantiert keinen Anstieg von <span class="m">L</span> mehr, funktioniert aber meist.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: die Schranke und die Fixpunktgleichung herleiten</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit faktorisierendem <span class="m">q</span> zerfällt die Schranke in den Prior-Teil, den Likelihood-Teil und die Entropie:</p>
+                <span class="eq">L = E<sub>h∼q</sub>[log p(h) + log p(v | h) − log q(h | v)]</span>
+                <span class="eq">= Σ<sub>i</sub> [ĥ<sub>i</sub>(log σ(b<sub>i</sub>) − log ĥ<sub>i</sub>) + (1 − ĥ<sub>i</sub>)(log σ(−b<sub>i</sub>) − log(1 − ĥ<sub>i</sub>))] + E<sub>h∼q</sub> Σ<sub>i</sub> log N(v<sub>i</sub>; W<sub>i,:</sub>h, β<sub>i</sub><sup>−1</sup>)</span>
+                <p>Der zweite Erwartungswert braucht nur <span class="m">E[h<sub>j</sub>] = ĥ<sub>j</sub></span> und <span class="m">E</span>[h_jh_<span class="m">k</span>] = <span class="m">ĥ<sub>jh</sub></span>̂_<span class="m">k</span> für <span class="m">j ≠ k</span> sowie <span class="m">E[h<sub>j</sub>²] = ĥ<sub>j</sub></span>, weil <span class="m">h<sub>j</sub></span> binär ist. Alles wird zu einer endlichen Summe aus Rechenoperationen: <span class="m">L</span> ist berechenbar und ersetzt den Log-Likelihood.</p>
+                <p>Ableiten nach <span class="m">ĥ<sub>i</sub></span>: Die Entropieterme liefern −<span class="m">log ĥ<sub>i</sub> + log(1 − ĥ<sub>i</sub>)</span>, der Prior liefert <span class="m">log σ(b<sub>i</sub>) − log σ(−b<sub>i</sub>) = b<sub>i</sub></span>, und der quadratische Term liefert die Botschaft der Eingabe minus die Hemmung durch die Nachbarn:</p>
+                <span class="eq">∂L/∂ĥ<sub>i</sub> = b<sub>i</sub> − log ĥ<sub>i</sub> + log(1 − ĥ<sub>i</sub>) + vᵀβW<sub>:,i</sub> − ½ W<sub>:,i</sub>ᵀβW<sub>:,i</sub> − Σ<sub>j≠i</sub> W<sub>:,j</sub>ᵀβW<sub>:,i</sub> ĥ<sub>j</sub></span>
+                <p>Nullsetzen und nach <span class="m">ĥ<sub>i</sub></span> auflösen: Weil <span class="m">log ĥ − log(1 − ĥ)</span> = logit<span class="m">(ĥ)</span> ist, folgt <span class="m">ĥ<sub>i</sub> = σ</span>(Rest), die Fixpunktgleichung von oben. Für den Rechner parametrisiert man <span class="m">ĥ = σ(z)</span> und nutzt <span class="m">log σ(z) = −ζ(−z)</span> mit dem Softplus <span class="m">ζ</span>, damit nie exakt 0 oder 1 entsteht.</p>
+<pre><code>import numpy as np
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+def mean_field(v, W, b, beta, sweeps=20):
+    """Coordinate-wise fixed-point updates of the mean-field parameters h_hat."""
+    m = W.shape[1]
+    G = W.T @ (beta[:, None] * W)         # G[j, i] = W[:, j]^T beta W[:, i]
+    msg = v @ (beta[:, None] * W)         # fixed input message v^T beta W
+    h = np.full(m, 0.5)
+    for _ in range(sweeps):
+        for i in range(m):                # one unit at a time, neighbours held fixed
+            others = G[:, i] @ h - G[i, i] * h[i]
+            h[i] = sigmoid(b[i] + msg[i] - 0.5 * G[i, i] - others)
+    return h</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Variationsrechnung: Optimieren über Funktionen<span class="oneline">Funktionale Ableitung, Lagrange-Multiplikatoren, und warum die Normalverteilung die Entropie maximiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Vektor gegen Funktion:</b> Normalerweise sucht man den Vektor <span class="m">θ</span>, der <span class="m">J(θ)</span> minimiert, indem man <span class="m">∇<sub>θ</sub> J = 0</span> löst. Manchmal ist die Unbekannte aber eine <b>Funktion</b>, etwa eine Dichte.</p>
+            <p><b>Funktional und funktionale Ableitung:</b> Eine Funktion von einer Funktion heißt <b>Funktional</b> <span class="m">J[f]</span>. Man kann sie nach dem Wert <span class="m">f(x)</span> an jeder Stelle ableiten, das ist die <b>funktionale Ableitung</b> <span class="m">δJ/δf(x)</span>. Für die Fälle des Buchs genügt eine Regel:</p>
+            <span class="eq">δ/δf(x) ∫ g(f(x), x) dx = ∂/∂y g(y, x) |<sub>y = f(x)</sub></span>
+            <p>Anschaulich ist <span class="m">f</span> ein Vektor mit überabzählbar vielen Einträgen, indiziert durch <span class="m">x</span>, und die Regel ist dieselbe wie für <span class="m">∂/∂θ<sub>i</sub> Σ<sub>j</sub> g(θ<sub>j</sub>, j)</span>. Optimiert wird, indem man die funktionale Ableitung an jeder Stelle null setzt.</p>
+            <div class="note def"><b class="h">Beispiel: maximale Entropie bei fester Varianz</b><p><b>Die Frage:</b> Welche Dichte über <span class="m">x ∈ ℝ</span> hat die größte Entropie <span class="m">H[p]</span> = −∫ <span class="m">p log p</span> dx? Ohne Nebenbedingungen ist sie sinnlos, denn die Entropie wächst mit der Varianz unbegrenzt.</p><p><b>Die Antwort:</b> Mit den Bedingungen „integriert zu 1“, „Mittelwert <span class="m">μ</span>“ und „Varianz <span class="m">σ²</span>“ liefert die Rechnung die Normalverteilung, ohne dass man ihre Form angenommen hätte. Deshalb wählt man bei Unkenntnis die Normalverteilung: Sie erzwingt die wenigste Struktur.</p></div>
+            <details>
+              <summary><span class="ttl">Mathematik: die Rechnung mit Lagrange-Multiplikatoren</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Lagrange-Funktional mit drei Multiplikatoren:</p>
+                <span class="eq">L[p] = λ₁(∫ p(x) dx − 1) + λ₂(E[x] − μ) + λ₃(E[(x − μ)²] − σ²) + H[p]</span>
+                <p>Funktionale Ableitung nach <span class="m">p(x)</span> und null setzen, für jedes <span class="m">x</span>:</p>
+                <span class="eq">λ₁ + λ₂x + λ₃(x − μ)² − 1 − log p(x) = 0</span>
+                <span class="eq">p(x) = exp(λ₁ + λ₂x + λ₃(x − μ)² − 1)</span>
+                <p>Die Form ist eine Exponentialfunktion eines Polynoms zweiten Grades. Die Multiplikatoren wählt man so, dass die Bedingungen gelten:</p>
+                <ul>
+                  <li><span class="m">λ₁ = 1 − log(σ√(2π))</span></li>
+                  <li><span class="m">λ₂ = 0</span></li>
+                  <li><span class="m">λ₃ = −1/(2σ²)</span></li>
+                </ul>
+                <span class="eq">p(x) = N(x; μ, σ²)</span>
+                <p><b>Warum kein Minimum gefunden wird:</b> Es gibt keine Dichte mit kleinster Entropie.</p>
+                <ul>
+                  <li><b>Masse auf zwei Punkte:</b> Je mehr Masse auf <span class="m">μ ± σ</span> liegt, desto kleiner die Entropie bei gleicher Varianz. Eine Dichte mit Masse nur auf zwei Punkten integriert aber nicht zu eins.</li>
+                  <li><b>Unsichtbarer Grenzfall:</b> Der Grenzfall ist eine Mischung von Dirac-Verteilungen, kein Punkt im Funktionenraum, an dem die funktionale Ableitung null werden könnte.</li>
+                  <li><b>Grenze der Methode:</b> Solche Lösungen findet man nur durch Raten und Beweisen.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Stetige verborgene Variablen: die allgemeine Fixpunktgleichung<span class="oneline">Ein Rezept für jedes Modell, und ein Beispiel, in dem q von selbst gaußsch wird.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bei stetigen verborgenen Variablen bräuchte man im Prinzip die Variationsrechnung. In der Praxis nicht, denn es gibt eine allgemeine Gleichung für die Mean-Field-Fixpunkte. Hält man alle Faktoren <span class="m">q(h<sub>j</sub> | v)</span> für <span class="m">j ≠ i</span> fest, ist der optimale Faktor <span class="m">i</span> die Normierung von</p>
+            <span class="eq">q̃(h<sub>i</sub> | v) = exp( E<sub>h<sub>−i</sub>∼q(h<sub>−i</sub>|v)</sub> log p̃(v, h) )</span>
+            <p>solange <span class="m">p</span> keiner Belegung die Wahrscheinlichkeit 0 gibt. Der Erwartungswert über die anderen Variablen liefert die <b>Form</b> von <span class="m">q(h<sub>i</sub> | v)</span> gleich mit. Man kann die Gleichung iterieren, oder man liest die Form ab, fasst die darin auftretenden Zahlen als Parameter auf und optimiert sie mit einem beliebigen Verfahren.</p>
+            <div class="note def"><b class="h">Beispiel aus dem Buch</b><p><b>Das Modell:</b> <span class="m">h ∈ ℝ²</span>, eine sichtbare Variable, <span class="m">p(h) = N(h; 0, I)</span> und <span class="m">p(v | h) = N(v; wᵀh, 1)</span>. Der wahre Posterior enthält im Exponenten den Term 2h₁<span class="m">w</span>₁<span class="m">h</span>₂<span class="m">w₂</span> und faktorisiert deshalb nicht.</p><p><b>Die Fixpunktgleichung:</b> Von <span class="m">q(h₂)</span> braucht man nur ⟨<span class="m">h₂</span>⟩ und ⟨<span class="m">h₂²</span>⟩, und <span class="m">q̃(h₁ | v)</span> hat die Form einer Gaußkurve. Also <span class="m">q(h | v) = N(h; μ, β<sup>−1</sup>)</span> mit diagonalem <span class="m">β</span>.</p><p><b>Hergeleitet, nicht angenommen:</b> Die Gaußform ist ein Ergebnis. Ein anderes Modell ergäbe eine andere Form.</p></div>
+            <details>
+              <summary><span class="ttl">Mathematik: der Faktor q(h₁ | v) ausgerechnet</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Bis auf Konstanten ist der Logarithmus der gemeinsamen Verteilung</p>
+                <span class="eq">log p̃(v, h) = −½ [h₁² + h₂² + (v − h₁w₁ − h₂w₂)²]</span>
+                <p>Nur die Terme mit <span class="m">h₁</span> zählen. Nach Ausmultiplizieren und Erwartungswert über <span class="m">h₂</span>:</p>
+                <span class="eq">E<sub>h₂</sub> log p̃ = −½ [(1 + w₁²) h₁² − 2h₁w₁(v − w₂⟨h₂⟩)] + const</span>
+                <p>Das ist der Logarithmus einer Gaußkurve in <span class="m">h₁</span>:</p>
+                <span class="eq">q(h₁ | v) = N(h₁; w₁(v − w₂⟨h₂⟩) / (1 + w₁²), 1 / (1 + w₁²))</span>
+                <p>Zwei Beobachtungen, die das Labor unten verallgemeinert:</p>
+                <ul>
+                  <li>Die Präzision <span class="m">1 + w₁²</span> ist der Diagonaleintrag der wahren Präzisionsmatrix I + wwᵀ. Die Varianz von <span class="m">q(h₁)</span> ist deshalb <b>kleiner</b> als die wahre Randvarianz. Mit <span class="m">w = (1, 1)</span>: Mean-Field 0,5, wahr 0,667.</li>
+                  <li>Der Mittelwert hängt von ⟨<span class="m">h₂</span>⟩ ab und umgekehrt; die Fixpunktiteration pendelt zwischen beiden und konvergiert umso langsamer, je stärker <span class="m">h₁</span> und <span class="m">h₂</span> im Posterior korreliert sind (hier <span class="m">ρ = −0,5</span>).</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Mean-Field an einer korrelierten 2-D-Gaußverteilung<span class="oneline">Die Näherung trifft den Mittelwert, unterschätzt aber die Breite um den Faktor 1 − ρ², und sie kriecht, wenn ρ groß ist.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="mf">
+              <div class="controls">
+                <label for="mf-rho">Korrelation im Posterior: <span class="m">ρ</span> = <output id="mf-rho-out">0,80</output><input id="mf-rho" type="range" min="-0.95" max="0.95" step="0.05" value="0.8"></label>
+                <label for="mf-m">Mittelwert des Posteriors: m = <output id="mf-m-out">2,0</output><input id="mf-m" type="range" min="0" max="3" step="0.1" value="2"></label>
+                <label class="toggle" for="mf-rev"><input type="checkbox" id="mf-rev">Momentenanpassung <span class="m">D<sub>KL</sub>(p || q)</span> daneben zeigen</label>
+              </div>
+              <div class="fig"><svg id="mf-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die Höhenlinien des wahren Posteriors als schräge Ellipse und die Mean-Field-Näherung als Kreis, rechts Balken für die wahre Randvarianz und die Varianz der Näherung"></svg></div>
+              <div class="readout">
+                <div><b id="mf-var">0</b><span>Varianz von <span class="m">q(h₁)</span> (wahr: 1,00)</span></div>
+                <div><b id="mf-kl">0</b><span><span class="m">D<sub>KL</sub>(q || p)</span></span></div>
+                <div><b id="mf-dist">0</b><span>Abstand der Mittelwerte</span></div>
+                <div><b id="mf-n">0</b><span>Fixpunkt-Doppelschritte</span></div>
+              </div>
+              <div class="row"><button type="button" id="mf-step">Fixpunkt-Schritt (h₁, dann <span class="m">h₂</span>)</button><button type="button" id="mf-reset">Zurücksetzen</button></div>
+              <p id="mf-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Der wahre Posterior ist <span class="m">N((m, m), Σ)</span> mit Einheitsvarianzen und Korrelation <span class="m">ρ</span>, die blaue Ellipse. Die Mean-Field-Näherung <span class="m">q(h₁) q(h₂)</span> ist ein Kreis (violett).</p>
+            <ul>
+              <li><b>Zu schmal:</b> Das Optimum hat die Varianz <span class="m">1 − ρ²</span> je Koordinate, den Kehrwert des Diagonaleintrags der Präzisionsmatrix. Es unterschätzt die wahre Randvarianz 1 umso stärker, je stärker die Kopplung.</li>
+              <li><b>Fixpunkt-Schritte:</b> abwechselnd <span class="m">μ₁</span> ← <span class="m">m + ρ(μ₂ − m)</span> und <span class="m">μ₂</span> ← <span class="m">m + ρ(μ₁ − m)</span>. Der Fehler schrumpft pro Doppelschritt um den Faktor <span class="m">ρ²</span>, bei <span class="m">ρ = 0,95</span> also nur um zehn Prozent.</li>
+              <li><b>Gestrichelte Alternative:</b> minimiert die andere KL-Richtung, trifft die Randvarianzen exakt und überdeckt dafür Gebiete, in denen der Posterior kaum Masse hat.</li>
+              <li><b>Konstruiert:</b> Das Beispiel ist fürs Labor erfunden.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wechselwirkung zwischen Lernen und Inferenz<span class="oneline">Die Näherung wird zur sich selbst erfüllenden Prophezeiung, und der Schaden ist kaum messbar.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Die Näherung formt das Modell:</b> Wer mit einer Näherung lernt, verändert das Modell so, dass die Näherung besser passt.</p>
+            <ul>
+              <li><b>Mechanismus:</b> Variationslernen erhöht <span class="m">E<sub>h∼q</sub> log p(v, h)</span>. Für ein festes <span class="m">v</span> hebt das <span class="m">p(h | v)</span> dort an, wo <span class="m">q</span> Masse hat, und senkt es dort, wo <span class="m">q</span> keine hat.</li>
+              <li><b>Folge:</b> Trainiert man mit einem eingipfligen <span class="m">q</span>, bekommt man ein Modell, dessen wahrer Posterior deutlich eingipfliger ist, als er mit exakter Inferenz geworden wäre.</li>
+            </ul>
+            <div class="cols">
+              <div class="tile"><h4>Was man messen kann</h4><p>Nach dem Training <span class="m">log p(v; θ)</span> schätzen (Kapitel 18) und mit <span class="m">L</span> vergleichen. Meist ist die Lücke klein. Das zeigt nur: Für <b>dieses</b> <span class="m">θ</span> ist die Näherung gut.</p></div>
+              <div class="tile"><h4>Was man nicht messen kann</h4><p>Ob das Lernen ohne die Näherung ein viel besseres <span class="m">θ*</span> gefunden hätte. Es kann zugleich <span class="m">L ≈ log p(v; θ)</span> und <span class="m">log p(v; θ)</span> ≪ <span class="m">log p(v; θ*)</span> gelten.</p></div>
+              <div class="tile"><h4>Warum</h4><p>Wenn <span class="m">θ*</span> einen Posterior erzeugt, den die q-Familie nicht fassen kann, kommt das Lernen dort nie an. Man merkt es nur, wenn ein besseres Lernverfahren <span class="m">θ*</span> zum Vergleich liefert.</p></div>
+            </div>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Zustandsschätzer, der Fuß-Kontakt und Rumpfneigung als unabhängig behandelt, meldet zu schmale Unsicherheiten, genau wie der Kreis im Labor. Wer darauf einen Sicherheitsabstand baut, baut ihn zu klein; der Schwesterkurs rechnet mit CVaR, wozu man die Ausläufer braucht, die Mean-Field abschneidet.</p></div>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Gelernte näherungsweise Inferenz<span class="oneline">Die Optimierung pro Beispiel ist eine Funktion von v; ein Netz kann sie lernen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die Optimierung ist eine Funktion:</b> Fixpunktgleichungen und Gradientenverfahren sind pro Beispiel teuer, und im Betrieb will man <span class="m">q</span> sofort. Die ganze Iteration ist aber nur eine Funktion <span class="m">f</span>, die <span class="m">v</span> auf <span class="m">q*</span> = argmax_<span class="m">q L(v, q)</span> abbildet.</p>
+        <p><b>Ein Netz lernt sie:</b> <span class="m">f̂(v; θ)</span> nähert diese Funktion an. Das ist <b>gelernte Inferenz</b> <span class="en">(learned approximate inference)</span>; heute sagt man meist <b>amortisierte Inferenz</b>, weil die Kosten der Optimierung über alle Beispiele verteilt werden.</p>
+        <div class="cols">
+          <div class="tile"><h4>Wake-Sleep</h4><p><b>Problem:</b> keine Paare <span class="m">(v, h)</span> als Trainingsdaten für das Inferenznetz.</p><p><b>Lösung</b> (Hinton et al., 1995; Frey et al., 1996)<b>:</b> Paare aus dem Modell ziehen, im gerichteten Modell billig per Vorfahren-Sampling, und das Netz auf die Umkehrung trainieren.</p><p><b>Nachteil:</b> Früh im Training sehen die Modellstichproben nicht wie Daten aus, und das Netz lernt auf dem Falschen.</p></div>
+          <div class="tile"><h4>DBM in einem Durchgang</h4><p>Salakhutdinov und Larochelle (2010): Ein Inferenznetz liefert in einem Durchlauf, wofür die Mean-Field-Iteration in einer tiefen Boltzmann-Maschine viele Runden braucht. Trainiert wird es darauf, seine eigene Ausgabe nach <b>einem</b> Mean-Field-Schritt der Verfeinerung vorherzusagen.</p></div>
+          <div class="tile"><h4>PSD und ISTA</h4><p>Predictive Sparse Decomposition (Kapitel 14) ist ein flacher Encoder, der den spärlichen Code vorhersagt: gelernte MAP-Inferenz, aber ohne den Wettbewerb der Einheiten. Ein tiefer Encoder mit entrollten ISTA-Schritten (Gregor und LeCun, 2010) holt den Wettbewerb zurück.</p></div>
+        </div>
+        <div class="note def"><b class="h">Der Variations-Autoencoder</b><p><b>Keine Zielwerte nötig:</b> In der eleganten Fassung (Kingma, 2013; Rezende et al., 2014) <b>definiert</b> das Inferenznetz <span class="m">q</span> und damit <span class="m">L</span>, und seine Parameter werden zusammen mit dem Modell so angepasst, dass <span class="m">L</span> steigt.</p><p><b>Bedeutung:</b> Gelernte Inferenz ist damit einer der wichtigsten Wege generativer Modellierung geworden; Kapitel 20 behandelt den VAE ausführlich.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Verfahren des Kapitels im Vergleich</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Verfahren</th><th>Familie von <span class="m">q</span></th><th>Wie <span class="m">q</span> gefunden wird</th><th>Kosten pro Beispiel</th><th>Schwäche</th></tr></thead>
+              <tbody>
+                <tr><td><b>Exakte Inferenz</b></td><td>alle Verteilungen</td><td>Summe oder Integral über <span class="m">h</span></td><td>exponentiell</td><td>nur in Sonderfällen (RBM, pPCA)</td></tr>
+                <tr><td><b>EM</b></td><td>alle, aber eingefroren während des M-Schritts</td><td>exakter Posterior beim aktuellen <span class="m">θ</span></td><td>wie exakte Inferenz</td><td>braucht lösbare Inferenz; Lücke während des M-Schritts</td></tr>
+                <tr><td><b>MAP</b></td><td>Dirac-Spitzen</td><td>Optimierung über <span class="m">h</span></td><td>ein Optimierungslauf</td><td>Schranke unendlich lose, keine Unsicherheit</td></tr>
+                <tr><td><b>Mean-Field</b></td><td>faktorisierend</td><td>Fixpunktgleichungen oder Gradient</td><td>wenige Runden über alle Einheiten</td><td>eine Mode, Breite unterschätzt</td></tr>
+                <tr><td><b>Strukturiert variational</b></td><td>vorgegebener Graph</td><td>Fixpunktgleichungen in Blöcken</td><td>höher, je nach Graph</td><td>Graph muss gewählt werden</td></tr>
+                <tr><td><b>Gelernt (Wake-Sleep, VAE)</b></td><td>was das Netz ausgeben kann</td><td>ein Vorwärtsdurchlauf</td><td>konstant</td><td>Amortisierungslücke, Trainingsverteilung</td></tr>
+              </tbody>
+            </table></div>
+            <p>Alle sechs Zeilen maximieren dieselbe Schranke L. Das ist die Pointe des Kapitels: Die Unterschiede liegen nur in der Familie und im Optimierer.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Träume als Inferenztraining<span class="oneline">Eine Spekulation des Buchs: Warum Schlafen und Wachen in langen Blöcken zur Schranke passen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kapitel 18 bot eine Deutung des Träumens an: Es liefere die Stichproben der negativen Phase für ungerichtete Modelle. Hier kommt eine zweite: Träume liefern Stichproben aus <span class="m">p(h, v)</span>, mit denen ein Inferenznetz lernt, <span class="m">h</span> aus <span class="m">v</span> vorherzusagen. Das Buch findet diese Deutung befriedigender, aus einem Grund, der direkt aus der Schranke folgt:</p>
+            <ul>
+              <li>Monte-Carlo-Verfahren vertragen es schlecht, viele Schritte nur mit der positiven und dann viele nur mit der negativen Phase zu laufen. Tiere sind aber stundenlang wach und stundenlang im Schlaf.</li>
+              <li>Verfahren auf der Schranke vertragen lange Phasen, in denen nur <span class="m">q</span> verbessert wird, und lange Phasen, in denen nur <span class="m">θ</span> verbessert wird. Im Wachen wächst die Lücke zwischen <span class="m">L</span> und <span class="m">log p(v)</span>, aber <span class="m">L</span> bleibt eine gültige Schranke; im Schlaf wird das generative Modell nicht verändert.</li>
+            </ul>
+            <p>Das Buch nennt es ausdrücklich reine Spekulation ohne Belege. Träumen könnte ebenso dem Verstärkungslernen dienen, mit synthetischen Erfahrungen aus einem Übergangsmodell, oder etwas ganz anderem.</p>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Weltmodell-Verfahren wie Dreamer tun genau das Zweite: Die Policy wird in „Vorstellungen“ trainiert, die das gelernte Übergangsmodell erzeugt, während der Encoder, das Inferenznetz, aus echten Beobachtungen lernt. Wachphase und Traumphase in einem Trainingslauf.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Amortisierungslücke<span class="oneline">Eigene Ergänzung: Was ein Netz gegenüber der Optimierung pro Beispiel verliert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Zwei Lücken:</b> Ein gelerntes <span class="m">f̂(v)</span> gibt für jedes <span class="m">v</span> irgendein <span class="m">q</span> aus, aber nicht das beste in der Familie.</p>
+            <ul>
+              <li><b>Amortisierungslücke</b> <span class="en">(amortization gap)</span><b>:</b> die Differenz zwischen <span class="m">max<sub>q</sub> L(v, q)</span> in der Familie und <span class="m">L(v, f̂(v))</span>, so benannt seit Cremer, Li und Duvenaud (2018).</li>
+              <li><b>Näherungslücke:</b> was die Familie selbst gegenüber dem wahren Posterior verliert. Die Gesamtlücke zur Evidenz ist die Summe beider.</li>
+            </ul>
+            <span class="eq">log p(v) − L(v, f̂(v)) = [log p(v) − max<sub>q∈Q</sub> L(v, q)] + [max<sub>q∈Q</sub> L(v, q) − L(v, f̂(v))]</span>
+            <ul>
+              <li><b>Messbar:</b> Den zweiten Teil misst man, indem man das Ergebnis des Netzes als Startpunkt nimmt und pro Beispiel nachoptimiert.</li>
+              <li><b>Oft der größere Teil:</b> In der Praxis dominiert die Amortisierungslücke. Das führt zu halb-amortisierten Verfahren: ein Netz für den Start, wenige Iterationen zur Verfeinerung, das Rezept von Salakhutdinov und Larochelle.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: ein Inferenznetz, das L direkt maximiert (PyTorch)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Das Inferenznetz gibt Mittelwert und Log-Varianz eines gaußschen <span class="m">q(h | v)</span> aus. Die Schranke wird mit einer Stichprobe aus <span class="m">q</span> geschätzt; dass man durch die Stichprobe differenzieren darf, erklärt Kapitel 20 (Reparametrisierung).</p>
+<pre><code>import torch, torch.nn as nn
+
+enc = nn.Sequential(nn.Linear(784, 256), nn.ReLU(), nn.Linear(256, 2 * 20))   # f_hat(v): mu, log var
+dec = nn.Sequential(nn.Linear(20, 256), nn.ReLU(), nn.Linear(256, 784))       # log p(v | h) as Bernoulli logits
+opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=1e-3)
+
+def elbo(v):                                   # v: (batch, 784) in [0, 1]
+    mu, logvar = enc(v).chunk(2, dim=1)
+    h = mu + torch.randn_like(mu) * (0.5 * logvar).exp()        # one sample from q(h | v)
+    log_lik = -nn.functional.binary_cross_entropy_with_logits(dec(h), v, reduction="none").sum(1)
+    kl = 0.5 * (mu ** 2 + logvar.exp() - 1 - logvar).sum(1)      # D_KL(q || N(0, I)) in closed form
+    return (log_lik - kl).mean()               # E_q[log p(v | h)] - KL = L
+
+for v in loader:
+    loss = -elbo(v); opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+                <p>Hier gibt es keine Fixpunktgleichung und keinen Zielwert für das Netz: Es wird nur so verändert, dass <span class="m">L</span> steigt. Die Schranke ist in der Form <span class="m m-wrap">E<sub>q</sub>[log p(v | h)] − D<sub>KL</sub>(q(h | v) || p(h))</span> geschrieben, die sich aus der Form in Abschnitt 2 durch Aufspalten von <span class="m m-wrap">log p(h, v) = log p(h) + log p(v | h)</span> ergibt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels und der seither erschienenen Arbeiten.</p>
+    <div class="note limit"><b class="h">Die Lücke bleibt unsichtbar</b><p>Nach dem Training ist der Abstand zwischen Schranke und geschätztem Log-Likelihood meist klein, und das Buch warnt ausdrücklich, daraus zu schließen, die Näherung habe nichts gekostet. Das Modell hat sich der Näherung angepasst. Was ein besseres Lernverfahren gefunden hätte, weiß niemand, solange es das Verfahren nicht gibt.</p></div>
+    <div class="note limit"><b class="h">Eine Mode statt vieler</b><p>Mean-Field kann Explaining Away nur als Wettbewerb nachbilden: Es entscheidet sich für eine Erklärung, wo der Posterior zwei Erklärungen zu je 50 % hätte. Für Merkmalsextraktion ist das oft erwünscht, für Unsicherheitsschätzung ist es falsch, und die Richtung <span class="m">D<sub>KL</sub>(q || p)</span> belohnt es systematisch.</p></div>
+    <div class="note limit"><b class="h">Die KL-Richtung ist ein Kostenkompromiss</b><p>Das Buch sagt offen, dass <span class="m">D<sub>KL</sub>(q || p)</span> aus Rechengründen gewählt wird. Die andere Richtung hätte andere, teils bessere Eigenschaften, braucht aber Erwartungswerte unter dem wahren Posterior. Verfahren wie Expectation Propagation oder Importance-Weighted-Schranken verschieben diesen Kompromiss, lösen ihn aber nicht.</p></div>
+    <div class="note limit"><b class="h">MAP ist eine Schranke ohne Wert</b><p>Die Rechtfertigung von MAP-Lernen über <span class="m">L</span> ist mit Entropie −<span class="m">∞</span> hohl. Das Buch nennt den Ausweg (Rauschen auf <span class="m">μ</span>), aber die Praxis von Sparse Coding nutzt ihn selten; sie funktioniert, weil die Zielfunktion <span class="m">J(H, W)</span> für sich sinnvoll ist, nicht wegen der Schranke.</p></div>
+    <div class="note limit"><b class="h">Fixpunktgleichungen sind handgemacht</b><p>Für jedes Modell muss die Fixpunktgleichung neu hergeleitet werden, und die Herleitung für Binary Sparse Coding füllt mehrere Buchseiten. Gradientenverfahren und gelernte Inferenz sind allgemeiner, aber weniger schnell und ohne die Garantie, <span class="m">L</span> in jedem Schritt zu erhöhen; Dämpfung gibt die Garantie ebenfalls auf.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><ul>
+      <li><b>VAE als Standardbaustein:</b> Stetige <span class="m">q</span> mit Normalizing Flows (Rezende und Mohamed, 2015; Kingma et al., 2016) und Importance-Weighted-Schranken (Burda et al., 2016) haben die Familien erweitert und die Schranke gestrafft.</li>
+      <li><b>Diffusionsmodelle (2020 ff.):</b> in der ELBO-Lesart hierarchische VAEs mit <b>festem</b>, nicht gelerntem <span class="m">q</span>, dem Verrauschungsprozess. Die Inferenzfrage wurde dort wegdefiniert.</li>
+      <li><b>Sprachmodelle:</b> kommen ohne verborgene Variablen aus, ihr Likelihood ist autoregressiv und exakt. Für den Mainstream der Transformer-Ära spielt dieses Kapitel kaum eine Rolle.</li>
+      <li><b>Wo es zurückkommt:</b> Weltmodelle für Robotik (Dreamer-Familie, latente Zustandsräume), Latent-Diffusion, Verstärkungslernen als Inferenz.</li>
+      <li><b>EM und Mean-Field:</b> EM lebt in Mixture-of-Experts-Routing und Clustering weiter; Mean-Field als explizites Verfahren ist aus der Praxis fast verschwunden.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Was das Kapitel für gelernte Policies eines Humanoiden bedeutet, also für Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle und Sim-to-Real. Die Zuordnungen stammen nicht aus dem Buch.</p>
+    <p><b>Schwesterkurs:</b> Die Folgen für die Prüfung solcher Policies stehen in <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>ELBO</b></td><td>Trainingsziel jedes Weltmodells mit latentem Zustand: Rekonstruktion der Beobachtung plus KL-Term zwischen Encoder-q und Prior des Übergangsmodells</td><td>Der KL-Term wird in der Praxis gewichtet und beschnitten („KL-Balancing“); dann ist es keine Schranke mehr, nur noch ein Regularisierer</td></tr>
+        <tr><td><b>EM</b></td><td>Demonstrationen in Fertigkeiten zerlegen, wenn die Segmentgrenzen fehlen: Segment ist die verborgene Variable, Teilpolicies sind die Komponenten</td><td>Viele gleich gute Zerlegungen; EM findet eine lokale, und ein Mensch muss sie deuten</td></tr>
+        <tr><td><b>MAP-Inferenz</b></td><td>Zustandsschätzung als Faktorgraph: Lage, Geschwindigkeit, Kontakte als wahrscheinlichster Pfad</td><td>Keine Unsicherheit; die Krümmung am Optimum ersetzt sie und übersieht zweite Erklärungen (Rutschen oder Stoß?)</td></tr>
+        <tr><td><b>Mean-Field</b></td><td>Schnelle Schätzung vieler gekoppelter Größen (Gelenk-Backlash, Kontaktkräfte) durch unabhängige Faktoren</td><td>Breite unterschätzt um <span class="m">1 − ρ²</span>: Sicherheitsabstände aus solchen Schätzungen sind zu klein</td></tr>
+        <tr><td><b>Explaining Away</b></td><td>Ein Drehmomentsprung hat mehrere Ursachen (Kontakt, Reglerfehler, Mensch schiebt); der wahre Posterior ist mehrgipflig</td><td>Ein eingipfliges <span class="m">q</span> entscheidet sich früh und die Policy handelt auf eine Erklärung hin, die falsch sein kann</td></tr>
+        <tr><td><b>Gelernte Inferenz</b></td><td>Encoder von Weltmodellen und VLA-Latenträumen; eine Vorwärtsrechnung in Echtzeit statt Iteration</td><td>Amortisierungslücke auf Beobachtungen, die im Training fehlten; Sim-to-Real ist genau so eine Verschiebung</td></tr>
+        <tr><td><b>Wake-Sleep</b></td><td>Policy im geträumten Rollout des Weltmodells trainieren, Encoder an echten Daten</td><td>Früh im Training sind die Träume unrealistisch, die Policy lernt Fehler des Modells auszunutzen</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Diffusion-Policies und VLA-Modelle in der ELBO-Lesart</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Diffusion-Policy als hierarchischer VAE</b><p><b>Was sie tut:</b> Eine Diffusion-Policy erzeugt eine Aktionsfolge aus Rauschen über viele Entrauschungsschritte.</p><p><b>In der Lesart des Kapitels:</b> ein latentes Modell mit <span class="m">T</span> verborgenen Stufen, dessen <span class="m">q</span> (der Verrauschungsprozess) fest vorgegeben statt gelernt ist. Trainiert wird eine vereinfachte Schranke; Inferenz findet nicht statt, weil <span class="m">q</span> nie optimiert wird.</p><p><b>Was man verliert:</b> keine kompakte Schätzung der verborgenen Ursachen, nur Stichproben.</p></div>
+        <div class="note robot"><b class="h">VLA-Modelle ohne verborgene Variablen</b><p><b>Autoregressiv:</b> Vision-Language-Action-Modelle sind meist Transformer über Aktions-Token, also Modelle ohne latente Variablen und ohne Inferenzproblem. Die Unsicherheit über die Welt steckt implizit in den Aktivierungen.</p><p><b>Wo das Kapitel greift:</b> sobald ein latenter Plan oder ein latentes Weltmodell dazukommt, etwa latente Aktionen, die aus Videos ohne Aktionslabels gelernt werden. Dort ist der Encoder ein Inferenznetz mit all seinen Lücken.</p></div>
+        <div class="note robot"><b class="h">Sim-to-Real als Verschiebung der Inferenzverteilung</b><p><b>Dieselbe Falle wie Wake-Sleep:</b> Wake-Sleep trainiert das Inferenznetz auf Modellstichproben; ein in Simulation trainierter Encoder ist auf Simulationsbildern trainiert. Die Schranke gilt weiter, ist auf echten Bildern aber loser, und niemand misst, wie viel.</p><p><b>Ehrlicher Test:</b> die Amortisierungslücke aus Abschnitt 6 messen, also das Encoder-Ergebnis an echten Bildern nachoptimieren.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Was der Schwesterkurs daraus macht</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Unterschätzte Breite trifft CVaR</b><p><b>Risiko sitzt im Ausläufer:</b> Der Validierungskurs fasst Risiko über VaR und CVaR zusammen (Kapitel 3 dort). Eine Mean-Field-Schätzung liefert genau diese Ausläufer zu schmal, um den Faktor <span class="m">1 − ρ²</span> in der Varianz.</p><p><b>Folge:</b> Wer Zustandsunsicherheit aus einem Variationsmodell in eine Risikoschätzung steckt, muss diesen Faktor kennen oder gegen Rollouts kalibrieren.</p></div>
+        <div class="note robot"><b class="h">Weltmodell als Simulator für die Fehlersuche</b><p>Die Fehlersuche durch Optimierung (Kapitel 4 dort) braucht ein Modell, das man oft und billig abfragen kann. Ein gelerntes Weltmodell ist genau das, und seine Schranke sagt, wie gut es die Daten erklärt. Was sie nicht sagt: wie gut es Zustände erklärt, die in den Daten fehlen, also die Fehlerfälle, die man sucht.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: strukturierte Inferenz über Kontakte</b><p><b>Problem:</b> Mean-Field behandelt Kontaktzustände der Füße und Hände als unabhängig, obwohl Physik sie koppelt (zwei Füße in der Luft sind kein Stand).</p><p><b>Idee:</b> ein strukturiertes <span class="m">q</span> mit dem Kontaktgraphen als Vorgabe, dessen Faktoren per Fixpunktgleichung folgen. Ein solches Weltmodell kann physikalisch unmögliche Posterior-Belegungen gar nicht darstellen.</p><p><b>Messbar:</b> Vorhersagefehler und Kalibrierung der Kontaktunsicherheit gegen Kraftsensoren.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Mehrgipfligkeit erkennen, bevor gehandelt wird</b><p><b>Problem:</b> Explaining Away erzeugt Posteriors mit zwei Erklärungen; ein eingipfliges <span class="m">q</span> wählt eine. Eine Policy, die dann sofort handelt, handelt auf einen Münzwurf.</p><p><b>Idee:</b> ein Detektor für Mehrgipfligkeit, etwa ein zweites <span class="m">q</span> mit anderer Initialisierung oder die Differenz zwischen Mean-Field und einer Stichprobenschätzung, als Auslöser für „erst prüfen, dann greifen“.</p><p><b>Messbar:</b> wie oft sich die Erklärungen widersprechen und wie oft daraus ein Fehlgriff wird.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: die Amortisierungslücke auf dem echten Roboter</b><p><b>Versuch:</b> Den Encoder eines in Simulation trainierten Weltmodells nehmen und sein <span class="m">q</span> auf echten Beobachtungen pro Beispiel nachoptimieren. Die Zunahme der Schranke ist die Amortisierungslücke, getrennt nach Beobachtungstyp (Beleuchtung, Kontakt, Mensch im Bild).</p><p><b>Ergebnis:</b> eine Zahl für Sim-to-Real, die nicht von der Aufgabe abhängt, und ein Kriterium, welche Beobachtungen in die Nachtrainingsdaten müssen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Situationen aus Training, Labor und Roboter; jede fragt, was folgt oder wo der Fehler liegt.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Schranke und Lücke von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Ein Modell mit <span class="m">h ∈ {0, 1, 2}</span> und fester Beobachtung: <span class="m">p(h, v) = (0,2; 0,15; 0,05)</span>.</p>
+        <ul>
+          <li><b>(a)</b> Berechne <span class="m">p(v)</span>, <span class="m">log p(v)</span> und den Posterior.</li>
+          <li><b>(b)</b> Berechne die ELBO für <span class="m">q = (1/3; 1/3; 1/3)</span> über die Form <span class="m">E<sub>q</sub>[log p(h, v)] + H(q)</span>.</li>
+          <li><b>(c)</b> Berechne <span class="m">D<sub>KL</sub>(q || p)</span> direkt und prüfe, dass ELBO plus Lücke <span class="m">log p(v)</span> ergibt.</li>
+          <li><b>(d)</b> Welche ELBO hat die Dirac-Spitze <span class="m">q = (1; 0; 0)</span>, und warum ist sie hier endlich, obwohl das Buch für MAP −<span class="m">∞</span> nennt?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a)</b> <span class="m">p(v) = 0,4</span>, <span class="m">log p(v) = −0,916</span>, Posterior (0,5; 0,375; 0,125).</li>
+          <li><b>(b)</b> <span class="m m-wrap">E<sub>q</sub>[log p(h, v)] = (−1,609 − 1,897 − 2,996)/3 = −2,167</span>, <span class="m">H(q) = log</span> 3 = 1,099, ELBO = −1,069.</li>
+          <li><b>(c)</b> <span class="m m-wrap">D<sub>KL</sub> = (1/3)[log(1/1,5) + log(1/1,125) + log(1/0,375)] = 0,152</span>; Probe −1,069 + 0,152 = −0,917, Rundung.</li>
+          <li><b>(d)</b> ELBO = <span class="m">log</span> 0,2 + 0 = −1,609, die Lücke ist <span class="m">log</span> 2 = 0,693. Endlich, weil die Entropie einer diskreten Punktverteilung 0 ist; −<span class="m">∞</span> gilt nur für die differentielle Entropie stetiger Variablen.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · EM gegen Gradientenaufstieg an einer Gaußmischung (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Erzeuge 500 Punkte aus drei Gaußkurven in 2-D.</p>
+        <ul>
+          <li><b>(1) EM bauen:</b> E- und M-Schritt wie in Abschnitt 3; zeichne nach jeder halben Runde Log-Likelihood und ELBO. Die Lücke soll nach jedem E-Schritt null und nach jedem M-Schritt positiv sein.</li>
+          <li><b>(2) Gradient statt M-Schritt:</b> Ersetze den M-Schritt durch einen einzelnen Gradientenschritt (Mittelwerte reichen) und vergleiche die Zahl der Runden bis zur Konvergenz.</li>
+          <li><b>(3) Symmetriefalle:</b> Starte EM zehnmal mit zufälligen Mittelwerten und zähle, wie oft es im symmetrischen Sattel (alle Mittelwerte gleich) stecken bleibt.</li>
+          <li><b>(4) Zusatz:</b> Lasse die E-Schritte für die Hälfte der Punkte weg (altes <span class="m">q</span> weiterverwenden) und beobachte, was mit der Garantie passiert.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> Die ELBO mit festem <span class="m">r</span> ist <span class="m m-wrap">Σ<sub>i</sub> Σ<sub>k</sub> r<sub>ik</sub>[log π<sub>k</sub> + log N(x<sub>i</sub>; μ<sub>k</sub>, Σ<sub>k</sub>) − log r<sub>ik</sub>]</span>; nach dem E-Schritt ist sie gleich dem Log-Likelihood (bis auf Rundung).</li>
+          <li><b>(2)</b> Ein Gradientenschritt braucht eine Lernrate und typischerweise 10- bis 50-mal mehr Runden; das ist der Sonderfall „SGD auf latenten Modellen“.</li>
+          <li><b>(3)</b> Mit exakt gleichen Startmittelwerten bleibt es immer stecken, mit zufälligen fast nie; die Symmetrie, nicht die Schranke, ist das Problem.</li>
+          <li><b>(4)</b> Die Schranke bleibt gültig, steigt aber langsamer und kann nach einem M-Schritt sogar fallen, weil das veraltete <span class="m">q</span> die Garantie nur für die aktualisierten Punkte gibt.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Mean-Field-Unsicherheit gegen Rollouts am Pendel (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Nimm das Pendelmodell aus dem Schwesterkurs (PD-Regler, Rauschen) und schätze aus verrauschten Winkelmessungen Winkel und Winkelgeschwindigkeit zu einem Zeitpunkt.</p>
+        <ul>
+          <li><b>(1) Wahrer Posterior:</b> über <span class="m">(θ, ω)</span> als 2-D-Gaußverteilung (linearisiertes Modell genügt); bestimme die Korrelation <span class="m">ρ</span>.</li>
+          <li><b>(2) Mean-Field:</b> Bilde die Näherung mit Varianzen <span class="m">(1 − ρ²)</span>-mal den wahren Randvarianzen.</li>
+          <li><b>(3) Kipprisiko:</b> Schätze aus beiden Verteilungen per 1 000 Rollouts die Wahrscheinlichkeit, dass das Pendel in den nächsten 0,5 s die Kippgrenze <span class="m">π/4</span> erreicht.</li>
+          <li><b>(4) Faktor:</b> Um wie viel unterschätzt Mean-Field das Risiko bei <span class="m">ρ = 0,5</span>, bei <span class="m">ρ = 0,9</span>? Was heißt das für einen Sicherheitsfilter auf dieser Schätzung?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> Winkel und Geschwindigkeit sind nach einem Stoß stark korreliert, weil beide aus derselben Störung stammen; <span class="m">ρ</span> um 0,7 ist typisch.</li>
+          <li><b>(2)</b> Die Mean-Field-Varianz ist <span class="m">1 − ρ²</span> der wahren, bei 0,9 also nur 19 %.</li>
+          <li><b>(3)</b> Die Kippwahrscheinlichkeit hängt vom Ausläufer „großer Winkel und große Geschwindigkeit in dieselbe Richtung“ ab; Mean-Field schneidet genau diese Diagonale ab.</li>
+          <li><b>(4)</b> Bei <span class="m">ρ = 0,9</span> kann das Risiko um eine Größenordnung unterschätzt werden. Ein Sicherheitsfilter auf dieser Schätzung greift zu spät ein (eigene Einordnung, Lektion 2 und 3 des Schwesterkurses).</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Inferenz</td><td>inference</td><td><span class="m">p(h | v)</span> berechnen oder Erwartungswerte darunter bilden</td></tr>
+        <tr><td>die näherungsweise Inferenz</td><td>approximate inference</td><td>Inferenz mit einem eingeschränkten <span class="m">q</span> oder unvollständiger Optimierung</td></tr>
+        <tr><td>die Evidenz-Untergrenze</td><td>evidence lower bound (ELBO)</td><td><span class="m">log p(v) − D<sub>KL</sub>(q || p)</span>, auch negative variationelle freie Energie</td></tr>
+        <tr><td>die variationelle freie Energie</td><td>variational free energy</td><td>das Negative der ELBO</td></tr>
+        <tr><td>das Explaining Away</td><td>explaining away</td><td>gemeinsame Eltern einer beobachteten Variablen werden im Posterior gekoppelt</td></tr>
+        <tr><td>der Erwartungs-Maximierungs-Algorithmus</td><td>expectation maximization (EM)</td><td>Koordinatenaufstieg auf <span class="m">L</span>: E-Schritt setzt <span class="m">q</span>, M-Schritt bewegt <span class="m">θ</span></td></tr>
+        <tr><td>die MAP-Inferenz</td><td>maximum-a-posteriori inference</td><td>der wahrscheinlichste Wert <span class="m">h*</span>; als <span class="m">q</span> eine Dirac-Spitze</td></tr>
+        <tr><td>die Dirac-Verteilung</td><td>Dirac distribution</td><td>gesamte Masse in einem Punkt; differentielle Entropie −<span class="m">∞</span></td></tr>
+        <tr><td>das Sparse Coding</td><td>sparse coding</td><td>lineares Faktormodell mit spärlichem Prior; gelernt per MAP</td></tr>
+        <tr><td>die Variationsinferenz</td><td>variational inference</td><td><span class="m">L</span> über eine eingeschränkte Familie von <span class="m">q</span> maximieren</td></tr>
+        <tr><td>der Mean-Field-Ansatz</td><td>mean field</td><td><span class="m">q</span> faktorisiert über alle verborgenen Variablen</td></tr>
+        <tr><td>die strukturierte Variationsinferenz</td><td>structured variational inference</td><td><span class="m">q</span> mit vorgegebener Graphstruktur</td></tr>
+        <tr><td>die Fixpunktgleichung</td><td>fixed-point equation</td><td><span class="m">∂L/∂ĥ<sub>i</sub> = 0</span> nach <span class="m">ĥ<sub>i</sub></span> aufgelöst und iteriert</td></tr>
+        <tr><td>die Dämpfung</td><td>damping</td><td>alle Einheiten gleichzeitig ein Stück zum Einzeloptimum schieben</td></tr>
+        <tr><td>die Variationsrechnung</td><td>calculus of variations</td><td>Optimieren über Funktionen statt über Vektoren</td></tr>
+        <tr><td>das Funktional</td><td>functional</td><td>eine Funktion von einer Funktion, etwa die Entropie einer Dichte</td></tr>
+        <tr><td>die funktionale Ableitung</td><td>functional derivative</td><td>Ableitung eines Funktionals nach dem Wert <span class="m">f(x)</span> an einer Stelle</td></tr>
+        <tr><td>die gelernte Inferenz</td><td>learned approximate inference</td><td>ein Netz <span class="m">f̂(v)</span> ersetzt die Optimierung pro Beispiel</td></tr>
+        <tr><td>der Wake-Sleep-Algorithmus</td><td>wake-sleep algorithm</td><td>Inferenznetz auf Stichproben <span class="m">(h, v)</span> aus dem Modell trainieren</td></tr>
+        <tr><td>die Amortisierungslücke</td><td>amortization gap</td><td>was das Inferenznetz gegenüber dem besten <span class="m">q</span> der Familie verliert</td></tr>
+        <tr><td>der Variations-Autoencoder</td><td>variational autoencoder (VAE)</td><td>Inferenznetz definiert <span class="m">L</span> und wird mit dem Modell darauf trainiert</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-20.html">Kapitel 20 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 19 „Approximate Inference“, Seiten 629 bis 650, in eigenen Worten. Zu diesem Kapitel gibt es keine Folien der Autoren und kein Vorlesungsvideo. Robotik-Brücke, Promotionsideen und der Abschnitt zur Amortisierungslücke sind eigene Einordnung (Cremer, Li, Duvenaud 2018). Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Eine Kollegin will für ein Modell mit zwei Schichten binärer verborgener Variablen den Log-Likelihood-Gradienten exakt berechnen: „Ist nur eine Summe über h.“ Bei 40 Einheiten pro Schicht läuft der Code seit Stunden. Was ist der Fehler?', opts: ['Der Gradient braucht gar keine Summe über h, nur über die sichtbaren Variablen', 'Binäre Variablen sind immer leicht zu summieren, der Fehler muss im Code liegen', 'Zwei Schichten sind unproblematisch, erst eine dritte Schicht macht die Inferenz schwer', 'Die Summe hat 2⁸⁰ Terme; gekoppelte Schichten machen exakte Inferenz exponentiell'], a: 3, why: 'Denkmuster: Zählen, bevor man summiert. Der Posterior koppelt die Schichten (Abbildung 19.1, Mitte), nichts lässt sich ausklammern, und 2⁸⁰ Terme sind für immer unerreichbar. Deshalb braucht es eine Schranke statt der exakten Summe.' },
+  { q: 'Ein Kollege berichtet eine ELBO von −120 nats pro Bild und sagt: „Über log p(v) wissen wir damit leider nichts, das konnten wir ja nicht berechnen.“ Was folgt?', opts: ['Er hat recht; ohne exakte Inferenz ist log p(v) völlig unbekannt', 'log p(v) ist mindestens −120, denn die Schranke gilt für jedes q', 'log p(v) ist höchstens −120, denn die ELBO liegt immer über dem Likelihood', 'log p(v) ist genau −120, denn nach dem Training ist die Lücke null'], a: 1, why: 'Denkmuster: Eine Schranke ist eine Aussage, auch wenn sie lose ist. L = log p(v) − D_KL(q ‖ p) mit D_KL ≥ 0, also log p(v) ≥ L für jedes q. Wie viel größer, weiß man nicht; das ist die Lücke.' },
+  { q: 'Nach dem Training eines Variationsmodells beträgt die Lücke zwischen ELBO und geschätztem log p(v) nur 0,3 nats. Ein Kollege folgert: „Die Mean-Field-Näherung hat dem Modell kaum geschadet.“ Was ist der Fehler?', opts: ['Die Lücke zeigt nur, dass q zu diesem θ passt, nicht, was exakte Inferenz gefunden hätte', 'Die Lücke muss nach dem Training exakt null sein; 0,3 nats zeigen einen Programmierfehler', 'Eine Lücke von 0,3 nats ist groß; erst unter 0,01 nats ist die Näherung wirklich harmlos', 'Die Lücke ist kein Maß für die Näherung, weil sie allein von der Stichprobengröße abhängt'], a: 0, why: 'Denkmuster: Sich selbst erfüllende Prophezeiung. Das Lernen formt den Posterior so, dass q passt. Eine kleine Lücke an θ sagt nichts über log p(v; θ*) mit dem θ*, das ein besseres Verfahren gefunden hätte; das Buch nennt diesen Schaden kaum messbar.' },
+  { q: 'Im EM-Protokoll steigt nach einem M-Schritt die ELBO um 2,0 und log p(v) um 3,1. Ein Kollege meldet einen Bug: „Beide müssten gleich steigen.“ Was folgt?', opts: ['Er hat recht; ELBO und Log-Likelihood müssen nach jedem Schritt um denselben Betrag steigen', 'Bug im E-Schritt: Dort muss die ELBO stärker steigen als log p(v), sonst stimmt q nicht', 'Kein Bug: Der M-Schritt behält das alte q, also öffnet sich die Lücke bis zum nächsten E-Schritt', 'Bug im M-Schritt: Er darf log p(v) nicht stärker erhöhen als die Schranke, das verletzt L ≤ log p(v)'], a: 2, why: 'Denkmuster: Die Lücke atmet. Nach dem E-Schritt ist q = p(h | v) und L = log p(v). Der M-Schritt bewegt θ bei eingefrorenem q, also veraltet q und L bleibt hinter log p(v) zurück. Genau das garantiert, dass log p(v) mindestens so stark steigt wie L.' },
+  { q: 'Für ein Sparse-Coding-Modell, das per MAP gelernt wird, soll die ELBO im Bericht stehen. Die Rechnung liefert −∞. Was folgt?', opts: ['Das Modell ist kaputt; eine endliche ELBO ist für jede Wahl von q garantiert, auch für MAP', 'Der Laplace-Prior ist schuld; mit einem Gauß-Prior wird die ELBO endlich und die Rechnung stimmt', 'MAP-Inferenz liefert gar kein q, deshalb lässt sich überhaupt keine ELBO für das Modell angeben', 'Erwartbar: q ist eine Dirac-Spitze mit Entropie −∞; erst Rauschen auf μ macht die Schranke endlich'], a: 3, why: 'Denkmuster: Die Familie von q bestimmt, was die Schranke wert ist. MAP ist Variationsinferenz mit Dirac-Familie; deren Entropie ist −∞, die Schranke unendlich lose. Das Verfahren funktioniert trotzdem, nur die Rechtfertigung über L ist hohl.' },
+  { q: 'Zwei Merkmale im Binary-Sparse-Coding-Modell erklären dasselbe Bild etwa gleich gut. Stichproben aus dem wahren Posterior zeigen mal das eine, mal das andere aktiv, selten beide. Die Mean-Field-Inferenz liefert ĥ = (0,97; 0,02). Was folgt?', opts: ['Die Fixpunktgleichung ist falsch implementiert; richtig wäre ĥ = (0,5; 0,5)', 'Das Modell hat Explaining Away verlernt und sollte neu trainiert werden', 'Mean-Field hat recht, und die Stichproben aus dem Posterior sind fehlerhaft', 'Ein faktorielles q kann „eines von beiden“ nicht darstellen und wählt eine Mode'], a: 3, why: 'Denkmuster: Was die Familie nicht ausdrücken kann, wird weggelassen. Der Posterior ist zweigipflig (Antikorrelation durch Explaining Away); ein Produkt unabhängiger Bernoulli-Faktoren hat nur eine Mode, und D_KL(q ‖ p) belohnt es, sich auf eine zu setzen. ĥ = (0,5; 0,5) hätte viel Masse auf „beide aktiv“.' },
+  { q: 'Ein Kollege schlägt vor, in der Variationsinferenz D_KL(p ‖ q) statt D_KL(q ‖ p) zu minimieren: „Das ist die Richtung aus Maximum Likelihood, die kennen wir.“ Was folgt?', opts: ['Gute Idee: Beide Richtungen sind gleich teuer, und diese vermeidet das Moden-Problem', 'Falsch, weil D_KL symmetrisch ist und beide Richtungen denselben Wert ergeben', 'Geht nicht so einfach: Diese Richtung braucht Erwartungswerte unter dem wahren Posterior', 'Geht, aber nur für diskrete verborgene Variablen, nicht für stetige wie in Abschnitt 5'], a: 2, why: 'Denkmuster: Welche Verteilung steht unter dem Erwartungswert? D_KL(q ‖ p) braucht E_q, und q hat man so einfach gebaut wie man will. D_KL(p ‖ q) braucht E_p über den unlösbaren Posterior. Das Buch nennt die Wahl ausdrücklich einen Rechenkompromiss.' },
+  { q: 'Für ein Modell mit 10⁹ Trainingsbeispielen will ein Kollege die Mean-Field-Parameter ĥ jedes Beispiels per Gradientenabstieg optimieren und zwischen den Epochen speichern. Was ist der Fehler?', opts: ['Gradientenabstieg kann die Fixpunktgleichung nicht lösen, nur Koordinatenverfahren', 'Speicher pro Beispiel skaliert nicht, und im Betrieb braucht man ĥ in Echtzeit', 'Mean-Field-Parameter dürfen zwischen Epochen nicht wiederverwendet werden', 'Die ELBO ist bei 10⁹ Beispielen keine gültige Schranke mehr'], a: 1, why: 'Denkmuster: Kosten pro Beispiel mal Anzahl der Beispiele. Das Buch nennt genau zwei Gründe gegen gespeicherte Gradienten-Lösungen: kein Speicher pro Beispiel, und ĥ muss im Einsatz sofort da sein. Darum Fixpunktgleichungen, und noch lieber ein gelerntes Inferenznetz.' },
+  { q: 'Ein Inferenznetz wird per Wake-Sleep trainiert. In der ersten Trainingsstunde sind seine Schätzungen auf echten Bildern unbrauchbar, obwohl der Trainingsverlust des Netzes schnell fällt. Was folgt?', opts: ['Die Lernrate ist zu hoch; der fallende Verlust zeigt Überanpassung', 'Normal: Das Netz lernt auf Modellstichproben, und die sehen früh nicht wie Daten aus', 'Der Schlaf-Schritt fehlt; ohne ihn lernt das Netz nur die Umkehrung des Decoders', 'Wake-Sleep ist nur für ungerichtete Modelle gedacht, hier ist es falsch angewendet'], a: 1, why: 'Denkmuster: Auf welcher Verteilung wird trainiert? Wake-Sleep zieht (h, v) aus dem Modell. Solange das Modell nicht wie die Daten aussieht, lernt das Netz die Inferenz für die falschen v. Das Buch nennt genau das als Hauptnachteil.' },
+  { q: 'Der Zustandsschätzer eines Humanoiden rechnet mit Mean-Field über Rumpfneigung und Winkelgeschwindigkeit und meldet ±2° Unsicherheit. Nachmessungen über viele Läufe ergeben ±5°. Was folgt?', opts: ['Die Sensoren sind schlechter als angenommen; das Rauschmodell muss größer werden', 'Die Unsicherheit ist richtig, die Nachmessung enthält Ausreißer', 'Mean-Field unterschätzt die Breite bei korrelierten Größen; ±2° ist das Artefakt', 'Der Schätzer müsste MAP statt Mean-Field nutzen, dann stimmt die Breite'], a: 2, why: 'Denkmuster: Erst die Methode verdächtigen, dann die Daten. Bei Korrelation ρ liefert Mean-Field die Varianz 1 − ρ² der wahren Randvarianz; ±2° gegen ±5° passt zu ρ um 0,9. MAP würde gar keine Breite liefern.' },
+  { q: 'Was wäre, wenn q(h | v) genau der wahre Posterior p(h | v) wäre?', opts: ['Die Lücke ist null, L = log p(v), und ELBO-Lernen ist exakt Maximum Likelihood', 'Die ELBO wird größer als log p(v), weil die Entropie von q obendrauf addiert wird', 'Die ELBO ist nicht mehr definiert, weil D_KL(p ‖ p) nicht berechenbar ist', 'Nichts ändert sich, weil die Schranke nicht von der Wahl von q abhängt'], a: 0, why: 'Folge: D_KL(q ‖ p) = 0 genau dann, wenn beide gleich sind; dann ist L = log p(v) und das Variationslernen fällt mit Maximum Likelihood zusammen. Das ist der Grenzfall, den exakte Inferenz anstrebt und der meist unbezahlbar ist.' },
+  { q: 'Was wäre, wenn der M-Schritt im EM nur einen einzigen Gradientenschritt auf θ macht statt einer vollen Maximierung?', opts: ['Die Schranke gilt nicht mehr, weil ein einzelner Gradientenschritt L auch senken kann', 'EM wird zu Gradientenaufstieg auf dem latenten Modell; gültig, nur in kleinen Schritten', 'Der E-Schritt muss dann entfallen, weil q sonst zwischen den Schritten nie veraltet', 'Die Lücke nach dem M-Schritt wird größer als bei einer vollen Maximierung über θ'], a: 1, why: 'Folge: Das Buch nennt SGD auf Modellen mit verborgenen Variablen ausdrücklich den Sonderfall von EM mit einem Gradientenschritt als M-Schritt. Die Lücke bleibt klein, weil θ sich wenig bewegt; die große-Schritt-Einsicht von EM wird dabei nicht genutzt.' },
+  { q: 'Was wäre, wenn du im Mean-Field-Labor die Korrelation ρ des Posteriors gegen 1 schiebst?', opts: ['Die Näherung wird exakt, weil stark korrelierte Variablen sich wie eine verhalten', 'Die Varianz von q bleibt 1, nur der Mittelwert wird falsch geschätzt', 'Die Varianz von q geht gegen null, die KL-Lücke gegen unendlich, und die Fixpunkte kriechen', 'Die Fixpunktgleichung konvergiert schneller, weil die zweite Variable mehr Information trägt'], a: 2, why: 'Folge: Varianz 1 − ρ² → 0, D_KL(q ‖ p) = −½ log(1 − ρ²) → ∞, und der Mittelwertfehler schrumpft pro Doppelschritt nur um ρ². Kopplung ist genau das, was Mean-Field nicht kann; je stärker, desto schlechter und desto langsamer.' },
+  { q: 'Was wäre, wenn man der Dirac-Spitze der MAP-Inferenz Rauschen hinzufügt, also q = N(h; μ, σ²I) mit kleinem σ wählt?', opts: ['Die Entropie wird endlich, die Schranke sinnvoll; das ist der Anfang des Gauß-q im VAE', 'Die ELBO wird −∞, weil Rauschen die Entropie weiter senkt', 'MAP-Inferenz wird unmöglich, weil der Modus einer Gaußverteilung nicht definiert ist', 'Nichts ändert sich, weil der M-Schritt die Breite von q ignoriert'], a: 0, why: 'Folge: Das Buch sagt wörtlich, Rauschen auf μ mache die Schranke wieder bedeutungsvoll. Mit einem Gauß-q, dessen μ und σ ein Netz ausgibt, ist man beim Variations-Autoencoder aus Abschnitt 6 und Kapitel 20.' },
+  { q: 'Was wäre, wenn man bei der Entropiemaximierung die Nebenbedingung auf die Varianz weglässt?', opts: ['Es gibt kein Maximum: Die Entropie wächst mit der Varianz unbegrenzt', 'Es kommt die Gleichverteilung heraus, weil sie ohne Varianzbedingung am breitesten ist', 'Die Normalverteilung bleibt Lösung, nur mit σ = 1', 'Die funktionale Ableitung wird null für jede Dichte, alle sind optimal'], a: 0, why: 'Folge: Das Buch führt die Varianzbedingung genau deshalb ein; ohne sie ist die Frage „welche Dichte hat die größte Entropie“ uninteressant, weil breiter immer besser ist. Die Normalverteilung ist die Antwort nur bei fester Varianz, und auch die Mittelwertbedingung dient nur der Eindeutigkeit.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: self-contained toy models in plain JS and SVG. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const gauss = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const pts = a => a.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+
+  /* --- Lab 1: the ELBO as a lower bound. Posterior = two-Gaussian mixture, q = one Gaussian. --- */
+  const elbo = $('#elbo');
+  if (elbo) {
+    const svg = $('#elbo-svg'), W = 640, H = 280, L = 30, T = 16, B = 32, SPLIT = 430, S = 0.6, LOGPV = Math.log(0.2);
+    const N = 480, HMIN = -6, HMAX = 6, dh = (HMAX - HMIN) / (N - 1);
+    const hs = Array.from({ length: N }, (_, i) => HMIN + i * dh);
+    let steps = 0;
+    const post = (h, d) => 0.5 * gauss(h, -d / 2, S) + 0.5 * gauss(h, d / 2, S);
+    const bound = (mu, sg, d) => { let e = 0; for (const h of hs) { const q = gauss(h, mu, sg); if (q < 1e-12) continue; e += q * (LOGPV + Math.log(post(h, d) + 1e-300) - Math.log(q)) * dh; } return e; };
+    const X = h => L + (SPLIT - L - 10) * (h - HMIN) / (HMAX - HMIN);
+    const read = () => [+$('#elbo-mu').value, +$('#elbo-sg').value, +$('#elbo-d').value];
+    const draw = () => {
+      const [mu, sg, d] = read();
+      $('#elbo-mu-out').textContent = de(mu, 2); $('#elbo-sg-out').textContent = de(sg, 2); $('#elbo-d-out').textContent = de(d, 1);
+      const e = bound(mu, sg, d), kl = LOGPV - e;
+      const pv = hs.map(h => post(h, d)), qv = hs.map(h => gauss(h, mu, sg));
+      const ymax = Math.max(...pv, ...qv) * 1.1, Y = v => T + (H - T - B) * (1 - v / ymax);
+      svg.replaceChildren();
+      svg.append(el('polygon', { points: pts([[X(HMIN), Y(0)], ...hs.map((h, i) => [X(h), Y(qv[i])]), [X(HMAX), Y(0)]]), fill: 'var(--robot-soft)', opacity: 0.8 }));
+      svg.append(el('polyline', { points: pts(hs.map((h, i) => [X(h), Y(pv[i])])), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('polyline', { points: pts(hs.map((h, i) => [X(h), Y(qv[i])])), fill: 'none', stroke: 'var(--robot)', 'stroke-width': 2 }));
+      svg.append(el('line', { x1: L, x2: SPLIT - 10, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [-4, -2, 0, 2, 4].forEach(v => svg.append(el('text', { x: X(v), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v).replace('-', '−'))));
+      svg.append(el('text', { x: SPLIT - 12, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'h'));
+      svg.append(el('text', { x: L + 4, y: T + 10, class: 't-sm t-b', fill: 'var(--accent)' }, 'p(h | v), zwei Moden'));
+      svg.append(el('text', { x: L + 4, y: T + 26, class: 't-sm t-b', fill: 'var(--robot)' }, 'q(h) = N(μ, σ²)'));
+      /* right: bar chart of log p(v) and L */
+      const RX = SPLIT + 50, RW = 70, VMIN = -4.5, VMAX = 0;
+      const RY = v => T + 10 + (H - T - B - 10) * (VMAX - clamp(v, VMIN, VMAX)) / (VMAX - VMIN);
+      svg.append(el('line', { x1: RX - 20, x2: RX - 20, y1: T + 10, y2: H - B, class: 'axis' }));
+      [0, -1, -2, -3, -4].forEach(v => { svg.append(el('line', { x1: RX - 24, x2: RX - 20, y1: RY(v), y2: RY(v), class: 'axis' }), el('text', { x: RX - 28, y: RY(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, String(v).replace('-', '−'))); });
+      svg.append(el('rect', { x: RX, y: RY(e), width: RW, height: Math.max(0, H - B - RY(e)), fill: 'var(--robot-soft)', stroke: 'var(--robot)', 'stroke-width': 1.5 }));
+      svg.append(el('text', { x: RX + RW / 2, y: Math.min(H - B - 6, RY(e) + 16), 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--robot)' }, 'L = ' + de(e, 2)));
+      svg.append(el('line', { x1: RX - 10, x2: RX + RW + 10, y1: RY(LOGPV), y2: RY(LOGPV), stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('text', { x: RX + RW + 12, y: RY(LOGPV) + 4, class: 't-sm t-b', fill: 'var(--accent)' }, 'log p(v)'));
+      if (kl > 0.02) {
+        const yb = Math.min(RY(e), H - B);
+        svg.append(el('line', { x1: RX + RW + 6, x2: RX + RW + 6, y1: RY(LOGPV) + 2, y2: yb - 2, stroke: 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+        svg.append(el('text', { x: RX + RW + 12, y: (RY(LOGPV) + yb) / 2 + 4, class: 't-sm t-b', fill: 'var(--fail)' }, 'KL = ' + de(kl, 2)));
+      }
+      svg.append(el('text', { x: RX - 20, y: H - 10, class: 't-sm s-muted' }, 'nats'));
+      $('#elbo-lp').textContent = de(LOGPV, 3); $('#elbo-l').textContent = de(e, 3); $('#elbo-kl').textContent = de(kl, 3); $('#elbo-n').textContent = steps;
+      const onMode = d > 1.5 && Math.abs(Math.abs(mu) - d / 2) < 0.35 && sg < 1.0;
+      const saddle = d > 1.5 && Math.abs(mu) < 0.03 && steps > 0;
+      $('#elbo-msg').textContent = kl < 0.03 ? 'Die Schranke ist fast straff: q trifft den Posterior, die Lücke ist ' + de(kl, 3) + ' nats. Bei kleinem d ist ein Gauß-q ausreichend.'
+        : onMode ? 'q sitzt auf einer Mode und ignoriert die andere; die Lücke bleibt bei etwa log 2 ≈ 0,69 nats. Unter D(q ‖ p) ist das billiger, als beide Moden breit zu überdecken.'
+          : saddle ? 'Sattelpunkt: Genau in der Mitte ist der Gradient nach μ aus Symmetrie null, nur σ wächst. Schiebe μ ein Stück zur Seite, dann rutscht q beim nächsten Aufstieg auf eine Mode.'
+            : sg > 1.6 && d > 2 ? 'q überdeckt beide Moden, zahlt aber überall dort, wo p(h | v) klein ist und q nicht. Mit μ nahe einer Mode lohnt sich ein schmales σ.'
+              : 'Jede Einstellung von q liefert eine gültige Schranke: L bleibt unter log p(v) = ' + de(LOGPV, 2) + '. Der Abstand ist genau die KL-Divergenz.';
+    };
+    ['mu', 'sg', 'd'].forEach(i => $('#elbo-' + i).addEventListener('input', draw));
+    $('#elbo-step').addEventListener('click', () => {
+      const [mu, sg, d] = read(), h = 1e-3;
+      const gmu = (bound(mu + h, sg, d) - bound(mu - h, sg, d)) / (2 * h), gsg = (bound(mu, sg + h, d) - bound(mu, sg - h, d)) / (2 * h);
+      $('#elbo-mu').value = clamp(mu + clamp(0.4 * gmu, -0.5, 0.5), -3, 3).toFixed(2);
+      $('#elbo-sg').value = clamp(sg + clamp(0.3 * gsg, -0.3, 0.3), 0.2, 2.5).toFixed(2);
+      steps++; draw();
+    });
+    $('#elbo-reset').addEventListener('click', () => { $('#elbo-mu').value = 1; $('#elbo-sg').value = 1; $('#elbo-d').value = 4; steps = 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: EM on a 1-D mixture of two Gaussians, E- and M-step as separate buttons. --- */
+  const em = $('#em');
+  if (em) {
+    const svg = $('#em-svg'), W = 640, H = 280, L = 30, T = 16, B = 34, SPLIT = 440, XMIN = -5.5, XMAX = 5.5;
+    const r0 = mkRng(7), data = [];
+    for (let i = 0; i < 80; i++) data.push(r0() < 0.4 ? -2 + 0.7 * r0.g() : 2 + 1.0 * r0.g());
+    let th, resp, nE, nM, last;
+    const reset = () => { const a = +$('#em-a').value; th = { pi: [0.5, 0.5], mu: [-a, a], sg: [1.5, 1.5] }; resp = null; nE = 0; nM = 0; last = 'start'; };
+    const comp = (x, k) => th.pi[k] * gauss(x, th.mu[k], th.sg[k]);
+    const loglik = () => data.reduce((s, x) => s + Math.log(comp(x, 0) + comp(x, 1)), 0);
+    const bound = () => { let s = 0; data.forEach((x, i) => { for (let k = 0; k < 2; k++) { const r = resp ? resp[i][k] : 0.5; if (r > 1e-12) s += r * (Math.log(comp(x, k)) - Math.log(r)); } }); return s; };
+    const eStep = () => { resp = data.map(x => { const a = comp(x, 0), b = comp(x, 1); return [a / (a + b), b / (a + b)]; }); nE++; last = 'E'; };
+    const mStep = () => {
+      const R = resp || data.map(() => [0.5, 0.5]);
+      for (let k = 0; k < 2; k++) {
+        const Nk = R.reduce((s, r) => s + r[k], 0);
+        const mu = R.reduce((s, r, i) => s + r[k] * data[i], 0) / Nk;
+        const v = R.reduce((s, r, i) => s + r[k] * (data[i] - mu) ** 2, 0) / Nk;
+        th.mu[k] = mu; th.sg[k] = Math.max(0.15, Math.sqrt(v)); th.pi[k] = Nk / data.length;
+      }
+      nM++; last = resp ? 'M' : 'M0';
+    };
+    const X = x => L + (SPLIT - L - 10) * (x - XMIN) / (XMAX - XMIN);
+    const draw = () => {
+      $('#em-a-out').textContent = de(+$('#em-a').value, 1);
+      const ll = loglik(), lb = bound(), gap = ll - lb;
+      const xs = Array.from({ length: 220 }, (_, i) => XMIN + (XMAX - XMIN) * i / 219);
+      const c0 = xs.map(x => comp(x, 0)), c1 = xs.map(x => comp(x, 1)), mix = xs.map((x, i) => c0[i] + c1[i]);
+      const ymax = Math.max(0.3, ...mix) * 1.15, Y = v => T + (H - T - B - 16) * (1 - v / ymax);
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: SPLIT - 10, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [-4, -2, 0, 2, 4].forEach(v => svg.append(el('text', { x: X(v), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v).replace('-', '−'))));
+      svg.append(el('polyline', { points: pts(xs.map((x, i) => [X(x), Y(c0[i])])), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.6, 'stroke-dasharray': '5 3' }));
+      svg.append(el('polyline', { points: pts(xs.map((x, i) => [X(x), Y(c1[i])])), fill: 'none', stroke: 'var(--robot)', 'stroke-width': 1.6, 'stroke-dasharray': '5 3' }));
+      svg.append(el('polyline', { points: pts(xs.map((x, i) => [X(x), Y(mix[i])])), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      data.forEach((x, i) => {
+        const r = resp ? resp[i][0] : null;
+        const col = r == null ? 'var(--muted)' : r > 0.5 ? 'var(--accent)' : 'var(--robot)';
+        svg.append(el('line', { x1: X(x), x2: X(x), y1: Y(0) + 4, y2: Y(0) + 14, stroke: col, 'stroke-width': 2, opacity: r == null ? 0.6 : 0.45 + 0.55 * Math.abs(2 * r - 1) }));
+      });
+      [0, 1].forEach(k => svg.append(el('line', { x1: X(th.mu[k]), x2: X(th.mu[k]), y1: T + 4, y2: Y(0), stroke: k ? 'var(--robot)' : 'var(--accent)', 'stroke-width': 1, 'stroke-dasharray': '2 3' })));
+      svg.append(el('text', { x: L + 4, y: T + 10, class: 't-sm t-b', fill: 'var(--accent)' }, 'Komponente 1: π = ' + de(th.pi[0], 2) + ', σ = ' + de(th.sg[0], 2)));
+      svg.append(el('text', { x: L + 4, y: T + 26, class: 't-sm t-b', fill: 'var(--robot)' }, 'Komponente 2: π = ' + de(th.pi[1], 2) + ', σ = ' + de(th.sg[1], 2)));
+      svg.append(el('text', { x: L + 4, y: T + 42, class: 't-sm s-muted' }, resp ? 'Striche: Farbe = q(h | x) nach dem E-Schritt' : 'Striche: Daten, noch ohne q'));
+      /* right: log-likelihood and bound */
+      const RX = SPLIT + 60, RW = 60, lo = Math.min(ll, lb) - 12, hi = Math.max(ll, lb) + 12;
+      const RY = v => T + 14 + (H - T - B - 14) * (hi - v) / (hi - lo);
+      svg.append(el('line', { x1: RX - 14, x2: RX - 14, y1: T + 14, y2: H - B, class: 'axis' }));
+      svg.append(el('rect', { x: RX, y: RY(lb), width: RW, height: Math.max(0, H - B - RY(lb)), fill: 'var(--robot-soft)', stroke: 'var(--robot)', 'stroke-width': 1.5 }));
+      svg.append(el('line', { x1: RX - 8, x2: RX + RW + 8, y1: RY(ll), y2: RY(ll), stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('text', { x: RX + RW + 12, y: RY(ll) + 4, class: 't-sm t-b', fill: 'var(--accent)' }, 'log p(v)'));
+      svg.append(el('text', { x: RX + RW / 2, y: Math.min(H - B - 6, RY(lb) + 16), 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--robot)' }, 'L'));
+      if (gap > 0.05) svg.append(el('line', { x1: RX + RW + 6, x2: RX + RW + 6, y1: RY(ll) + 2, y2: RY(lb) - 2, stroke: 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }), el('text', { x: RX + RW + 12, y: (RY(ll) + RY(lb)) / 2 + 4, class: 't-sm t-b', fill: 'var(--fail)' }, 'Lücke ' + de(gap, 1)));
+      svg.append(el('text', { x: RX - 18, y: RY(ll) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(ll, 0)));
+      svg.append(el('text', { x: RX - 14, y: H - 10, class: 't-sm s-muted' }, 'nats, alle 80 Punkte'));
+      $('#em-ll').textContent = de(ll, 2); $('#em-lb').textContent = de(lb, 2); $('#em-gap').textContent = de(gap, 2);
+      $('#em-mu').textContent = de(th.mu[0], 2) + ' / ' + de(th.mu[1], 2); $('#em-n').textContent = nE + ' / ' + nM;
+      const sep = Math.abs(th.mu[0] - th.mu[1]);
+      $('#em-msg').textContent = last === 'start' ? 'Noch kein q: Die ELBO rechnet mit q = 50/50 für jeden Punkt und liegt ' + de(gap, 1) + ' nats unter log p(v). Der E-Schritt setzt q auf den Posterior.'
+        : last === 'E' ? 'E-Schritt: q = p(h | x; θ) für jeden Punkt, die Lücke ist ' + de(gap, 2) + ' (null bis auf Rundung). Jetzt kann der M-Schritt θ bewegen.'
+          : last === 'M0' ? 'M-Schritt ohne E-Schritt: Mit q = 50/50 landen beide Mittelwerte auf dem Datenmittel (' + de(th.mu[0], 2) + '). Aus dieser Symmetrie kommt EM nicht mehr heraus; Zurücksetzen.'
+            : sep < 0.3 ? 'Die Mittelwerte liegen fast aufeinander; EM steckt in der Symmetrie. Zurücksetzen und mit größerem Startabstand beginnen.'
+              : gap > 0.05 ? 'M-Schritt: θ wurde bei festem q verbessert. log p(v) ist gestiegen, L auch, aber q ist jetzt veraltet und die Lücke beträgt ' + de(gap, 2) + ' nats. Ein E-Schritt schließt sie.'
+                : 'Konvergiert: Mittelwerte ' + de(th.mu[0], 2) + ' und ' + de(th.mu[1], 2) + ' (wahr −2 und 2). Weitere Schritte ändern fast nichts mehr.';
+    };
+    $('#em-a').addEventListener('input', () => { reset(); draw(); });
+    $('#em-e').addEventListener('click', () => { eStep(); draw(); });
+    $('#em-m').addEventListener('click', () => { mStep(); draw(); });
+    $('#em-both').addEventListener('click', () => { eStep(); mStep(); draw(); });
+    $('#em-reset').addEventListener('click', () => { reset(); draw(); });
+    reset(); draw();
+  }
+
+  /* --- Lab 3: mean-field approximation of a correlated 2-D Gaussian posterior. --- */
+  const mf = $('#mf');
+  if (mf) {
+    const svg = $('#mf-svg'), W = 640, H = 280, PL = 24, PT = 12, PS = 250, UMIN = -2, UMAX = 5.2;
+    let mu = [0, 0], steps = 0;
+    const X = u => PL + PS * (u - UMIN) / (UMAX - UMIN), Y = u => PT + PS - PS * (u - UMIN) / (UMAX - UMIN);
+    const ellipse = (cx, cy, a, b, k, attrs) => {   // axes a along (1,1)/sqrt2 and b along (1,-1)/sqrt2, scaled by k sigma
+      const p = []; for (let i = 0; i <= 72; i++) { const t = 2 * Math.PI * i / 72, u = k * a * Math.cos(t), w = k * b * Math.sin(t); p.push([X(cx + (u - w) / Math.SQRT2), Y(cy + (u + w) / Math.SQRT2)]); }
+      return el('polyline', Object.assign({ points: pts(p), fill: 'none' }, attrs));
+    };
+    const draw = () => {
+      const rho = +$('#mf-rho').value, m = +$('#mf-m').value, rev = $('#mf-rev').checked;
+      $('#mf-rho-out').textContent = de(rho, 2); $('#mf-m-out').textContent = de(m, 1);
+      const vq = 1 - rho * rho, d1 = mu[0] - m, d2 = mu[1] - m;
+      const quad = (d1 * d1 - 2 * rho * d1 * d2 + d2 * d2) / vq;            // δᵀ Λ δ
+      const kl = -0.5 * Math.log(vq) + 0.5 * quad;
+      const dist = Math.hypot(d1, d2);
+      svg.replaceChildren();
+      const defs = el('defs', {}), cp = el('clipPath', { id: 'mf-clip' }); cp.append(el('rect', { x: PL, y: PT, width: PS, height: PS })); defs.append(cp); svg.append(defs);
+      const plot = el('g', { 'clip-path': 'url(#mf-clip)' });
+      svg.append(el('rect', { x: PL, y: PT, width: PS, height: PS, class: 's-box' }));
+      [0, 2, 4].forEach(v => { svg.append(el('line', { x1: X(v), x2: X(v), y1: PT + PS, y2: PT + PS + 4, class: 'axis' }), el('text', { x: X(v), y: PT + PS + 15, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))); svg.append(el('text', { x: PL - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, String(v))); });
+      svg.append(el('text', { x: PL + PS, y: PT + PS + 15, 'text-anchor': 'end', class: 't-sm s-muted' }, 'h₁'), el('text', { x: PL + 4, y: PT + 12, class: 't-sm s-muted' }, 'h₂'));
+      const a = Math.sqrt(1 + rho), b = Math.sqrt(1 - rho);
+      plot.append(ellipse(m, m, a, b, 2, { stroke: 'var(--accent)', 'stroke-width': 1.2, opacity: 0.6 }), ellipse(m, m, a, b, 1, { stroke: 'var(--accent)', 'stroke-width': 2 }));
+      plot.append(el('circle', { cx: X(m), cy: Y(m), r: 3, fill: 'var(--accent)' }));
+      if (rev) plot.append(ellipse(m, m, 1, 1, 1, { stroke: 'var(--safe)', 'stroke-width': 1.8, 'stroke-dasharray': '6 4' }));
+      const sq = Math.sqrt(vq);
+      plot.append(ellipse(mu[0], mu[1], sq, sq, 1, { stroke: 'var(--robot)', 'stroke-width': 2 }), ellipse(mu[0], mu[1], sq, sq, 2, { stroke: 'var(--robot)', 'stroke-width': 1.2, opacity: 0.6 }));
+      plot.append(el('circle', { cx: X(mu[0]), cy: Y(mu[1]), r: 3, fill: 'var(--robot)' }));
+      if (dist > 0.05) plot.append(el('line', { x1: X(mu[0]), x2: X(m), y1: Y(mu[1]), y2: Y(m), stroke: 'var(--muted)', 'stroke-dasharray': '3 3' }));
+      svg.append(plot);
+      /* right: variance bars and legend */
+      const RX = 320, BW = 54, BH = 110, BY = 52;
+      const bar = (x, v, col, lab) => { const h = BH * Math.min(1.05, v); svg.append(el('rect', { x, y: BY + BH - h, width: BW, height: h, fill: col, opacity: 0.85 }), el('text', { x: x + BW / 2, y: BY + BH + 14, 'text-anchor': 'middle', class: 't-sm' }, lab), el('text', { x: x + BW / 2, y: BY + BH - h - 5, 'text-anchor': 'middle', class: 't-sm t-b' }, de(v, 2))); };
+      svg.append(el('text', { x: RX, y: 22, class: 't-sm t-b' }, 'Varianz der Randverteilung von h₁'));
+      bar(RX, 1, 'var(--accent)', 'wahr');
+      bar(RX + BW + 16, vq, 'var(--robot)', 'Mean-Field');
+      if (rev) bar(RX + 2 * (BW + 16), 1, 'var(--safe)', 'D(p ‖ q)');
+      svg.append(el('line', { x1: RX - 6, x2: RX + 3 * (BW + 16), y1: BY + BH, y2: BY + BH, class: 'axis' }));
+      const leg = [['var(--accent)', 'p(h | v): Korrelation ρ = ' + de(rho, 2)], ['var(--robot)', 'q(h₁) q(h₂): Varianz 1 − ρ² = ' + de(vq, 2)]];
+      if (rev) leg.push(['var(--safe)', 'Momentenanpassung: Varianz 1, Mitte exakt']);
+      leg.forEach(([c, t], i) => svg.append(el('line', { x1: RX, x2: RX + 18, y1: 206 + 18 * i, y2: 206 + 18 * i, stroke: c, 'stroke-width': 2.5 }), el('text', { x: RX + 24, y: 210 + 18 * i, class: 't-sm' }, t)));
+      svg.append(el('text', { x: RX, y: 206 + 18 * leg.length + 8, class: 't-sm s-muted' }, 'Ellipsen: 1σ und 2σ'));
+      $('#mf-var').textContent = de(vq, 3); $('#mf-kl').textContent = de(kl, 3); $('#mf-dist').textContent = de(dist, 3); $('#mf-n').textContent = steps;
+      $('#mf-msg').textContent = Math.abs(rho) < 0.05 ? 'Ohne Korrelation faktorisiert der Posterior wirklich, Mean-Field ist exakt: Varianz 1, Mittelwert nach einem Schritt getroffen.'
+        : dist > 0.05 && steps === 0 ? 'q startet im Ursprung. Jeder Fixpunkt-Schritt setzt μ₁ ← m + ρ(μ₂ − m), dann μ₂ ← m + ρ(μ₁ − m); der Fehler schrumpft pro Doppelschritt um ρ² = ' + de(rho * rho, 2) + '.'
+          : dist > 0.05 ? 'Nach ' + steps + ' Doppelschritten ist der Mittelwert noch ' + de(dist, 3) + ' entfernt. Die Breite stimmt dagegen schon: 1 − ρ² = ' + de(vq, 2) + ' statt 1, das ist der Preis der Faktorisierung.'
+            : 'Mittelwert getroffen, aber die Breite bleibt bei 1 − ρ² = ' + de(vq, 2) + ' statt 1; die KL-Lücke von ' + de(kl, 3) + ' nats verschwindet nie. Die gestrichelte Alternative trifft die Breite und verfehlt dafür die Form.';
+    };
+    const resetState = () => { mu = [0, 0]; steps = 0; };
+    ['rho', 'm'].forEach(i => $('#mf-' + i).addEventListener('input', () => { resetState(); draw(); }));
+    $('#mf-rev').addEventListener('change', draw);
+    $('#mf-step').addEventListener('click', () => { const rho = +$('#mf-rho').value, m = +$('#mf-m').value; mu[0] = m + rho * (mu[1] - m); mu[1] = m + rho * (mu[0] - m); steps++; draw(); });
+    $('#mf-reset').addEventListener('click', () => { resetState(); draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 2 · Lineare Algebra</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="2">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-01.html">← Kapitel 1</a> · <span class="eyebrow">Kapitel 2 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil I · Angewandte Mathematik und Grundlagen des ML</span>
+    <h1>Lineare Algebra</h1>
+    <p class="lead">Ein neuronales Netz ist im Kern eine Kette von Matrixprodukten, und jedes Bild, jeder Gelenkwinkel und jede Aktion ist ein Vektor. Dieses Kapitel liefert die Sprache dafür: Wie man Zahlen zu Vektoren und Matrizen bündelt, wie Matrizen den Raum verformen, wie man Größe misst und wie man eine Matrix in ihre Bausteine zerlegt, bis am Ende die Hauptkomponentenanalyse von selbst herausfällt.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Vier Sorten Objekte: <b>Skalar</b> <span class="en">(scalar)</span>, <b>Vektor</b> <span class="en">(vector)</span>, <b>Matrix</b> <span class="en">(matrix)</span>, <b>Tensor</b> <span class="en">(tensor)</span>: Zahlen mit null, einer, zwei oder mehr Achsen. Transponieren spiegelt an der Hauptdiagonale; <b>Broadcasting</b> addiert einen Vektor auf jede Zeile.</span></li>
+      <li><span class="n">2</span><span>Das <b>Matrixprodukt</b> <span class="en">(matrix product)</span> <span class="m">C = A B</span> verlangt, dass die Spaltenzahl von <span class="m">A</span> zur Zeilenzahl von <span class="m">B</span> passt; jeder Eintrag ist ein Skalarprodukt aus Zeile und Spalte. Es ist nicht kommutativ. Ein lineares Gleichungssystem ist einfach <span class="m">A x = b</span>, und die <b>Inverse</b> <span class="m">A⁻¹</span> löst es, wenn sie existiert.</span></li>
+      <li><span class="n">3</span><span>Ob <span class="m">A x = b</span> lösbar ist, entscheidet der <b>Spann</b> <span class="en">(span)</span> der Spalten: Liegt <span class="m">b</span> darin? Genau eine Lösung braucht eine quadratische Matrix mit <b>linear unabhängigen</b> Spalten, sonst heißt sie singulär. <b>Normen</b> messen Größe: <span class="m">L²</span> für Abstände, <span class="m">L¹</span> für null gegen fast null.</span></li>
+      <li><span class="n">4</span><span>Die <b>Eigenzerlegung</b> <span class="en">(eigendecomposition)</span> findet Richtungen, die eine Matrix nur streckt: <span class="m">A v = λv</span>. Jede symmetrische Matrix wird zu <span class="m">A = QΛQᵀ</span> mit orthogonalen Eigenvektoren; die Vorzeichen der Eigenwerte sagen, ob die Matrix positiv definit ist, und ihr Produkt ist die <b>Determinante</b>.</span></li>
+      <li><span class="n">5</span><span>Die <b>Singulärwertzerlegung</b> <span class="en">(singular value decomposition, SVD)</span> <span class="m">A = U D Vᵀ</span> gibt es für jede Matrix. Aus ihr folgt die <b>Pseudoinverse</b> <span class="m">A⁺</span> für zu viele oder zu wenige Gleichungen; aus Eigenvektoren folgt die <b>PCA</b> <span class="en">(principal components analysis)</span>: Beste Kompression = größter Eigenvektor von <span class="m">XᵀX</span>.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: von den Objekten über Rechnen und Messen zu den Zerlegungen und den Anwendungen Pseudoinverse und PCA">
+        <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="20" width="150" height="76" rx="8" class="s-box"/><text x="85" y="44" text-anchor="middle" class="t-b">Objekte</text><text x="85" y="63" text-anchor="middle" class="t-sm">Skalar, Vektor, Matrix, Tensor</text><text x="85" y="82" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.1</text>
+        <rect x="200" y="20" width="170" height="76" rx="8" class="s-acc"/><text x="285" y="44" text-anchor="middle" class="t-b">Rechnen</text><text x="285" y="63" text-anchor="middle" class="t-sm">C = AB, Ax = b, A⁻¹</text><text x="285" y="82" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.2 bis 2.4</text>
+        <rect x="410" y="20" width="150" height="76" rx="8" class="s-box"/><text x="485" y="44" text-anchor="middle" class="t-b">Messen</text><text x="485" y="63" text-anchor="middle" class="t-sm">Normen L¹, L², L∞, Frobenius</text><text x="485" y="82" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.5</text>
+        <rect x="600" y="20" width="190" height="76" rx="8" class="s-box"/><text x="695" y="44" text-anchor="middle" class="t-b">Besondere Matrizen</text><text x="695" y="63" text-anchor="middle" class="t-sm">diagonal, symmetrisch, orthogonal</text><text x="695" y="82" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.6</text>
+        <path d="M160 58 L198 58" class="s-line" marker-end="url(#a2)"/><path d="M370 58 L408 58" class="s-line" marker-end="url(#a2)"/><path d="M560 58 L598 58" class="s-line" marker-end="url(#a2)"/>
+        <rect x="120" y="140" width="190" height="76" rx="8" class="s-acc"/><text x="215" y="164" text-anchor="middle" class="t-b">Eigenzerlegung</text><text x="215" y="183" text-anchor="middle" class="t-sm">Av = λv, A = QΛQᵀ, det</text><text x="215" y="202" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.7 und 2.11</text>
+        <rect x="350" y="140" width="190" height="76" rx="8" class="s-acc"/><text x="445" y="164" text-anchor="middle" class="t-b">SVD und Pseudoinverse</text><text x="445" y="183" text-anchor="middle" class="t-sm">A = UDVᵀ, A⁺ = VD⁺Uᵀ</text><text x="445" y="202" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.8 bis 2.10</text>
+        <rect x="580" y="140" width="210" height="76" rx="8" class="s-safe"/><text x="685" y="164" text-anchor="middle" class="t-b">Beispiel: PCA</text><text x="685" y="183" text-anchor="middle" class="t-sm">d* = größter Eigenvektor von XᵀX</text><text x="685" y="202" text-anchor="middle" class="t-sm s-muted">Abschnitt 2.12</text>
+        <path d="M695 96 L695 118 L215 118 L215 138" class="s-line" marker-end="url(#a2)"/>
+        <path d="M310 178 L348 178" class="s-line" marker-end="url(#a2)"/><path d="M540 178 L578 178" class="s-line" marker-end="url(#a2)"/>
+        <path d="M285 96 L285 118 L445 118 L445 138" class="s-line" marker-end="url(#a2)"/>
+        <text x="60" y="182" text-anchor="middle" class="t-sm s-muted">zerlegen und</text><text x="60" y="198" text-anchor="middle" class="t-sm s-muted">anwenden</text>
+      </svg>
+      </div>
+      <figcaption>Oben die Werkzeuge in der Reihenfolge des Buchs, unten die Zerlegungen, die daraus gebaut werden. Die PCA ganz rechts ist der Lohn: ein Lernalgorithmus, der nur aus den Bausteinen dieses Kapitels besteht.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p><b>Foliensatz:</b> Ian Goodfellow hat zu jedem Kapitel Folien veröffentlicht: <a href="https://www.deeplearningbook.org/lecture_slides.html">lecture_slides.html auf deeplearningbook.org</a>. Der Satz zu Kapitel 2 hat 23 Folien und folgt dem Buch Abschnitt für Abschnitt.</p>
+    <p><b>Hier gezeigt:</b> die beiden Bilder, die mehr zeigen, als der Text beschreibt: das Formen-Diagramm zum Matrixprodukt und die drei Fälle der Pseudoinversen. Weitere Folien stehen unten in den Inhaltsboxen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-02/folie-008.webp" alt="Folie Matrix (Dot) Product: C = AB und C_ij = Summe über k von A_ik B_kj, darunter drei Kästchenraster: ein m mal p Ergebnis, eine m mal n Matrix und eine n mal p Matrix; die orange Zeile und Spalte ergeben das orange Ergebnisfeld, n muss übereinstimmen" loading="lazy"><figcaption><b>Folie 8</b>: Das Matrixprodukt als Kästchenbild. Ein Eintrag von <span class="m">C</span> (orange) entsteht aus einer Zeile von <span class="m">A</span> und einer Spalte von <span class="m">B</span>; die innere Dimension <span class="m">n</span> muss übereinstimmen, die äußeren m und <span class="m">p</span> bestimmen die Form des Ergebnisses. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-02/folie-020.webp" alt="Folie Moore-Penrose Pseudoinverse: x = A⁺y; drei Fälle: genau eine Lösung (gleich der Inversen), keine Lösung (kleinster Fehler ‖Ax − y‖₂), viele Lösungen (kleinste Norm von x)" loading="lazy"><figcaption><b>Folie 20</b>: Die drei Fälle, die ein lineares System haben kann, und was die Pseudoinverse in jedem davon liefert. Diese eine Folie fasst Abschnitt 2.9 zusammen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Skalare, Vektoren, Matrizen, Tensoren<span class="oneline">Die vier Objekte, ihre Schreibweise, das Transponieren und der Broadcasting-Trick.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Lineare Algebra arbeitet mit Zahlen, die in Reihen und Tabellen angeordnet sind. Das Buch legt zu Beginn eine Schreibweise fest, die es dann in allen zwanzig Kapiteln durchhält. Sie zu kennen spart später viel Rätselraten, denn an der Schriftart erkennt man die Sorte des Objekts.</p>
+        <div class="cols">
+          <div class="tile"><h4>Skalar</h4><p>Eine einzelne Zahl, kursiv und klein geschrieben: <span class="m">s ∈ ℝ</span> eine Steigung, <span class="m">n ∈ ℕ</span> eine Anzahl. Beim Einführen sagt man dazu, aus welcher Zahlenmenge sie stammt.</p></div>
+          <div class="tile"><h4>Vektor</h4><p>Eine geordnete Liste von Zahlen, fett und klein: <span class="m">x</span>. Das erste Element ist <span class="m">x₁</span>, das zweite <span class="m">x₂</span>. Mit <span class="m">n</span> reellen Einträgen liegt <span class="m">x</span> in <span class="m">ℝⁿ</span>, dem Raum aller Punkte mit <span class="m">n</span> Koordinaten.</p></div>
+          <div class="tile"><h4>Matrix</h4><p>Eine Tabelle mit m Zeilen und <span class="m">n</span> Spalten, fett und groß: <span class="m">A ∈ ℝ<sup>m×n</sup></span>. Element <span class="m">A<sub>i,j</sub></span> steht in Zeile <span class="m">i</span>, Spalte <span class="m">j</span>. <span class="m">A<sub>i,:</sub></span> ist die ganze Zeile, <span class="m">A<sub>:,j</sub></span> die ganze Spalte.</p></div>
+          <div class="tile"><h4>Tensor</h4><p>Ein Zahlenfeld mit mehr als zwei Achsen, etwa ein Farbbild (Höhe, Breite, Farbkanal) oder ein Stapel davon. Element <span class="m">A<sub>i,j,k</sub></span>. Im Buch heißt Tensor schlicht „Array mit beliebig vielen Achsen“, nichts Geometrisches.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-02/folie-005.webp" alt="Folie Matrices: eine 2 mal 2 Matrix mit Einträgen A_1,1 bis A_2,2; eine grüne Ellipse markiert eine Zeile, eine orange Ellipse eine Spalte; darunter die Notation A Element R hoch m mal n" loading="lazy"><figcaption><b>Folie 5</b>: Zeile (grün, erster Index) und Spalte (orange, zweiter Index) in einer 2×2-Matrix. Merkregel: Der erste Index läuft nach unten, der zweite nach rechts. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Transponieren</b><p>Die <b>Transponierte</b> <span class="en">(transpose)</span> <span class="m">Aᵀ</span> spiegelt die Matrix an der Hauptdiagonale, die links oben beginnt und nach rechts unten läuft. Zeilen werden zu Spalten:</p><span class="eq">(Aᵀ)<sub>i,j</sub> = A<sub>j,i</sub></span><p>Ein Vektor ist eine Matrix mit einer Spalte; sein Transponiertes ist eine Zeile. So schreibt das Buch Vektoren platzsparend im Fließtext: <span class="m">x = [x₁, x₂, x₃]ᵀ</span>. Ein Skalar ist seine eigene Transponierte.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-02/fig-2-1.png" alt="Eine 3 mal 2 Matrix A mit Einträgen A_1,1 bis A_3,2 und gestrichelter Hauptdiagonale; ein gebogener Pfeil zeigt die Spiegelung; rechts die transponierte 2 mal 3 Matrix" loading="lazy" style="max-width:247px"><figcaption><b>Abbildung 2.1</b> aus dem Buch: Die Transponierte als Spiegelbild an der Hauptdiagonale. Aus der 3×2-Matrix wird eine 2×3-Matrix; <span class="m">A<sub>2,1</sub></span> wandert auf Position (1, 2). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Addieren geht elementweise, wenn die Formen gleich sind: <span class="m">C = A + B</span> mit <span class="m">C<sub>i,j</sub> = A<sub>i,j</sub> + B<sub>i,j</sub></span>. Ein Skalar wird auf jedes Element addiert oder mit jedem multipliziert: <span class="m">D = a·B + c</span>. Und dann kommt eine Schreibweise, die in Mathebüchern verboten wäre, in Deep-Learning-Code aber überall steht:</p>
+        <div class="note def"><b class="h">Broadcasting</b><p>Das Buch erlaubt, eine Matrix und einen Vektor zu addieren: <span class="m">C = A + b</span> heißt <span class="m">C<sub>i,j</sub> = A<sub>i,j</sub> + b<sub>j</sub></span>, also <span class="m">b</span> wird auf jede Zeile von <span class="m">A</span> addiert. Das stillschweigende Kopieren von <span class="m">b</span> in jede Zeile heißt <b>Broadcasting</b> <span class="en">(broadcasting)</span>. In einer Netzschicht ist <span class="m">A</span> der Batch aus Eingaben und <span class="m">b</span> der Bias, der für jedes Beispiel gleich ist.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Der Zustand eines Humanoiden mit 30 Gelenken ist ein Vektor in <span class="m">ℝ³⁰</span>; eine Sekunde Aufzeichnung bei 100 Hz ist eine Matrix in <span class="m">ℝ<sup>100×30</sup></span>; ein Batch aus 64 solchen Ausschnitten ist ein Tensor mit Form 64×100×30. Eigene Einordnung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Indizieren wie im Buch: Teilmengen, Komplemente, Funktionen von Matrizen<span class="oneline">Kleine Konventionen, die später in jeder Formel stecken.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Schreibweise</th><th>Bedeutet</th><th>Beispiel</th></tr></thead>
+              <tbody>
+                <tr><td><span class="m">x<sub>S</sub></span></td><td>die Einträge von <span class="m">x</span> mit Index in der Menge <span class="m">S</span></td><td><span class="m">S = {1, 3, 6}</span> liefert <span class="m">[x₁, x₃, x₆]ᵀ</span></td></tr>
+                <tr><td><span class="m">x<sub>−1</sub></span></td><td>alle Einträge außer dem ersten</td><td>aus [4, 5, 6]ᵀ wird [5, 6]ᵀ</td></tr>
+                <tr><td><span class="m">x<sub>−S</sub></span></td><td>alle Einträge außer denen in <span class="m">S</span></td><td>Komplement einer Teilmenge</td></tr>
+                <tr><td><span class="m">A<sub>i,:</sub></span>, <span class="m">A<sub>:,j</sub></span></td><td>Zeile <span class="m">i</span>, Spalte <span class="m">j</span></td><td>wie <code>A[i, :]</code> und <code>A[:, j]</code> in NumPy</td></tr>
+                <tr><td><span class="m">f(A)</span> mit Index <span class="m">i</span>, <span class="m">j</span></td><td>Element <span class="m">(i, j)</span> der Matrix, die <span class="m">f</span> aus <span class="m">A</span> macht</td><td>der i-te Eintrag von <span class="m">σ(W x + b)</span>, ein Ausgang einer Schicht</td></tr>
+                <tr><td><span class="m">A<sub>i,j,k</sub></span></td><td>Element eines Tensors mit drei Achsen</td><td>Pixel <span class="m">(i, j)</span> im Farbkanal <span class="m">k</span></td></tr>
+              </tbody>
+            </table></div>
+            <p>Die Konvention „erster Index Zeile, zweiter Index Spalte“ gilt auch in NumPy und PyTorch; nur beginnt die Zählung dort bei 0, im Buch bei 1. Das ist die häufigste Quelle für ein „um eins daneben“ beim Nachrechnen.</p>
+            <details>
+              <summary><span class="ttl">Code: Formen und Broadcasting in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+x = np.array([4.0, 5.0, 6.0])            # Vektor, Form (3,)
+A = np.arange(6.0).reshape(3, 2)         # Matrix 3x2, Zeilen 0..2
+T = np.zeros((64, 100, 30))              # Tensor: Batch, Zeit, Gelenke
+
+print(A.T.shape)                         # (2, 3): Transponieren tauscht die Achsen
+print(x[[0, 2]])                         # x_S mit S = {1, 3} im Buch (hier 0-basiert)
+print(np.delete(x, 0))                   # x_{-1}
+
+b = np.array([10.0, 20.0])               # ein Bias pro Spalte
+C = A + b                                # Broadcasting: b auf jede Zeile addiert
+print(C[2])                              # [14. 25.]: Zeile 2 von A ist [4, 5]</code></pre>
+                <p>NumPy prüft beim Broadcasting die Formen von rechts: (3, 2) gegen (2,) passt, weil die letzte Achse übereinstimmt. (3, 2) gegen (3,) würde einen Fehler werfen, obwohl es im Kopf „pro Zeile“ bedeuten könnte. Dann hilft <code>b[:, None]</code>, das aus dem Vektor eine Spalte macht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Matrizen multiplizieren und Gleichungssysteme<span class="oneline">Das Produkt C = AB, seine Regeln, und warum Ax = b dasselbe ist wie m Gleichungen untereinander.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die wichtigste Operation des Kapitels. Das <b>Matrixprodukt</b> <span class="en">(matrix product)</span> von <span class="m">A</span> der Form <span class="m">m×n</span> und <span class="m">B</span> der Form <span class="m">n×p</span> ist eine Matrix <span class="m">C</span> der Form <span class="m">m×p</span>. Die innere Zahl <span class="m">n</span> muss übereinstimmen, sonst ist das Produkt nicht definiert.</p>
+        <span class="eq">C = AB</span>
+        <span class="eq">C<sub>i,j</sub> = Σ<sub>k</sub> A<sub>i,k</sub> B<sub>k,j</sub></span>
+        <p>In Worten: Eintrag <span class="m">(i, j)</span> von <span class="m">C</span> ist das Skalarprodukt aus Zeile <span class="m">i</span> von <span class="m">A</span> und Spalte <span class="m">j</span> von <span class="m">B</span>; das <b>Skalarprodukt</b> <span class="en">(dot product)</span> zweier Vektoren gleicher Länge ist selbst ein Matrixprodukt, <span class="m">xᵀy</span>, eine Zeile mal eine Spalte, Ergebnis eine Zahl.</p>
+        <div class="cols">
+          <div class="tile"><h4>Nicht elementweise</h4><p>Das Produkt, bei dem einfach Eintrag mal Eintrag gerechnet wird, heißt <b>Hadamard-Produkt</b> <span class="en">(element-wise product)</span> und wird <span class="m">A</span> ⊙ <span class="m">B</span> geschrieben. Das ist etwas anderes als <span class="m">A B</span>.</p></div>
+          <div class="tile"><h4>Rechenregeln</h4><p>Distributiv: <span class="m">A(B + C) = A B + A C</span>. Assoziativ: <span class="m">A(B C) = (A B) C</span>. Transponieren dreht die Reihenfolge: <span class="m">(A B)ᵀ = BᵀAᵀ</span>.</p></div>
+          <div class="tile"><h4>Nicht kommutativ</h4><p><span class="m">A B = B A</span> gilt im Allgemeinen nicht, oft ist nur eine Seite überhaupt definiert. Das Skalarprodukt ist kommutativ: <span class="m">xᵀy = yᵀx</span>, weil eine Zahl ihre eigene Transponierte ist.</p></div>
+        </div>
+        <div class="note def"><b class="h">Ein Gleichungssystem in einer Zeile</b><p>Mit dieser Schreibweise wird aus m Gleichungen mit <span class="m">n</span> Unbekannten ein einziger Ausdruck:</p><span class="eq">Ax = b</span><p><span class="m">A ∈ ℝ<sup>m×n</sup></span> ist bekannt, <span class="m">b ∈ ℝ<sup>m</sup></span> ist bekannt, gesucht ist <span class="m">x ∈ ℝⁿ</span>. Jede Zeile von <span class="m">A</span> zusammen mit dem passenden Eintrag von <span class="m">b</span> ist eine Gleichung, eine Bedingung an <span class="m">x</span>:</p><span class="eq">A<sub>1,1</sub> x₁ + A<sub>1,2</sub> x₂ + … + A<sub>1,n</sub> x<sub>n</sub> = b₁</span><span class="eq">A<sub>m,1</sub> x₁ + A<sub>m,2</sub> x₂ + … + A<sub>m,n</sub> x<sub>n</sub> = b<sub>m</sub></span></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Eine lineare Schicht einer Policy ist genau <span class="m">h = W x + b</span>: Die Beobachtung <span class="m">x</span> wird mit <span class="m">W</span> multipliziert, der Bias per Broadcasting addiert. Das Formen-Bild aus Folie 8 ist der erste Test, wenn im Code ein „shape mismatch“ auftaucht. Eigene Einordnung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Nachgerechnet: ein 2×2-Produkt von Hand und warum AB ≠ BA<span class="oneline">Zwei kleine Matrizen reichen, um alle Regeln zu sehen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">A</span> die Matrix mit den Zeilen [1, 2] und [3, 4], und <span class="m">B</span> die Matrix mit den Zeilen [0, 1] und [1, 0] (eine Vertauschung der Koordinaten). Für <span class="m">A B</span> nimmt man Zeilen von <span class="m">A</span> und Spalten von <span class="m">B</span>:</p>
+            <ul>
+              <li><span class="m">C<sub>1,1</sub> = 1·0 + 2·1 = 2</span>, <span class="m">C<sub>1,2</sub> = 1·1 + 2·0 = 1</span></li>
+              <li><span class="m">C<sub>2,1</sub> = 3·0 + 4·1 = 4</span>, <span class="m">C<sub>2,2</sub> = 3·1 + 4·0 = 3</span></li>
+            </ul>
+            <p><span class="m">A B</span> hat also die Zeilen [2, 1] und [4, 3]: <span class="m">B</span> von rechts hat die <b>Spalten</b> von <span class="m">A</span> vertauscht. Umgekehrt:</p>
+            <ul>
+              <li><span class="m">B A</span>: Zeile 1 ist 0·[1, 2] + 1·[3, 4] = [3, 4], Zeile 2 ist [1, 2]</li>
+            </ul>
+            <p><span class="m">B A</span> hat die <b>Zeilen</b> von <span class="m">A</span> vertauscht. Gleiche Matrizen, andere Reihenfolge, anderes Ergebnis. Das ist der Grund, warum man bei <span class="m">(A B)ᵀ = BᵀAᵀ</span> die Reihenfolge wirklich umdrehen muss.</p>
+            <p>Dasselbe Beispiel als Gleichungssystem: <span class="m">A x = b</span> mit <span class="m">b = [5, 11]ᵀ</span> bedeutet zwei Gleichungen:</p><span class="eq">x₁ + 2x₂ = 5</span><span class="eq">3x₁ + 4x₂ = 11</span><p>Die Lösung ist <span class="m">x = [1, 2]ᵀ</span>; Probe: 1 + 4 = 5 und 3 + 8 = 11.</p>
+            <details>
+              <summary><span class="ttl">Code: Produkt, Skalarprodukt, Hadamard-Produkt und der Kostenpunkt</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+A = np.array([[1., 2.], [3., 4.]])
+B = np.array([[0., 1.], [1., 0.]])
+print(A @ B)            # [[2 1] [4 3]]  Spalten vertauscht
+print(B @ A)            # [[3 4] [1 2]]  Zeilen vertauscht
+print(A * B)            # Hadamard: [[0 2] [3 0]]
+x = np.array([1., 2.]); y = np.array([3., 4.])
+print(x @ y)            # Skalarprodukt 11 = 1*3 + 2*4
+print(np.allclose((A @ B).T, B.T @ A.T))   # True
+
+# Kosten: m*n*p Multiplikationen. Eine Schicht 784 -&gt; 256 auf einem Batch von 64:
+m, n, p = 64, 784, 256
+print(m * n * p)        # 12 845 056 Multiplikationen für einen Vorwärtsschritt</code></pre>
+                <p>Der Operator <code>@</code> ist das Matrixprodukt, <code>*</code> das Hadamard-Produkt. Die Kostenformel <span class="m">m·n·p</span> erklärt, warum Matrixmultiplikation den Rechenaufwand von Deep Learning dominiert und warum GPUs genau dafür gebaut sind.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: eine Matrix als Verformung der Ebene<span class="oneline">Stell die vier Einträge einer 2×2-Matrix ein und sieh, was aus Gitter, Einheitskreis und Einheitsquadrat wird.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="map">
+              <div class="controls">
+                <label for="map-a"><span class="m">A<sub>1,1</sub></span> = <output id="map-a-out">1,5</output><input id="map-a" type="range" min="-2" max="2" step="0.1" value="1.5"></label>
+                <label for="map-b"><span class="m">A<sub>1,2</sub></span> = <output id="map-b-out">0,5</output><input id="map-b" type="range" min="-2" max="2" step="0.1" value="0.5"></label>
+                <label for="map-c"><span class="m">A<sub>2,1</sub></span> = <output id="map-c-out">0,5</output><input id="map-c" type="range" min="-2" max="2" step="0.1" value="0.5"></label>
+                <label for="map-d"><span class="m">A<sub>2,2</sub></span> = <output id="map-d-out">1,0</output><input id="map-d" type="range" min="-2" max="2" step="0.1" value="1"></label>
+              </div>
+              <div class="row"><button type="button" id="map-p1">Scherung</button><button type="button" id="map-p2">Drehung um 45°</button><button type="button" id="map-p3">Singulär</button><button type="button" id="map-reset">Zurück</button></div>
+              <div class="fig"><svg id="map-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links das Einheitsquadrat, der Einheitskreis und die Basisvektoren, rechts ihre Bilder unter der Matrix A samt Eigenvektoren"></svg></div>
+              <div class="readout">
+                <div><b id="map-det">0</b><span>Determinante det(A)</span></div>
+                <div><b id="map-eig">–</b><span>Eigenwerte</span></div>
+                <div><b id="map-fro">0</b><span>Frobenius-Norm von <span class="m">A</span></span></div>
+                <div><b id="map-inv">–</b><span>Spalten</span></div>
+              </div>
+              <p id="map-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Spalten von <span class="m">A</span> sind die Bilder der Basisvektoren <span class="m">e₁ = [1, 0]ᵀ</span> und <span class="m">e₂ = [0, 1]ᵀ</span>. Das Einheitsquadrat wird zum Parallelogramm, das sie aufspannen, der Einheitskreis zur Ellipse.</p>
+            <ul>
+              <li><b>Fläche:</b> Das Parallelogramm hat als Fläche den Betrag der Determinante.</li>
+              <li><b>Eigenvektoren:</b> Gibt es reelle, sind sie als Linien eingezeichnet. Punkte darauf werden nur gestreckt, nicht gedreht.</li>
+              <li><b>Drehung:</b> Es gibt keine solche Richtung, die Eigenwerte sind komplex.</li>
+              <li><b>Singulär:</b> Die Spalten sind Vielfache voneinander, die ganze Ebene fällt auf eine Gerade, und <span class="m">A⁻¹</span> existiert nicht. Hier helfen Abschnitt 3 und 4 weiter.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Einheitsmatrix, Inverse, lineare Abhängigkeit und Spann<span class="oneline">Wann hat Ax = b genau eine Lösung, und warum man die Inverse trotzdem fast nie ausrechnet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die <b>Einheitsmatrix</b> <span class="en">(identity matrix)</span> <span class="m">I<sub>n</sub></span> lässt jeden Vektor in Ruhe: Einsen auf der Hauptdiagonale, sonst Nullen. Die <b>Inverse</b> <span class="en">(matrix inverse)</span> <span class="m">A⁻¹</span> ist die Matrix, die <span class="m">A</span> rückgängig macht:</p>
+        <span class="eq">∀x ∈ ℝⁿ: I<sub>n</sub> x = x</span>
+        <span class="eq">A⁻¹A = I<sub>n</sub></span>
+        <p>Damit löst sich <span class="m">A x = b</span> auf dem Papier in drei Zeilen: links mit <span class="m">A⁻¹</span> multiplizieren, <span class="m">I<sub>n</sub> x</span> zu <span class="m">x</span> vereinfachen, fertig.</p>
+        <span class="eq">A x = b</span>
+        <span class="eq">A⁻¹A x = A⁻¹b</span>
+        <span class="eq">x = A⁻¹b</span>
+        <div class="note limit"><b class="h">Papier gegen Rechner</b><p>Das Buch sagt es deutlich: <span class="m">A⁻¹</span> ist vor allem ein Werkzeug für die Theorie. Auf einem Rechner mit endlicher Genauigkeit liefern Verfahren, die <span class="m">b</span> direkt benutzen (wie <code>np.linalg.solve</code>), meist genauere Werte für <span class="m">x</span> als erst <span class="m">A⁻¹</span> zu bilden und dann zu multiplizieren. Warum das so ist, erklärt Kapitel 4 mit der Konditionszahl.</p></div>
+        <p>Wann existiert <span class="m">A⁻¹</span> überhaupt? Genau dann, wenn <span class="m">A x = b</span> für <b>jedes</b> <span class="m">b</span> <b>genau eine</b> Lösung hat. Das Buch zerlegt diese Bedingung in zwei Hälften und beantwortet beide mit der Geometrie der Spalten.</p>
+        <div class="cols">
+          <div class="tile"><h4>Null, eine oder unendlich viele</h4><p>Ein lineares System kann keine, genau eine oder unendlich viele Lösungen haben. „Genau zwei“ geht nicht: Sind <span class="m">x</span> und <span class="m">y</span> Lösungen, dann auch jede Mischung <span class="m">z = αx + (1 − α)y</span>.</p></div>
+          <div class="tile"><h4>Spalten als Richtungen</h4><p><span class="m">A x = Σ<sub>i</sub> x<sub>i</sub> A<sub>:,i</sub></span>: Jede Spalte ist eine Richtung vom Ursprung aus, <span class="m">x<sub>i</sub></span> sagt, wie weit man in ihr geht. Eine solche Summe heißt <b>Linearkombination</b> <span class="en">(linear combination)</span>.</p></div>
+          <div class="tile"><h4>Spann und Spaltenraum</h4><p>Alle erreichbaren Punkte bilden den <b>Spann</b> <span class="en">(span)</span> der Spalten, auch <b>Spaltenraum</b> <span class="en">(column space, range)</span> genannt. <span class="m">A x = b</span> ist lösbar genau dann, wenn <span class="m">b</span> im Spaltenraum liegt.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-02/folie-013.webp" alt="Folie Invertibility: Eine Matrix ist nicht invertierbar, wenn sie mehr Zeilen als Spalten hat, mehr Spalten als Zeilen, oder redundante Zeilen bzw. Spalten (linear abhängig, niedriger Rang)" loading="lazy"><figcaption><b>Folie 13</b>: die drei Gründe, warum eine Inverse fehlen kann. Die ersten beiden sind Formfragen, der dritte ist Redundanz: Spalten, die nichts Neues zum Spann beitragen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Lineare Unabhängigkeit</b><p>Eine Menge von Vektoren ist <b>linear unabhängig</b> <span class="en">(linearly independent)</span>, wenn keiner eine Linearkombination der anderen ist.</p><ul><li><b>Abhängig heißt überflüssig:</b> Zwei gleiche Spalten spannen nur eine Gerade auf, obwohl es zwei sind.</li><li><b>Zählregel:</b> Damit der Spaltenraum ganz <span class="m">ℝ<sup>m</sup></span> ist, braucht <span class="m">A</span> mindestens m unabhängige Spalten; mehr als m unabhängige gibt es in <span class="m">ℝ<sup>m</sup></span> nicht.</li></ul></div>
+        <p>Zusammengesetzt: Für jedes <span class="m">b</span> eine Lösung braucht <span class="m">n ≥ m</span> mit m unabhängigen Spalten; höchstens eine Lösung braucht <span class="m">n ≤ m</span>. Also muss <span class="m">A</span> <b>quadratisch</b> sein mit lauter unabhängigen Spalten. Eine quadratische Matrix mit abhängigen Spalten heißt <b>singulär</b> <span class="en">(singular)</span>. Für quadratische Matrizen ist die Links-Inverse zugleich Rechts-Inverse: <span class="m">A A⁻¹ = I</span>.</p>
+
+        <details>
+          <summary><span class="ttl">Die drei Fälle als Bild: zwei Spalten in der Ebene<span class="oneline">Unabhängig, abhängig, und was dann mit b passiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <figure>
+              <div class="fig">
+              <svg viewBox="0 0 800 250" width="800" height="250" role="img" aria-label="Drei Diagramme: links zwei unabhängige Spalten spannen die ganze Ebene auf und b wird als Linearkombination erreicht; Mitte zwei abhängige Spalten spannen nur eine Gerade auf und b liegt daneben, keine Lösung; rechts b liegt auf der Geraden und es gibt unendlich viele Lösungen">
+                <defs><marker id="a2v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--accent)"/></marker><marker id="a2m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="a2s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--safe)"/></marker></defs>
+                <!-- panel 1 -->
+                <rect x="10" y="20" width="240" height="190" rx="8" class="s-box"/>
+                <text x="130" y="40" text-anchor="middle" class="t-sm t-b">unabhängige Spalten</text>
+                <path d="M40 180 L120 180" class="s-line" marker-end="url(#a2v)"/><text x="80" y="198" text-anchor="middle" class="t-sm">A₍:,1₎</text>
+                <path d="M40 180 L70 110" class="s-line" marker-end="url(#a2v)"/><text x="48" y="105" class="t-sm">A₍:,2₎</text>
+                <path d="M40 180 L200 90" stroke="var(--safe)" stroke-width="2" fill="none" marker-end="url(#a2s)"/><text x="206" y="88" class="t-sm t-b">b</text>
+                <path d="M40 180 L140 180 L200 90" stroke="var(--muted)" stroke-dasharray="4 3" fill="none"/>
+                <text x="130" y="135" text-anchor="middle" class="t-sm s-muted">x₁ = 1,25, x₂ = 2</text>
+                <text x="130" y="152" text-anchor="middle" class="t-sm s-muted">Spann = ganze Ebene</text>
+                <!-- panel 2 -->
+                <rect x="280" y="20" width="240" height="190" rx="8" class="s-box"/>
+                <text x="400" y="40" text-anchor="middle" class="t-sm t-b">abhängige Spalten, b daneben</text>
+                <line x1="300" y1="200" x2="500" y2="60" stroke="var(--line)" stroke-width="6"/>
+                <path d="M310 193 L390 137" class="s-line" marker-end="url(#a2v)"/><text x="372" y="162" class="t-sm">A₍:,1₎</text>
+                <path d="M310 193 L350 165" class="s-line" marker-end="url(#a2v)"/><text x="300" y="160" class="t-sm">A₍:,2₎</text>
+                <path d="M310 193 L470 160" stroke="var(--fail)" stroke-width="2" fill="none" marker-end="url(#a2m)"/><text x="476" y="164" class="t-sm t-b" fill="var(--fail)">b</text>
+                <text x="400" y="95" text-anchor="middle" class="t-sm s-muted">Spann = eine Gerade</text>
+                <text x="400" y="112" text-anchor="middle" class="t-sm s-muted">keine Lösung</text>
+                <!-- panel 3 -->
+                <rect x="550" y="20" width="240" height="190" rx="8" class="s-box"/>
+                <text x="670" y="40" text-anchor="middle" class="t-sm t-b">abhängige Spalten, b darauf</text>
+                <line x1="570" y1="200" x2="770" y2="60" stroke="var(--line)" stroke-width="6"/>
+                <path d="M580 193 L660 137" class="s-line" marker-end="url(#a2v)"/><text x="642" y="162" class="t-sm">A₍:,1₎</text>
+                <path d="M580 193 L620 165" class="s-line" marker-end="url(#a2v)"/><text x="570" y="160" class="t-sm">A₍:,2₎</text>
+                <path d="M580 193 L740 81" stroke="var(--safe)" stroke-width="2" fill="none" marker-end="url(#a2s)"/><text x="746" y="80" class="t-sm t-b">b</text>
+                <text x="670" y="112" text-anchor="middle" class="t-sm s-muted">x = [4, 0]ᵀ oder [0, 8]ᵀ oder …</text>
+                <text x="670" y="129" text-anchor="middle" class="t-sm s-muted">unendlich viele Lösungen</text>
+                <text x="400" y="238" text-anchor="middle" class="t-sm s-muted">Mitte und rechts: A₍:,2₎ = ½ · A₍:,1₎, der Spaltenraum ist nur eine Gerade; was passiert, entscheidet allein b</text>
+              </svg>
+              </div>
+              <figcaption>Eigene Skizze zu Abschnitt 2.4. Links reichen zwei unabhängige Spalten, um jedes <span class="m">b</span> zu erreichen (hier mit 1,25 Schritten in Richtung der ersten und 2 in Richtung der zweiten Spalte). Sind die Spalten abhängig, ist der Spaltenraum eine Gerade: Entweder <span class="m">b</span> liegt daneben (keine Lösung) oder darauf (unendlich viele).</figcaption>
+            </figure>
+            <p>Dieselbe Geometrie für höhere Dimensionen: Eine 3×2-Matrix kann mit zwei Spalten höchstens eine Ebene in <span class="m">ℝ³</span> aufspannen; ein dreidimensionales <span class="m">b</span> ist nur lösbar, wenn es zufällig auf dieser Ebene liegt. Deshalb ist <span class="m">n ≥ m</span> nötig, aber wegen möglicher Redundanz nicht hinreichend.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: warum „genau zwei Lösungen“ unmöglich ist, und Code zum Lösen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Seien <span class="m">x</span> und <span class="m">y</span> zwei Lösungen von <span class="m">A x = b</span>. Für jedes reelle <span class="m">α</span> gilt wegen der Distributivität:</p>
+                <span class="eq">A(αx + (1 − α)y) = αAx + (1 − α)Ay = αb + (1 − α)b = b</span>
+                <p>Also ist jeder Punkt auf der Geraden durch <span class="m">x</span> und <span class="m">y</span> eine Lösung: aus zwei werden unendlich viele. Die Lösungsmenge ist entweder leer, ein Punkt oder ein ganzer affiner Unterraum.</p>
+<pre><code>import numpy as np
+A = np.array([[1., 2.], [3., 4.]]); b = np.array([5., 11.])
+x = np.linalg.solve(A, b)          # bevorzugt: nutzt b direkt (LU-Zerlegung)
+x_inv = np.linalg.inv(A) @ b       # nur zur Anschauung, numerisch schlechter
+print(x, x_inv)                    # [1. 2.] [1. 2.]
+
+S = np.array([[1., 2.], [2., 4.]]) # Spalten abhängig: Spalte 2 = 2 * Spalte 1
+print(np.linalg.matrix_rank(S))    # 1 statt 2: singulär
+try:
+    np.linalg.solve(S, b)
+except np.linalg.LinAlgError as e:
+    print("singulär:", e)</code></pre>
+                <p>Der Rang <span class="en">(rank)</span> ist die Zahl der linear unabhängigen Spalten. Eine quadratische Matrix mit <span class="m">n</span> Zeilen und Spalten ist genau dann invertierbar, wenn ihr Rang <span class="m">n</span> ist. Das Buch benutzt das Wort Rang kaum, die Folie 13 schon („low rank“); in der Praxis ist es der Begriff, den man im Code sieht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Normen: wie groß ist ein Vektor?<span class="oneline">L², L¹, Max-Norm und Frobenius-Norm; die drei Regeln, die eine Norm erfüllen muss, und warum „L⁰“ keine ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Oft braucht man die Größe eines Vektors als eine Zahl: den Abstand zweier Punkte, die Länge eines Fehlers, die Stärke eines Gewichtsvektors. Dafür gibt es die <b>Normen</b> <span class="en">(norms)</span>. Die Familie der Normen <span class="m">L<sup>p</sup></span> lautet:</p>
+        <span class="eq">‖x‖<sub>p</sub> = (Σ<sub>i</sub> |x<sub>i</sub>|<sup>p</sup>)<sup>1/p</sup>, p ≥ 1</span>
+        <p>Anschaulich ist eine Norm der Abstand vom Ursprung zum Punkt <span class="m">x</span>. Formal ist jede Funktion <span class="m">f</span> eine Norm, die drei Regeln erfüllt:</p>
+        <ul>
+          <li><span class="m">f(x) = 0</span> nur für den Nullvektor, <span class="m">x = 0</span></li>
+          <li>Dreiecksungleichung: <span class="m">f(x + y) ≤ f(x) + f(y)</span></li>
+          <li>Skalierung: <span class="m">f(αx) = |α| f(x)</span> für jedes reelle <span class="m">α</span></li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-02/folie-015.webp" alt="Folie Norms: Lp-Norm als Formel, darunter die L2-Norm als beliebteste, die L1-Norm als Summe der Beträge (2.31) und die Max-Norm als größter Betrag (2.32)" loading="lazy"><figcaption><b>Folie 15</b>: die drei Normen, die im Buch immer wieder vorkommen. Sie sind alle Spezialfälle derselben Formel mit <span class="m">p = 2</span>, <span class="m">p = 1</span> und <span class="m">p</span> gegen unendlich. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4><span class="m">L²</span>, die euklidische Norm</h4><p>Der gewöhnliche Abstand, so häufig, dass man den Index weglässt. Noch öfter nutzt man ihr Quadrat <span class="m">xᵀx</span>: Die Ableitung nach <span class="m">x<sub>i</sub></span> hängt nur von <span class="m">x<sub>i</sub></span> ab, bei der Wurzel vom ganzen Vektor.</p></div>
+          <div class="tile"><h4><span class="m">L¹</span>, die Summe der Beträge</h4><span class="eq">‖x‖₁ = Σ<sub>i</sub> |x<sub>i</sub>|</span><p>Wächst überall gleich schnell: Bewegt sich ein Eintrag um <span class="m">ε</span> von null weg, wächst die Norm um <span class="m">ε</span>. Das quadrierte <span class="m">L²</span> wächst nahe null fast gar nicht; wer null von „klein“ unterscheiden will, nimmt <span class="m">L¹</span>.</p></div>
+          <div class="tile"><h4><span class="m">L<sup>∞</sup></span>, die Max-Norm</h4><span class="eq">‖x‖<sub>∞</sub> = max<sub>i</sub> |x<sub>i</sub>|</span><p>Der Betrag des größten Eintrags. Praktisch für „kein Gelenk darf schneller als“, weil nur das Maximum zählt.</p></div>
+          <div class="tile"><h4>Frobenius-Norm für Matrizen</h4><span class="eq">‖A‖<sub>F</sub> = √(Σ<sub>i,j</sub> A<sub>i,j</sub>²)</span><p>Die <span class="m">L²</span>-Norm der Matrix, als wäre sie ein langer Vektor. Später über die Spur schreibbar: die Wurzel aus der Spur von <span class="m">A Aᵀ</span>.</p></div>
+        </div>
+        <div class="note limit"><b class="h">„<span class="m">L⁰</span>“ ist keine Norm</b><p>Manche zählen die Nicht-Null-Einträge eines Vektors und nennen das „<span class="m">L⁰</span>-Norm“. Das Buch nennt diese Bezeichnung falsch.</p><ul><li><b>Verletzte Regel:</b> Skaliert man den Vektor mit <span class="m">α</span>, ändert sich die Zahl der Nicht-Null-Einträge nicht.</li><li><b>Ersatz:</b> Die <span class="m">L¹</span>-Norm belohnt Nullen und bleibt eine echte Norm, das Motiv hinter der <span class="m">L¹</span>-Regularisierung in Kapitel 7.</li></ul></div>
+        <div class="note def"><b class="h">Skalarprodukt und Winkel</b><p>Das Skalarprodukt lässt sich über Normen schreiben:</p><span class="eq">xᵀy = ‖x‖₂ ‖y‖₂ cos θ</span><p>wobei <span class="m">θ</span> der Winkel zwischen den Vektoren ist. Daraus folgt alles über Orthogonalität in Abschnitt 5.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Einheitskreise der Normen<span class="oneline">Drehe p und sieh, wie der „Kreis“ aller Vektoren mit Norm 1 von der Raute zum Quadrat wird; miss dabei einen Vektor x.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="norm">
+              <div class="controls">
+                <label for="norm-p"><span class="m">p</span> = <output id="norm-p-out">2,0</output><input id="norm-p" type="range" min="1" max="8" step="0.25" value="2"></label>
+                <label for="norm-x1"><span class="m">x₁</span> = <output id="norm-x1-out">0,90</output><input id="norm-x1" type="range" min="-1.5" max="1.5" step="0.05" value="0.9"></label>
+                <label for="norm-x2"><span class="m">x₂</span> = <output id="norm-x2-out">0,60</output><input id="norm-x2" type="range" min="-1.5" max="1.5" step="0.05" value="0.6"></label>
+                <label class="toggle" for="norm-inf"><input id="norm-inf" type="checkbox">Max-Norm statt <span class="m">p</span></label>
+              </div>
+              <div class="fig"><svg id="norm-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die Einheitskreise der L1-, L2- und Max-Norm und der gewählten Lp-Norm mit dem Vektor x, rechts die Normen von x als Balken"></svg></div>
+              <div class="readout">
+                <div><b id="norm-l1">0</b><span><span class="m">L¹</span>-Norm von <span class="m">x</span></span></div>
+                <div><b id="norm-l2">0</b><span><span class="m">L²</span>-Norm</span></div>
+                <div><b id="norm-lp">0</b><span>Norm zum gewählten <span class="m">p</span></span></div>
+                <div><b id="norm-linf">0</b><span>Max-Norm</span></div>
+                <div><b id="norm-nz">0</b><span>Nicht-Null-Einträge</span></div>
+              </div>
+              <p id="norm-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Jede Kurve ist die Menge aller Vektoren mit Norm 1: für <span class="m">p = 1</span> eine Raute, für <span class="m">p = 2</span> der gewohnte Kreis, mit wachsendem <span class="m">p</span> fast das Quadrat der Max-Norm.</p>
+            <ul>
+              <li><b>Reihenfolge:</b> Für denselben Vektor <span class="m">x</span> gilt immer Max-Norm ≤ <span class="m">L²</span>-Norm ≤ <span class="m">L¹</span>-Norm.</li>
+              <li><b>Großes <span class="m">p</span>:</b> Je größer <span class="m">p</span>, desto weniger zählen die kleinen Einträge.</li>
+              <li><b>Probe:</b> Setze <span class="m">x₂</span> auf null. Die Zahl der Nicht-Null-Einträge springt, alle Normen bleiben stetig; das ist der Unterschied zwischen einer Norm und der „<span class="m">L⁰</span>“-Zählung.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Nachgerechnet: die Normen von x = [3, −4, 0]ᵀ und einer kleinen Matrix</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <span class="eq">‖x‖₁ = 3 + 4 + 0 = 7</span>
+                <span class="eq">‖x‖₂ = √(9 + 16 + 0) = 5, quadriert xᵀx = 25</span>
+                <span class="eq">‖x‖<sub>∞</sub> = max(3, 4, 0) = 4</span>
+                <p>Nicht-Null-Einträge: 2, und nach Skalierung mit 10 immer noch 2 (deshalb keine Norm).</p>
+                <p>Für die Matrix <span class="m">A</span> mit den Zeilen [1, 2] und [3, 4]:</p>
+                <span class="eq">‖A‖<sub>F</sub> = √(1 + 4 + 9 + 16) = √30 ≈ 5,48</span>
+                <p>Zur Probe über die Spur aus Abschnitt 6: <span class="m">A Aᵀ</span> hat auf der Diagonale 1 + 4 = 5 und 9 + 16 = 25, Summe 30, Wurzel 5,48.</p>
+<pre><code>import numpy as np
+x = np.array([3., -4., 0.])
+print(np.linalg.norm(x, 1), np.linalg.norm(x), np.linalg.norm(x, np.inf))   # 7.0 5.0 4.0
+print(np.count_nonzero(x), np.count_nonzero(10 * x))                        # 2 2
+A = np.array([[1., 2.], [3., 4.]])
+print(np.linalg.norm(A, 'fro'), np.sqrt(np.trace(A @ A.T)))                # 5.477 5.477
+# Winkel zwischen zwei Vektoren über x^T y = |x| |y| cos(theta)
+y = np.array([1., 0., 0.])
+print(np.degrees(np.arccos(x @ y / (np.linalg.norm(x) * np.linalg.norm(y)))))  # 53.13</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Besondere Matrizen und die Eigenzerlegung<span class="oneline">Diagonal, symmetrisch, orthogonal; dann Av = λv, A = QΛQᵀ, Definitheit und die Determinante als Produkt der Eigenwerte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Einige Matrizen sind so einfach, dass man mit ihnen fast wie mit Zahlen rechnen kann. Das Buch stellt drei vor; alle drei tauchen in der Eigenzerlegung wieder auf.</p>
+        <div class="cols">
+          <div class="tile"><h4>Diagonalmatrix</h4><p><span class="m">D<sub>i,j</sub> = 0</span> für <span class="m">i ≠ j</span>; diag(v) hat <span class="m">v</span> auf der Diagonale. Multiplizieren und Invertieren sind billig, sofern kein Eintrag null ist:</p><span class="eq">diag(v) x = v ⊙ x</span><span class="eq">diag(v)⁻¹ = diag(1/v₁, …, 1/v<sub>n</sub>)</span><p>Auch nicht quadratische Diagonalmatrizen gibt es: Sie skalieren und hängen Nullen an oder schneiden Einträge ab.</p></div>
+          <div class="tile"><h4>Symmetrische Matrix</h4><p><span class="m">A = Aᵀ</span>. Entsteht, wenn die Einträge aus einer Funktion zweier Argumente kommen, deren Reihenfolge egal ist, etwa Abstände: <span class="m">A<sub>i,j</sub></span> = Abstand von Punkt <span class="m">i</span> zu Punkt <span class="m">j</span>.</p></div>
+          <div class="tile"><h4>Orthogonale Matrix</h4><p>Quadratisch, Zeilen und Spalten paarweise <b>orthonormal</b> (orthogonal und Länge 1): <span class="m">AᵀA = A Aᵀ = I</span>, also <span class="m">A⁻¹ = Aᵀ</span>. Die Inverse kostet nichts. Drehungen und Spiegelungen sind orthogonale Matrizen.</p></div>
+        </div>
+        <div class="note def"><b class="h">Einheitsvektor, orthogonal, orthonormal</b><p>Ein <b>Einheitsvektor</b> hat Länge 1, also <span class="m">xᵀx = 1</span>. Zwei Vektoren sind <b>orthogonal</b>, wenn <span class="m">xᵀy = 0</span>; bei Länge ungleich null heißt das 90 Grad.</p><ul><li><b>Höchstens <span class="m">n</span>:</b> In <span class="m">ℝⁿ</span> passen höchstens <span class="m">n</span> paarweise orthogonale Vektoren mit Länge ungleich null.</li><li><b>Orthonormal:</b> orthogonal plus Einheitslänge.</li><li><b>Wortfalle:</b> Eine „orthogonale Matrix“ hat orthonormale Spalten, nicht nur orthogonale; für Letzteres gibt es keinen eigenen Namen.</li></ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-02/folie-017.webp" alt="Folie Eigendecomposition: Av = λv (2.39), A = V diag(λ) V⁻¹ (2.40) für diagonalisierbare Matrizen, und A = QΛQᵀ (2.41) für reelle symmetrische Matrizen" loading="lazy"><figcaption><b>Folie 17</b>: die drei Gleichungen der Eigenzerlegung in der Reihenfolge, in der das Buch sie einführt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+        <p>Wie eine ganze Zahl in Primfaktoren zerfällt (12 = 2·2·3, egal in welchem Zahlensystem man 12 schreibt), lässt sich eine Matrix in Bausteine zerlegen, die ihr Verhalten zeigen, nicht nur ihre Einträge. Ein <b>Eigenvektor</b> <span class="en">(eigenvector)</span> einer quadratischen Matrix ist ein Vektor <span class="m">v ≠ 0</span>, den <span class="m">A</span> nur streckt oder staucht, nicht dreht:</p>
+        <span class="eq">Av = λv</span>
+        <p>Die Zahl <span class="m">λ</span> ist der zugehörige <b>Eigenwert</b> <span class="en">(eigenvalue)</span>. Jedes Vielfache <span class="m">s·v</span> ist wieder Eigenvektor mit demselben <span class="m">λ</span>, darum sucht man Eigenvektoren der Länge 1. Hat <span class="m">A</span> genau <span class="m">n</span> linear unabhängige Eigenvektoren, stellt man sie als Spalten in eine Matrix <span class="m">V</span> und die Eigenwerte in einen Vektor <span class="m">λ</span>:</p>
+        <span class="eq">A = V diag(λ) V⁻¹</span>
+        <div class="note def"><b class="h">Der Fall, der im Buch zählt: symmetrische Matrizen</b><p>Nicht jede Matrix hat so eine Zerlegung, und manchmal werden die Eigenwerte komplex. Jede <b>reelle symmetrische</b> Matrix dagegen hat eine Zerlegung mit reellen Eigenwerten und orthonormalen Eigenvektoren:</p><span class="eq">A = QΛQᵀ</span><p><span class="m">Q</span> ist orthogonal (Spalten = Eigenvektoren), <span class="m">Λ</span> diagonal (Eigenwerte). Weil <span class="m">Q</span> orthogonal ist, heißt das: <span class="m">A</span> streckt den Raum in Richtung <span class="m">v⁽ⁱ⁾</span> um den Faktor <span class="m">λ<sub>i</sub></span>, und die Richtungen stehen senkrecht aufeinander. Man sortiert die Eigenwerte absteigend; eindeutig ist die Zerlegung nur, wenn alle Eigenwerte verschieden sind.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-02/fig-2-3.png" alt="Zwei Diagramme: links der Einheitskreis mit zwei orthonormalen Eigenvektoren v(1) nach rechts oben und v(2) nach rechts unten; rechts die Ellipse nach Multiplikation mit A, lang gestreckt entlang v(1) bis λ1 v(1) bei etwa (2,1; 2,1) und gestaucht entlang v(2)" loading="lazy" style="max-width:414px"><figcaption><b>Abbildung 2.3</b> aus dem Buch: Links alle Einheitsvektoren <span class="m">u</span>, rechts alle Punkte <span class="m">A u</span>. Die Matrix streckt entlang <span class="m">v⁽¹⁾</span> um <span class="m">λ₁</span> (abgelesen etwa 3) und staucht entlang <span class="m">v⁽²⁾</span> um <span class="m">λ₂</span> (etwa 0,5). An der Verformung des Kreises liest man die Eigenzerlegung ab. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Singulär genau dann, wenn</h4><p>ein Eigenwert null ist: Diese Richtung wird auf den Ursprung gedrückt. Entsprechend ist die <b>Determinante</b> <span class="en">(determinant)</span> det(A) das Produkt aller Eigenwerte; ihr Betrag sagt, wie stark <span class="m">A</span> Volumen vergrößert oder verkleinert, det = 0 heißt: mindestens eine Dimension geht verloren.</p></div>
+          <div class="tile"><h4>Quadratische Formen</h4><p>Für <span class="m">f(x) = xᵀ A x</span> unter <span class="m">xᵀx = 1</span> gilt: Ist <span class="m">x</span> ein Eigenvektor, ist <span class="m">f</span> der zugehörige Eigenwert. Das Maximum von <span class="m">f</span> auf der Einheitskugel ist der größte Eigenwert, das Minimum der kleinste.</p></div>
+          <div class="tile"><h4>Definitheit</h4><p>Alle Eigenwerte positiv: <b>positiv definit</b>, dann <span class="m">xᵀ A x &gt; 0</span> für <span class="m">x ≠ 0</span>. Positiv oder null: <b>positiv semidefinit</b>, <span class="m">xᵀ A x ≥ 0</span>. Alle negativ: negativ definit. Gemischt: indefinit. Kapitel 4 liest daran ab, ob ein Punkt ein Minimum ist.</p></div>
+        </div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Die Hessematrix der Verlustfunktion einer Policy ist symmetrisch; ihre Eigenwerte sagen, in welchen Parameterrichtungen der Verlust steil und in welchen flach ist. Das Verhältnis größter zu kleinster Eigenwert, die Konditionszahl, entscheidet in Kapitel 4 und 8 über die Lernrate. Eigene Einordnung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Eigenvektoren einer symmetrischen Matrix<span class="oneline">Wähle Richtung und zwei Eigenwerte, sieh die Matrix und den verformten Kreis wie in Abbildung 2.3, und lies xᵀAx für einen Testvektor ab.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="eig">
+              <div class="controls">
+                <label for="eig-th">Richtung von <span class="m">v⁽¹⁾</span> = <output id="eig-th-out">45</output>°<input id="eig-th" type="range" min="0" max="180" step="5" value="45"></label>
+                <label for="eig-l1"><span class="m">λ₁</span> = <output id="eig-l1-out">3,00</output><input id="eig-l1" type="range" min="-3" max="3" step="0.25" value="3"></label>
+                <label for="eig-l2"><span class="m">λ₂</span> = <output id="eig-l2-out">0,50</output><input id="eig-l2" type="range" min="-3" max="3" step="0.25" value="0.5"></label>
+                <label for="eig-phi">Testvektor <span class="m">u</span> bei <output id="eig-phi-out">20</output>°<input id="eig-phi" type="range" min="0" max="360" step="5" value="20"></label>
+              </div>
+              <div class="fig"><svg id="eig-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links der Einheitskreis mit den beiden Eigenvektoren und einem Testvektor u, rechts die Ellipse aller Au mit den gestreckten Eigenvektoren und dem Bild von u"></svg></div>
+              <div class="readout">
+                <div><b id="eig-A">–</b><span><span class="m">A = QΛQᵀ</span>, Zeilen</span></div>
+                <div><b id="eig-q">0</b><span><span class="m">uᵀ A u</span> für den Testvektor</span></div>
+                <div><b id="eig-det">0</b><span>Determinante <span class="m">λ₁ · λ₂</span></span></div>
+                <div><b id="eig-def">–</b><span>Definitheit</span></div>
+              </div>
+              <p id="eig-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Aus Richtung <span class="m">θ</span> und zwei Eigenwerten baut das Labor <span class="m">Q</span> (Drehung um <span class="m">θ</span>) und <span class="m">Λ</span> und multipliziert sie zu <span class="m">A</span>; das Ergebnis ist immer symmetrisch.</p>
+            <ul>
+              <li><b>Ellipse:</b> Der Einheitskreis bekommt die Halbachsen <span class="m">|λ₁|</span> und <span class="m">|λ₂|</span> entlang der Eigenvektoren, genau wie in Abbildung 2.3.</li>
+              <li><b>Quadratische Form:</b> <span class="m">uᵀ A u</span> wandert zwischen dem kleineren und dem größeren Eigenwert; trifft <span class="m">u</span> einen Eigenvektor, ist er gleich dessen Eigenwert.</li>
+              <li><b>Negativ oder null:</b> Ein negativer Eigenwert klappt die Ellipse auf dieser Achse um (A u zeigt gegen <span class="m">u</span>), bei null fällt sie zu einer Strecke zusammen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Nachgerechnet: Eigenzerlegung einer 2×2-Matrix von Hand und in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">A</span> symmetrisch mit den Zeilen [2, 1] und [1, 2]. Eigenwerte sind die Lösungen der charakteristischen Gleichung:</p>
+                <span class="eq">det(A − λI) = (2 − λ)² − 1 = 0, also λ₁ = 3, λ₂ = 1</span>
+                <p>Eigenvektor zu <span class="m">λ₁ = 3</span>: <span class="m">(A − 3I)v = 0</span> ergibt <span class="m">v₂ = v₁</span>, also <span class="m">v⁽¹⁾ = [1, 1]ᵀ/√2</span>. Zu <span class="m">λ₂ = 1</span>: <span class="m">v₂ = −v₁</span>, also <span class="m">v⁽²⁾ = [1, −1]ᵀ/√2</span>. Beide stehen senkrecht aufeinander, wie es für symmetrische Matrizen sein muss. Proben:</p>
+                <ul>
+                  <li><span class="m m-wrap">A [1, 1]ᵀ = [3, 3]ᵀ = 3 · [1, 1]ᵀ</span></li>
+                  <li>Determinante <span class="m">2·2 − 1·1 = 3 = λ₁ · λ₂</span></li>
+                  <li>Spur <span class="m">2 + 2 = 4 = λ₁ + λ₂</span> (die Summe der Eigenwerte ist die Spur, Abschnitt 6)</li>
+                  <li><span class="m">xᵀ A x</span> für <span class="m">x = [1, 0]ᵀ</span> ist 2, liegt also zwischen 1 und 3</li>
+                </ul>
+                <p>Mit Eigenwerten 3 und 1 ist <span class="m">A</span> positiv definit. Die Matrix aus Abbildung 2.3 hat denselben Eigenvektor <span class="m">v⁽¹⁾</span> und Eigenwerte etwa 3 und 0,5; sie hat die Zeilen etwa [1,75; 1,25] und [1,25; 1,75], was man mit <span class="m">A = QΛQᵀ</span> bei 45 Grad nachrechnen kann:</p><span class="eq">A<sub>1,1</sub> = (λ₁ + λ₂)/2 = 1,75, A<sub>1,2</sub> = (λ₁ − λ₂)/2 = 1,25</span>
+<pre><code>import numpy as np
+A = np.array([[2., 1.], [1., 2.]])
+lam, Q = np.linalg.eigh(A)          # eigh: für symmetrische Matrizen, Eigenwerte aufsteigend
+print(lam)                          # [1. 3.]
+print(Q)                            # Spalten: [1,-1]/sqrt(2) und [1,1]/sqrt(2)
+print(np.allclose(Q @ np.diag(lam) @ Q.T, A))   # True: A = Q Λ Q^T
+print(np.allclose(Q.T @ Q, np.eye(2)))          # True: Q orthogonal
+print(np.prod(lam), np.linalg.det(A))           # 3.0 3.0
+u = np.array([np.cos(0.3), np.sin(0.3)])
+print(u @ A @ u)                                # zwischen 1 und 3</code></pre>
+                <p><code>eigh</code> nutzt die Symmetrie aus und liefert garantiert reelle, orthonormale Eigenvektoren; <code>eig</code> für allgemeine Matrizen kann komplexe Werte zurückgeben.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · SVD, Pseudoinverse, Spur und Determinante<span class="oneline">Eine Zerlegung für jede Matrix, eine Inverse für nicht quadratische Systeme, und zwei Werkzeuge zum Umformen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Eigenzerlegung braucht eine quadratische Matrix und liefert nicht immer reelle Werte. Die <b>Singulärwertzerlegung</b> <span class="en">(singular value decomposition, SVD)</span> gibt es dagegen für <b>jede</b> reelle Matrix. Sie schreibt eine Matrix der Form <span class="m">m×n</span> als Produkt aus drei Faktoren:</p>
+        <span class="eq">A = UDVᵀ</span>
+        <div class="cols">
+          <div class="tile"><h4><span class="m">U</span>, <span class="m">m×m</span>, orthogonal</h4><p>Die Spalten heißen <b>linke Singulärvektoren</b> <span class="en">(left-singular vectors)</span>. Sie sind die Eigenvektoren von <span class="m">A Aᵀ</span>.</p></div>
+          <div class="tile"><h4><span class="m">D</span>, <span class="m">m×n</span>, diagonal</h4><p>Nicht unbedingt quadratisch. Die Diagonaleinträge sind die <b>Singulärwerte</b> <span class="en">(singular values)</span>; die von null verschiedenen sind die Wurzeln der Eigenwerte von <span class="m">AᵀA</span> (und von <span class="m">A Aᵀ</span>).</p></div>
+          <div class="tile"><h4><span class="m">V</span>, <span class="m">n×n</span>, orthogonal</h4><p>Die Spalten heißen <b>rechte Singulärvektoren</b> <span class="en">(right-singular vectors)</span>, die Eigenvektoren von <span class="m">AᵀA</span>.</p></div>
+        </div>
+        <p>Lies die SVD als drei Schritte: <span class="m">Vᵀ</span> dreht die Eingabe, <span class="m">D</span> streckt jede Achse um einen Singulärwert (und wirft Dimensionen weg oder fügt Nullen hinzu, wenn <span class="m">m ≠ n</span>), <span class="m">U</span> dreht das Ergebnis. Jede Matrix ist also „Drehung, Streckung, Drehung“. Für symmetrische Matrizen mit positiven Eigenwerten fällt die SVD mit der Eigenzerlegung zusammen.</p>
+        <div class="note def"><b class="h">Die Moore-Penrose-Pseudoinverse</b><p>Für nicht quadratische <span class="m">A</span> gibt es keine Inverse, aber oft will man <span class="m">A x = y</span> trotzdem „lösen“. Die <b>Pseudoinverse</b> <span class="en">(Moore-Penrose pseudoinverse)</span> ist definiert als Grenzwert</p><span class="eq">A⁺ = lim<sub>α→0</sub> (AᵀA + αI)⁻¹ Aᵀ</span><p>berechnet wird sie aber über die SVD: Man kehrt die Singulärwerte ungleich null um und transponiert.</p><span class="eq">A⁺ = V D⁺ Uᵀ</span><p>Was <span class="m">x = A⁺y</span> dann liefert, hängt von der Form von <span class="m">A</span> ab (Folie 21): Mehr Spalten als Zeilen, also viele Lösungen: die mit der kleinsten <span class="m">L²</span>-Norm. Mehr Zeilen als Spalten, also oft keine Lösung: das <span class="m">x</span>, für das der Fehler <span class="m">A x − y</span> die kleinste <span class="m">L²</span>-Norm hat, die Kleinste-Quadrate-Lösung. Quadratisch und invertierbar: die gewöhnliche Inverse.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-02/folie-021.webp" alt="Folie Computing the Pseudoinverse: A⁺ = V D⁺ Uᵀ (2.47), ein Pfeil auf D⁺ mit der Anmerkung: Kehrwert der Einträge ungleich null" loading="lazy"><figcaption><b>Folie 21</b>: die Rechenvorschrift. <span class="m">D⁺</span> entsteht aus <span class="m">D</span>, indem man jeden Singulärwert ungleich null durch seinen Kehrwert ersetzt und die Matrix transponiert; Nullen bleiben Nullen, so entsteht kein Teilen durch null. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 2 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Die Spur</h4><p>Die Summe der Diagonale. Nützlich, weil sie Summenzeichen durch Matrixprodukte ersetzt, etwa die Frobenius-Norm:</p><span class="eq">Tr(A) = Σ<sub>i</sub> A<sub>i,i</sub></span><span class="eq">‖A‖<sub>F</sub> = √Tr(A Aᵀ)</span><p>Sie ändert sich nicht beim Transponieren und nicht beim zyklischen Vertauschen der Faktoren, sogar wenn die Zwischenprodukte andere Formen haben:</p><span class="eq">Tr(A) = Tr(Aᵀ)</span><span class="eq">Tr(A B C) = Tr(C A B) = Tr(B C A)</span><p>Eine Zahl ist ihre eigene Spur.</p></div>
+          <div class="tile"><h4>Die Determinante</h4><p>det(A) ist das Produkt der Eigenwerte. Ihr Betrag misst, wie stark <span class="m">A</span> Volumen streckt oder staucht: 0 heißt, mindestens eine Dimension ist platt gedrückt; 1 heißt volumentreu. Das Labor in Abschnitt 2 zeigt das als Fläche des Parallelogramms.</p></div>
+        </div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Die Jacobi-Matrix eines Arms mit 7 Gelenken und 6 Freiheitsgraden am Endeffektor ist 6×7: Sie hat nie eine Inverse. Die klassische Lösung der inversen Kinematik ist genau <span class="m">q̇ = J⁺ v</span>, die Gelenkgeschwindigkeit mit kleinster Norm. Eigene Einordnung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Nachgerechnet: zu viele Gleichungen, zu wenige Gleichungen<span class="oneline">Ein 3×2-System ohne Lösung und ein 1×2-System mit unendlich vielen, beide mit der Pseudoinversen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Zu viele Gleichungen.</b> <span class="m">A</span> habe die Zeilen [1, 0], [0, 1], [1, 1] und <span class="m">y = [1, 2, 2]ᵀ</span>. Die ersten beiden Zeilen sagen <span class="m">x = [1, 2]ᵀ</span>, die dritte verlangt <span class="m">x₁ + x₂ = 2</span>, aber 1 + 2 = 3. Keine Lösung. Für eine hohe Matrix mit unabhängigen Spalten ist die Pseudoinverse <span class="m">A⁺ = (AᵀA)⁻¹Aᵀ</span>:</p>
+            <ul>
+              <li><span class="m">AᵀA</span> hat die Zeilen [2, 1] und [1, 2], <span class="m">Aᵀy = [3, 4]ᵀ</span></li>
+              <li><span class="m">(AᵀA)⁻¹</span> hat die Zeilen [2, −1]/3 und [−1, 2]/3</li>
+              <li><span class="m m-wrap">x = A⁺y = [2/3, 5/3]ᵀ ≈ [0,67; 1,67]ᵀ</span></li>
+              <li><span class="m">A x = [2/3, 5/3, 7/3]ᵀ</span>, Rest <span class="m">y − A x = [1/3, 1/3, −1/3]ᵀ</span>, Quadratsumme des Rests 1/3</li>
+            </ul>
+            <p>Der Rest steht senkrecht auf beiden Spalten von <span class="m">A</span> (Probe: 1/3 + 0 − 1/3 = 0 und 0 + 1/3 − 1/3 = 0). Genau das kennzeichnet die Kleinste-Quadrate-Lösung: Kein <span class="m">x</span> kommt näher an <span class="m">y</span> heran.</p>
+            <p><b>Zu wenige Gleichungen.</b> <span class="m">A = [1, 2]</span> (eine Zeile) und <span class="m">y = 5</span>: Jedes <span class="m">x</span> mit <span class="m">x₁ + 2x₂ = 5</span> passt, etwa [5, 0]ᵀ oder [1, 2]ᵀ. Für eine breite Matrix ist <span class="m">A⁺ = Aᵀ(A Aᵀ)⁻¹</span>:</p>
+            <ul>
+              <li><span class="m">A Aᵀ = 1 + 4 = 5</span>, also <span class="m">A⁺ = [1, 2]ᵀ/5</span></li>
+              <li><span class="m">x = A⁺y = [1, 2]ᵀ</span> mit <span class="m">L²</span>-Norm <span class="m">√5 ≈ 2,24</span>; die Alternative [5, 0]ᵀ hat Norm 5</li>
+            </ul>
+            <p>Die Pseudoinverse wählt unter allen Lösungen die kürzeste. Für einen Roboterarm heißt das: die Gelenkbewegung, die am wenigsten Energie kostet, um dieselbe Handbewegung zu erzeugen.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: SVD einer 2×2-Matrix und die Pseudoinverse im Code</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">A</span> die Matrix mit den Zeilen [3, 0] und [4, 5]. Dann hat <span class="m">AᵀA</span> die Zeilen [25, 20] und [20, 25], mit Eigenwerten 25 ± 20, also 45 und 5. Die Singulärwerte sind deren Wurzeln:</p>
+                <span class="eq">σ₁ = √45 ≈ 6,71, σ₂ = √5 ≈ 2,24</span>
+                <span class="eq">σ₁ · σ₂ = √225 = 15 = |det(A)| = |3·5 − 0·4|</span>
+                <p>Das Produkt der Singulärwerte ist immer der Betrag der Determinante, ihr Verhältnis <span class="m">σ₁/σ₂ = 3</span> ist die Konditionszahl, die in Kapitel 4 wichtig wird. Die rechten Singulärvektoren sind die Eigenvektoren von <span class="m">AᵀA</span>, hier <span class="m">[1, 1]ᵀ/√2</span> und <span class="m">[1, −1]ᵀ/√2</span>.</p>
+<pre><code>import numpy as np
+A = np.array([[3., 0.], [4., 5.]])
+U, s, Vt = np.linalg.svd(A)
+print(s)                                        # [6.708 2.236]
+print(np.allclose(U @ np.diag(s) @ Vt, A))      # True
+print(s.prod(), abs(np.linalg.det(A)))          # 15.0 15.0
+
+# Pseudoinverse: hohe Matrix (Kleinste Quadrate) und breite Matrix (kleinste Norm)
+T = np.array([[1., 0.], [0., 1.], [1., 1.]]); y = np.array([1., 2., 2.])
+x = np.linalg.pinv(T) @ y
+print(x, np.sum((T @ x - y) ** 2))             # [0.667 1.667] 0.333
+W = np.array([[1., 2.]])
+print(np.linalg.pinv(W) @ np.array([5.]))       # [1. 2.]  kürzeste Lösung
+print(np.allclose(np.linalg.pinv(W), W.T @ np.linalg.inv(W @ W.T)))   # True</code></pre>
+                <p><code>np.linalg.lstsq(T, y)</code> liefert dieselbe Lösung ohne die Pseudoinverse explizit zu bilden und ist für große Systeme die bessere Wahl, aus demselben Grund wie <code>solve</code> statt <code>inv</code>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Beispiel: Hauptkomponentenanalyse (PCA)<span class="oneline">Ein Lernalgorithmus aus Normen, Spur und Eigenzerlegung: die beste lineare Kompression zeigt entlang des größten Eigenvektors von XᵀX.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Kapitel endet mit einem vollständigen Algorithmus, der nur die Werkzeuge von oben braucht. Gegeben sind m Punkte <span class="m">x⁽ⁱ⁾</span> in <span class="m">ℝⁿ</span>, <span class="m">i = 1</span>, …, m. Gesucht ist eine <b>verlustbehaftete Kompression</b> <span class="en">(lossy compression)</span>: Jeder Punkt bekommt einen Code <span class="m">c⁽ⁱ⁾ ∈ ℝ<sup>l</sup></span> mit <span class="m">l &lt; n</span>, aus dem sich der Punkt möglichst genau zurückrechnen lässt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Der Decoder ist linear</h4><p>PCA legt fest: <span class="m">g(c) = D c</span> mit einer Matrix <span class="m">D ∈ ℝ<sup>n×l</sup></span>, deren Spalten orthonormal sind. Ohne die Einheitslänge wäre die Lösung nicht eindeutig (Spalte strecken, Code stauchen).</p></div>
+          <div class="tile"><h4>Der beste Code</h4><p>Für festes <span class="m">D</span> minimiert man den Abstand zwischen <span class="m">x</span> und <span class="m">g(c)</span>. Die Rechnung (Ebene 2) ergibt <span class="m">c = Dᵀ x</span>: Der Encoder ist ebenfalls nur ein Matrix-Vektor-Produkt, <span class="m">f(x) = Dᵀ x</span>.</p></div>
+          <div class="tile"><h4>Die Rekonstruktion</h4><p><span class="m">r(x) = g(f(x)) = D Dᵀ x</span>, die Projektion von <span class="m">x</span> auf den Spann der Spalten von <span class="m">D</span>.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die beste Richtung</b><p>Bleibt die Wahl von D. Für <span class="m">l = 1</span> ist <span class="m">D</span> ein einzelner Einheitsvektor <span class="m">d</span>, und das Ziel ist, den Gesamtfehler über alle Punkte zu minimieren. Mit der Datenmatrix <span class="m">X ∈ ℝ<sup>m×n</sup></span>, deren Zeilen die Punkte sind, lautet das:</p><span class="eq">d* = arg min<sub>d</sub> ‖X − X d dᵀ‖<sub>F</sub>² unter dᵀd = 1</span><p>Mit Spur-Identitäten (Ebene 3) wird daraus</p><span class="eq">d* = arg max<sub>d</sub> dᵀ Xᵀ X d unter dᵀd = 1</span><p>und das ist die quadratische Form aus Abschnitt 5: Das Maximum auf der Einheitskugel ist der größte Eigenwert, erreicht am zugehörigen Eigenvektor.</p><p><b>Ergebnis:</b> Der erste Hauptvektor ist der Eigenvektor von <span class="m">XᵀX</span> mit dem größten Eigenwert. Für <span class="m">l &gt; 1</span> nimmt man die <span class="m">l</span> Eigenvektoren mit den größten Eigenwerten; den Beweis per Induktion überlässt das Buch als Übung.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Legt man tausend aufgezeichnete Griffbewegungen eines Humanoiden als Zeilen in <span class="m">X</span>, zeigt <span class="m">d*</span> die Richtung im Gelenkraum, in der sich die Bewegungen am stärksten unterscheiden. Solche Hauptkomponenten heißen in der Robotik Synergien; Gelenke bewegen sich selten unabhängig. Eigene Einordnung.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: PCA an einer Punktwolke<span class="oneline">Erzeuge Punkte mit einstellbarer Hauptrichtung, wähle eine Richtung d von Hand und vergleiche deinen Rekonstruktionsfehler mit dem optimalen Eigenvektor.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pca">
+              <div class="controls">
+                <label for="pca-al">wahre Hauptrichtung = <output id="pca-al-out">30</output>°<input id="pca-al" type="range" min="0" max="180" step="5" value="30"></label>
+                <label for="pca-s1">Streuung entlang = <output id="pca-s1-out">2,0</output><input id="pca-s1" type="range" min="0.5" max="3" step="0.1" value="2"></label>
+                <label for="pca-s2">Streuung quer = <output id="pca-s2-out">0,5</output><input id="pca-s2" type="range" min="0.1" max="1.5" step="0.1" value="0.5"></label>
+                <label for="pca-hand">deine Richtung <span class="m">d</span> = <output id="pca-hand-out">90</output>°<input id="pca-hand" type="range" min="0" max="180" step="5" value="90"></label>
+              </div>
+              <div class="row"><button type="button" id="pca-again">Neu würfeln</button></div>
+              <div class="fig"><svg id="pca-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die Punktwolke mit der von Hand gewählten Richtung d, den Projektionen der Punkte darauf und dem optimalen ersten Hauptvektor; rechts Balken für den Rekonstruktionsfehler bei d und bei d-Stern"></svg></div>
+              <div class="readout">
+                <div><b id="pca-opt">0°</b><span>erster Hauptvektor <span class="m">d*</span></span></div>
+                <div><b id="pca-err">0</b><span>Fehler bei deinem <span class="m">d</span></span></div>
+                <div><b id="pca-errs">0</b><span>Fehler bei <span class="m">d*</span>, gleich <span class="m">λ₂</span></span></div>
+                <div><b id="pca-share">0 %</b><span>Anteil <span class="m">λ₁ / (λ₁ + λ₂)</span></span></div>
+              </div>
+              <p id="pca-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 60 Punkte, um den Mittelwert zentriert, damit die Rechnung des Buchs ohne Mittelwert gilt. Jeder Punkt wird auf deine Richtung <span class="m">d</span> projiziert; die dünnen Striche sind die Rekonstruktionsfehler <span class="m">x − d dᵀ x</span>, ihre Quadratsumme steht rechts als Balken.</p>
+            <ul>
+              <li><b>Feste Summe:</b> Fehler plus „erklärte“ Quadratsumme <span class="m">dᵀ Xᵀ X d</span> ist immer die Spur von <span class="m">XᵀX</span>, also <span class="m">λ₁ + λ₂</span>. Fehler minimieren und <span class="m">dᵀ Xᵀ X d</span> maximieren ist dasselbe.</li>
+              <li><b>Am Eigenvektor:</b> Dort fällt der Fehler auf <span class="m">λ₂</span>, den kleineren Eigenwert; senkrecht dazu steigt er auf <span class="m">λ₁</span>.</li>
+              <li><b>Streuung quer:</b> Je größer sie ist, desto weniger lohnt die Kompression.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Herleitung des Encoders: warum c = Dᵀx<span class="oneline">Die Rechnung des Buchs in sechs Zeilen, mit den Regeln aus Abschnitt 2 und 4.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Gesucht ist der Code <span class="m">c*</span>, der den Abstand zur Rekonstruktion minimiert. Weil die Wurzel nichts an der Stelle des Minimums ändert, nimmt man das Quadrat:</p>
+            <span class="eq">c* = arg min<sub>c</sub> ‖x − g(c)‖₂²</span>
+            <span class="eq">= arg min<sub>c</sub> (x − g(c))ᵀ(x − g(c))</span>
+            <p>Ausmultiplizieren (distributiv) und ausnutzen, dass <span class="m">g(c)ᵀ x</span> eine Zahl und damit gleich ihrer Transponierten <span class="m">xᵀ g(c)</span> ist:</p>
+            <span class="eq">= arg min<sub>c</sub> xᵀx − 2xᵀg(c) + g(c)ᵀg(c)</span>
+            <p>Der erste Term hängt nicht von <span class="m">c</span> ab und fällt weg. Dann <span class="m">g(c) = D c</span> einsetzen und <span class="m">DᵀD = I<sub>l</sub></span> benutzen (orthonormale Spalten):</p>
+            <span class="eq">= arg min<sub>c</sub> −2xᵀ D c + cᵀ Dᵀ D c = arg min<sub>c</sub> −2xᵀ D c + cᵀc</span>
+            <p>Ableiten nach <span class="m">c</span> und null setzen (Vektorrechnung aus Kapitel 4):</p>
+            <span class="eq">∇<sub>c</sub>(−2xᵀ D c + cᵀc) = −2Dᵀ x + 2c = 0</span>
+            <span class="eq">c = Dᵀ x</span>
+            <p>Encoder <span class="m">f(x) = Dᵀ x</span> und Rekonstruktion <span class="m">r(x) = D Dᵀ x</span> sind also beide nur Matrixprodukte. Das macht PCA so billig: Keine Iteration, nur eine Eigenzerlegung von <span class="m">XᵀX</span> einmal am Anfang.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: die Wahl von d über die Spur, und der ganze Algorithmus in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für <span class="m">l = 1</span> und die Datenmatrix <span class="m">X</span> (Zeile <span class="m">i</span> ist <span class="m">x⁽ⁱ⁾ᵀ</span>) lautet das Ziel: die quadrierte Frobenius-Norm von <span class="m">X − X d dᵀ</span> minimieren. Die quadrierte Frobenius-Norm ist die Spur von <span class="m">A Aᵀ</span>, hier bequemer von <span class="m">AᵀA</span>:</p>
+                <span class="eq">= Tr((X − X d dᵀ)ᵀ(X − X d dᵀ))</span>
+                <span class="eq">= Tr(XᵀX) − Tr(XᵀX d dᵀ) − Tr(d dᵀ XᵀX) + Tr(d dᵀ XᵀX d dᵀ)</span>
+                <p>Der erste Term hängt nicht von <span class="m">d</span> ab. Die beiden mittleren sind gleich (zyklisches Vertauschen in der Spur), der letzte wird mit <span class="m">dᵀd = 1</span> zur Spur von <span class="m">XᵀX d dᵀ</span>:</p>
+                <span class="eq">arg min<sub>d</sub> −2Tr(XᵀX d dᵀ) + Tr(XᵀX d dᵀ) = arg min<sub>d</sub> −Tr(XᵀX d dᵀ)</span>
+                <span class="eq">= arg max<sub>d</sub> Tr(dᵀ XᵀX d) = arg max<sub>d</sub> dᵀ XᵀX d unter dᵀd = 1</span>
+                <p>Das ist die quadratische Form aus Abschnitt 5 mit der symmetrischen Matrix <span class="m">XᵀX</span>: Das Maximum ist deren größter Eigenwert, der Maximierer der zugehörige Eigenvektor. Zur Probe: Der minimale Fehler ist die Spur von <span class="m">XᵀX</span> minus <span class="m">λ₁</span>, also die Summe der übrigen Eigenwerte; in zwei Dimensionen genau <span class="m">λ₂</span>, wie das Labor zeigt.</p>
+<pre><code>import numpy as np
+rng = np.random.default_rng(0)
+m, n, l = 500, 10, 3
+X = rng.normal(size=(m, n)) @ rng.normal(size=(n, n)) * 0.5     # korrelierte Daten
+X = X - X.mean(axis=0)                                           # zentrieren (Buch nimmt Mittel 0 an)
+
+lam, Q = np.linalg.eigh(X.T @ X)        # aufsteigend sortiert
+D = Q[:, ::-1][:, :l]                   # die l Eigenvektoren mit den größten Eigenwerten
+C = X @ D                               # Codes: c = D^T x für jede Zeile
+R = C @ D.T                             # Rekonstruktion r(x) = D D^T x
+err = np.sum((X - R) ** 2)
+print(err, lam[::-1][l:].sum())         # gleich: Summe der weggelassenen Eigenwerte
+print(lam[::-1][:l].sum() / lam.sum())  # erklärter Anteil
+
+# Dasselbe über die SVD von X: rechte Singulärvektoren = Eigenvektoren von X^T X
+U, s, Vt = np.linalg.svd(X, full_matrices=False)
+print(np.allclose(np.abs(Vt[:l]), np.abs(D.T)))   # True (bis aufs Vorzeichen)</code></pre>
+                <p>In der Praxis rechnet man PCA über die SVD von <span class="m">X</span> statt über <span class="m">XᵀX</span>: Das Quadrieren verdoppelt die Konditionszahl und verliert Genauigkeit, die SVD nicht. Beides liefert dieselben Richtungen; die Singulärwerte sind die Wurzeln der Eigenwerte.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch und Folien, ergänzt um das, was seit 2016 dazugekommen ist.</p>
+    <div class="note limit"><b class="h">Das Kapitel ist ein Ausschnitt, kein Lehrbuch</b><p>Die Autoren sagen es selbst: Viele wichtige Themen fehlen, etwa Vektorräume und Basen als Begriffe, der Rang als Werkzeug, Gauß-Elimination, LU- und QR-Zerlegung, komplexe Eigenwerte. Wer die Inverse nie von Hand berechnet hat, lernt es hier nicht. Für Deep Learning reicht der Ausschnitt, für eine Robotik-Vorlesung über Kinematik nicht.</p></div>
+    <div class="note limit"><b class="h">Alles bleibt linear</b><p>PCA findet nur gerade Richtungen. Liegen die Daten auf einer gekrümmten Fläche (eine Hand, die einen Kreis beschreibt), braucht PCA viele Komponenten für etwas, das eigentlich eindimensional ist. Autoencoder in Kapitel 14 sind die nichtlineare Antwort, Mannigfaltigkeiten in Kapitel 5 der Begriff dafür.</p></div>
+    <div class="note limit"><b class="h">Die Inverse auf dem Papier, nie im Code</b><p>Das Buch warnt, dass <span class="m">A⁻¹</span> numerisch unklug ist, erklärt aber erst in Kapitel 4, warum: Konditionszahl, Rundungsfehler, Auslöschung. Auch die SVD und die Eigenzerlegung sind in Gleitkommazahlen Näherungen; bei fast gleichen Eigenwerten sind die Eigenvektoren praktisch beliebig, was das Buch nur in einem Nebensatz erwähnt.</p></div>
+    <div class="note limit"><b class="h">„Tensor“ heißt hier nur Array</b><p>In Physik und Differentialgeometrie ist ein Tensor ein Objekt mit Transformationsregeln. Das Buch und die Frameworks (<code>torch.Tensor</code>) meinen schlicht ein Zahlenfeld mit mehreren Achsen. Beim Lesen von Robotik-Literatur (Trägheitstensor, Spannungstensor) nicht verwechseln.</p></div>
+    <div class="note limit"><b class="h">Die PCA-Herleitung setzt Mittelwert null voraus</b><p>Nirgends im Abschnitt 2.12 wird der Mittelwert abgezogen. Für Daten, die nicht um den Ursprung liegen, findet <span class="m">XᵀX</span> vor allem die Richtung zum Mittelwert, nicht die Richtung größter Streuung. Jede Implementierung zentriert zuerst; das Buch holt das in Kapitel 5 und 13 nach.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p>Die Mathematik ist unverändert, ihr Gewicht hat sich verschoben.</p><ul><li><b>Aufmerksamkeit:</b> In Transformern ist sie ein Matrixprodukt <span class="m">Q Kᵀ</span> über alle Positionen, gefolgt von einem zweiten mit den Werten V. Die Rechenlast moderner Modelle sind Matrixprodukte; Hardware (Tensor Cores, bfloat16) ist um sie herum gebaut.</li><li><b>Niedriger Rang:</b> vom Analysewerkzeug zum Trainingsrezept. LoRA passt große Modelle an, indem es Gewichtsänderungen als Produkt zweier schmaler Matrizen <span class="m">B A</span> schreibt, die Idee der SVD mit wenigen Singulärwerten.</li><li><b>Orthogonale Matrizen:</b> stecken in Rotations-Einbettungen (RoPE) und in orthogonalen Initialisierungen.</li><li><b>Spektralnormen:</b> Der größte Singulärwert einer Gewichtsmatrix begrenzt, wie stark ein Netz seine Eingabe verstärken darf, in GANs und in der Robustheitsforschung.</li><li><b>PCA:</b> immer noch das erste Werkzeug, mit dem man in die versteckten Repräsentationen eines Modells schaut.</li><li><b>Warnung vor <span class="m">A⁻¹</span>:</b> geblieben. Die Löser heißen heute Cholesky, konjugierte Gradienten, randomisierte SVD.</li></ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Fast alles ist eine Matrix:</b> Was bedeutet lineare Algebra für gelernte Policies eines Humanoiden? Die Beobachtung ist ein Vektor, die Schichten sind Produkte, die Jacobi-Matrix verbindet Gelenke und Hand, die Kovarianz beschreibt die Demonstrationen.</p>
+    <p><b>Eigene Einordnung:</b> Die Tabelle ordnet die Begriffe des Kapitels zu; nichts davon ist eine Aussage des Buchs. Wer wissen will, wie man solche Policies dann prüft, findet den Schwesterkurs unter <a href="../validierung-kurs/index.html">Validierungskurs</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Vektor, Matrix, Tensor</b></td><td>Beobachtung <span class="m">o ∈ ℝⁿ</span> (Gelenkwinkel, IMU, Bildmerkmale), Aktion <span class="m">a ∈ ℝ<sup>k</sup></span>; ein Demonstrationsdatensatz ist ein Tensor Episoden × Zeit × Dimension</td><td>Bilder sind riesige Vektoren (eine Kamera: 3 × 224 × 224 = 150 528 Zahlen); lineare Algebra sagt nichts darüber, welche Einträge zusammengehören (Kapitel 9)</td></tr>
+        <tr><td><b>Matrixprodukt, Broadcasting</b></td><td>Jede Schicht einer Policy ist <span class="m">W x + b</span>; ein Batch von Beobachtungen wird als Matrix auf einmal durchgereicht</td><td>Auf dem Roboter läuft die Policy oft mit Batchgröße 1 bei 50 Hz; dort zählt die Latenz des Matrixprodukts, nicht der Durchsatz</td></tr>
+        <tr><td><b>Pseudoinverse</b></td><td>Inverse Kinematik <span class="m">q̇ = J⁺ v</span>: Gelenkgeschwindigkeit kleinster Norm für eine gewünschte Handbewegung; bei 7 Gelenken und 6 Freiheitsgraden bleibt ein Nullraum für Nebenziele</td><td>Nahe singulärer Stellungen (gestreckter Arm) werden Singulärwerte von <span class="m">J</span> null, <span class="m">J⁺</span> explodiert; man dämpft mit <span class="m">(JᵀJ + αI)⁻¹Jᵀ</span>, genau der Grenzwert-Form der Definition</td></tr>
+        <tr><td><b>Normen als Verlust</b></td><td>Imitationslernen minimiert eine Norm des Fehlers <span class="m">a − π(o)</span>; <span class="m">L²</span> glättet, <span class="m">L¹</span> bleibt robust gegen Ausreißer in den Demonstrationen; Diffusion-Policies minimieren einen <span class="m">L²</span>-Fehler auf Rauschen</td><td>Die Wahl der Norm ist eine Wahl, welche Fehler zählen: ein kleiner Fehler in jedem Gelenk oder ein großer in einem; Sicherheit verlangt oft die Max-Norm, die Trainingsverluste selten nutzen</td></tr>
+        <tr><td><b>Eigenzerlegung, Definitheit</b></td><td>Die Hessematrix des Policy-Verlusts bestimmt die Konditionierung des Trainings; die Kovarianz einer Zustandsverteilung zeigt, welche Richtungen im Simulator überhaupt abgedeckt sind (Sim-to-Real)</td><td>Hessematrizen mit Millionen Parametern berechnet niemand explizit; man schätzt die größten Eigenwerte iterativ (Kapitel 8)</td></tr>
+        <tr><td><b>SVD, niedriger Rang</b></td><td>LoRA-Anpassung eines VLA-Modells an einen neuen Roboter: Gewichtsänderung als <span class="m">B A</span> mit Rang 8 bis 64; Kompression von Weltmodellen für die Steuerung auf dem Roboter</td><td>Welcher Rang reicht, ist empirisch; die SVD sagt, wie viel Energie man verliert, nicht, ob das Verhalten noch sicher ist</td></tr>
+        <tr><td><b>PCA</b></td><td>Synergien: wenige Hauptkomponenten erklären den Großteil der Gelenkbewegung beim Greifen; latente Aktionsräume für Policies, Fehlersuche in Beobachtungsräumen</td><td>PCA misst Varianz, nicht Wichtigkeit: Eine seltene Schutzbewegung (Hand zurückziehen) kann in den letzten Prozent liegen und wird wegkomprimiert</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Die Jacobi-Matrix als Brücke zwischen Kapitel 2 und dem Roboter</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Eine Matrix, die sich mit der Stellung ändert</b><p>Die Jacobi-Matrix <span class="m">J(q)</span> verbindet Gelenkgeschwindigkeiten <span class="m">q̇</span> mit der Handgeschwindigkeit <span class="m">v</span>: <span class="m">v = J(q) q̇</span>.</p><ul><li><b>Nie invertierbar:</b> Für einen Arm mit 7 Gelenken ist sie 6×7; die Pseudoinverse aus Abschnitt 6 ist der klassische Weg.</li><li><b>Singulärwerte:</b> sagen, in welche Richtungen die Hand leicht und in welche sie schwer bewegt werden kann; das Verhältnis des größten zum kleinsten misst die Manipulierbarkeit.</li></ul></div>
+        <div class="note robot"><b class="h">Was eine gelernte Policy davon weiß</b><p>Nichts explizit. Eine VLA-Policy, die aus Bildern Gelenkziele erzeugt, lernt die Kinematik implizit aus Demonstrationen.</p><p><b>Frage für die Validierung:</b> Wird sie nahe singulärer Stellungen so vorsichtig wie ein Regler mit gedämpfter Pseudoinverse? Man kann die Singulärwerte von <span class="m">J</span> entlang der Trajektorien aufzeichnen und prüfen, ob die Policy sie meidet.</p></div>
+        <div class="note robot"><b class="h">Diffusion-Policies und Weltmodelle als Matrixketten</b><p>Ein Entrauschungsschritt einer Diffusion-Policy ist eine Kette von Matrixprodukten plus Nichtlinearitäten; ein lineares Weltmodell <span class="m">s<sub>t+1</sub> = A s<sub>t</sub> + B u<sub>t</sub></span> ist buchstäblich dieses Kapitel. Seine Eigenwerte sagen, ob das Modell stabil ist (alle Beträge unter 1) oder ob kleine Fehler über die Zeit wachsen: dieselbe Rechnung wie <span class="m">A¹⁰</span> im Quiz.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Sim-to-Real durch die Brille der Kovarianz</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Welche Richtungen hat der Simulator gesehen?</b><p>Legt man alle Beobachtungen aus der Simulation als Zeilen in <span class="m">X<sub>sim</sub></span> und alle vom echten Roboter in <span class="m">X<sub>real</sub></span>, dann vergleichen die Eigenzerlegungen von <span class="m">X<sub>sim</sub>ᵀ X<sub>sim</sub></span> und <span class="m">X<sub>real</sub>ᵀ X<sub>real</sub></span>, ob beide Datensätze dieselben Hauptrichtungen haben.</p><p><b>Verräterische Richtungen:</b> Eigenwert nahe null in der Simulation, aber nicht in der Realität: Genau dort wurde die Policy nie trainiert. Ein einfacher, linearer Frühtest, bevor man den Roboter einschaltet.</p></div>
+        <div class="note robot"><b class="h">Die Grenze des Tests</b><p>Gleiche Kovarianz heißt nicht gleiche Verteilung: Zwei Datensätze können dieselben Hauptkomponenten haben und sich in allem Nichtlinearen unterscheiden. Der Test findet fehlende Richtungen, keine fehlenden Situationen. Was man danach braucht, steht im <a href="../validierung-kurs/index.html">Validierungskurs</a>.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Wie viele Hauptkomponenten braucht ein Ganzkörper?</b><p>Für Hände ist bekannt, dass wenige Synergien den Großteil der Griffe erklären. Für den ganzen Humanoiden (Beine, Rumpf, Arme, Kontaktwechsel) ist die Frage offen.</p><ul><li><b>Die Frage:</b> Wie viele lineare Komponenten erklären 99 % der Demonstrationen, und ist der Rest Rauschen oder Sicherheit?</li><li><b>Erster Beitrag:</b> ein Datensatz, eine Eigenzerlegung und eine ehrliche Auswertung, welche Bewegungen in den letzten Prozent liegen.</li><li><b>Zweiter Beitrag:</b> der nichtlineare Vergleich mit Autoencodern (Kapitel 14).</li></ul></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Spektralnormen als Verstärkungsgrenze</b><p>Das Produkt der größten Singulärwerte aller Gewichtsmatrizen schränkt ein, wie stark eine Policy auf eine kleine Störung der Beobachtung reagieren kann (eine Lipschitz-Schranke).</p><ul><li><b>Für einen Humanoiden:</b> eine garantierte Obergrenze für die Aktionsänderung pro Pixel Rauschen.</li><li><b>Offen:</b> Die Schranke ist bekanntlich grob. Wie grob für echte VLA-Policies, und glättet eine Spektralnorm-Regularisierung das Verhalten auf dem Roboter messbar?</li><li><b>Anschluss:</b> die Robustheitsmaße im Validierungskurs.</li></ul></div>
+    <div class="note idea"><b class="h">Messbare Frage: Konditionszahl der Jacobi-Matrix als Vorhersage für Policy-Fehler</b><p><b>Hypothese:</b> Gelernte Policies scheitern häufiger in Stellungen, in denen das Verhältnis des größten zum kleinsten Singulärwert von <span class="m">J(q)</span> groß ist: Dort sind die Demonstrationen dünn, und kleine Aktionsfehler erzeugen große Handfehler.</p><ul><li><b>Messung:</b> billig, Singulärwerte entlang jeder Episode.</li><li><b>Auswertung:</b> Fehlerrate gegen Konditionszahl auftragen.</li><li><b>Falls positiv:</b> ein linearer Prädiktor für Risiko, der vor dem ersten Sturz greift.</li></ul></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Roboterbetrieb, danach fünf Gedankenexperimente; jede Antwort erklärt das Denkmuster dahinter.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Normen, Eigenwerte und die drei Fälle von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>(a) Berechne <span class="m">L¹</span>-, <span class="m">L²</span>- und Max-Norm für <span class="m">x = [1, −2, 2]ᵀ</span> und prüfe die Reihenfolge Max-Norm ≤ <span class="m">L²</span>-Norm ≤ <span class="m">L¹</span>-Norm. (b) Bestimme Eigenwerte und Eigenvektoren der Matrix mit den Zeilen [3, 1] und [1, 3], dann Determinante und Spur zur Probe. (c) Für <span class="m">A</span> mit den Zeilen [1, 2] und [2, 4]: Für welche <span class="m">b</span> hat <span class="m">A x = b</span> Lösungen, und wie viele?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(a) Normen:</b> <span class="m">L¹</span>-Norm 5, <span class="m">L²</span>-Norm 3, Max-Norm 2.</li><li><b>(b) Eigenwerte:</b> <span class="m">(3 − λ)² − 1 = 0</span> gibt <span class="m">λ = 4</span> und <span class="m">λ = 2</span> mit Eigenvektoren <span class="m">[1, 1]ᵀ/√2</span> und <span class="m">[1, −1]ᵀ/√2</span>; Determinante 9 − 1 = 8 = 4·2, Spur 6 = 4 + 2.</li><li><b>(c) Spann:</b> Die zweite Spalte ist das Doppelte der ersten, der Spaltenraum ist die Gerade durch [1, 2]ᵀ. Lösbar nur für <span class="m">b = t·[1, 2]ᵀ</span>, dann unendlich viele Lösungen (alle <span class="m">x</span> mit <span class="m">x₁ + 2x₂ = t</span>); sonst keine.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · PCA auf Ziffernbildern über Eigenzerlegung und SVD (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Lade einen kleinen Bilddatensatz (etwa <code>sklearn.datasets.load_digits</code>, 1797 Bilder mit 64 Pixeln) und zentriere ihn.</p>
+        <ul>
+          <li><b>(1) Zwei Zerlegungen:</b> Berechne die Eigenzerlegung von <span class="m">XᵀX</span> und die SVD von <span class="m">X</span>; zeige, dass die rechten Singulärvektoren die Eigenvektoren sind und die Singulärwerte die Wurzeln der Eigenwerte.</li>
+          <li><b>(2) Fehlerkurve:</b> Rekonstruiere die Bilder mit <span class="m">l = 1</span>, 2, 5, 10, 20, 64 Komponenten und trage die quadrierte Frobenius-Norm von <span class="m">X − X D Dᵀ</span> gegen <span class="m">l</span> auf; vergleiche mit der Summe der weggelassenen Eigenwerte.</li>
+          <li><b>(3) Hauptvektoren:</b> Zeichne die ersten vier als 8×8-Bilder.</li>
+          <li><b>(4) Ohne Zentrierung:</b> Verschiebe alle Bilder um einen konstanten Vektor und sieh, was mit dem ersten Hauptvektor passiert.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Fehlerkurve:</b> fällt steil und ist bei <span class="m">l = 64</span> null (bis auf Rundung); der Fehler ist exakt die Summe der kleinsten <span class="m">64 − l</span> Eigenwerte.</li><li><b>Hauptvektoren:</b> sehen wie verschwommene Strichmuster aus, nicht wie Ziffern. Sie zeigen Richtungen der Varianz, keine Klassen.</li><li><b>Ohne Zentrierung:</b> wird der erste Hauptvektor zum Mittelwertbild, und die erklärte Varianz täuscht einen hohen Anteil vor.</li><li><b>Rechenhinweis:</b> <code>eigh</code> sortiert aufsteigend, <code>svd</code> absteigend.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Jacobi-Matrix und Pseudoinverse für einen ebenen Arm (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein ebener Arm mit drei Gelenken und Gliedlängen 1 hat die Handposition</p><span class="eq">x = [Σ<sub>i</sub> cos(q₁ + … + q<sub>i</sub>), Σ<sub>i</sub> sin(q₁ + … + q<sub>i</sub>)]ᵀ</span><ul>
+          <li><b>(1) Jacobi-Matrix:</b> Leite <span class="m">J(q)</span> der Form 2×3 her (oder berechne sie per finiten Differenzen).</li>
+          <li><b>(2) Inverse Kinematik:</b> Löse für eine kleine Handverschiebung <span class="m">v</span> mit <span class="m">q̇ = J⁺ v</span> und mit der gedämpften Form <span class="m">(JᵀJ + αI)⁻¹ Jᵀ v</span> für <span class="m">α = 0,01</span> und <span class="m">α = 1</span>.</li>
+          <li><b>(3) Gestreckte Lage:</b> Fahre den Arm nach <span class="m">q = 0</span> und beobachte die Singulärwerte von <span class="m">J</span> und die Norm von <span class="m">q̇</span>.</li>
+          <li><b>(4) Histogramm:</b> Erzeuge 2000 zufällige Gelenkstellungen, berechne die Konditionszahl von <span class="m">J</span> für jede und zeichne ihr Histogramm: Welcher Anteil des Arbeitsraums ist „schlecht konditioniert“?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>Die Jacobi-Spalte <span class="m">i</span> ist</p><span class="eq">J<sub>:,i</sub> = [−Σ<sub>j≥i</sub> sin(q₁ + … + q<sub>j</sub>), Σ<sub>j≥i</sub> cos(q₁ + … + q<sub>j</sub>)]ᵀ</span><ul><li><b>Gestreckte Lage:</b> Alle Spalten zeigen in dieselbe Richtung (senkrecht zum Arm), der kleinere Singulärwert wird null, <span class="m">J⁺</span> liefert riesige Gelenkgeschwindigkeiten für eine Handbewegung entlang des Arms.</li><li><b>Dämpfung:</b> <span class="m">α</span> begrenzt sie, auf Kosten der Genauigkeit.</li><li><b>Nullraum:</b> Weil <span class="m">J</span> breiter als hoch ist, hat jede Handbewegung unendlich viele Gelenklösungen; <span class="m">J⁺</span> wählt die kürzeste, und der eindimensionale Nullraum bewegt den Ellbogen, ohne die Hand zu verschieben.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Skalar</td><td>scalar</td><td>eine einzelne Zahl</td></tr>
+        <tr><td>der Vektor</td><td>vector</td><td>geordnete Liste von Zahlen, ein Punkt in <span class="m">ℝⁿ</span></td></tr>
+        <tr><td>die Matrix</td><td>matrix</td><td>Zahlentabelle mit Zeilen und Spalten</td></tr>
+        <tr><td>der Tensor</td><td>tensor</td><td>Zahlenfeld mit beliebig vielen Achsen</td></tr>
+        <tr><td>die Transponierte</td><td>transpose</td><td>Spiegelung an der Hauptdiagonale, Zeilen werden Spalten</td></tr>
+        <tr><td>das Broadcasting</td><td>broadcasting</td><td>stillschweigendes Kopieren eines Vektors auf jede Zeile bei <span class="m">A + b</span></td></tr>
+        <tr><td>das Matrixprodukt</td><td>matrix product</td><td><span class="m">C<sub>i,j</sub></span> = Skalarprodukt aus Zeile <span class="m">i</span> und Spalte <span class="m">j</span></td></tr>
+        <tr><td>das Hadamard-Produkt</td><td>element-wise product</td><td>Eintrag mal Eintrag, <span class="m">A</span> ⊙ <span class="m">B</span></td></tr>
+        <tr><td>die Einheitsmatrix</td><td>identity matrix</td><td>Einsen auf der Diagonale, lässt jeden Vektor unverändert</td></tr>
+        <tr><td>die Inverse</td><td>matrix inverse</td><td><span class="m">A⁻¹A = I</span>; existiert nur für quadratische, nicht singuläre Matrizen</td></tr>
+        <tr><td>die Linearkombination</td><td>linear combination</td><td>gewichtete Summe von Vektoren</td></tr>
+        <tr><td>der Spann, der Spaltenraum</td><td>span, column space</td><td>alle Punkte, die als Linearkombination erreichbar sind</td></tr>
+        <tr><td>die lineare Unabhängigkeit</td><td>linear independence</td><td>kein Vektor ist Kombination der anderen</td></tr>
+        <tr><td>singulär</td><td>singular</td><td>quadratisch mit abhängigen Spalten, keine Inverse, Determinante null</td></tr>
+        <tr><td>die Norm</td><td>norm</td><td>Größe eines Vektors; erfüllt Null-, Dreiecks- und Skalierungsregel</td></tr>
+        <tr><td>die Frobenius-Norm</td><td>Frobenius norm</td><td><span class="m">L²</span>-Norm einer Matrix, Wurzel aus der Spur von <span class="m">A Aᵀ</span></td></tr>
+        <tr><td>die orthogonale Matrix</td><td>orthogonal matrix</td><td>orthonormale Zeilen und Spalten, <span class="m">A⁻¹ = Aᵀ</span></td></tr>
+        <tr><td>der Eigenvektor, der Eigenwert</td><td>eigenvector, eigenvalue</td><td><span class="m">A v = λv</span>: Richtung, die nur gestreckt wird, und der Faktor</td></tr>
+        <tr><td>die Eigenzerlegung</td><td>eigendecomposition</td><td>Eigenvektoren als Spalten von <span class="m">V</span>, Eigenwerte auf der Diagonale; symmetrisch <span class="m">A = QΛQᵀ</span></td></tr>
+        <tr><td>positiv definit</td><td>positive definite</td><td>alle Eigenwerte positiv, <span class="m">xᵀ A x &gt; 0</span> für <span class="m">x ≠ 0</span></td></tr>
+        <tr><td>die Singulärwertzerlegung</td><td>singular value decomposition (SVD)</td><td><span class="m">A = U D Vᵀ</span> für jede Matrix; Drehung, Streckung, Drehung</td></tr>
+        <tr><td>die Pseudoinverse</td><td>Moore-Penrose pseudoinverse</td><td><span class="m">A⁺ = V D⁺ Uᵀ</span>; kleinste Norm oder kleinster Fehler</td></tr>
+        <tr><td>die Spur</td><td>trace</td><td>Summe der Diagonale, zyklisch vertauschbar</td></tr>
+        <tr><td>die Determinante</td><td>determinant</td><td>Produkt der Eigenwerte, Volumenfaktor der Abbildung</td></tr>
+        <tr><td>die Hauptkomponentenanalyse</td><td>principal components analysis (PCA)</td><td>beste lineare Kompression; Richtungen = größte Eigenvektoren von <span class="m">XᵀX</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-03.html">Kapitel 3 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 2 „Linear Algebra“, Seiten 29 bis 50, Online-Fassung · Folien „Linear Algebra“ zu Kapitel 2 von Ian Goodfellow (2016-06-24), 23 Folien · kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege multipliziert im Code die Gewichtsmatrix W der Form 256×784 mit einem Batch X der Form 64×784 als W X und bekommt einen Formfehler. Was ist der Fehler?', opts: ['Die Batchgröße 64 muss ein Vielfaches der Ausgabebreite 256 sein, sonst passt das Produkt nicht', 'Matrizen mit mehr Spalten als Zeilen lassen sich nicht von links mit einer anderen multiplizieren', 'Die innere Dimension passt nicht: W X verlangt 784 = 64; gemeint ist X Wᵀ mit Form 64×256', 'Der Batch muss zuerst in einen langen Vektor der Länge 64 · 784 gefaltet werden'], a: 2, why: 'Denkmuster: Formen zuerst. Für AB muss die Spaltenzahl von A gleich der Zeilenzahl von B sein; 256×784 mal 64×784 ist undefiniert, 64×784 mal 784×256 ergibt 64×256, einen Ausgang pro Beispiel und Einheit.' },
+  { q: 'Ein Löser meldet für die Kalibrierung Ax = b: „zwei Lösungen gefunden“. Was folgt?', opts: ['Unmöglich: zwischen zwei Lösungen liegt jede Mischung αx + (1 − α)y, also unendlich viele', 'Plausibel: Bei zwei Unbekannten kann ein lineares System höchstens zwei Lösungen haben', 'Plausibel, wenn genau zwei Spalten von A linear abhängig sind und die anderen nicht', 'Plausibel, wenn b in der Spalte mit dem größten Eintrag der Diagonale von A liegt'], a: 0, why: 'Denkmuster: Lineare Systeme haben null, eine oder unendlich viele Lösungen. A(αx + (1 − α)y) = αb + (1 − α)b = b zeigt, dass aus zwei Lösungen eine ganze Gerade wird; der Löser hat vermutlich einen unterbestimmten Fall gefunden.' },
+  { q: 'Für ein Gleichungssystem mit 10 000 Unbekannten und gut konditionierter quadratischer Matrix schlägt ein Kollege x = np.linalg.inv(A) @ b vor. Was folgt?', opts: ['Richtig so: Die Inverse ist für quadratische Matrizen immer die genaueste Methode', 'Falsch: Eine Inverse existiert nur für symmetrische Matrizen, A muss erst symmetrisiert werden', 'Falsch: Ab 1000 Unbekannten gilt nur die Pseudoinverse, die Inverse ist für kleine Systeme gedacht', 'Lieber np.linalg.solve: Die Inverse ist ein Werkzeug für Beweise, der direkte Löser ist genauer'], a: 3, why: 'Denkmuster: Inverse auf dem Papier, Löser im Code. Das Buch sagt, A⁻¹ lässt sich nur mit begrenzter Genauigkeit darstellen; Verfahren, die b direkt nutzen, liefern genauere x. Symmetrie ist für die Existenz der Inversen nicht nötig.' },
+  { q: 'Beim Imitationslernen vergleicht ein Kollege den quadrierten L²-Fehler mit dem L¹-Fehler der Aktionen und sieht, dass kleine Fehler mit L²² kaum bestraft werden. Was folgt?', opts: ['Ein Bug: Beide Normen wachsen nahe null gleich schnell, der Unterschied muss vom Optimierer kommen', 'Erwartbar: L²² wächst nahe null sehr langsam, L¹ wächst überall gleich schnell', 'Erwartbar, weil L¹ keine Norm ist und deshalb jeden Fehler doppelt zählt', 'Ein Bug: L² ist nahe null unendlich steil, kleine Fehler müssten dort dominieren'], a: 1, why: 'Denkmuster: Die Norm bestimmt, welche Fehler zählen. Das Quadrat von ε ist für kleines ε winzig, die L¹-Norm wächst linear mit ε; deshalb nimmt man L¹, wenn null und „fast null“ unterschieden werden sollen.' },
+  { q: 'Die symmetrische Hessematrix an einem Punkt hat die Eigenwerte 50, 3, 0,01 und −0,2. Ein Kollege sagt: „positiv semidefinit, also ein Minimum“. Was ist der Fehler?', opts: ['Ein negativer Eigenwert macht die Matrix indefinit; entlang dieses Eigenvektors fällt xᵀAx, kein Minimum', 'Keiner: Drei von vier Eigenwerten sind positiv, das reicht für Semidefinitheit', 'Der Fehler liegt bei 0,01: Ein Eigenwert nahe null macht die Matrix singulär und damit negativ definit', 'Semidefinit stimmt, aber das Minimum liegt bei Eigenwert 50 und nicht bei −0,2'], a: 0, why: 'Denkmuster: Definitheit ist eine Aussage über alle Eigenwerte. Semidefinit heißt alle größer oder gleich null; ein einziger negativer Eigenwert gibt eine Richtung mit xᵀAx < 0, einen Sattel. Der Eigenwert 0,01 macht die Form flach, nicht negativ.' },
+  { q: 'Eine symmetrische Matrix A hat Eigenwerte 3 und 0,5 mit Eigenvektoren v⁽¹⁾ und v⁽²⁾. Ein Kollege wendet A zehnmal auf einen zufälligen Vektor an und wundert sich, dass das Ergebnis fast parallel zu v⁽¹⁾ ist. Was folgt?', opts: ['Zufall: Jede Potenz einer Matrix hat neue Eigenvektoren, die Parallelität ist nicht erklärbar', 'Ein Rundungsfehler: Mathematisch bleibt die Richtung des Startvektors unter A erhalten', 'Erwartbar: A¹⁰ streckt entlang v⁽¹⁾ um 3¹⁰, entlang v⁽²⁾ nur um 0,5¹⁰; v⁽¹⁾ gewinnt', 'Erwartbar, weil orthogonale Eigenvektoren bei Potenzen immer zu v⁽²⁾ hin kippen'], a: 2, why: 'Denkmuster: Eigenvektoren bleiben Eigenvektoren unter Potenzen, nur die Eigenwerte werden potenziert. 3¹⁰ ≈ 59 049 gegen 0,5¹⁰ ≈ 0,001: Der Anteil entlang v⁽¹⁾ dominiert nach wenigen Schritten. Das ist die Potenzmethode zum Finden des größten Eigenvektors.' },
+  { q: 'Eine Kamerakalibrierung hat 200 Messungen und 3 unbekannte Parameter, A ist 200×3. Der Löser meldet „keine Lösung“. Was folgt?', opts: ['Messungen löschen, bis A quadratisch 3×3 ist, dann gilt x = A⁻¹y exakt', 'Die Pseudoinverse hilft nur bei mehr Spalten als Zeilen, hier bleibt nur die Inverse', 'A transponieren: Aᵀ ist 3×200 und damit invertierbar, also x = (Aᵀ)⁻¹y', 'Normal bei mehr Zeilen als Spalten: x = A⁺y liefert das x mit kleinstem ‖Ax − y‖₂'], a: 3, why: 'Denkmuster: Zu viele Gleichungen heißt Kleinste Quadrate, nicht Daten wegwerfen. Mit Messrauschen liegt y fast nie im Spaltenraum; die Pseudoinverse gibt die beste Näherung und nutzt alle 200 Messungen. Transponieren macht A nicht quadratisch.' },
+  { q: 'Ein Arm hat 7 Gelenke, die Jacobi-Matrix zwischen Gelenk- und Handgeschwindigkeit ist 6×7. Ein Kollege: „Für eine gewünschte Handgeschwindigkeit gibt es genau eine Gelenkgeschwindigkeit, J ist ja fast quadratisch.“ Was folgt?', opts: ['Ja: Für 6 Gleichungen und 7 Unbekannte ist die Lösung eindeutig, sobald J den Rang 6 hat', 'Nein: Mehr Spalten als Zeilen heißt unendlich viele Lösungen; J⁺ wählt die kürzeste', 'Nein: Mit 7 Unbekannten und 6 Gleichungen gibt es keine Lösung, nur eine Näherung', 'Ja, aber nur nach Transponieren: Jᵀ ist 7×6 und damit eindeutig invertierbar'], a: 1, why: 'Denkmuster: Breite Matrix, viele Lösungen. Ein Freiheitsgrad bleibt übrig (der Nullraum), in dem sich der Arm bewegen kann, ohne die Hand zu verschieben. Die Pseudoinverse wählt die Lösung mit kleinster Norm, und „fast quadratisch“ ist kein Begriff.' },
+  { q: 'Die SVD einer 1000×1000-Gewichtsmatrix zeigt: Die ersten 20 Singulärwerte tragen 95 % der Summe der Quadrate. Was folgt?', opts: ['Nichts: Singulärwerte sagen nur, ob die Matrix symmetrisch ist', 'Die Matrix ist singulär: 980 Singulärwerte sind zu klein, A⁻¹ existiert nicht und das Netz ist kaputt', 'Die Matrix ist fast Rang 20: U₂₀D₂₀V₂₀ᵀ speichert sie mit 40 000 statt 10⁶ Zahlen bei 5 % Fehler', 'Die SVD ist fehlgeschlagen; nur quadratische Matrizen mit lauter gleichen Werten sind zerlegbar'], a: 2, why: 'Denkmuster: Singulärwerte messen, wie viel jede Richtung beiträgt. Schneidet man nach 20 ab, bleibt der Frobenius-Fehler bei 5 % der Quadratsumme; zwei 1000×20-Matrizen plus 20 Werte ersetzen eine Million Einträge. Genau diese Idee nutzen LoRA und Modellkompression.' },
+  { q: 'PCA auf 10 000 Bewegungen eines Humanoiden mit 30 Gelenken: Die erste Hauptkomponente erklärt 60 %, fünf erklären 97 %. Ein Kollege will die Policy nur in diesen fünf Richtungen lernen lassen. Was folgt?', opts: ['Als Kompression plausibel; aber PCA misst Varianz, seltene Schutzbewegungen stecken in den 3 %', 'Zwingend: 97 % Varianz heißt, dass 97 % aller Bewegungen exakt rekonstruierbar sind', 'Falsch: PCA liefert so viele Komponenten wie Datenpunkte, also 10 000, nie nur fünf', 'Zwingend: Die restlichen 25 Richtungen sind Rauschen, weil ihre Eigenwerte exakt null sind'], a: 0, why: 'Denkmuster: Varianz ist nicht Wichtigkeit. Die Eigenwerte sagen, wie viel Quadratsumme eine Richtung trägt, nicht, ob sie für Sicherheit zählt; eine seltene, kleine Bewegung hat einen kleinen Eigenwert und wird trotzdem gebraucht. Die Zahl der Komponenten ist höchstens 30.' },
+  { q: 'Was wäre, wenn du im PCA-Labor die Richtung d um 90 Grad gegen den ersten Hauptvektor drehst?', opts: ['Der Fehler bleibt gleich, weil die Projektion auf jede Einheitsrichtung dieselbe Norm hat', 'Der Fehler wird null, weil d dann senkrecht auf allen Punkten steht', 'Die Punkte landen im Ursprung, weil ddᵀ dann die Nullmatrix ist', 'Der Rekonstruktionsfehler wird maximal und gleich λ₁, die erklärte Quadratsumme sinkt auf λ₂'], a: 3, why: 'Folge: Fehler plus erklärte Quadratsumme sind immer Tr(XᵀX) = λ₁ + λ₂; senkrecht zum ersten Hauptvektor erklärt d nur den zweiten Eigenvektor, also λ₂, und der Rest λ₁ wird zum Fehler. Die Eigenzerlegung sagt, wo das Minimum und wo das Maximum liegt.' },
+  { q: 'Was wäre, wenn in der Eigenzerlegung A = QΛQᵀ ein Eigenwert genau null wäre?', opts: ['A wird in dieser Richtung zur Einheitsmatrix, weil null mal Vektor den Vektor unverändert lässt', 'A ist singulär: Die Richtung des Eigenvektors wird auf null gedrückt, det = 0, A⁻¹ fehlt', 'Q verliert die Orthogonalität, weil ein Eigenvektor zum Eigenwert null die Länge null hat', 'Nichts Besonderes: Nur negative Eigenwerte machen eine Matrix nicht invertierbar'], a: 1, why: 'Folge: Av = 0·v = 0 für diesen Eigenvektor, also werden alle Vielfachen von v auf den Ursprung abgebildet; die Abbildung ist nicht umkehrbar und die Determinante (Produkt der Eigenwerte) ist null. Der Eigenvektor selbst bleibt ein Einheitsvektor.' },
+  { q: 'Was wäre, wenn du die L²-Norm durch die Zahl der Nicht-Null-Einträge („L⁰“) ersetzt und den Vektor dann mit 2 multiplizierst?', opts: ['Die Zahl bleibt gleich; f(αx) = |α| f(x) ist verletzt, also keine Norm', 'Die Zahl verdoppelt sich wie bei jeder Norm, denn Skalierung ist linear', 'Die Zahl halbiert sich, weil mehr Einträge unter die Rundungsschwelle fallen', 'Die Zahl wird unendlich, weil L⁰ der Grenzfall p gegen null der L^p-Norm ist'], a: 0, why: 'Folge: Nicht-Null bleibt Nicht-Null, die Zählung ändert sich nicht, obwohl der Vektor doppelt so lang ist. Genau deshalb nennt das Buch „L⁰-Norm“ eine falsche Bezeichnung und nutzt L¹ als Ersatz, der Nullen belohnt und trotzdem alle drei Regeln erfüllt.' },
+  { q: 'Was wäre, wenn A orthogonal ist und du Ax = b lösen musst?', opts: ['x = Ab: Orthogonale Matrizen sind immer ihre eigene Inverse', 'Das System ist unlösbar, weil orthogonale Matrizen die Determinante null haben', 'x = Aᵀb: Die Inverse ist die Transponierte, ein Matrix-Vektor-Produkt reicht', 'x = A⁺b über die SVD, weil orthogonale Matrizen nie quadratisch sind'], a: 2, why: 'Folge: AᵀA = I bedeutet A⁻¹ = Aᵀ, also x = Aᵀb ohne Löser und ohne Rundungsprobleme. Orthogonale Matrizen sind quadratisch mit Determinante ±1 (Drehung oder Spiegelung); nur symmetrische orthogonale Matrizen sind ihre eigene Inverse.' },
+  { q: 'Was wäre, wenn du im Labor „Matrix als Verformung“ beide Spalten von A gleich setzt?', opts: ['Die Abbildung wird zur Spiegelung an der Diagonale mit det = −1', 'Nichts ändert sich sichtbar, weil nur die Zeilen den Spaltenraum bestimmen', 'Der Einheitskreis wird zum Kreis mit doppeltem Radius, weil beide Spalten addiert werden', 'Die Ebene fällt auf eine Gerade: det = 0, fast jedes b ist unerreichbar'], a: 3, why: 'Folge: Ax = x₁a + x₂a = (x₁ + x₂)a, jedes Bild ist ein Vielfaches derselben Spalte. Die Spalten sind linear abhängig, das Parallelogramm hat Fläche null, und Ax = b ist nur für b auf dieser Geraden lösbar, dann aber unendlich oft.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: plain JS and SVG, no dependencies. Models are deliberately small (2-D) so every quantity can be checked by hand. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const deg = Math.PI / 180;
+  /* eigen decomposition of a symmetric 2x2 [[a,b],[b,d]]: returns [l1, l2, angle of v1] with l1 >= l2 */
+  const eigSym = (a, b, d) => { const tr = a + d, det = a * d - b * b, s = Math.sqrt(Math.max(0, tr * tr / 4 - det)); const l1 = tr / 2 + s, l2 = tr / 2 - s; let ang; if (Math.abs(b) > 1e-9) ang = Math.atan2(l1 - a, b); else ang = a >= d ? 0 : Math.PI / 2; return [l1, l2, ang]; };
+  /* a square panel with a faint grid, centred at c, half-width n units, S px per unit */
+  const panel = (svg, c, n, S, label) => {
+    for (let k = -n; k <= n; k++) { svg.append(el('line', { x1: c.x + k * S, x2: c.x + k * S, y1: c.y - n * S, y2: c.y + n * S, class: 'axis' })); svg.append(el('line', { y1: c.y + k * S, y2: c.y + k * S, x1: c.x - n * S, x2: c.x + n * S, class: 'axis' })); }
+    svg.append(el('line', { x1: c.x - n * S, x2: c.x + n * S, y1: c.y, y2: c.y, stroke: 'var(--muted)', 'stroke-width': 1 }), el('line', { y1: c.y - n * S, y2: c.y + n * S, x1: c.x, x2: c.x, stroke: 'var(--muted)', 'stroke-width': 1 }));
+    svg.append(el('text', { x: c.x, y: c.y + n * S + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, label));
+  };
+  const arrow = (svg, c, S, x, y, color, w, label, g) => {
+    const X = c.x + S * x, Y = c.y - S * y, L = Math.hypot(X - c.x, Y - c.y);
+    const tgt = g || svg;
+    tgt.append(el('line', { x1: c.x, y1: c.y, x2: X, y2: Y, stroke: color, 'stroke-width': w || 2 }));
+    if (L > 6) { const ux = (X - c.x) / L, uy = (Y - c.y) / L; tgt.append(el('path', { d: `M${X} ${Y} L${X - 9 * ux + 4 * uy} ${Y - 9 * uy - 4 * ux} L${X - 9 * ux - 4 * uy} ${Y - 9 * uy + 4 * ux} Z`, fill: color })); }
+    if (label) {
+      // keep the label inside the panel: flip the anchor near the right/left edge, clamp vertically
+      const h = g && g.dataset.half ? +g.dataset.half : Infinity;
+      let anchor = X >= c.x ? 'start' : 'end', lx = X + 6 * Math.sign(X - c.x || 1);
+      if (X - c.x > h - 44) { anchor = 'end'; lx = X - 6; } else if (c.x - X > h - 44) { anchor = 'start'; lx = X + 6; }
+      const ly = Math.min(c.y + h - 4, Math.max(c.y - h + 12, Y - 6 * Math.sign(c.y - Y || 1) + 4));
+      tgt.append(el('text', { x: lx, y: ly, 'text-anchor': anchor, class: 't-sm t-b', fill: color }, label));
+    }
+  };
+  const clip = (svg, id, c, n, S) => { const cp = el('clipPath', { id }); cp.append(el('rect', { x: c.x - n * S, y: c.y - n * S, width: 2 * n * S, height: 2 * n * S })); svg.append(cp); const g = el('g', { 'clip-path': 'url(#' + id + ')' }); g.dataset.half = n * S; svg.append(g); return g; };
+
+  /* --- Lab 1: a 2x2 matrix as a deformation of the plane --- */
+  const map = $('#map');
+  if (map) {
+    const svg = $('#map-svg'), S = 36, N = 3, CL = { x: 150, y: 128 }, CR = { x: 470, y: 128 };
+    const ids = ['a', 'b', 'c', 'd'];
+    const get = () => ids.map(i => +$('#map-' + i).value);
+    const set = v => ids.forEach((i, k) => { $('#map-' + i).value = v[k]; });
+    const draw = () => {
+      const [a, b, c, d] = get();
+      ids.forEach((i, k) => { $('#map-' + i + '-out').textContent = de([a, b, c, d][k], 1); });
+      const det = a * d - b * c, tr = a + d, disc = tr * tr / 4 - det, fro = Math.sqrt(a * a + b * b + c * c + d * d);
+      const T = (x, y) => [a * x + b * y, c * x + d * y];
+      svg.replaceChildren();
+      panel(svg, CL, N, S, 'vorher: Einheitsquadrat, Kreis, e₁ und e₂');
+      panel(svg, CR, N, S, 'nachher: Ax, Spalten von A als Pfeile');
+      const gl = clip(svg, 'map-cl', CL, N, S), gr = clip(svg, 'map-cr', CR, N, S);
+      /* grid lines x = k and y = k and their images */
+      for (let k = -N; k <= N; k++) {
+        const p1 = T(k, -N), p2 = T(k, N), q1 = T(-N, k), q2 = T(N, k);
+        gr.append(el('line', { x1: CR.x + S * p1[0], y1: CR.y - S * p1[1], x2: CR.x + S * p2[0], y2: CR.y - S * p2[1], stroke: 'var(--accent)', 'stroke-width': 0.6, opacity: 0.45 }));
+        gr.append(el('line', { x1: CR.x + S * q1[0], y1: CR.y - S * q1[1], x2: CR.x + S * q2[0], y2: CR.y - S * q2[1], stroke: 'var(--accent)', 'stroke-width': 0.6, opacity: 0.45 }));
+      }
+      /* unit square and its parallelogram */
+      const sq = [[0, 0], [1, 0], [1, 1], [0, 1]];
+      gl.append(el('polygon', { points: sq.map(p => (CL.x + S * p[0]) + ',' + (CL.y - S * p[1])).join(' '), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.2, opacity: 0.9 }));
+      gr.append(el('polygon', { points: sq.map(p => T(...p)).map(p => (CR.x + S * p[0]) + ',' + (CR.y - S * p[1])).join(' '), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.2, opacity: 0.9 }));
+      /* unit circle and its ellipse */
+      const circ = [], ell = [];
+      for (let i = 0; i <= 72; i++) { const t = i / 72 * 2 * Math.PI, x = Math.cos(t), y = Math.sin(t), p = T(x, y); circ.push((CL.x + S * x).toFixed(1) + ',' + (CL.y - S * y).toFixed(1)); ell.push((CR.x + S * p[0]).toFixed(1) + ',' + (CR.y - S * p[1]).toFixed(1)); }
+      gl.append(el('polyline', { points: circ.join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+      gr.append(el('polyline', { points: ell.join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.5 }));
+      /* eigenvectors (real case) as lines through the origin, scaled by lambda on the right */
+      let eigTxt, vecs = [];
+      if (disc >= 0) {
+        const l1 = tr / 2 + Math.sqrt(disc), l2 = tr / 2 - Math.sqrt(disc);
+        eigTxt = de(l1, 2) + ' und ' + de(l2, 2);
+        [l1, l2].forEach(l => { let v; if (Math.abs(b) > 1e-9) v = [b, l - a]; else if (Math.abs(c) > 1e-9) v = [l - d, c]; else v = Math.abs(l - a) < 1e-9 ? [1, 0] : [0, 1]; const n = Math.hypot(v[0], v[1]) || 1; vecs.push([v[0] / n, v[1] / n, l]); });
+        vecs.forEach(([vx, vy, l]) => {
+          gl.append(el('line', { x1: CL.x - S * 4 * vx, y1: CL.y + S * 4 * vy, x2: CL.x + S * 4 * vx, y2: CL.y - S * 4 * vy, stroke: 'var(--safe)', 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
+          gr.append(el('line', { x1: CR.x - S * 4 * vx, y1: CR.y + S * 4 * vy, x2: CR.x + S * 4 * vx, y2: CR.y - S * 4 * vy, stroke: 'var(--safe)', 'stroke-width': 1, 'stroke-dasharray': '4 3' }));
+          arrow(svg, CL, S, vx, vy, 'var(--safe)', 1.6, '', gl);
+          arrow(svg, CR, S, l * vx, l * vy, 'var(--safe)', 1.6, 'λ = ' + de(l, 1), gr);
+        });
+      } else eigTxt = 'komplex';
+      arrow(svg, CL, S, 1, 0, 'var(--accent)', 2.2, 'e₁', gl); arrow(svg, CL, S, 0, 1, 'var(--robot)', 2.2, 'e₂', gl);
+      arrow(svg, CR, S, a, c, 'var(--accent)', 2.2, 'A₍:,1₎', gr); arrow(svg, CR, S, b, d, 'var(--robot)', 2.2, 'A₍:,2₎', gr);
+      svg.append(el('text', { x: 320, y: 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'A = [' + de(a, 1) + ', ' + de(b, 1) + '; ' + de(c, 1) + ', ' + de(d, 1) + ']'));
+      $('#map-det').textContent = de(det, 2); $('#map-eig').textContent = eigTxt; $('#map-fro').textContent = de(fro, 2);
+      const sing = Math.abs(det) < 0.05;
+      $('#map-inv').textContent = sing ? 'abhängig' : 'unabhängig';
+      $('#map-msg').textContent = sing ? 'Singulär: Die Spalten sind (fast) Vielfache voneinander, die Ebene fällt auf eine Gerade. A⁻¹ existiert nicht, und Ax = b hat für fast jedes b keine Lösung.'
+        : disc < 0 ? 'Komplexe Eigenwerte: A dreht jeden Vektor, keine reelle Richtung bleibt erhalten. Eine reine Drehung hat det = 1 und lässt den Kreis ein Kreis sein.'
+          : det < 0 ? 'Negative Determinante: Die Orientierung kippt, aus e₁ vor e₂ wird e₂ vor e₁ (Spiegelung). Das Parallelogramm hat die Fläche ' + de(-det, 2) + '.'
+            : 'Das Einheitsquadrat wird zum Parallelogramm mit Fläche det(A) = ' + de(det, 2) + '. Auf den gestrichelten Linien (Eigenvektoren) wird nur gestreckt, um die Eigenwerte ' + eigTxt + '.';
+    };
+    ids.forEach(i => $('#map-' + i).addEventListener('input', draw));
+    $('#map-p1').addEventListener('click', () => { set([1, 1, 0, 1]); draw(); });
+    $('#map-p2').addEventListener('click', () => { set([0.7, -0.7, 0.7, 0.7]); draw(); });
+    $('#map-p3').addEventListener('click', () => { set([1, 2, 0.5, 1]); draw(); });
+    $('#map-reset').addEventListener('click', () => { set([1.5, 0.5, 0.5, 1]); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: unit circles of L^p norms and the norms of one vector --- */
+  const norm = $('#norm');
+  if (norm) {
+    const svg = $('#norm-svg'), S = 66, N = 1.7, C = { x: 150, y: 132 };
+    const lp = (x, y, p) => Math.pow(Math.pow(Math.abs(x), p) + Math.pow(Math.abs(y), p), 1 / p);
+    const curve = (p, g, color, w, dash) => {
+      const pts = [];
+      for (let i = 0; i <= 180; i++) { const t = i / 180 * 2 * Math.PI, cx = Math.cos(t), cy = Math.sin(t); const r = p === Infinity ? 1 / Math.max(Math.abs(cx), Math.abs(cy)) : 1 / lp(cx, cy, p); pts.push((C.x + S * r * cx).toFixed(1) + ',' + (C.y - S * r * cy).toFixed(1)); }
+      g.append(el('polyline', { points: pts.join(' '), fill: 'none', stroke: color, 'stroke-width': w, 'stroke-dasharray': dash || '' }));
+    };
+    const draw = () => {
+      const p = +$('#norm-p').value, x1 = +$('#norm-x1').value, x2 = +$('#norm-x2').value, inf = $('#norm-inf').checked;
+      $('#norm-p-out').textContent = de(p, 1); $('#norm-x1-out').textContent = de(x1, 2); $('#norm-x2-out').textContent = de(x2, 2);
+      const l1 = Math.abs(x1) + Math.abs(x2), l2 = Math.hypot(x1, x2), lpp = lp(x1, x2, p), linf = Math.max(Math.abs(x1), Math.abs(x2)), nz = (x1 !== 0) + (x2 !== 0);
+      svg.replaceChildren();
+      panel(svg, C, 1, S * N, '');
+      svg.append(el('text', { x: C.x, y: C.y + S * N + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'alle x mit ‖x‖ = 1'));
+      const g = clip(svg, 'norm-cl', C, 1, S * N);
+      curve(1, g, 'var(--muted)', 1, '3 3'); curve(2, g, 'var(--muted)', 1, ''); curve(Infinity, g, 'var(--muted)', 1, '6 3');
+      const sel = inf ? Infinity : p;
+      curve(sel, g, 'var(--accent)', 2.4, '');
+      g.append(el('text', { x: C.x + S * 1.02, y: C.y - S * 1.05, class: 't-sm s-muted' }, 'L∞'), el('text', { x: C.x + S * 0.72, y: C.y - S * 0.72, class: 't-sm s-muted' }, 'L²'), el('text', { x: C.x + S * 0.42, y: C.y - S * 0.5, class: 't-sm s-muted' }, 'L¹'));
+      arrow(svg, C, S, x1, x2, 'var(--robot)', 2.4, 'x', g);
+      const nx = inf ? linf : lpp;
+      if (nx > 1e-6) { const r = 1 / nx; g.append(el('circle', { cx: C.x + S * x1 * r, cy: C.y - S * x2 * r, r: 4, fill: 'var(--accent)' })); }
+      /* bars on the right */
+      const bars = [['‖x‖₁', l1], ['‖x‖₂', l2], [inf ? '‖x‖∞ (gewählt)' : '‖x‖' + (Number.isInteger(p) ? ['', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈'][p] : 'ₚ') + ' (gewählt)', nx], ['‖x‖∞', linf]];
+      const bx = 350, bw = 240, top = 40, mx = Math.max(2.2, l1);
+      svg.append(el('text', { x: bx, y: 24, class: 't-sm t-b' }, 'Normen desselben Vektors x'));
+      bars.forEach(([lab, v], i) => {
+        const y = top + i * 46;
+        svg.append(el('text', { x: bx, y: y + 12, class: 't-sm' }, lab));
+        svg.append(el('rect', { x: bx, y: y + 18, width: Math.max(1, bw * v / mx), height: 14, rx: 3, fill: i === 2 ? 'var(--accent)' : 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 }));
+        svg.append(el('text', { x: bx + Math.max(1, bw * v / mx) + 6, y: y + 30, class: 't-sm num' }, de(v, 2)));
+      });
+      svg.append(el('text', { x: bx, y: top + 4 * 46 + 10, class: 't-sm s-muted' }, 'Nicht-Null-Einträge: ' + nz + ' (keine Norm)'));
+      $('#norm-l1').textContent = de(l1, 2); $('#norm-l2').textContent = de(l2, 2); $('#norm-lp').textContent = de(lpp, 2); $('#norm-linf').textContent = de(linf, 2); $('#norm-nz').textContent = nz;
+      $('#norm-msg').textContent = inf ? 'Max-Norm: Der Einheitskreis ist ein Quadrat, und nur der größte Eintrag zählt; x₂ darf sich frei bewegen, solange |x₂| ≤ |x₁| bleibt, ohne dass sich ‖x‖∞ ändert.'
+        : p === 1 ? 'L¹: Die Raute. Beide Einträge zählen gleich stark, egal wie klein; ein Schritt von 0 auf 0,05 in x₂ erhöht die Norm um genau 0,05.'
+          : p === 2 ? 'L²: Der gewohnte Kreis, ‖x‖₂ = ' + de(l2, 2) + '. Ihr Quadrat ' + de(l2 * l2, 2) + ' ist xᵀx; nahe null wächst es fast nicht, deshalb unterscheidet es null und „fast null“ schlecht.'
+            : 'p = ' + de(p, 1) + ': Die Kurve liegt zwischen Kreis und Quadrat. Immer gilt ‖x‖∞ ≤ ‖x‖ₚ ≤ ‖x‖₂ ≤ ‖x‖₁ für p ≥ 2; je größer p, desto mehr zählt allein der größte Eintrag.';
+    };
+    ['p', 'x1', 'x2'].forEach(i => $('#norm-' + i).addEventListener('input', draw));
+    $('#norm-inf').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 3: eigenvectors of a symmetric matrix built as Q diag(l1, l2) Q^T --- */
+  const eig = $('#eig');
+  if (eig) {
+    const svg = $('#eig-svg'), S = 34, N = 3, CL = { x: 150, y: 128 }, CR = { x: 470, y: 128 };
+    const draw = () => {
+      const th = +$('#eig-th').value, l1 = +$('#eig-l1').value, l2 = +$('#eig-l2').value, phi = +$('#eig-phi').value;
+      $('#eig-th-out').textContent = th; $('#eig-l1-out').textContent = de(l1, 2); $('#eig-l2-out').textContent = de(l2, 2); $('#eig-phi-out').textContent = phi;
+      const c = Math.cos(th * deg), s = Math.sin(th * deg);
+      const a = l1 * c * c + l2 * s * s, b = (l1 - l2) * c * s, d = l1 * s * s + l2 * c * c;
+      const T = (x, y) => [a * x + b * y, b * x + d * y];
+      const ux = Math.cos(phi * deg), uy = Math.sin(phi * deg), Au = T(ux, uy), q = ux * Au[0] + uy * Au[1];
+      svg.replaceChildren();
+      panel(svg, CL, N, S, 'Einheitsvektoren u'); panel(svg, CR, N, S, 'Bilder Au');
+      const gl = clip(svg, 'eig-cl', CL, N, S), gr = clip(svg, 'eig-cr', CR, N, S);
+      const circ = [], ell = [];
+      for (let i = 0; i <= 90; i++) { const t = i / 90 * 2 * Math.PI, x = Math.cos(t), y = Math.sin(t), p = T(x, y); circ.push((CL.x + S * x).toFixed(1) + ',' + (CL.y - S * y).toFixed(1)); ell.push((CR.x + S * p[0]).toFixed(1) + ',' + (CR.y - S * p[1]).toFixed(1)); }
+      gl.append(el('polyline', { points: circ.join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.6 }));
+      gr.append(el('polyline', { points: ell.join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.6 }));
+      arrow(svg, CL, S, c, s, 'var(--safe)', 2, 'v⁽¹⁾', gl); arrow(svg, CL, S, -s, c, 'var(--safe)', 2, 'v⁽²⁾', gl);
+      arrow(svg, CR, S, l1 * c, l1 * s, 'var(--safe)', 2, 'λ₁v⁽¹⁾', gr); arrow(svg, CR, S, -l2 * s, l2 * c, 'var(--safe)', 2, 'λ₂v⁽²⁾', gr);
+      arrow(svg, CL, S, ux, uy, 'var(--robot)', 2.2, 'u', gl); arrow(svg, CR, S, Au[0], Au[1], 'var(--robot)', 2.2, 'Au', gr);
+      const defn = l1 > 0 && l2 > 0 ? 'positiv definit' : l1 >= 0 && l2 >= 0 ? 'positiv semidefinit' : l1 < 0 && l2 < 0 ? 'negativ definit' : l1 <= 0 && l2 <= 0 ? 'negativ semidefinit' : 'indefinit';
+      $('#eig-A').textContent = '[' + de(a, 2) + ', ' + de(b, 2) + '; ' + de(b, 2) + ', ' + de(d, 2) + ']';
+      $('#eig-q').textContent = de(q, 2); $('#eig-det').textContent = de(l1 * l2, 2); $('#eig-def').textContent = defn;
+      const lo = Math.min(l1, l2), hi = Math.max(l1, l2);
+      const onEig = Math.abs(((phi - th) % 180 + 180) % 180) < 1e-9 || Math.abs(((phi - th - 90) % 180 + 180) % 180) < 1e-9;
+      $('#eig-msg').textContent = onEig ? 'u liegt auf einem Eigenvektor: Au ist ein Vielfaches von u und uᵀAu = ' + de(q, 2) + ' ist genau der Eigenwert.'
+        : l1 === 0 || l2 === 0 ? 'Ein Eigenwert ist null: Die Ellipse fällt zu einer Strecke zusammen, A ist singulär, det = 0, und ganze Richtungen landen im Ursprung.'
+          : lo < 0 && hi > 0 ? 'Indefinit: Entlang eines Eigenvektors zeigt Au gegen u (negativer Eigenwert), entlang des anderen mit u. uᵀAu = ' + de(q, 2) + ' liegt zwischen ' + de(lo, 2) + ' und ' + de(hi, 2) + '; die Form hat einen Sattel.'
+            : 'uᵀAu = ' + de(q, 2) + ' liegt zwischen dem kleinsten Eigenwert ' + de(lo, 2) + ' und dem größten ' + de(hi, 2) + '. Die Matrix ist ' + defn + '; die Ellipse hat Halbachsen |λ₁| = ' + de(Math.abs(l1), 2) + ' und |λ₂| = ' + de(Math.abs(l2), 2) + '.';
+    };
+    ['th', 'l1', 'l2', 'phi'].forEach(i => $('#eig-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 4: PCA with l = 1 on a 2-D point cloud --- */
+  const pca = $('#pca');
+  if (pca) {
+    const svg = $('#pca-svg'), S = 14, N = 8, C = { x: 150, y: 128 }, M = 60;
+    let seed = 7;
+    const draw = () => {
+      const al = +$('#pca-al').value, s1 = +$('#pca-s1').value, s2 = +$('#pca-s2').value, hand = +$('#pca-hand').value;
+      $('#pca-al-out').textContent = al; $('#pca-s1-out').textContent = de(s1, 1); $('#pca-s2-out').textContent = de(s2, 1); $('#pca-hand-out').textContent = hand;
+      const r = mkRng(seed), ca = Math.cos(al * deg), sa = Math.sin(al * deg);
+      let pts = []; for (let i = 0; i < M; i++) { const z1 = s1 * r.g(), z2 = s2 * r.g(); pts.push([z1 * ca - z2 * sa, z1 * sa + z2 * ca]); }
+      const mx = pts.reduce((s, p) => s + p[0], 0) / M, my = pts.reduce((s, p) => s + p[1], 0) / M; pts = pts.map(p => [p[0] - mx, p[1] - my]);
+      let sxx = 0, sxy = 0, syy = 0; pts.forEach(([x, y]) => { sxx += x * x; sxy += x * y; syy += y * y; });
+      const [l1, l2, ang] = eigSym(sxx, sxy, syy);
+      const optDeg = ((ang / deg) % 180 + 180) % 180;
+      const hx = Math.cos(hand * deg), hy = Math.sin(hand * deg);
+      const expl = hx * hx * sxx + 2 * hx * hy * sxy + hy * hy * syy, errH = sxx + syy - expl, errS = l2;
+      svg.replaceChildren();
+      panel(svg, C, 1, S * N, '');
+      svg.append(el('text', { x: C.x, y: C.y + S * N + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Punkte, dein d (violett) und d* (grün)'));
+      const g = clip(svg, 'pca-cl', C, 1, S * N);
+      const ox = Math.cos(ang), oy = Math.sin(ang);
+      g.append(el('line', { x1: C.x - S * N * 1.5 * ox, y1: C.y + S * N * 1.5 * oy, x2: C.x + S * N * 1.5 * ox, y2: C.y - S * N * 1.5 * oy, stroke: 'var(--safe)', 'stroke-width': 1.6, 'stroke-dasharray': '6 4' }));
+      g.append(el('line', { x1: C.x - S * N * 1.5 * hx, y1: C.y + S * N * 1.5 * hy, x2: C.x + S * N * 1.5 * hx, y2: C.y - S * N * 1.5 * hy, stroke: 'var(--robot)', 'stroke-width': 2 }));
+      pts.forEach(([x, y]) => { const t = x * hx + y * hy, px = t * hx, py = t * hy; g.append(el('line', { x1: C.x + S * x, y1: C.y - S * y, x2: C.x + S * px, y2: C.y - S * py, stroke: 'var(--fail)', 'stroke-width': 0.8, opacity: 0.7 })); });
+      pts.forEach(([x, y]) => g.append(el('circle', { cx: C.x + S * x, cy: C.y - S * y, r: 2.6, fill: 'var(--accent)' })));
+      /* bars: error with your d, error with d*, total */
+      const bx = 350, bw = 240, top = 44, tot = sxx + syy;
+      svg.append(el('text', { x: bx, y: 24, class: 't-sm t-b' }, 'Quadratsumme der Rekonstruktionsfehler'));
+      [['bei deinem d (' + hand + '°)', errH, 'var(--robot)'], ['bei d* (' + Math.round(optDeg) + '°)', errS, 'var(--safe)'], ['Gesamt Tr(XᵀX) = λ₁ + λ₂', tot, 'var(--muted)']].forEach(([lab, v, col], i) => {
+        const y = top + i * 52;
+        svg.append(el('text', { x: bx, y: y + 12, class: 't-sm' }, lab));
+        svg.append(el('rect', { x: bx, y: y + 18, width: Math.max(1, bw * v / tot), height: 14, rx: 3, fill: col, opacity: i === 2 ? 0.35 : 0.85 }));
+        svg.append(el('text', { x: bx + Math.max(1, bw * v / tot) + 6, y: y + 30, class: 't-sm num' }, de(v, 1)));
+      });
+      svg.append(el('text', { x: bx, y: top + 3 * 52 + 8, class: 't-sm s-muted' }, 'erklärt bei d*: λ₁ = ' + de(l1, 1) + ', Fehler = λ₂ = ' + de(l2, 1)));
+      $('#pca-opt').textContent = Math.round(optDeg) + '°'; $('#pca-err').textContent = de(errH, 1); $('#pca-errs').textContent = de(errS, 1); $('#pca-share').textContent = Math.round(100 * l1 / (l1 + l2)) + ' %';
+      const diff = Math.abs(((hand - optDeg) % 180 + 180) % 180); const dd = Math.min(diff, 180 - diff);
+      $('#pca-msg').textContent = dd < 3 ? 'Deine Richtung trifft den ersten Hauptvektor: Der Fehler ist minimal und gleich dem kleineren Eigenwert λ₂ = ' + de(l2, 1) + '.'
+        : dd > 87 ? 'Senkrecht zum Hauptvektor ist der Fehler maximal, gleich λ₁ = ' + de(l1, 1) + ': d erklärt nur noch die Querrichtung.'
+          : 'Drehe d um ' + Math.round(dd) + '° auf ' + Math.round(optDeg) + '°, dann sinkt der Fehler von ' + de(errH, 1) + ' auf ' + de(errS, 1) + '. Erklärt plus Fehler ist immer ' + de(tot, 1) + '.';
+    };
+    ['al', 's1', 's2', 'hand'].forEach(i => $('#pca-' + i).addEventListener('input', draw));
+    $('#pca-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

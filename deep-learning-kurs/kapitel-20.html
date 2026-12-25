@@ -1,0 +1,1232 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 20 · Tiefe generative Modelle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="20">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-19.html">← Kapitel 19</a> · <span class="eyebrow">Kapitel 20 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Tiefe generative Modelle</h1>
+    <p class="lead">Ein generatives Modell lernt nicht, Bilder zu erkennen, sondern neue zu erfinden, die so aussehen wie die Trainingsdaten. Dieses Kapitel ist das Schlusskapitel des Buchs: Es nimmt alle Werkzeuge aus Kapitel 16 bis 19 und baut daraus konkrete Modelle, von der Boltzmann-Maschine aus den Achtzigern bis zu VAE und GAN. Für einen Humanoiden ist das heute der Kern jeder gelernten Policy: Eine Diffusion-Policy ist ein generatives Modell über Bewegungen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Boltzmann-Maschinen</b> <span class="en">(Boltzmann machines)</span> beschreiben eine Verteilung über Bitvektoren durch eine <b>Energiefunktion</b>. Die <b>RBM</b> verbietet Verbindungen innerhalb einer Schicht, dadurch werden <span class="m">P(h | v)</span> und <span class="m">P(v | h)</span> Produkte von Sigmoiden; die Zustandssumme <span class="m">Z</span> bleibt unberechenbar.</span></li>
+      <li><span class="n">2</span><span>Gestapelte RBMs ergeben ein <b>tiefes Belief-Netz</b> (DBN, halb gerichtet, 2006 der Auslöser der Renaissance) oder eine <b>tiefe Boltzmann-Maschine</b> (DBM, ungerichtet, Mean-Field-Inferenz). Beide sind Geschichte, aber ihre Probleme erklären, warum spätere Modelle so gebaut sind.</span></li>
+      <li><span class="n">3</span><span>Der <b>Reparametrisierungstrick</b> <span class="en">(reparametrization trick)</span> macht Zufall ableitbar: <span class="m">y = μ + σz</span> mit <span class="m">z</span> aus einer festen Verteilung. Für diskrete Entscheidungen bleibt nur <b>REINFORCE</b>, ein Schätzer mit hoher Varianz, den eine <b>Baseline</b> zähmt.</span></li>
+      <li><span class="n">4</span><span><b>Differenzierbare Generatornetze</b> verwandeln Rauschen <span class="m">z</span> in Daten <span class="m">x = g(z)</span>. Der <b>VAE</b> trainiert sie über eine untere Schranke mit gelerntem Encoder, das <b>GAN</b> über ein Spiel gegen einen Diskriminator. VAE-Bilder sind unscharf, GANs konvergieren unzuverlässig.</span></li>
+      <li><span class="n">5</span><span><b>Autoregressive Netze</b> (FVBN, NADE) haben eine exakte Likelihood; <b>Entrauschungs-Autoencoder</b> und <b>GSNs</b> erzeugen über eine Markov-Kette. Die <b>Diffusionsinversion</b> (2015), im Buch eine Randnotiz, ist heute das wichtigste generative Modell. <b>Bewerten</b> misst drei verschiedene Dinge.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: drei Familien generativer Modelle, Energie-Modelle, gerichtete Generatornetze und Markov-Ketten-Modelle, darunter die gemeinsamen Werkzeuge und die Bewertung">
+        <defs><marker id="a20" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="14" width="245" height="96" rx="8" class="s-box"/><text x="132" y="36" text-anchor="middle" class="t-b">Energie-Modelle (20.1–20.8)</text><text x="132" y="56" text-anchor="middle" class="t-sm">Boltzmann-Maschine → RBM</text><text x="132" y="74" text-anchor="middle" class="t-sm">DBN (halb gerichtet), DBM (ungerichtet)</text><text x="132" y="92" text-anchor="middle" class="t-sm s-muted">Z unberechenbar, Gibbs, Mean Field</text>
+        <rect x="278" y="14" width="245" height="96" rx="8" class="s-acc"/><text x="400" y="36" text-anchor="middle" class="t-b">Generatornetze (20.10)</text><text x="400" y="56" text-anchor="middle" class="t-sm">x = g(z), z aus Rauschen</text><text x="400" y="74" text-anchor="middle" class="t-sm">VAE (Schranke), GAN (Spiel), MMD</text><text x="400" y="92" text-anchor="middle" class="t-sm s-muted">autoregressiv: FVBN, NADE (exakt)</text>
+        <rect x="546" y="14" width="245" height="96" rx="8" class="s-rob"/><text x="668" y="36" text-anchor="middle" class="t-b">Markov-Ketten (20.11–20.13)</text><text x="668" y="56" text-anchor="middle" class="t-sm">Entrauschungs-AE, GSN, Walk-back</text><text x="668" y="74" text-anchor="middle" class="t-sm">Diffusionsinversion (2015)</text><text x="668" y="92" text-anchor="middle" class="t-sm s-muted">heute: Diffusion, Flow Matching</text>
+        <rect x="10" y="140" width="380" height="74" rx="8" class="s-box"/><text x="200" y="162" text-anchor="middle" class="t-b">Werkzeuge (20.9 und Kapitel 16–19)</text><text x="200" y="182" text-anchor="middle" class="t-sm">Reparametrisierung y = μ + σz · REINFORCE mit Baseline</text><text x="200" y="200" text-anchor="middle" class="t-sm s-muted">CD, SML, AIS, Variationsinferenz, Gibbs-Sampling</text>
+        <rect x="412" y="140" width="379" height="74" rx="8" class="s-safe"/><text x="601" y="162" text-anchor="middle" class="t-b">Bewertung (20.14)</text><text x="601" y="182" text-anchor="middle" class="t-sm">Likelihood, Schranke oder Schätzung?</text><text x="601" y="200" text-anchor="middle" class="t-sm s-muted">schöne Stichproben beweisen nichts</text>
+        <path d="M255 62 L276 62" class="s-line" marker-end="url(#a20)"/><path d="M523 62 L544 62" class="s-line" marker-end="url(#a20)"/>
+        <path d="M200 138 L200 112" class="s-line" marker-end="url(#a20)"/><path d="M400 138 L400 112" class="s-line" marker-end="url(#a20)"/><path d="M601 138 L601 112" class="s-line" marker-end="url(#a20)"/>
+      </svg>
+      </div>
+      <figcaption>Drei Familien, von links nach rechts in der Reihenfolge ihrer Entstehung. Die Werkzeuge unten links treiben alle drei an, die Bewertung unten rechts gilt für alle, und sie ist für keine gelöst.</figcaption>
+    </figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Boltzmann-Maschinen und RBMs<span class="oneline">Eine Verteilung als Energielandschaft, und warum eine verbotene Verbindung alles einfacher macht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die Boltzmann-Maschine</b> ist der älteste Ansatz des Kapitels (Fahlman, Hinton, Sejnowski, Ackley, 1983 bis 1986): ein „konnektionistischer“ Weg, eine beliebige Verteilung über binäre Vektoren <span class="m">x</span> mit <span class="m">d</span> Bits zu lernen.</p>
+        <p><b>Energie-Modell:</b> Jeder Zustand bekommt eine Energie, und die Wahrscheinlichkeit fällt exponentiell mit der Energie (Abschnitt 16.2.4).</p>
+        <span class="eq">P(x) = exp(−E(x)) / Z</span>
+        <span class="eq">E(x) = −x<sup>T</sup>Ux − b<sup>T</sup>x</span>
+        <ul>
+          <li><b>Die Teile:</b> <span class="m">U</span> ist die Gewichtsmatrix, <span class="m">b</span> der Bias, <span class="m">Z</span> die Zustandssumme <span class="en">(partition function)</span>, die über alle 2ⁿ Zustände summiert (n = d Bits).</li>
+          <li><b>Nur sichtbare Einheiten:</b> schwach. Die Wahrscheinlichkeit, dass eine Einheit an ist, ist eine logistische Regression auf die anderen.</li>
+          <li><b>Mit verdeckten Einheiten</b> <span class="m">h</span> wird sie zum universellen Approximator für Verteilungen über diskrete Variablen (Le Roux und Bengio, 2008), so wie ein MLP mit verdeckten Einheiten jede Funktion approximiert.</li>
+        </ul>
+        <span class="eq">E(v, h) = −v<sup>T</sup>Rv − v<sup>T</sup>Wh − h<sup>T</sup>Sh − b<sup>T</sup>v − c<sup>T</sup>h</span>
+        <div class="cols">
+          <div class="tile"><h4>Lernen ist lokal</h4><p>Der Maximum-Likelihood-Gradient für ein Gewicht zwischen zwei Einheiten hängt nur von den Statistiken dieser zwei Einheiten ab, einmal unter den Daten (positive Phase), einmal unter dem Modell (negative Phase). Das ist eine <b>Hebb-Regel</b>: „fire together, wire together“.</p></div>
+          <div class="tile"><h4>Biologisch plausibel?</h4><p>Backpropagation bräuchte im Gehirn ein zweites Netz, das Gradienten rückwärts trägt. Die Boltzmann-Regel nicht. Die negative Phase ist schwerer zu erklären; das Buch nennt Traumschlaf als spekulative Deutung (Abschnitt 18.2).</p></div>
+          <div class="tile"><h4>Der Preis</h4><p><span class="m">Z</span> ist unberechenbar, der Gradient muss mit den Verfahren aus Kapitel 18 (CD, SML) genähert werden. Mit Verbindungen zwischen verdeckten Einheiten ist auch <span class="m">P(h | v)</span> unberechenbar.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die eingeschränkte Boltzmann-Maschine</b><p><b>Die RBM</b> (Smolensky 1986 nannte sie „Harmonium“) streicht <span class="m">R</span> und <span class="m">S</span>: keine Verbindungen innerhalb der sichtbaren und keine innerhalb der verdeckten Schicht. Der Graph ist <b>bipartit</b> (Abbildung 20.1a).</p>
+          <ul>
+            <li><b>Folge:</b> <span class="m">P(h | v)</span> zerfällt in unabhängige Faktoren, einer pro verdeckter Einheit, ebenso <span class="m">P(v | h)</span>. Gibbs-Sampling läuft in zwei Blöcken, CD und PCD werden praktikabel.</li>
+            <li><b>Bleibt:</b> Die Zustandssumme ist trotzdem unberechenbar; Long und Servedio (2010) haben das bewiesen.</li>
+          </ul></div>
+        <span class="eq">E(v, h) = −b<sup>T</sup>v − c<sup>T</sup>h − v<sup>T</sup>Wh</span>
+        <span class="eq">P(h<sub>j</sub> = 1 | v) = σ(c<sub>j</sub> + v<sup>T</sup>W<sub>:,j</sub>)</span>
+        <span class="eq">P(v<sub>i</sub> = 1 | h) = σ(b<sub>i</sub> + W<sub>i,:</sub>h)</span>
+        <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-1.png" alt="Drei Graphen: (a) RBM mit vier verdeckten Einheiten über drei sichtbaren, alle Kanten ungerichtet und nur zwischen den Schichten; (b) DBN mit zwei verdeckten Schichten, oberste Verbindungen ungerichtet, zur sichtbaren Schicht gerichtete Pfeile; (c) DBM mit zwei verdeckten Schichten, alle Kanten ungerichtet" loading="lazy" style="max-width:374px"><figcaption><b>Abbildung 20.1</b> aus dem Buch: (a) die RBM als bipartiter Graph, (b) das tiefe Belief-Netz, bei dem nur die obersten zwei Schichten ungerichtet verbunden sind und die Pfeile sonst nach unten zu den Daten zeigen, (c) die tiefe Boltzmann-Maschine, ganz ungerichtet, ohne Verbindungen innerhalb einer Schicht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine RBM über 7 Gelenkwinkel plus 20 verdeckte Einheiten wäre schon heute ein kleines Weltmodell: „Welche Gelenkstellungen gehören zusammen?“ Die lokale Lernregel ist das, was neuromorphe Chips anbieten; die unberechenbare Zustandssumme ist der Grund, warum das Robotik-Labor trotzdem Diffusion nimmt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: eine RBM mit 3 sichtbaren und 2 verdeckten Einheiten<span class="oneline">Energie aller 32 Zustände exakt, dazu eine Gibbs-Kette, die du Schritt für Schritt laufen lässt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="rbm">
+              <div class="controls">
+                <label for="rbm-w">Kopplung <span class="m">w</span> = <output id="rbm-w-out">1,5</output><input id="rbm-w" type="range" min="0" max="3" step="0.1" value="1.5"></label>
+                <label for="rbm-b">sichtbarer Bias <span class="m">b</span> = <output id="rbm-b-out">0,0</output><input id="rbm-b" type="range" min="-2" max="2" step="0.1" value="0"></label>
+                <label for="rbm-c">verdeckter Bias <span class="m">c</span> = <output id="rbm-c-out">0,0</output><input id="rbm-c" type="range" min="-2" max="2" step="0.1" value="0"></label>
+              </div>
+              <div class="fig"><svg id="rbm-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links die RBM mit zwei verdeckten und drei sichtbaren Einheiten und dem aktuellen Zustand der Gibbs-Kette, rechts die exakte Verteilung über die acht sichtbaren Zustände und die Häufigkeiten der Kette"></svg></div>
+              <div class="readout">
+                <div><b id="rbm-e">0</b><span>Energie <span class="m">E(v, h)</span> des Kettenzustands</span></div>
+                <div><b id="rbm-p">0</b><span><span class="m">P(v)</span> exakt für das aktuelle <span class="m">v</span></span></div>
+                <div><b id="rbm-z">0</b><span>Zustandssumme <span class="m">Z</span> (32 Summanden)</span></div>
+                <div><b id="rbm-n">0</b><span>Gibbs-Schritte bisher</span></div>
+              </div>
+              <div class="row"><button type="button" id="rbm-step">Ein Gibbs-Schritt</button><button type="button" id="rbm-run">100 Gibbs-Schritte</button></div>
+              <p id="rbm-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Gewichtsmatrix hat ein festes Muster (h₁ mag <span class="m">v₁</span> und <span class="m">v₂</span>, <span class="m">h₂</span> mag <span class="m">v₂</span> und <span class="m">v₃</span>, die übrigen Kanten hemmen), die Kopplung skaliert es.</p>
+            <ul>
+              <li><b>Rechts exakt:</b> die acht sichtbaren Zustände mit ihrer Wahrscheinlichkeit, berechnet aus allen 32 Energien. Das geht, weil 2⁵ = 32; bei 784 Pixeln und 500 verdeckten Einheiten wären es 2¹²⁸⁴ Summanden.</li>
+              <li><b>Ein Gibbs-Schritt</b> zieht erst alle <span class="m">h<sub>j</sub></span> gegeben <span class="m">v</span>, dann alle <span class="m">v<sub>i</sub></span> gegeben <span class="m">h</span>, je als Block. Nach einigen hundert Schritten nähern sich die Häufigkeiten (dunkle Balken) der exakten Verteilung.</li>
+              <li><b>Kopplung auf 3:</b> Die Verteilung wird spitz, und die Kette hängt lange in einer Mode. Das ist das Mischproblem aus Kapitel 17.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: warum P(h | v) faktorisiert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Man schreibt die gemeinsame Verteilung hin, hält <span class="m">v</span> fest und zieht alles, was nicht von <span class="m">h</span> abhängt, in eine Konstante <span class="m">Z′</span>:</p>
+                <span class="eq">P(h | v) = (1/Z′) exp(c<sup>T</sup>h + v<sup>T</sup>Wh) = (1/Z′) Π<sub>j</sub> exp(c<sub>j</sub>h<sub>j</sub> + v<sup>T</sup>W<sub>:,j</sub>h<sub>j</sub>)</span>
+                <p>Der Exponent ist eine Summe über <span class="m">j</span>, also ist die Exponentialfunktion ein Produkt über <span class="m">j</span>. Jeder Faktor hängt nur von einem <span class="m">h<sub>j</sub></span> ab; normiert man ihn über die zwei Werte 0 und 1, bleibt eine Sigmoide:</p>
+                <span class="eq">P(h<sub>j</sub> = 1 | v) = exp(c<sub>j</sub> + v<sup>T</sup>W<sub>:,j</sub>) / (1 + exp(c<sub>j</sub> + v<sup>T</sup>W<sub>:,j</sub>)) = σ(c<sub>j</sub> + v<sup>T</sup>W<sub>:,j</sub>)</span>
+                <p>Das Buch schreibt die ganze Schicht kompakt:</p>
+                <span class="eq">P(h | v) = Π<sub>j</sub> σ((2h − 1) ⊙ (c + W<sup>T</sup>v))<sub>j</sub></span>
+                <p>Der Faktor 2h − 1 macht aus 0/1 ein Vorzeichen ±1, damit dieselbe Formel beide Fälle abdeckt. Mit einer Matrix <span class="m">S</span> zwischen verdeckten Einheiten stünde <span class="m">h<sup>T</sup> S h</span> im Exponenten, und die Summe über <span class="m">j</span> zerfiele nicht mehr.</p>
+                <p>Zahlenbeispiel mit einer verdeckten Einheit, <span class="m">c = −1</span>, <span class="m">v<sup>T</sup> W<sub>:,1</sub> = 3</span>:</p>
+                <ul>
+                  <li>Eingang: −1 + 3 = 2</li>
+                  <li><span class="m">σ(2) = 1 / (1 + e<sup>−2</sup>) ≈ 0,88</span></li>
+                  <li>Die Einheit ist also mit 88 % an, egal, was andere verdeckte Einheiten tun.</li>
+                </ul>
+              </div>
+            </details>
+            <details>
+              <summary><span class="ttl">Code: CD-1 für eine binäre RBM in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+rng = np.random.default_rng(0)
+sigmoid = lambda a: 1 / (1 + np.exp(-a))
+
+def cd1_step(W, b, c, v0, lr=0.05):
+    """One contrastive-divergence step (k = 1) on a minibatch v0 of shape (m, n_v)."""
+    ph0 = sigmoid(c + v0 @ W)                 # P(h | v0), positive phase
+    h0 = rng.random(ph0.shape) &lt; ph0           # sample h
+    pv1 = sigmoid(b + h0 @ W.T)               # P(v | h0)
+    v1 = rng.random(pv1.shape) &lt; pv1           # one Gibbs step away from the data
+    ph1 = sigmoid(c + v1 @ W)                 # negative-phase statistics
+    m = v0.shape[0]
+    W += lr * (v0.T @ ph0 - v1.T @ ph1) / m   # data minus model correlations
+    b += lr * (v0 - v1).mean(0)
+    c += lr * (ph0 - ph1).mean(0)
+    return W, b, c
+
+W = 0.01 * rng.standard_normal((784, 500)); b = np.zeros(784); c = np.zeros(500)
+for v0 in minibatches:                        # binarised MNIST, shape (64, 784)
+    W, b, c = cd1_step(W, b, c, v0)</code></pre>
+                <p>Die Gewichtsänderung ist „Korrelation unter den Daten minus Korrelation unter dem Modell“, genau die zwei Phasen aus Kapitel 18. CD-1 ersetzt die Modellkorrelation durch einen einzigen Gibbs-Schritt ab den Daten; PCD würde die Kette über Minibatches hinweg weiterlaufen lassen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Tiefe Belief-Netze und tiefe Boltzmann-Maschinen<span class="oneline">Zwei Arten, RBMs zu stapeln: halb gerichtet (DBN) oder ganz ungerichtet (DBM), und was das Stapeln kostet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Tiefe Belief-Netze</b> (Hinton et al., 2006) waren die ersten nichtfaltenden Modelle, bei denen tiefe Architekturen trainierbar wurden. Davor galten tiefe Modelle als zu schwer zu optimieren, Kernmaschinen mit konvexen Zielen dominierten.</p>
+        <ul>
+          <li><b>Der Durchbruch:</b> Das DBN schlug kernbasierte SVMs auf MNIST; damit begann die heutige Deep-Learning-Renaissance.</li>
+          <li><b>Heute:</b> fast nicht mehr benutzt. Sein Rezept, das <b>schichtweise gierige Vortraining</b> <span class="en">(greedy layer-wise pretraining)</span>, war der Türöffner.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Aufbau</h4><p>Mehrere Schichten binärer latenter Variablen, sichtbare Einheiten binär oder reell. Die obersten zwei Schichten sind ungerichtet verbunden (eine RBM), alle anderen gerichtet mit Pfeilen Richtung Daten (Abbildung 20.1b). Keine Verbindungen innerhalb einer Schicht.</p></div>
+          <div class="tile"><h4>Stichprobe ziehen</h4><p>Erst einige Gibbs-Schritte in der obersten RBM, dann ein einziger Durchlauf <b>Vorfahren-Sampling</b> <span class="en">(ancestral sampling)</span> nach unten bis zu <span class="m">v</span>.</p></div>
+          <div class="tile"><h4>Training</h4><p>Erste RBM auf den Daten (CD oder SML). Zweite RBM auf den verdeckten Aktivierungen der ersten, die von den Daten getrieben wird. Und so weiter. Jede neue RBM hebt eine Variationsschranke der Log-Likelihood an.</p></div>
+        </div>
+        <span class="eq">P(h<sup>(l)</sup>, h<sup>(l−1)</sup>) ∝ exp(b<sup>(l)T</sup>h<sup>(l)</sup> + b<sup>(l−1)T</sup>h<sup>(l−1)</sup> + h<sup>(l−1)T</sup>W<sup>(l)</sup>h<sup>(l)</sup>)</span>
+        <span class="eq">P(h<sub>i</sub><sup>(k)</sup> = 1 | h<sup>(k+1)</sup>) = σ(b<sub>i</sub><sup>(k)</sup> + W<sub>:,i</sub><sup>(k+1)T</sup>h<sup>(k+1)</sup>)</span>
+        <span class="eq">P(v<sub>i</sub> = 1 | h<sup>(1)</sup>) = σ(b<sub>i</sub><sup>(0)</sup> + W<sub>:,i</sub><sup>(1)T</sup>h<sup>(1)</sup>)</span>
+        <p>Für reelle sichtbare Einheiten ersetzt man die letzte Zeile durch <span class="m">v ~ N(b⁽⁰⁾ + W⁽¹⁾h⁽¹⁾, β<sup>−1</sup>)</span> mit diagonalem <span class="m">β</span>. Ein DBN mit nur einer verdeckten Schicht ist einfach eine RBM.</p>
+        <div class="note limit"><b class="h">Das DBN erbt beide Nachteile</b><p>Inferenz ist unberechenbar wegen <b>Wegerklären</b> <span class="en">(explaining away)</span> in den gerichteten Schichten und wegen der ungerichteten Spitze; die Variationsschranke braucht Erwartungen über Cliquen von der Breite einer ganzen Schicht.</p>
+          <ul>
+            <li><b>Likelihood:</b> nur mit AIS schätzbar (Salakhutdinov und Murray, 2008).</li>
+            <li><b>Der eigentliche Nutzen:</b> Initialisierung eines MLP. Man nimmt die DBN-Gewichte, baut ein Sigmoid-MLP <span class="m">h⁽¹⁾ = σ(b⁽¹⁾ + v<sup>T</sup> W⁽¹⁾)</span> und so weiter und trainiert es diskriminativ nach.</li>
+            <li><b>Eine Heuristik:</b> Das Buch sagt es offen. Dieses MLP ignoriert Wegerklären innerhalb einer Schicht und jedes Top-down-Feedback.</li>
+          </ul></div>
+        <div class="note def"><b class="h">Namensfalle</b><p>„Deep belief network“ wird oft für jedes tiefe Netz missbraucht. Es meint genau: ungerichtete Verbindungen in der tiefsten Schicht, gerichtete nach unten überall sonst. Das Kürzel DBN kollidiert außerdem mit dynamischen Bayes-Netzen (Markov-Ketten als Bayes-Netz).</p></div>
+
+        <details>
+          <summary><span class="ttl">Die tiefe Boltzmann-Maschine: ungerichtet, bipartit, Mean Field<span class="oneline">Alle Schichten ungerichtet; gerade und ungerade Schichten bilden zwei Blöcke, und die Inferenz wird zur Fixpunktiteration.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>DBM</b> (Salakhutdinov und Hinton, 2009) ist ganz ungerichtet, hat aber mehrere verdeckte Schichten, mit Verbindungen nur zwischen Nachbarschichten (Abbildung 20.2). Ohne Bias lautet die Energie für zwei verdeckte Schichten:</p>
+            <span class="eq">E(v, h<sup>(1)</sup>, h<sup>(2)</sup>; θ) = −v<sup>T</sup>W<sup>(1)</sup>h<sup>(1)</sup> − h<sup>(1)T</sup>W<sup>(2)</sup>h<sup>(2)</sup></span>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-2.png" alt="Graph einer DBM: drei sichtbare Einheiten unten, vier Einheiten der ersten verdeckten Schicht in der Mitte, drei der zweiten oben; ungerichtete Kanten nur zwischen benachbarten Schichten" loading="lazy" style="max-width:192px"><figcaption><b>Abbildung 20.2</b> aus dem Buch: DBM mit einer sichtbaren und zwei verdeckten Schichten. Kanten nur zwischen Nachbarschichten, keine innerhalb einer Schicht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+              <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-3.png" alt="Links eine DBM mit drei verdeckten Schichten als Turm, rechts dieselben Knoten umsortiert: gerade Schichten (v und h2) links, ungerade (h1 und h3) rechts, mit Kanten nur zwischen den zwei Seiten" loading="lazy" style="max-width:389px"><figcaption><b>Abbildung 20.3</b> aus dem Buch: dieselbe DBM umsortiert. Gerade Schichten <span class="m">(v, h⁽²⁾)</span> auf der einen, ungerade <span class="m">(h⁽¹⁾, h⁽³⁾)</span> auf der anderen Seite: ein bipartiter Graph wie die RBM. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            </div>
+            <p>Der Trick aus Abbildung 20.3: Gegeben die geraden Schichten sind alle ungeraden bedingt unabhängig, und umgekehrt. Gibbs-Sampling braucht deshalb nicht <span class="m">l + 1</span> Blockschritte für <span class="m">l</span> Schichten, sondern nur zwei. Die bedingten Verteilungen sehen aus wie bei der RBM, nur dass die mittleren Schichten Eingang von oben <b>und</b> unten bekommen:</p>
+            <span class="eq">P(h<sub>i</sub><sup>(1)</sup> = 1 | v, h<sup>(2)</sup>) = σ(v<sup>T</sup>W<sub>:,i</sub><sup>(1)</sup> + W<sub>i,:</sub><sup>(2)</sup>h<sup>(2)</sup>)</span>
+            <div class="cols">
+              <div class="tile"><h4>Vorteil: ehrliche Inferenz</h4><p>Beim DBN rät ein Aufwärts-MLP die Posterior-Erwartungen. Bei der DBM lassen sich die <b>Mean-Field-Fixpunktgleichungen</b> exakt iterieren, weil innerhalb einer Schicht nichts interagiert. Die Näherung erfasst damit das Top-down-Feedback, weshalb DBMs auch als Modelle neurowissenschaftlicher Phänomene benutzt wurden.</p></div>
+              <div class="tile"><h4>Nachteil: teures Sampling</h4><p>Das DBN braucht MCMC nur in der Spitze. Die DBM braucht MCMC über alle Schichten, jede Schicht ist an jedem Übergang beteiligt.</p></div>
+              <div class="tile"><h4>Nachteil: Training von null scheitert</h4><p>SML aus zufälliger Initialisierung lernt meist entweder die Verteilung schlecht oder nicht besser als eine einzelne RBM (kleine Gewichte in allen Schichten außer der ersten sind praktisch eine RBM).</p></div>
+            </div>
+            <p><b>Mean Field für zwei verdeckte Schichten.</b> Man nähert <span class="m">P(h⁽¹⁾, h⁽²⁾ | v)</span> durch ein Produkt unabhängiger Bernoullis mit Parametern <span class="m">ĥ<sub>j</sub>⁽¹⁾</span> und <span class="m">ĥ<sub>k</sub>⁽²⁾</span> und minimiert <span class="m">D<sub>KL</sub>(Q | P)</span>. Die Fixpunktgleichungen (aus Gleichung 19.56 abgeleitet) lauten:</p>
+            <span class="eq">ĥ<sub>j</sub><sup>(1)</sup> = σ(Σ<sub>i</sub> v<sub>i</sub>W<sub>i,j</sub><sup>(1)</sup> + Σ<sub>k</sub> W<sub>j,k</sub><sup>(2)</sup>ĥ<sub>k</sub><sup>(2)</sup>)</span>
+            <span class="eq">ĥ<sub>k</sub><sup>(2)</sup> = σ(Σ<sub>j</sub> W<sub>j,k</sub><sup>(2)</sup>ĥ<sub>j</sub><sup>(1)</sup>)</span>
+            <p><b>Iteration:</b> Man wechselt zwischen beiden Zeilen ab; ein Fixpunkt ist ein lokales Maximum der Variationsschranke <span class="m">L(Q)</span>.</p>
+            <ul>
+              <li><b>Zahlen für MNIST:</b> etwa 10 Iterationen für einen Gradienten der positiven Phase, 50 für eine hochwertige Repräsentation eines Beispiels zur Klassifikation.</li>
+              <li><b><span class="m">log Z</span> bleibt:</b> Die Schranke enthält noch <span class="m">log Z(θ)</span>, also bleiben die Verfahren aus Kapitel 18 nötig; DBMs werden praktisch mit SML trainiert (Algorithmus 20.1).</li>
+              <li><b>Was nicht geht:</b> Pseudolikelihood (man hat nur eine Schranke der ungenormten Wahrscheinlichkeit) und CD (jede negative Stichprobe bräuchte eine eingebrannte Kette).</li>
+            </ul>
+            <span class="eq">L(Q, θ) = Σ<sub>i,j</sub> v<sub>i</sub>W<sub>i,j</sub><sup>(1)</sup>ĥ<sub>j</sub><sup>(1)</sup> + Σ<sub>j,k</sub> ĥ<sub>j</sub><sup>(1)</sup>W<sub>j,k</sub><sup>(2)</sup>ĥ<sub>k</sub><sup>(2)</sup> − log Z(θ) + H(Q)</span>
+            <details>
+              <summary><span class="ttl">Code: Mean-Field-Schleife und SML-Schritt (Algorithmus 20.1 als Skizze)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>def mean_field(V, W1, W2, iters=10):
+    """Fixed-point updates for a two-hidden-layer DBM, V of shape (m, n_v)."""
+    H1 = np.full((V.shape[0], W1.shape[1]), 0.5)
+    H2 = np.full((V.shape[0], W2.shape[1]), 0.5)
+    for _ in range(iters):
+        H1 = sigmoid(V @ W1 + H2 @ W2.T)      # bottom-up and top-down input
+        H2 = sigmoid(H1 @ W2)
+    return H1, H2
+
+def sml_step(V, W1, W2, chain, lr=0.01, k=5):
+    """One variational SML step; chain = persistent (Vt, H1t, H2t) samples."""
+    H1, H2 = mean_field(V, W1, W2)
+    dW1 = V.T @ H1 / len(V); dW2 = H1.T @ H2 / len(V)   # positive phase
+    Vt, H1t, H2t = chain
+    for _ in range(k):                                   # Gibbs block 1: even layers
+        Vt = rng.random(Vt.shape) &lt; sigmoid(H1t @ W1.T)
+        H2t = rng.random(H2t.shape) &lt; sigmoid(H1t @ W2)
+        H1t = rng.random(H1t.shape) &lt; sigmoid(Vt @ W1 + H2t @ W2.T)   # block 2: odd layer
+    dW1 -= Vt.T @ H1t / len(V); dW2 -= H1t.T @ H2t / len(V)         # negative phase
+    return W1 + lr * dW1, W2 + lr * dW2, (Vt, H1t, H2t)</code></pre>
+                <p>Das Buch nennt seinen Algorithmus 20.1 selbst eine „Karikatur“: In der Praxis kommen Momentum, abfallende Lernrate und Bias-Terme dazu.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vortraining, Zentrierung, Multi-Prediction<span class="oneline">Drei Wege, eine DBM zum Laufen zu bringen: gierig schichtweise, mit verschobenen Zuständen, oder gleich mit Backprop durch die Inferenz.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Schichtweises Vortraining</b> ist der klassische Weg: Jede Schicht wird einzeln als RBM trainiert, die nächste auf den Posterior-Stichproben der vorigen. Dann werden die RBMs zur DBM zusammengesetzt und mit PCD nachtrainiert, was die Parameter meist nur wenig ändert.</p>
+            <ul>
+              <li><b>Nicht einfach kopieren:</b> Eine mittlere Schicht sah beim RBM-Training nur Eingang von unten, in der DBM bekommt sie Eingang von unten <b>und</b> oben.</li>
+              <li><b>Halbieren:</b> Darum halbiert man die Gewichte aller RBMs außer der untersten und obersten.</li>
+              <li><b>Ränder verdoppeln:</b> Die unterste RBM trainiert man mit zwei gekoppelten Kopien jeder sichtbaren Einheit, die oberste mit zwei Kopien der obersten Schicht.</li>
+              <li><b>Beste Ergebnisse</b> brauchen zusätzlich etwas Mean Field in der negativen Phase von PCD (ein einziger Fixpunktschritt).</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-4.png" alt="Vier Kästen: a) eine RBM auf den Daten; b) eine zweite RBM über h1 mit einem Klassenknoten y oben; c) beide zu einer DBM kombiniert; d) y entfernt, aus der DBM werden Mean-Field-Merkmale gezogen und in ein MLP mit Ausgabeschicht für y kopiert" loading="lazy" style="max-width:388px"><figcaption><b>Abbildung 20.4</b> aus dem Buch: das DBM-Rezept für MNIST. (a) RBM per CD auf <span class="m">v</span>, (b) zweite RBM auf <span class="m">h⁽¹⁾</span> und Klasse <span class="m">y</span> mit CD-k, <span class="m">k</span> von 1 auf 20 steigend, (c) DBM aus beiden mit SML <span class="m">(k = 5)</span>, (d) <span class="m">y</span> löschen, Mean-Field-Merkmale in ein MLP gleicher Struktur kopieren und das mit SGD plus Dropout auf <span class="m">log P(y | v)</span> trainieren. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note limit"><b class="h">Warum das unbefriedigend ist</b><p>Man kann die Leistung der ganzen DBM nicht verfolgen, während die erste RBM trainiert; Hyperparameter zeigen ihre Wirkung erst spät. Die Software braucht drei Trainingsarten (CD, PCD, Backprop). Und der MLP obendrauf verliert, was das Wahrscheinlichkeitsmodell konnte, etwa fehlende Eingaben ergänzen.</p></div>
+            <p><b>Zentrierte DBM</b> (Montavon und Müller, 2012): Man zieht einen festen Vektor <span class="m">μ</span> von allen Zuständen ab, so dass <span class="m">x − μ ≈ 0</span> am Anfang gilt.</p>
+            <span class="eq">E′(x; U, b) = −(x − μ)<sup>T</sup>U(x − μ) − (x − μ)<sup>T</sup>b</span>
+            <ul>
+              <li><b>Gleiche Familie:</b> Die darstellbaren Verteilungen ändern sich nicht, aber die Hesse-Matrix ist besser konditioniert, und die DBM lässt sich ohne Vortraining trainieren.</li>
+              <li><b>Ergebnis:</b> gute Likelihood und Stichproben; als Klassifikator aber schwächer als regularisierte MLPs. Melchior et al. (2013) zeigten die Gleichwertigkeit mit dem „enhanced gradient“ (Cho et al., 2011).</li>
+            </ul>
+            <p><b>Multi-Prediction-DBM</b> (Goodfellow et al., 2013): Die Mean-Field-Gleichungen definieren für jedes Inferenzproblem ein rekurrentes Netz. Man trainiert diese Netze per Backprop darauf, aus einer zufälligen Teilmenge der Variablen den Rest richtig vorherzusagen (Abbildung 20.5).</p>
+            <ul>
+              <li><b>Vorteil 1:</b> Das Modell wird so trainiert, wie es benutzt wird; fehlende Eingaben ergänzen und trotz Lücken klassifizieren klappt besser als bei der DBM.</li>
+              <li><b>Vorteil 2:</b> Backprop liefert den <b>exakten</b> Gradienten des Ziels statt der verzerrten, verrauschten SML-Schätzung; vermutlich darum gelingt gemeinsames Training.</li>
+              <li><b>Nachteil:</b> Das Ziel ist eine Heuristik ohne Likelihood-Bedeutung; das gelernte <span class="m">p(v)</span> ist „defekt“, Gibbs-Sampling liefert schlechte Stichproben.</li>
+              <li><b>Verwandtschaft:</b> mit Dropout (geteilte Parameter über viele Rechengraphen; statt Einheiten zu löschen, macht sie sie latent) und mit NADE-k, das sie inspirierte.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-5.png" alt="Drei Zeilen zu je drei Netzen: In jeder Zeile sind andere Eingabeeinheiten schwarz gefüllt (beobachtet), graue Einheiten sind Ziele; Pfeile zeigen, wie Mean Field über zwei Zeitschritte entrollt wird, gestrichelt die Fortsetzung" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 20.5</b> aus dem Buch: Multi-Prediction-Training. Jede Zeile ein Beispiel des Minibatches, jede Spalte ein Mean-Field-Zeitschritt. Schwarz: als Eingabe gezogene Variablen, grau: die zu erratenden Ziele. Das entrollte Mean Field ist ein rekurrentes Netz, das per Backprop lernt, die Ziele zu treffen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note robot"><b class="h">Humanoid</b><p>„Beliebige Teilmenge beobachten, Rest inferieren“ ist genau die Aufgabe eines Roboters mit ausgefallenem Sensor. Die MP-DBM konnte das 2013 auf MNIST; heute machen das maskierte Transformer und Diffusionsmodelle mit Inpainting, mit demselben Trainingsprinzip: zufällig verdecken, Rest vorhersagen.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Boltzmann-Maschinen für reelle Daten, Bilder und Folgen<span class="oneline">Gauß-Bernoulli-RBM, Kovarianzmodelle (mcRBM, mPoT, ssRBM), Faltung mit probabilistischem Max-Pooling, bedingte RBMs für Bewegungsdaten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Binäre Einheiten passen nicht zu Bildern und Audio. Ein Notbehelf ist, Grauwerte in [0, 1] als Wahrscheinlichkeiten binärer Pixel zu lesen (Hinton, 2000); die so gezogenen Bilder sehen verrauscht aus. Sauberer sind Boltzmann-Maschinen mit einer echten Dichte über reelle Werte.</p>
+        <div class="note def"><b class="h">Gauß-Bernoulli-RBM</b><p>Verdeckte Einheiten binär, sichtbare reell mit <span class="m">p(v | h) = N(v; W h, β<sup>−1</sup>)</span>, wobei <span class="m">β</span> die Präzision ist (Kehrwert der Varianz). Die Energie entsteht, indem man den Logarithmus dieser Gaußdichte ausmultipliziert und alle Terme mit <span class="m">v</span> in die Energie übernimmt.</p></div>
+        <span class="eq">E(v, h) = ½ v<sup>T</sup>(β ⊙ v) − (v ⊙ β)<sup>T</sup>Wh − b<sup>T</sup>h</span>
+        <ul>
+          <li><b>Kreuzterme weglassen:</b> Beim Ausmultiplizieren fällt ½ <span class="m">h<sup>T</sup> W<sup>T</sup>β W h</span> an, mit Produkten <span class="m">h<sub>i</sub> h<sub>j</sub></span>, also Kanten zwischen verdeckten Einheiten. Die lässt man weg, sonst hätte man ein lineares Faktormodell; <span class="m">p(v | h)</span> bleibt unberührt.</li>
+          <li><b>Diagonalterme behalten:</b> ½ <span class="m">h<sub>i</sub> Σ<sub>j</sub> β<sub>j</sub> W<sub>j,i</sub>²</span> darf bleiben. Er neigt eine verdeckte Einheit zum Ausschalten, wenn ihre Gewichte groß sind, und stabilisiert das Lernen.</li>
+          <li><b>Präzision:</b> <span class="m">β</span> ist meist fest oder diagonal gelernt, nie voll besetzt, weil man es invertieren müsste.</li>
+        </ul>
+        <details>
+          <summary><span class="ttl">Kovarianz statt Mittelwert: mcRBM, mPoT, ssRBM<span class="oneline">In Bildern steckt die Information in der Beziehung zwischen Pixeln, nicht in ihren Werten.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ranzato et al. (2010) argumentieren, dass die Gauß-RBM nur den bedingten <b>Mittelwert</b> modelliert, die Information natürlicher Bilder aber in der bedingten <b>Kovarianz</b> liegt. Drei Antworten:</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Modell</th><th>Idee</th><th>Bedingte Verteilung der Daten</th><th>Haken</th></tr></thead>
+              <tbody>
+                <tr><td><b>mcRBM</b> (mean and covariance)</td><td>Verdeckte Schicht geteilt in Mittelwert-Einheiten <span class="m">h<sup>m</sup></span> (eine Gauß-RBM) und Kovarianz-Einheiten <span class="m">h<sup>c</sup></span> mit Richtungsvektoren <span class="m">r<sup>j</sup></span></td><td>Gauß mit nichtdiagonaler Kovarianz Präzisionsmatrix <span class="m">C<sup>−1</sup> = Σ<sub>j</sub> h<sub>j</sub><sup>c</sup> r<sup>j</sup> r<sup>jT</sup> + I</span></td><td>Gibbs-Sampling bräuchte <span class="m">C<sup>−1</sup></span> in jedem Schritt; Ausweg Hamilton-Monte-Carlo auf der freien Energie</td></tr>
+                <tr><td><b>mPoT</b> (mean product of Student <span class="m">t</span>)</td><td>PoT-Modell plus Gauß-Mittelwerteinheiten; Kovarianzeinheiten sind gammaverteilt statt binär</td><td>ebenfalls Gauß mit nichtdiagonaler Kovarianz</td><td>dasselbe Sampling-Problem, ebenfalls HMC</td></tr>
+                <tr><td><b>ssRBM</b> (spike and slab)</td><td>Binäre <b>Spike</b>-Einheiten <span class="m">h<sub>i</sub></span> sagen, ob eine Komponente <span class="m">W<sub>:,i</sub></span> da ist, reelle <b>Slab</b>-Einheiten <span class="m">s<sub>i</sub></span> ihre Stärke; Mittelwert <span class="m">W (h · s)</span> (Produkt elementweise)</td><td>Gauß, deren Präzision entlang aktiver Richtungen „eingeklemmt“ wird</td><td>Kovarianz kann indefinit werden, dann divergiert das Integral; nur heuristische Tricks dagegen</td></tr>
+              </tbody>
+            </table></div>
+            <span class="eq">E<sub>mc</sub>(x, h<sup>(m)</sup>, h<sup>(c)</sup>) = E<sub>m</sub>(x, h<sup>(m)</sup>) + E<sub>c</sub>(x, h<sup>(c)</sup>)</span>
+            <span class="eq">E<sub>c</sub>(x, h<sup>(c)</sup>) = ½ Σ<sub>j</sub> h<sub>j</sub><sup>(c)</sup>(x<sup>T</sup>r<sup>(j)</sup>)² − Σ<sub>j</sub> b<sub>j</sub><sup>(c)</sup>h<sub>j</sub><sup>(c)</sup></span>
+            <ul>
+              <li><b>ssRBM-Training:</b> weder Matrixinversion noch HMC; CD und PCD mit Gibbs-Sampling funktionieren.</li>
+              <li><b>Echte Dünnbesetztheit:</b> Die Spikes machen den Code wirklich dünn; bei Sparse Coding sind Nullen „fast nie“ exakt, erst MAP erzwingt sie.</li>
+              <li><b>Überkomplett:</b> Die ssRBM erlaubt Varianz nur in den ausgewählten Richtungen; mcRBM und mPoT müssten dafür alle Nebenbedingungen mit positiver Projektion entfernen.</li>
+              <li><b>Erweiterungen:</b> Faltende ssRBMs liefern sehr gute Stichproben natürlicher Bilder; mit Pooling der Slab-Variablen gute Merkmale bei wenig Labels; mit Zusatzterm gegen die undefinierte Zustandssumme wird daraus S3C.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Faltende Boltzmann-Maschinen und probabilistisches Max-Pooling<span class="oneline">Warum man Pooling in einem Energie-Modell nicht einfach übernehmen kann.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Faltung</b> statt Matrixmultiplikation funktioniert auch bei RBMs (Desjardins und Bengio, 2008). Schwierig ist das <b>Pooling</b>.</p>
+            <p><b>Naiver Versuch:</b> eine binäre Pooling-Einheit <span class="m">p = max<sub>i</sub> d<sub>i</sub></span> über <span class="m">n</span> Detektoren, verletzende Zustände auf Energie <span class="m">∞</span>. Die Normierung braucht dann 2ⁿ Energien: bei 3 × 3 sind das 2⁹ = 512 Auswertungen pro Pooling-Einheit.</p>
+            <div class="note def"><b class="h">Probabilistisches Max-Pooling (Lee et al., 2009)</b><p>Höchstens ein Detektor darf gleichzeitig aktiv sein. Dann gibt es nur <span class="m">n + 1</span> Zustände (einer pro Detektor plus „alle aus“ mit Energie 0), und die Pooling-Einheit ist genau dann an, wenn ein Detektor an ist.</p>
+            <p><b>Der Preis:</b> Die Detektoren schließen sich gegenseitig aus (mal nützliche Regularisierung, mal Kapazitätsgrenze), und überlappende Pooling-Regionen gehen nicht, obwohl genau die bei Feedforward-Netzen die beste Leistung bringen.</p></div>
+            <ul>
+              <li><b>Variable Bildgröße:</b> Die Zustandssumme ändert sich mit der Eingabegröße. Vergrößert man Pooling-Regionen proportional (etwa von 2 × 2 auf 3 × 3), darf jede Kante nur noch einmal pro größerer Region auftreten; das Modell erzeugt dann weniger dichte Kanten.</li>
+              <li><b>Ränder:</b> Ohne Zero-Padding sehen Randpixel weniger verdeckte Einheiten und werden schlecht modelliert; mit Padding werden verdeckte Randeinheiten von weniger Pixeln getrieben. Symmetrische Verbindungen verschärfen das.</li>
+              <li>Das Modell von Lee et al. kann fehlende Bildteile ergänzen, bleibt aber als Klassifikator hinter überwacht trainierten CNNs zurück. Die Arbeit nennt es „deep belief network“; das Buch ordnet es wegen der Mean-Field-Fixpunkte als DBM ein.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Strukturierte Ausgaben und Folgen: bedingte RBM und RNN-RBM<span class="oneline">Das älteste generative Modell für Bewegungsdaten eines Skeletts, 2007.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für strukturierte Ausgaben (Sprachsynthese: die ganze Wellenform muss zusammenpassen) modelliert man <span class="m">p(y | x)</span> mit einer <b>bedingten Boltzmann-Maschine</b>. Dasselbe Werkzeug modelliert Folgen über Faktoren <span class="m">p(x<sup>t</sup> | x⁽¹⁾, …, x<sup>t−1</sup>)</span>.</p>
+            <div class="note robot"><b class="h">Motion Capture, 2007</b><p>Taylor et al. (2007) modellierten Folgen von Gelenkwinkeln aus Motion-Capture-Aufnahmen mit einer <b>bedingten RBM</b>: eine RBM über <span class="m">x<sup>t</sup></span>, deren Bias eine lineare Funktion der letzten m Frames ist.</p>
+            <p><b>Der Mechanismus:</b> Die Gewichte ändern sich nie; andere Vergangenheit heißt andere Bias-Werte, also andere Wahrscheinlichkeit für jede verdeckte Einheit. So wird aus einer Maschine eine Familie von Verteilungen, und das Modell erzeugte neue, realistische Animationen.</p>
+            <p><b>Für den Humanoiden:</b> die Urform der generativen Bewegungs-Policy. Heute übernimmt das eine Diffusion-Policy mit Beobachtungen als Bedingung statt der letzten m Frames.</p></div>
+            <p>Die <b>RNN-RBM</b> (Boulanger-Lewandowski et al., 2012, Musiknoten) lässt ein RNN <b>alle</b> RBM-Parameter pro Zeitschritt ausgeben, auch die Gewichte, nicht nur den Bias. Der Verlust liegt an der RBM, also muss ihr Gradient mit CD genähert und dann durch das RNN per BPTT zurückgereicht werden.</p>
+            <p><b>Andere Varianten</b> (Abschnitt 20.8):</p>
+            <ul>
+              <li><b>Diskriminative RBMs</b> maximieren <span class="m">log p(y | v)</span>, am besten gemischt mit dem generativen Ziel; als überwachte Lerner bleiben sie hinter MLPs.</li>
+              <li><b>Höhere Ordnung:</b> Energieterme mit Produkten dreier Variablen, etwa eine verdeckte Einheit mal zwei Bilder, um Transformationen zwischen Videoframes zu lernen (Memisevic und Hinton).</li>
+              <li><b>Klassen-Schalter:</b> Ein One-hot-Klassenvektor schaltet die Beziehung zwischen sichtbaren und verdeckten Einheiten um (Nair und Hinton, 2009).</li>
+              <li><b>Masken:</b> Variablen dritter Ordnung nehmen irrelevante sichtbare Einheiten aus dem Inferenzpfad (Sohn et al., 2013).</li>
+              <li><b>Warum selten:</b> Eine neue Boltzmann-Maschine zu entwerfen ist schwerer als eine neue Netzschicht, weil alle nötigen bedingten Verteilungen berechenbar bleiben müssen.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Rückwärtsableitung durch Zufall<span class="oneline">Der Reparametrisierungstrick für stetige und REINFORCE für diskrete Zufallsentscheidungen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Zusatzeingang Zufall:</b> Ein gewöhnliches Netz ist deterministisch, ein generatives Modell braucht eine stochastische Transformation. Der einfachste Weg ist ein Zusatzeingang <span class="m">z</span> aus einer einfachen Verteilung (gleichverteilt oder Gauß).</p>
+        <p>Das Netz rechnet deterministisch weiter, aber <span class="m">f(x, z)</span> sieht für jeden, der <span class="m">z</span> nicht kennt, zufällig aus. Ist <span class="m">f</span> stetig und differenzierbar, läuft Backprop wie gewohnt.</p>
+        <div class="note def"><b class="h">Reparametrisierungstrick</b><p>Statt <span class="m">y ~ N(μ, σ²)</span> zu ziehen, schreibt man <span class="m">y = μ + σz</span> mit <span class="m">z ~ N(0, 1)</span>. Die Stichprobe ist jetzt eine deterministische Funktion der Parameter und eines Zufalls, dessen Verteilung <b>nicht</b> von den Parametern abhängt.</p>
+        <p><b>Bedeutung der Ableitung:</b> So würde sich die Stichprobe ändern, wenn man mit demselben <span class="m">z</span> noch einmal zöge.</p>
+        <p><b>Allgemein:</b> <span class="m">y ~ p(y | ω)</span> wird zu <span class="m">y = f(z; ω)</span>; <span class="m">ω</span> darf nicht von <span class="m">z</span> abhängen und <span class="m">z</span> nicht von <span class="m">ω</span>. Andere Namen: stochastische Backpropagation, Störungsanalyse.</p></div>
+        <span class="eq">y = μ + σz,  z ∼ N(0, 1)</span>
+        <span class="eq">∂y/∂μ = 1,  ∂y/∂σ = z</span>
+        <p>Darauf lassen sich Graphen bauen: <span class="m">μ = f(x; θ)</span>, <span class="m">σ = g(x; θ)</span>, oben ein Verlust <span class="m">J(y)</span>, und Backprop liefert den Gradienten <span class="m">∇ J(y)</span> nach <span class="m">θ</span>.</p>
+        <p><b>Alte Idee:</b> Price 1958, Bonnet 1964; über Reinforcement Learning (Williams, 1992) kam sie ins maschinelle Lernen und trägt heute VAEs. Entrauschungs-Autoencoder und Dropout-Netze nehmen Rauschen ohnehin als Eingang.</p>
+        <div class="cols">
+          <div class="tile"><h4>Stetig: reparametrisieren</h4><p><span class="m">f</span> muss fast überall differenzierbar sein, also muss <span class="m">y</span> stetig sein. Gradienten mit niedriger Varianz, ein einziges <span class="m">z</span> pro Schritt reicht oft.</p></div>
+          <div class="tile"><h4>Diskret: REINFORCE</h4><p>Ist <span class="m">y</span> diskret, ist <span class="m">f</span> eine Treppenfunktion: Ableitung fast überall null, an den Sprüngen undefiniert. Der <b>Erwartungswert</b> der Kosten ist aber oft glatt in <span class="m">ω</span>, und den kann man per Monte Carlo unverzerrt ableiten.</p></div>
+          <div class="tile"><h4>Für den Roboter</h4><p>Eine Gauß-Policy über Gelenkmomente: reparametrisieren. Eine Wahl zwischen „greifen“ und „warten“: REINFORCE oder ein Gumbel-Softmax-Trick, den das Buch noch nicht kennt.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">REINFORCE und seine Baseline<span class="oneline">Der Log-Ableitungs-Trick, warum ein Offset die Erwartung nicht ändert, und die optimale Baseline.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>REINFORCE (Williams, 1992; das Akronym steht für „REward Increment = nonnegative Factor × Offset Reinforcement × Characteristic Eligibility“) leitet den Erwartungswert der Kosten ab:</p>
+            <span class="eq">E<sub>z</sub>[J(y)] = Σ<sub>y</sub> J(y) p(y)</span>
+            <span class="eq">∂E[J(y)]/∂ω = Σ<sub>y</sub> J(y) ∂p(y)/∂ω = Σ<sub>y</sub> J(y) p(y) ∂log p(y)/∂ω</span>
+            <span class="eq">≈ (1/m) Σ<sub>i=1..m</sub> J(y<sup>(i)</sup>) ∂log p(y<sup>(i)</sup>)/∂ω,  y<sup>(i)</sup> ∼ p(y)</span>
+            <p>Der zweite Schritt nutzt <span class="m">∂log p/∂ω = (1/p) ∂p/∂ω</span>. Überall darf <span class="m">p(y | x)</span> statt <span class="m">p(y)</span> stehen, weil <span class="m">ω</span> sowohl <span class="m">θ</span> als auch <span class="m">x</span> enthält. Der Schätzer ist unverzerrt, aber seine <b>Varianz ist sehr hoch</b>: Man braucht viele Stichproben, oder SGD konvergiert sehr langsam mit kleiner Lernrate.</p>
+            <div class="note def"><b class="h">Baseline</b><p>Jeder Offset <span class="m">b(ω)</span>, der nicht von <span class="m">y</span> abhängt, lässt die Erwartung unverändert, weil der Erwartungswert der Score-Funktion null ist:</p>
+            <span class="eq">E<sub>p(y)</sub>[∂log p(y)/∂ω] = Σ<sub>y</sub> ∂p(y)/∂ω = ∂/∂ω Σ<sub>y</sub> p(y) = ∂1/∂ω = 0</span>
+            <span class="eq">E[(J(y) − b(ω)) ∂log p(y)/∂ω] = E[J(y) ∂log p(y)/∂ω]</span>
+            <p>Die optimale Baseline ist für jede Komponente <span class="m">ω<sub>i</sub></span> eine andere, ein Verhältnis zweier Erwartungen:</p>
+            <span class="eq">b*(ω)<sub>i</sub> = E[J(y)(∂log p(y)/∂ω<sub>i</sub>)²] / E[(∂log p(y)/∂ω<sub>i</sub>)²]</span>
+            <p>In der Praxis schätzt man beide Erwartungen mit Zusatzausgängen des Netzes (MSE auf die entsprechenden Ziele), oder man nimmt wie Mnih und Gregor (2014) eine gemeinsame Baseline <span class="m">b(ω) ≈ E[J(y)]</span> und teilt <span class="m">J(y) − b(ω)</span> zusätzlich durch eine gleitende Standardabweichung („Varianznormierung“, eine Art adaptive Lernrate).</p></div>
+            <p>REINFORCE lernt, indem es Entscheidungen <span class="m">y</span> mit ihren Kosten korreliert. Ist ein guter Wert von <span class="m">y</span> unter der aktuellen Policy unwahrscheinlich, dauert es lange, bis er zufällig auftritt und verstärkt werden kann. Das ist das Explorationsproblem, das jeder RL-Kurs kennt.</p>
+            <p>Zahlenbeispiel: Zwei Handlungen, <span class="m">p(y = 1) = π</span>, Kosten <span class="m">J(0) = 10</span>, <span class="m">J(1) = 12</span>.</p>
+            <ul>
+              <li>Ohne Baseline: Stichprobe <span class="m">y = 1</span> liefert Beitrag <span class="m">12 · ∂log π/∂ω</span>, Stichprobe <span class="m">y = 0</span> liefert <span class="m">10 · ∂log(1 − π)/∂ω</span>. Beide groß und entgegengesetzt; ihr Mittel ist klein. Hohe Varianz.</li>
+              <li>Mit Baseline <span class="m">b = 11</span>: Beiträge <span class="m">∂log π/∂ω</span> (Gewicht 1) und <span class="m">∂log(1 − π)/∂ω</span> (Gewicht −1). Gleicher Erwartungswert, viel kleinere Streuung.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Reparametrisierung gegen REINFORCE in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+mu, log_sig = torch.zeros(1, requires_grad=True), torch.zeros(1, requires_grad=True)
+J = lambda y: (y - 3.0) ** 2                      # cost: push samples towards 3
+
+# (a) reparametrisation: y = mu + sigma * z, gradient flows through the sample
+z = torch.randn(256)
+y = mu + log_sig.exp() * z
+J(y).mean().backward()
+print(mu.grad, log_sig.grad)                      # low-variance estimate
+
+# (b) REINFORCE: works for any sampler, here the same Gaussian without reparam
+mu.grad = None; log_sig.grad = None
+dist = torch.distributions.Normal(mu, log_sig.exp())
+y = dist.sample((256,))                           # no gradient through sample()
+baseline = J(y).mean().detach()                   # b(omega): same expectation, less variance
+loss = ((J(y) - baseline).detach() * dist.log_prob(y)).mean()
+loss.backward()
+print(mu.grad, log_sig.grad)                      # unbiased, but noisier</code></pre>
+                <p>Lässt man in (b) die Baseline weg, bleibt der Erwartungswert gleich, die Streuung von <code>mu.grad</code> über Wiederholungen steigt deutlich. Das ist der ganze Unterschied zwischen Gleichung 20.62 und 20.69.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Gerichtete Generatornetze und der variationale Autoencoder<span class="oneline">Rauschen durch ein Netz schicken, bis Daten herauskommen; der VAE lernt dazu einen Encoder und maximiert eine Schranke.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Gerichtete Modelle holen auf:</b> Bis etwa 2013 dominierten in der Deep-Learning-Gemeinde ungerichtete Modelle wie die RBM. Der Wendepunkt war das <b>differenzierbare Generatornetz</b> <span class="en">(differentiable generator network)</span>.</p>
+        <p>Es verwandelt latente Variablen <span class="m">z</span> über eine differenzierbare Funktion <span class="m">g(z; θ<sup>g</sup>)</span> in Stichproben <span class="m">x</span> oder in Verteilungen über <span class="m">x</span>. Die Architektur legt die Familie möglicher Verteilungen fest, die Parameter wählen eine aus.</p>
+        <div class="cols">
+          <div class="tile"><h4>Das einfachste Generatornetz</h4><p>Eine Gaußverteilung mit Mittel <span class="m">μ</span> und Kovarianz <span class="m">Σ</span> zieht man als <span class="m">x = μ + L z</span> mit <span class="m">z ~ N(0, I)</span> und <span class="m">L</span> aus der Cholesky-Zerlegung von <span class="m">Σ</span>: eine einzige affine Schicht. Inverse-Transform-Sampling ist dasselbe mit <span class="m">g = F<sup>−1</sup></span>.</p></div>
+          <div class="tile"><h4>Zwei Arten von Ausgang</h4><p>Entweder gibt <span class="m">g</span> direkt eine Stichprobe aus (nur stetige Daten, dafür keine von Hand aufschreibbare Verteilungsfamilie nötig), oder es gibt die Parameter einer bedingten Verteilung aus, etwa Sigmoiden als Bernoulli-Mittel: <span class="m">p(x<sub>i</sub> = 1 | z) = g<sub>i</sub>(z)</span>; dann auch diskrete Daten.</p></div>
+          <div class="tile"><h4>Warum es schwer ist</h4><p>Beim überwachten Lernen sind <span class="m">x</span> und <span class="m">y</span> gegeben. Hier ist <span class="m">z</span> zu jedem <span class="m">x</span> unbekannt: Das Verfahren muss den z-Raum selbst sinnvoll anordnen <b>und</b> die Abbildung lernen. Dosovitskiy et al. (2015) zeigten mit gerenderten Stühlen, bei denen <span class="m">z</span> die Renderparameter sind: Kapazität und Optimierer reichen; das Problem ist das fehlende <span class="m">z</span>.</p></div>
+        </div>
+        <span class="eq">p<sub>x</sub>(x) = p<sub>z</sub>(g<sup>−1</sup>(x)) / |det(∂g/∂z)|</span>
+        <p>Diese Dichteformel (Variablenwechsel aus Gleichung 3.47) gilt nur für invertierbares <span class="m">g</span> und ist meist nicht auswertbar; darum lernt man <span class="m">g</span> indirekt statt über <span class="m">log p(x)</span>. Die folgenden Abschnitte sind drei solche Umwege: VAE, GAN, Momentenabgleich.</p>
+        <details>
+          <summary><span class="ttl">Sigmoid-Belief-Netze und die Helmholtz-Maschine<span class="oneline">Der gerichtete Vorläufer mit diskreten latenten Variablen, und warum Inferenz dort so schwer blieb.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das <b>Sigmoid-Belief-Netz</b> (Neal, 1990) hat binäre Zustände <span class="m">s</span>, jeder von seinen Vorfahren beeinflusst:</p>
+            <span class="eq">p(s<sub>i</sub>) = σ(Σ<sub>j&lt;i</sub> W<sub>j,i</sub>s<sub>j</sub> + b<sub>i</sub>)</span>
+            <ul>
+              <li><b>Aufbau:</b> in Schichten wie ein DBN, nur dass die oberste Schicht unabhängige Einheiten hat statt einer RBM.</li>
+              <li><b>Ausdruckskraft:</b> universeller Approximator über binäre Vektoren, sogar bei Schichtbreite gleich der Eingabedimension, wenn es tief genug ist (Sutskever und Hinton, 2008).</li>
+              <li><b>Kosten:</b> Stichproben ziehen ist billig; Inferenz der verdeckten Einheiten ist unberechenbar, Mean Field auch, weil die Schranke Erwartungen über ganze Schichten braucht.</li>
+            </ul>
+            <p><b>Die Helmholtz-Maschine</b> (Dayan et al., 1995) koppelt das Netz mit einem <b>Inferenznetz</b>, das die Mean-Field-Parameter vorhersagt, der Vorläufer des VAE-Encoders.</p>
+            <ul>
+              <li><b>Das Hindernis:</b> Die latenten Variablen sind diskret, also muss man durch diskretes Sampling ableiten (Abschnitt 4), was unzuverlässig ist.</li>
+              <li><b>Neuere Verfahren:</b> Reweighted Wake-Sleep (Bornschein und Bengio, 2015) und bidirektionale Helmholtz-Maschinen machen das Training trotzdem schnell.</li>
+              <li><b>Ohne latente Variablen</b> ist das Sigmoid-Belief-Netz ein „fully visible belief network“; dessen Verallgemeinerung sind die autoregressiven Netze in Abschnitt 7.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Der VAE: Encoder, Schranke, Reparametrisierung<span class="oneline">Eine untere Schranke der Log-Likelihood, die man mit einem gelernten Encoder rein per Gradient maximieren kann.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Der variationale Autoencoder</b> (Kingma, 2013; Rezende et al., 2014) ist ein gerichtetes Modell mit gelernter näherungsweiser Inferenz.</p>
+            <ul>
+              <li><b>Erzeugen:</b> <span class="m">z ~ p<sub>model</sub>(z)</span> ziehen, durch den Generator <span class="m">g(z)</span> schicken, <span class="m">x ~ p<sub>model</sub>(x | z)</span> ziehen.</li>
+              <li><b>Trainieren:</b> Ein <b>Encoder</b> <span class="m">q(z | x)</span> liefert <span class="m">z</span>, und <span class="m">p<sub>model</sub>(x | z)</span> heißt dann <b>Decoder</b>. Das Ziel ist die Variationsschranke aus Kapitel 19 für einen Datenpunkt <span class="m">x</span>:</li>
+            </ul>
+            <span class="eq">L(q) = E<sub>z∼q(z|x)</sub> log p<sub>model</sub>(z, x) + H(q(z | x))</span>
+            <span class="eq">= E<sub>z∼q(z|x)</sub> log p<sub>model</sub>(x | z) − D<sub>KL</sub>(q(z | x) ‖ p<sub>model</sub>(z))</span>
+            <span class="eq">≤ log p<sub>model</sub>(x)</span>
+            <div class="cols">
+              <div class="tile"><h4>Erster Term</h4><p>Die <b>Rekonstruktions-Log-Likelihood</b>, wie bei jedem Autoencoder: Kodieren, dekodieren, die Daten sollen wahrscheinlich sein.</p></div>
+              <div class="tile"><h4>Zweiter Term</h4><p>Die <b>KL-Divergenz</b> zieht die Näherung <span class="m">q(z | x)</span> zum Prior <span class="m">p<sub>model</sub>(z)</span>. In der ersten Schreibweise ist das die Entropie von <span class="m">q</span>: Sie ermutigt, Masse auf viele mögliche <span class="m">z</span> zu legen, statt auf einen Punkt zu kollabieren. Bei gaußschem <span class="m">q</span> heißt das: Streuung erhöhen.</p></div>
+              <div class="tile"><h4>Der Trick</h4><p>Klassische Variationsinferenz iteriert Fixpunktgleichungen pro Datenpunkt, langsam und oft nur mit geschlossenen Erwartungen. Der VAE lernt stattdessen einen <b>parametrischen Encoder</b> <span class="m">q(z; f(x; θ))</span>.</p><p>Ist <span class="m">z</span> stetig, reparametrisiert man und leitet durch die Stichprobe ab. Alle Erwartungen werden per Monte Carlo genähert; lernen heißt nur noch, <span class="m">L</span> nach Encoder und Decoder zu maximieren.</p></div>
+            </div>
+            <div class="note limit"><b class="h">Die bekannten Schwächen</b><p>VAE-Bilder sind <b>unscharf</b>. Das Buch nennt die Ursache ungeklärt und zwei Vermutungen:</p>
+            <ul>
+              <li><b>Maximum Likelihood</b> minimiert <span class="m">D<sub>KL</sub>(p<sub>data</sub> | p<sub>model</sub>)</span> und legt deshalb gern Masse auch auf Punkte zwischen den Daten (Abbildung 3.6).</li>
+              <li><b>Gaußscher Decoder:</b> <span class="m">p<sub>model</sub>(x; g(z))</span> ist fast ein MSE-Autoencoder, der kleine Pixelgruppen und schwache Helligkeitsänderungen ignoriert.</li>
+              <li><b>Ungenutzte Dimensionen:</b> VAEs nutzen oft nur einen kleinen Teil von <span class="m">z</span>. Beides gilt für alle Likelihood-Ziele, nicht nur den VAE (Theis et al., 2015).</li>
+            </ul></div>
+            <p><b>Stärken:</b> elegant, theoretisch sauber, einfach zu implementieren. Das Rahmenwerk passt auf fast jede Architektur, anders als Boltzmann-Maschinen, die vorsichtig entworfen werden müssen.</p>
+            <ul>
+              <li><b>DRAW:</b> rekurrenter Encoder und Decoder mit Aufmerksamkeit, zeichnet Bildausschnitte nacheinander.</li>
+              <li><b>Variationale RNNs:</b> Zufall auf der abstrakten Ebene der latenten Variablen, nicht nur im Ausgang.</li>
+              <li><b>Importance-Weighted Autoencoder</b> (Burda et al., 2015): verschärft die Schranke mit <span class="m">k</span> Stichproben.</li>
+            </ul>
+            <span class="eq">L<sub>k</sub>(x, q) = E<sub>z<sup>(1..k)</sup>∼q(z|x)</sub> log (1/k) Σ<sub>i</sub> p<sub>model</sub>(x, z<sup>(i)</sup>) / q(z<sup>(i)</sup> | x)</span>
+            <ul>
+              <li><b>Für <span class="m">k = 1</span></b> ist das die alte Schranke; für größeres <span class="m">k</span> wird sie enger und ist zugleich ein Importance-Sampling-Schätzer von <span class="m">log p<sub>model</sub>(x)</span>.</li>
+              <li><b>Gegen die MP-DBM:</b> Der VAE hat einen echten Rechengraphen für beliebige Modelle und hebt eine Schranke der Likelihood. Dafür kann er nur ein Inferenzproblem (z aus <span class="m">x</span>), Mean Field jede Teilmenge aus jeder anderen.</li>
+              <li><b>Koordinatensystem:</b> Weil Encoder und Generator gemeinsam lernen, entsteht ein vorhersagbares Koordinatensystem; der VAE ist ein ausgezeichneter Mannigfaltigkeitslerner.</li>
+              <li><b>Abbildung 20.6</b> des Buchs zeigt das an Gesichtern (Drehung und Mimik als zwei entdeckte Achsen) und MNIST; sie bleibt hier weg, weil sie Gesichter einer realen Person zeigt.</li>
+            </ul>
+
+          </div>
+        </details>
+
+        <details>
+              <summary><span class="ttl">Labor: ein VAE in einer Dimension<span class="oneline">Reparametrisierung z = μ + σε, und wie das KL-Gewicht β den Encoder zwischen Rekonstruktion und Prior verschiebt.</span></span><span class="lv">Ebene 2</span></summary>
+              <div class="body">
+                <div class="lab" id="vae">
+                  <div class="controls">
+                    <label for="vae-x">Datenpunkt <span class="m">x₀</span> = <output id="vae-x-out">2,0</output><input id="vae-x" type="range" min="-4" max="4" step="0.1" value="2"></label>
+                    <label for="vae-mu">Encoder-Mittel <span class="m">μ</span> = <output id="vae-mu-out">0,80</output><input id="vae-mu" type="range" min="-3" max="3" step="0.05" value="0.8"></label>
+                    <label for="vae-sig">Encoder-Streuung <span class="m">σ</span> = <output id="vae-sig-out">0,50</output><input id="vae-sig" type="range" min="0.05" max="1.5" step="0.05" value="0.5"></label>
+                    <label for="vae-beta">KL-Gewicht <span class="m">β</span> = <output id="vae-beta-out">1,0</output><input id="vae-beta" type="range" min="0" max="4" step="0.1" value="1"></label>
+                    <label for="vae-eps">Rauschen <span class="m">ε</span> = <output id="vae-eps-out">0,5</output><input id="vae-eps" type="range" min="-3" max="3" step="0.1" value="0.5"></label>
+                  </div>
+                  <div class="fig"><svg id="vae-svg" viewBox="0 0 640 350" width="640" height="350" role="img" aria-label="Oben der latente Raum mit Prior, Encoder-Verteilung und der reparametrisierten Stichprobe, in der Mitte der Datenraum mit Datenpunkt und Rekonstruktion, unten die Schranke als Funktion des Encoder-Mittels"></svg></div>
+                  <div class="readout">
+                    <div><b id="vae-rec">0</b><span>Rekonstruktion <span class="m">E<sub>q</sub> log p(x₀ | z)</span></span></div>
+                    <div><b id="vae-kl">0</b><span><span class="m">D<sub>KL</sub>(q | p)</span></span></div>
+                    <div><b id="vae-elbo">0</b><span>Ziel <span class="m">L</span> = Rek − <span class="m">β</span> · KL</span></div>
+                    <div><b id="vae-opt">0</b><span>bestes <span class="m">μ*</span>, <span class="m">σ*</span> bei diesem <span class="m">β</span></span></div>
+                  </div>
+                  <p id="vae-msg" class="en"></p>
+                </div>
+                <p><b>Was man sieht:</b> Prior <span class="m">p(z) = N(0, 1)</span>, fester Decoder <span class="m">x = 2z</span> mit Rauschen <span class="m">p(x | z) = N(2z, 0,25)</span>, Encoder <span class="m">q(z | x₀) = N(μ, σ²)</span>, dessen zwei Parameter du von Hand stellst, so wie der Gradient es täte.</p>
+                <ul>
+                  <li><b>Reparametrisierung:</b> Der Rauschregler <span class="m">ε</span> setzt <span class="m">z = μ + σε</span>; die Stichprobe verschiebt sich deterministisch mit <span class="m">ε</span>, darum darf man nach <span class="m">μ</span> und <span class="m">σ</span> ableiten.</li>
+                  <li><b>Unten:</b> die Schranke als Funktion von <span class="m">μ</span>. Ihr Maximum <span class="m">μ* = 8x₀/(16 + β)</span> liegt zwischen „perfekte Rekonstruktion“ <span class="m">(x₀ / 2)</span> und „beim Prior“ (0).</li>
+                  <li><b><span class="m">β = 0</span>:</b> Das beste <span class="m">σ*</span> schrumpft auf null, ein gewöhnlicher Autoencoder; der Prior ist bedeutungslos.</li>
+                  <li><b>Großes <span class="m">β</span>:</b> <span class="m">σ*</span> geht gegen 1 und <span class="m">μ*</span> gegen 0, der Encoder ignoriert die Daten: <b>Posterior-Kollaps</b>. Alles in geschlossener Form, weil alles gaußsch ist.</li>
+                </ul>
+                <details>
+                  <summary><span class="ttl">Mathematik: die Schranke im Labor in geschlossener Form</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+                    <p>Mit <span class="m">z = μ + σε</span> und <span class="m m-wrap">log p(x₀ | z) = −(x₀ − 2z)²/(2 · 0,25)</span> − ½ <span class="m">log(2π · 0,25)</span> wird der Erwartungswert über <span class="m">ε</span>:</p>
+                    <span class="eq">E<sub>q</sub> log p(x₀ | z) = −2(x₀ − 2μ)² − 8σ² − ½ log(π/2)</span>
+                    <span class="eq">D<sub>KL</sub>(N(μ, σ²) ‖ N(0, 1)) = ½ (μ² + σ² − 1 − log σ²)</span>
+                    <p>Nullsetzen der Ableitungen von <span class="m">L</span> = Rek − <span class="m">β</span> · KL:</p>
+                    <span class="eq">∂L/∂μ = 8(x₀ − 2μ) − βμ = 0  ⇒  μ* = 8x₀ / (16 + β)</span>
+                    <span class="eq">∂L/∂σ = −16σ − βσ + β/σ = 0  ⇒  σ* = √(β / (16 + β))</span>
+                    <p>Zahlen für <span class="m">x₀ = 2</span>, <span class="m">β = 1</span>:</p>
+                    <ul>
+                      <li><span class="m">μ* = 16/17 ≈ 0,94</span>, nicht 1, weil die KL den Code zum Prior zieht</li>
+                      <li><span class="m">σ* = √(1/17) ≈ 0,24</span></li>
+                      <li>Bei <span class="m">β = 4</span>: <span class="m">μ* = 0,8</span>, <span class="m">σ* = √(4/20) ≈ 0,45</span></li>
+                    </ul>
+                    <p>Der Faktor 8 kommt aus der Decoder-Steigung 2 und der Decoder-Varianz 0,25: 2²/0,25 · 0,5 · 2 = 8. Ein schärferer Decoder (kleinere Varianz) gewichtet die Rekonstruktion stärker, genau wie ein kleineres <span class="m">β</span>.</p>
+                  </div>
+                </details>
+                <details>
+                  <summary><span class="ttl">Code: VAE mit Reparametrisierung in PyTorch</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import torch, torch.nn as nn, torch.nn.functional as F
+
+class VAE(nn.Module):
+    def __init__(self, d_in=784, d_z=20):
+        super().__init__()
+        self.enc = nn.Sequential(nn.Linear(d_in, 400), nn.ReLU(), nn.Linear(400, 2 * d_z))
+        self.dec = nn.Sequential(nn.Linear(d_z, 400), nn.ReLU(), nn.Linear(400, d_in))
+
+    def forward(self, x, beta=1.0):
+        mu, log_var = self.enc(x).chunk(2, dim=-1)          # q(z | x) = N(mu, sigma^2)
+        z = mu + (0.5 * log_var).exp() * torch.randn_like(mu)   # reparametrisation
+        logits = self.dec(z)                                 # p(x | z) = Bernoulli(sigmoid(logits))
+        rec = -F.binary_cross_entropy_with_logits(logits, x, reduction='none').sum(-1)
+        kl = 0.5 * (mu ** 2 + log_var.exp() - 1 - log_var).sum(-1)
+        return -(rec - beta * kl).mean()                     # negative ELBO, to minimise
+
+model = VAE(); opt = torch.optim.Adam(model.parameters(), 1e-3)
+for x in loader:                                             # binarised MNIST, shape (B, 784)
+    loss = model(x); opt.zero_grad(); loss.backward(); opt.step()
+samples = torch.sigmoid(model.dec(torch.randn(16, 20)))      # z from the prior</code></pre>
+                    <p>Die zwei Zeilen <code>kl</code> und <code>rec</code> sind Gleichung 20.77; <code>randn_like</code> ist das <span class="m">z</span> aus Abschnitt 4, dessen Verteilung nicht von den Parametern abhängt. <code>beta</code> ist das Labor-Gewicht; mit <code>beta = 1</code> ist es der originale VAE.</p>
+                  </div>
+                </details>
+              </div>
+            </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Generative adversariale Netze<span class="oneline">Ein Generator gegen einen Diskriminator: Minimax-Spiel, Sattelpunkt, Nichtkonvergenz, und die Tricks, die es trotzdem laufen lassen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das GAN</b> (Goodfellow et al., 2014) trainiert ein Generatornetz über ein Spiel. Der Generator erzeugt direkt <span class="m">x = g(z; θ<sup>g</sup>)</span>; sein Gegner, der <b>Diskriminator</b> <span class="m">d(x; θ<sup>d</sup>)</span>, gibt die Wahrscheinlichkeit aus, dass <span class="m">x</span> echt ist.</p>
+        <p><b>Nullsummenspiel:</b> In der einfachsten Form bekommt der Diskriminator <span class="m">v</span>, der Generator −<span class="m">v</span>.</p>
+        <span class="eq">g* = arg min<sub>g</sub> max<sub>d</sub> v(g, d)</span>
+        <span class="eq">v(θ<sup>(g)</sup>, θ<sup>(d)</sup>) = E<sub>x∼p<sub>data</sub></sub> log d(x) + E<sub>x∼p<sub>model</sub></sub> log(1 − d(x))</span>
+        <div class="cols">
+          <div class="tile"><h4>Was passiert</h4><p>Der Diskriminator lernt echt von falsch zu trennen, der Generator lernt ihn zu täuschen. Im Gleichgewicht sind die Stichproben ununterscheidbar, <span class="m">d</span> gibt überall ½ aus und wird weggeworfen.</p></div>
+          <div class="tile"><h4>Warum man das will</h4><p>Weder näherungsweise Inferenz noch ein Gradient der Zustandssumme sind nötig. Ist <span class="m">max<sub>d</sub> v</span> konvex in <span class="m">θ<sup>g</sup></span> (etwa im Raum der Dichten), konvergiert das Verfahren und ist asymptotisch konsistent.</p></div>
+          <div class="tile"><h4>Warum es hakt</h4><p>Mit Netzen ist nichts konvex. Gleichzeitiger Gradientenabstieg zweier Spieler muss kein Gleichgewicht erreichen (Goodfellow, 2014): Das Gleichgewicht ist ein <b>Sattelpunkt</b> von <span class="m">v</span>, Minimum für den einen, Maximum für den anderen, kein lokales Minimum.</p></div>
+        </div>
+        <div class="note def"><b class="h">Das Kreisbeispiel</b><p>Wertfunktion <span class="m">v(a, b) = a b</span>: Spieler 1 steuert <span class="m">a</span> und zahlt <span class="m">a b</span>, Spieler 2 steuert <span class="m">b</span> und zahlt −<span class="m">a b</span>.</p><p>Macht jeder unendlich kleine Gradientenschritte, gilt ȧ = −<span class="m">b</span>, ḃ = <span class="m">a</span>, und das Paar läuft auf einem stabilen <b>Kreis</b> um den Ursprung statt ins Gleichgewicht (0, 0). Wie stark das echte GANs betrifft, weiß das Buch nicht.</p></div>
+        <ul>
+          <li><b>Variante Maximum Likelihood:</b> Goodfellow (2014) fand eine nicht nullsummige Auszahlung mit demselben erwarteten Gradienten wie Maximum Likelihood, sobald der Diskriminator optimal ist. In der Praxis hilft sie nicht, vermutlich wegen suboptimalem Diskriminator und hoher Varianz.</li>
+          <li><b>Beste Variante, heuristisch:</b> Der Generator <b>maximiert die Log-Wahrscheinlichkeit, dass der Diskriminator sich irrt</b>, statt die seiner richtigen Antwort zu minimieren.</li>
+          <li><b>Grund:</b> So bleibt die Ableitung der Generatorkosten nach den Logits groß, auch wenn der Diskriminator alle Fälschungen sicher ablehnt; beim Minimax-Ziel sättigt sie dort.</li>
+        </ul>
+        <span class="eq">Minimax:  J<sup>(g)</sup> = E<sub>z</sub> log(1 − d(g(z)))</span>
+        <span class="eq">nicht sättigend:  J<sup>(g)</sup> = −E<sub>z</sub> log d(g(z))</span>
+        <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-7.png" alt="Links ein Raster aus 20 erzeugten Schlafzimmerbildern mit Betten, Fenstern und Lampen, rechts 16 erzeugte Kirchenbilder mit Türmen und Fassaden; alle leicht verzerrt, aber als Szenen erkennbar" loading="lazy" style="max-width:369px"><figcaption><b>Abbildung 20.7</b> aus dem Buch: von GANs erzeugte Bilder auf LSUN. Links Schlafzimmer eines DCGAN (Radford et al., 2015), rechts Kirchen eines LAPGAN (Denton et al., 2015). Kein Bild ist ein Trainingsbild. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>DCGAN</h4><p>Radford et al. (2015): eine sorgfältig gewählte Faltungsarchitektur, mit der GAN-Training für Bildsynthese sehr gut funktioniert; der latente Raum erfasst Faktoren der Variation (Abbildung 15.9 im Buch).</p></div>
+          <div class="tile"><h4>Bedingte GANs, LAPGAN</h4><p>Mirza und Osindero (2014) lernen <span class="m">p(x | y)</span>. Denton et al. (2015) ketten bedingte GANs über eine Laplace-Pyramide: erst grob, dann Details. Versuchspersonen hielten bis zu <b>40 %</b> der Ausgaben für echt.</p></div>
+          <div class="tile"><h4>Nullwahrscheinlichkeit erlaubt</h4><p>Ein GAN kann Verteilungen lernen, die den Trainingspunkten Wahrscheinlichkeit 0 geben: Der Generator zeichnet eine Mannigfaltigkeit nach. Die Test-Log-Likelihood kann −<span class="m">∞</span> sein, während die Stichproben überzeugen.</p><p><b>Abhilfe:</b> eine Gauß-Rauschschicht am Ausgang; das entspricht einem Generator, der das Mittel einer bedingten Gaußverteilung ausgibt.</p></div>
+        </div>
+        <ul>
+          <li><b>Dropout im Diskriminator</b> ist wichtig, auch beim Berechnen des Gradienten, dem der Generator folgt. Die deterministische Fassung mit halbierten Gewichten ist schlechter, ganz ohne Dropout ist es schlecht.</li>
+          <li><b>Alte Idee:</b> Dieselbe Spielidee trainierte schon 2002 eine RBM gegen eine logistische Regression („self-supervised boosting“, Welling et al.).</li>
+        </ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>In der Robotik lebt das GAN-Prinzip als <b>adversariales Imitationslernen</b> (GAIL) weiter: Der Diskriminator unterscheidet Demonstrationen von Policy-Rollouts und wird zur Belohnung. Und als Sim-to-Real-Werkzeug: Ein GAN übersetzt Simulationsbilder in realistische, damit die Policy die Lücke nicht bemerkt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: das GAN-Spiel an einer 1-D-Verteilung<span class="oneline">Echte Daten N(0, 1), Generator N(θ, s²), ein logistischer Diskriminator mit Schwelle und Schärfe; Züge für beide Spieler.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="gan">
+              <div class="controls">
+                <label for="gan-th">Generator-Verschiebung <span class="m">θ</span> = <output id="gan-th-out">2,5</output><input id="gan-th" type="range" min="-4" max="4" step="0.1" value="2.5"></label>
+                <label for="gan-s">Generator-Streuung <span class="m">s</span> = <output id="gan-s-out">1,00</output><input id="gan-s" type="range" min="0.3" max="2" step="0.05" value="1"></label>
+                <label for="gan-tau">Diskriminator-Schwelle <span class="m">τ</span> = <output id="gan-tau-out">1,0</output><input id="gan-tau" type="range" min="-4" max="4" step="0.1" value="1"></label>
+                <label for="gan-k">Diskriminator-Schärfe <span class="m">k</span> = <output id="gan-k-out">2,0</output><input id="gan-k" type="range" min="-6" max="6" step="0.2" value="2"></label>
+              </div>
+              <div class="fig"><svg id="gan-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Dichten der echten Daten und des Generators, dazu die Diskriminatorkurve und der optimale Diskriminator als gestrichelte Linie"></svg></div>
+              <div class="readout">
+                <div><b id="gan-v">0</b><span>Auszahlung <span class="m">v(g, d)</span></span></div>
+                <div><b id="gan-vstar">0</b><span><span class="m">max<sub>d</sub> v</span> mit optimalem <span class="m">d*</span></span></div>
+                <div><b id="gan-acc">0</b><span>Trefferquote des Diskriminators</span></div>
+                <div><b id="gan-jg">0</b><span>Generatorkosten <span class="m">J<sup>g</sup></span></span></div>
+                <div><b id="gan-grad">0</b><span><span class="m">∂J<sup>g</sup>/∂θ</span> (Signal für den Generator)</span></div>
+              </div>
+              <div class="row"><button type="button" id="gan-dmove">Diskriminator-Zug</button><button type="button" id="gan-gmove">Generator-Zug</button><label class="toggle"><input type="checkbox" id="gan-ns">nicht sättigende Generatorkosten</label></div>
+              <p id="gan-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Grün die echten Daten, lila die Fälschungen, blau <span class="m">d(x) = σ(k(τ − x))</span>, gestrichelt der optimale Diskriminator <span class="m m-wrap">d*(x) = p<sub>data</sub>(x) / (p<sub>data</sub>(x) + p<sub>model</sub>(x))</span>.</p>
+            <ul>
+              <li><b>Diskriminator-Zug:</b> zehn Gradientenschritte auf <span class="m">τ</span> und <span class="m">k</span> nach oben in <span class="m">v</span>. <b>Generator-Zug:</b> ein Schritt auf <span class="m">θ</span> und <span class="m">s</span> nach unten in <span class="m">J<sup>g</sup></span>.</li>
+              <li><b>Sättigung sehen:</b> <span class="m">θ</span> auf 4, Diskriminator ziehen lassen. Mit Minimax-Kosten wird <span class="m">∂J<sup>g</sup>/∂θ</span> winzig, obwohl der Generator völlig daneben liegt; mit nicht sättigenden Kosten ist das Signal wieder da.</li>
+              <li><b>Gleichgewicht:</b> Wechseln sich beide ab, wandert <span class="m">θ</span> gegen 0 und <span class="m">v → −2 log(2) ≈ −1,386</span>, den Wert bei <span class="m">d</span> = ½. Es kann auch um das Ziel kreisen, wie im Beispiel oben.</li>
+              <li><b>Vereinfachung:</b> zwei Parameter pro Spieler. Echte Netze haben Millionen, und das Kreisen hat dann viele Richtungen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: der optimale Diskriminator und der Wert im Gleichgewicht</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für festes <span class="m">g</span> maximiert man <span class="m">v</span> punktweise in <span class="m">d(x)</span>:</p>
+                <span class="eq">p<sub>data</sub>(x) log d + p<sub>model</sub>(x) log(1 − d)  →  d*(x) = p<sub>data</sub>(x) / (p<sub>data</sub>(x) + p<sub>model</sub>(x))</span>
+                <p>Setzt man <span class="m">d*</span> ein, wird <span class="m">max<sub>d</sub> v</span> zu einer Divergenz zwischen Daten und Modell:</p>
+                <span class="eq">max<sub>d</sub> v(g, d) = −2 log 2 + 2 · JS(p<sub>data</sub> ‖ p<sub>model</sub>)</span>
+                <p>Die Jensen-Shannon-Divergenz ist null genau bei <span class="m">p<sub>model</sub> = p<sub>data</sub></span>; dort ist <span class="m">d* = 1/2</span> und <span class="m">v = −2 log(2) ≈ −1,386</span>.</p><p><b>Folge:</b> Der Generator minimiert im Idealfall eine JS-Divergenz, nicht die KL von Maximum Likelihood. Das erklärt mit, warum GAN-Bilder schärfer sind als VAE-Bilder: JS bestraft Masse zwischen den Moden stärker.</p>
+                <p>Zahlen aus dem Labor mit <span class="m">θ = 2,5</span>, <span class="m">s = 1</span>: Die Dichten überlappen wenig, JS ≈ 0,5 (in Nats; Maximum <span class="m">log(2) ≈ 0,69</span>), also <span class="m">max<sub>d</sub> v ≈ −0,4</span>. Bei <span class="m">θ = 0</span> fällt der Wert auf −1,386.</p>
+              </div>
+            </details>
+            <details>
+              <summary><span class="ttl">Code: eine GAN-Trainingsschleife in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn as nn, torch.nn.functional as F
+G = nn.Sequential(nn.Linear(20, 128), nn.ReLU(), nn.Linear(128, 2))       # z -> x in R^2
+D = nn.Sequential(nn.Linear(2, 128), nn.LeakyReLU(0.2), nn.Dropout(0.3), nn.Linear(128, 1))
+optG = torch.optim.Adam(G.parameters(), 2e-4, betas=(0.5, 0.999))
+optD = torch.optim.Adam(D.parameters(), 2e-4, betas=(0.5, 0.999))
+ones = lambda n: torch.ones(n, 1); zeros = lambda n: torch.zeros(n, 1)
+
+for x_real in loader:                                   # shape (B, 2)
+    B = x_real.shape[0]
+    x_fake = G(torch.randn(B, 20))
+    # discriminator: maximise log d(x_real) + log(1 - d(x_fake))
+    lossD = F.binary_cross_entropy_with_logits(D(x_real), ones(B)) \
+          + F.binary_cross_entropy_with_logits(D(x_fake.detach()), zeros(B))
+    optD.zero_grad(); lossD.backward(); optD.step()
+    # generator, non-saturating: maximise log d(x_fake)  (not: minimise log(1 - d))
+    lossG = F.binary_cross_entropy_with_logits(D(x_fake), ones(B))
+    optG.zero_grad(); lossG.backward(); optG.step()</code></pre>
+                <ul>
+                  <li><b>detach():</b> trennt den Diskriminatorschritt vom Generator.</li>
+                  <li><b>Generatorzeile:</b> die nicht sättigende Variante. Sie tut so, als wären die Fälschungen echt, und folgt diesem Gradienten.</li>
+                  <li><b>Minimax wäre</b> die negierte BCE gegen das Ziel 0, also <code>-bce(D(x_fake), 0)</code>; ihr Gradient verschwindet, sobald <span class="m">D</span> sicher ist. Dropout bleibt im Diskriminator aktiv, auch beim Generatorschritt.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Momentenabgleich und faltende Generatoren<span class="oneline">Ein Generator ohne Gegner (MMD), und wie man „Pooling rückwärts“ baut.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Generative Moment-Matching-Netze</b> (Li et al., 2015; Dziugaite et al., 2015) brauchen weder Inferenznetz noch Diskriminator. Ein <b>Moment</b> ist der Erwartungswert eines Produkts von Potenzen, <span class="m">E<sub>x</sub> Π<sub>i</sub> x<sub>i</sub><sup>n<sub>i</sub></sup></span>; die Momente der Stichproben sollen denen der Daten gleichen.</p>
+            <ul>
+              <li><b>Unmöglich direkt:</b> Schon die zweiten Momente sind quadratisch viele, und erste plus zweite passen nur eine Gaußverteilung an.</li>
+              <li><b>Wie GANs ausweichen:</b> Der Diskriminator konzentriert sich dynamisch auf die Statistik, die der Generator gerade am schlechtesten trifft.</li>
+              <li><b>MMD:</b> Die <b>Maximum Mean Discrepancy</b> misst die Differenz der ersten Momente in einem unendlichdimensionalen Merkmalsraum, den ein Kern implizit definiert; sie ist null genau dann, wenn die Verteilungen gleich sind.</li>
+            </ul>
+            <ul>
+              <li>Die Stichproben sind visuell eher enttäuschend; besser wird es, wenn der Generator Codes eines vortrainierten Autoencoders erzeugt, die der Decoder in Bilder übersetzt.</li>
+              <li>Die Kosten sind nur für einen <b>Batch</b> definiert, nie für ein Beispiel, weil Momente empirische Mittel sind. Zu kleine Batches unterschätzen die Variation; kein endlicher Batch behebt das ganz, große Batches machen jeden Schritt teuer.</li>
+              <li>Wie GANs darf der Generator den Trainingspunkten Wahrscheinlichkeit 0 geben.</li>
+            </ul>
+            <p><b>Faltende Generatoren</b> nutzen die transponierte Faltung aus Abschnitt 9.5: realistischere Bilder mit weniger Parametern.</p>
+            <ul>
+              <li><b>Umgekehrter Fluss:</b> Ein Erkennungsnetz wirft nach oben Information weg (Pooling), ein Generator muss nach unten Details <b>hinzufügen</b>. Pooling ist nicht invertierbar.</li>
+              <li><b>Un-Pooling</b> (Dosovitskiy et al., 2015) tut so, als wäre es das: Schrittweite gleich Fenstergröße, das Maximum sitzt immer oben links, alles andere ist null. Jeder Wert wandert von Position <span class="m">i</span> nach <span class="m">i × k</span> in einen Nulltensor.</li>
+              <li><b>Unrealistisch, aber:</b> Die folgenden Schichten lernen, das auszugleichen.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Autoregressive Netze, Ketten aus Autoencodern, Diffusion und Bewertung<span class="oneline">Exakte Likelihood per Kettenregel (FVBN, NADE), Stichproben per Markov-Kette (DAE, GSN), die Diffusionsinversion von 2015, und warum man generative Modelle so schwer vergleichen kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Autoregressive Netze</b> sind gerichtete Modelle ohne latente Variablen. Sie zerlegen die gemeinsame Verteilung mit der Kettenregel, der Graph ist vollständig, und jede bedingte Verteilung ist ein Netz, manchmal nur eine logistische Regression:</p>
+        <span class="eq">P(x) = Π<sub>d</sub> P(x<sub>d</sub> | x<sub>d−1</sub>, …, x<sub>1</sub>)</span>
+        <div class="cols">
+          <div class="tile"><h4>Linear (FVBN, Frey 1998)</h4><p>Keine verdeckten Einheiten, keine geteilten Parameter, <span class="m">O(d²)</span> Parameter. Für stetige Variablen ist das nur eine andere Schreibweise einer multivariaten Gaußverteilung. Konvexe Verluste, teils geschlossene Lösungen, aber keine Möglichkeit, die Kapazität zu erhöhen, außer über Basisfunktionen oder Kerne.</p></div>
+          <div class="tile"><h4>Neural (Bengio und Bengio, 2000)</h4><p>Gleicher Graph, aber jede Bedingte ist ein Netz mit verdeckten Einheiten: beliebige Kapazität, und die verdeckten Merkmale für <span class="m">x<sub>i</sub></span> werden für alle <span class="m">x<sub>i+k</sub></span> wiederverwendet. Kein exponentielles Tabellenmodell mehr; das ist das Wiederverwendungsmotiv des ganzen Buchs.</p></div>
+          <div class="tile"><h4>NADE (Larochelle und Murray, 2011)</h4><p>Zusätzlich werden die Gewichte zwischen den Gruppen geteilt: <span class="m">W̃<sub>j,k,i</sub> = W<sub>k,i</sub></span> für alle <span class="m">j ≥ i</span>, null für <span class="m">j &lt; i</span>. Der Vorwärtslauf ähnelt dann einem Mean-Field-Schritt einer RBM, nur mit eigenen Ausgangsgewichten. NADE-k ahmt <span class="m">k</span> Schritte nach.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-8.png" alt="Oben vier Knoten x1 bis x4 in einer Reihe mit Pfeilen von jedem Knoten zu allen späteren; unten der Rechengraph: aus x1 bis x3 werden die Faktoren P(x1), P(x2 | x1), P(x3 | x1, x2), P(x4 | x1, x2, x3) direkt berechnet" loading="lazy" style="max-width:290px"><figcaption><b>Abbildung 20.8</b> aus dem Buch: das vollständig sichtbare Belief-Netz. Oben der gerichtete Graph (jede Variable hängt von allen früheren ab), unten der Rechengraph der logistischen Fassung, jede Vorhersage ein linearer Prädiktor. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-9.png" alt="Rechengraph mit Eingaben x1 bis x4 unten, verdeckten Gruppen h1 bis h3 in der Mitte und den vier bedingten Wahrscheinlichkeiten oben; h_i hängt von x1 bis x_i ab und speist alle späteren Vorhersagen" loading="lazy" style="max-width:300px"><figcaption><b>Abbildung 20.9</b> aus dem Buch: das neurale autoregressive Netz. Die Gruppe <span class="m">h<sub>i</sub></span> hängt nur von <span class="m">x<sub>1</sub></span>, …, <span class="m">x<sub>i</sub></span> ab und wird für alle folgenden Vorhersagen wiederverwendet. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-10.png" alt="Derselbe Graph wie Abbildung 20.9, die Kanten von x1 zu h1, h2, h3 alle mit W:,1 beschriftet und durchgezogen, die von x2 gestrichelt mit W:,2, die von x3 gepunktet mit W:,3: geteilte Gewichte" loading="lazy" style="max-width:342px"><figcaption><b>Abbildung 20.10</b> aus dem Buch: NADE. Gleiche Linienart heißt gleiches Gewicht: Alle Kanten, die von <span class="m">x<sub>i</sub></span> ausgehen, teilen den Vektor <span class="m">W<sub>:,i</sub></span>, egal in welche Gruppe <span class="m">j ≥ i</span> sie führen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <ul>
+          <li><b>RNADE</b> (Uria et al., 2013): pro Variable eine Gauß-Mischung (Gewichte per Softmax, positive Varianzen); ein Pseudogradient ersetzt den Gradienten auf die Mittelwerte, weil Mittel und Varianzen sich beim SGD stören.</li>
+          <li><b>Ordnungsunabhängiges NADE</b> (Uria et al., 2014): zufällige Variablenordnungen beim Training, die verdeckten Einheiten erfahren, welche Eingaben beobachtet sind. Danach kann ein Netz jede Teilmenge aus jeder anderen vorhersagen.</li>
+          <li><b>Ensemble über Ordnungen</b> generalisiert besser als ein einzelnes Modell:</li>
+        </ul>
+        <span class="eq">p<sub>ensemble</sub>(x) = (1/k) Σ<sub>i=1..k</sub> p(x | o<sup>(i)</sup>)</span>
+        <p>Tiefe NADE-Varianten kosten: erste und letzte Schicht <span class="m">O(n h)</span>, jede weitere Schicht <span class="m">O(n²h²)</span>, mit der Einschränkung „Gruppe <span class="m">i</span> hängt nur von Gruppe <span class="m">i</span>“ noch <span class="m">O</span>(nh²), also h-mal teurer als flaches NADE.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein VLA-Modell, das Aktionen als Token nacheinander ausgibt (RT-2, OpenVLA), ist ein autoregressives Netz im Sinn von Abbildung 20.9: exakte Likelihood pro Token, aber Erzeugen ist seriell, ein Gelenk nach dem anderen, und bei 50 Hz Regelung zählt jede Millisekunde.</p></div>
+
+        <details>
+          <summary><span class="ttl">Stichproben aus Autoencodern: die Markov-Kette des Entrauschungs-Autoencoders<span class="oneline">Verrauschen, kodieren, dekodieren, ziehen; die Kette konvergiert gegen die gelernte Datenverteilung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Kapitel 14 zeigte, dass Entrauschungs- und kontraktive Autoencoder die Datenverteilung „irgendwie“ lernen (über Score Matching). Wie zieht man daraus Stichproben?</p>
+            <ul>
+              <li><b>VAE:</b> Vorfahren-Sampling; fast alle anderen brauchen MCMC.</li>
+              <li><b>Kontraktive Autoencoder</b> schätzen die Tangentialebene der Mannigfaltigkeit; wiederholtes Kodieren und Dekodieren mit Rauschen ist ein Zufallsweg auf ihr (Mannigfaltigkeits-Diffusion).</li>
+              <li><b>Allgemein</b> gibt es für jeden <b>verallgemeinerten Entrauschungs-Autoencoder</b> eine Markov-Kette (Bengio et al., 2013):</li>
+            </ul>
+            <ol>
+              <li>Vom Zustand <span class="m">x</span> aus Rauschen injizieren: <span class="m">x̃ ~ C(x̃ | x)</span>.</li>
+              <li>Kodieren: <span class="m">h = f(x̃)</span>.</li>
+              <li>Dekodieren zu den Parametern <span class="m">ω = g(h)</span> der Rekonstruktionsverteilung <span class="m">p(x | ω) = p(x | x̃)</span>.</li>
+              <li>Den nächsten Zustand aus <span class="m">p(x | ω)</span> ziehen.</li>
+            </ol>
+            <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-11.png" alt="Kette aus fünf Knoten: x führt über die Verrauschung C(x̃ | x) zu x̃, über f zu h, über g zu ω, über p(x | ω) zu x̂, von dort ein gestrichelter Pfeil zum nächsten Schritt" loading="lazy" style="max-width:318px"><figcaption><b>Abbildung 20.11</b> aus dem Buch: ein Schritt der Markov-Kette eines trainierten Entrauschungs-Autoencoders. Nur <span class="m">C</span> und <span class="m">p</span> sind stochastisch, <span class="m">f</span> und <span class="m">g</span> deterministisch. Bei quadratischem Fehler ist <span class="m">g(h) = x̂</span> eine Schätzung von <span class="m">E[x | x̃]</span>, und beide Rauschschritte sind gaußsch; das zweite Rauschen entspricht dem mittleren Rekonstruktionsfehler, das erste ist ein Hyperparameter für Mischgeschwindigkeit und Glättung. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <ul>
+              <li><b>Konsistenz:</b> Ist <span class="m">p(x | x̃)</span> ein konsistenter Schätzer der wahren Bedingten, dann ist die stationäre Verteilung der Kette ein konsistenter, impliziter Schätzer der Datenverteilung (Bengio et al., 2014).</li>
+              <li><b>Fehlende Bedingung:</b> Alain et al. (2015) ergänzten, dass der Übergangsoperator <b>detailliertes Gleichgewicht</b> <span class="en">(detailed balance)</span> erfüllen muss, vorwärts wie rückwärts.</li>
+            </ul>
+            <div class="cols">
+              <div class="tile"><h4>Klemmen</h4><p>Wie bei Boltzmann-Maschinen kann man beobachtete Einheiten <span class="m">x<sub>o</sub></span> festhalten und nur die freien <span class="m">x<sub>f</sub></span> neu ziehen: bedingtes Sampling <span class="m">p(x<sub>f</sub> | x<sub>o</sub>)</span>, etwa fehlende Bildhälften ergänzen (Abbildung 20.12).</p></div>
+              <div class="tile"><h4>Walk-back</h4><p>Statt eines Kodier-Dekodier-Schritts mehrere stochastische Schritte ab einem Trainingsbeispiel (wie CD), bestraft werden die letzten oder alle Rekonstruktionen. Gleiche stationäre Verteilung, aber falsche Moden fern der Daten verschwinden schneller.</p></div>
+              <div class="tile"><h4>GSN</h4><p><b>Generative stochastische Netze</b> (Bengio et al., 2014) nehmen latente Variablen <span class="m">h</span> in die Kette: <span class="m">p(x<sup>k</sup> | h<sup>k</sup>)</span> und <span class="m">p(h<sup>k</sup> | h<sup>k−1</sup>, x<sup>k−1</sup>)</span>.</p><p><b>Nur der Prozess:</b> Sie parametrisieren den Erzeugungsprozess, nicht die gemeinsame Verteilung; die existiert nur implizit. Training per Rekonstruktion und Reparametrisierung; diskriminante GSNs modellieren <span class="m">p(y | x)</span>.</p></div>
+            </div>
+            <figure class="book"><img src="bilder/buch/kapitel-20/fig-20-12.png" alt="Zehn Zeilen MNIST-Ziffern: links beginnt jede Zeile mit Rauschen, über viele Spalten entsteht aus der geklemmten rechten Bildhälfte eine vollständige Ziffer; ganz rechts die Originalziffer" loading="lazy" style="max-width:397px"><figcaption><b>Abbildung 20.12</b> aus dem Buch: Die rechte Bildhälfte ist geklemmt, die linke wird von einem GSN Schritt für Schritt neu gezogen, von Rauschen (links) bis zur plausiblen Ziffer; rechts das Original. Das GSN wurde mit Walk-back trainiert. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Andere Erzeugungsschemata: die Diffusionsinversion von 2015<span class="oneline">Ein Absatz im Buch, der das Jahrzehnt danach beschreibt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sohl-Dickstein et al. (2015) entwickelten aus der Nichtgleichgewichts-Thermodynamik ein <b>Diffusionsinversions</b>-Training: Ein Diffusionsprozess zerstört die Struktur der Datenverteilung schrittweise, die Entropie steigt. Das generative Modell läuft rückwärts und stellt die Struktur Schritt für Schritt wieder her.</p>
+            <p><b>Gegen MCMC:</b> viele Iterationen pro Stichprobe wie dort, aber das Modell <b>ist</b> die Verteilung am Ende der Kette; die Iteration bringt keine Näherung hinein.</p>
+            <div class="note def"><b class="h">Der Unterschied zum Entrauschungs-Autoencoder</b><p>Beide trainieren einen Übergangsoperator, der Rauschen probabilistisch rückgängig macht. Der Entrauschungs-Autoencoder muss den ganzen Weg zurück zum sauberen Datenpunkt, die Diffusionsinversion nur <b>einen Schritt</b>.</p>
+            <ul>
+              <li><b>Das Dilemma:</b> Mit wenig Rauschen sieht der Lerner nur die Umgebung der Datenpunkte, mit viel Rauschen ist die Aufgabe fast unlösbar, weil die Entrauschungsverteilung multimodal wird.</li>
+              <li><b>Die Lösung:</b> Mit vielen kleinen Schritten lernt er die Dichte nahe den Daten genau <b>und</b> entfernt falsche Moden weit weg.</li>
+            </ul></div>
+            <p><b>Ebenfalls genannt:</b> Approximate Bayesian Computation (Rubin et al., 1984), die Stichproben verwirft oder ändert, bis Momente ausgewählter Funktionen passen; Bachman und Precup (2015) formen damit GSN-Trajektorien.</p>
+            <p><b>Schlusssatz des Buchs:</b> Viele weitere Ansätze warten auf ihre Entdeckung. Was daraus wurde, steht unten unter „2016 gegen heute“.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Generative Modelle bewerten<span class="oneline">Schätzung gegen Schranke, Vorverarbeitung, Binarisierung, schöne Stichproben, und Likelihood, die das Falsche belohnt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Meist kann man die Log-Wahrscheinlichkeit der Daten nicht auswerten, nur eine Näherung. Dann muss man klar sagen, <b>was</b> gemessen wird.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Falle</th><th>Beispiel aus dem Buch</th><th>Folge</th></tr></thead>
+              <tbody>
+                <tr><td><b>Schätzung gegen Schranke</b></td><td>Modell <span class="m">A</span>: stochastische Schätzung der Log-Likelihood. Modell <span class="m">B</span>: deterministische untere Schranke. <span class="m">A</span> liegt höher.</td><td>Welches Modell die Verteilung besser erfasst, ist unentscheidbar, solange die Lücke der Schranke unbekannt ist. Für einen praktischen Zweck (Anomalieerkennung: Präzision, Trefferquote) darf man trotzdem entscheiden.</td></tr>
+                <tr><td><b>Die Metrik ist selbst ein Forschungsproblem</b></td><td>AIS schätzt <span class="m">log Z</span>; eine sparsame Implementierung verpasst Moden und unterschätzt <span class="m">Z</span>.</td><td><span class="m">log p(x) = log p̃(x) − log Z</span> wird überschätzt. Gutes Modell oder schlechte AIS? Nicht unterscheidbar.</td></tr>
+                <tr><td><b>Vorverarbeitung</b></td><td>Eingabe mit 0,1 multiplizieren.</td><td>Likelihood steigt künstlich um den Faktor 10. Jede Änderung der Eingabe ändert die Aufgabe; anders als bei Klassifikation ist auch die kleinste Abweichung unzulässig.</td></tr>
+                <tr><td><b>MNIST-Binarisierung</b></td><td>Reell, binär per Schwelle 0,5, einmalig zufällig binarisiert, pro Schritt neu binarisiert.</td><td>Wild verschiedene Zahlen. Reell nur gegen reell, binär nur gegen binär mit <b>derselben</b> Binarisierung; binär ist die Log-Likelihood höchstens 0, reell beliebig hoch (Dichte). Forscher teilen die Datei mit der einmaligen Zufallsbinarisierung.</td></tr>
+                <tr><td><b>Schöne Stichproben</b></td><td>Sichtprüfung, am besten durch Versuchspersonen, die die Quelle nicht kennen (Denton et al.).</td><td>Ein sehr schlechtes Modell kann sehr gute Bilder liefern. Nächster-Nachbar-Test gegen Kopieren (Abbildung 16.1). Ein Modell für Hunde und Katzen, das nur Trainingshunde reproduziert, hat zugleich über- und unterangepasst, und jedes Bild sieht gut aus; bei zehntausenden Moden merkt kein Mensch die fehlenden.</td></tr>
+                <tr><td><b>Likelihood belohnt das Falsche</b></td><td>Reellwertige MNIST-Modelle geben Hintergrundpixeln, die sich nie ändern, beliebig kleine Varianz.</td><td>Beliebig hohe Likelihood ohne Nutzen. Für jedes reellwertige Maximum-Likelihood-Problem möglich, bei MNIST besonders, weil so viele Ausgaben trivial sind.</td></tr>
+              </tbody>
+            </table></div>
+            <ul>
+              <li><b>Theis et al. (2015):</b> Es gibt viele Verwendungen generativer Modelle, und die Metrik muss zur Verwendung passen.</li>
+              <li><b>Zwei Richtungen:</b> Manche Modelle geben realistischen Punkten hohe Wahrscheinlichkeit, andere geben unrealistischen selten hohe, je nachdem, ob <span class="m">D<sub>KL</sub>(p<sub>data</sub> | p<sub>model</sub>)</span> oder <span class="m">D<sub>KL</sub>(p<sub>model</sub> | p<sub>data</sub>)</span> minimiert wird (Abbildung 3.6).</li>
+              <li><b>Offen:</b> Auch mit passender Zuordnung haben alle Metriken ernste Schwächen; neue Messverfahren sind selbst ein Hauptforschungsthema.</li>
+            </ul>
+            <div class="note robot"><b class="h">Humanoid</b><p>Für eine Policy heißt das: Die Likelihood der Demonstrationen unter dem Modell sagt wenig über die Erfolgsquote am Roboter. Die Metrik ist die Aufgabe (Kiste im Regal, kein Sturz), nicht die Dichte. Das ist derselbe Satz wie „Metrik muss zum Zweck passen“, nur mit Hardware.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels und der Entwicklung seit 2016.</p>
+    <div class="note limit"><b class="h">Die Zustandssumme hat die Energie-Modelle gekostet</b><p>Jede Boltzmann-Maschine braucht <span class="m">Z</span>, und <span class="m">Z</span> ist für RBMs beweisbar unberechenbar. Alle Krücken (CD, PCD, AIS, Mean Field) sind Näherungen mit Verzerrung und Varianz.</p>
+      <ul>
+        <li><b>DBM-Aufwand:</b> Vortraining plus halbierte Gewichte plus Mean Field in der negativen Phase, nur um überhaupt zu laufen.</li>
+        <li><b>Das Buch selbst:</b> Eine neue Boltzmann-Maschine ist schwerer zu entwerfen als eine neue Netzschicht. Genau deshalb wählte die Forschung danach Modelle ohne <span class="m">Z</span>.</li>
+      </ul></div>
+    <div class="note limit"><b class="h">Unscharfe VAEs, unklare Ursache</b><p>Das Buch nennt die Unschärfe ein ungelöstes Rätsel mit zwei Vermutungen. Heute weiß man: Ein Gauß-Decoder mit fester Varianz ist ein MSE-Ziel, und der Mittelwert mehrerer plausibler Bilder ist unscharf. Für eine Policy ist das gefährlich: Der Mittelwert aus „links um das Hindernis“ und „rechts um das Hindernis“ ist „geradeaus hinein“.</p></div>
+    <div class="note limit"><b class="h">GAN-Konvergenz ist nicht bewiesen</b><p>Das Gleichgewicht ist ein Sattelpunkt, simultanes Gradientenverfahren kann kreisen, und das Buch weiß nicht, wie stark das echte GANs trifft. Die beste Verlustfunktion ist heuristisch; „Stabilisierung bleibt ein offenes Problem“.</p>
+      <ul>
+        <li><b>In der Praxis</b> kamen Mode-Kollaps (der Generator bedient nur wenige Moden) und Empfindlichkeit gegen Hyperparameter dazu.</li>
+        <li><b>Ausgang:</b> GANs haben das nie ganz gelöst und sind für Bilder von Diffusionsmodellen verdrängt worden.</li>
+      </ul></div>
+    <div class="note limit"><b class="h">Ein Inferenznetz für genau ein Problem</b><p>Der VAE inferiert <span class="m">z</span> aus <span class="m">x</span>. Mean-Field-Modelle (DBM, MP-DBM) und ordnungsunabhängiges NADE inferieren jede Teilmenge aus jeder anderen. Für einen Roboter mit wechselnden Sensorausfällen ist das zweite nützlicher, und die moderne Antwort darauf (maskiertes Training) ist im Buch als MP-DBM-Prinzip schon da.</p></div>
+    <div class="note limit"><b class="h">Bewerten bleibt ungelöst</b><p>Schätzung gegen Schranke, Binarisierung, Vorverarbeitung, schöne Bilder aus schlechten Modellen, Likelihood aus konstanten Pixeln: Das Buch listet sechs Fallen und keine Lösung.</p>
+      <ul>
+        <li><b>Seither:</b> FID und Inception Score für Bilder; beide messen Abstände im Merkmalsraum eines Klassifikators und werden ihrerseits ausgetrickst.</li>
+        <li><b>Für Policies</b> ist die ehrliche Metrik immer noch der Rollout am Roboter.</li>
+      </ul></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b>
+      <p><b>Diffusionsmodelle</b> sind der größte Umbruch. Die Diffusionsinversion von Sohl-Dickstein (2015) bekam im Buch einen Absatz; heute ist sie die Grundlage fast aller Bild- und Videomodelle.</p>
+      <ul>
+        <li><b>DDPM (2020):</b> Ho, Jain und Abbeel entrauschen mit einem U-Net, sagen das Rauschen statt des Bildes voraus, ein einfacher MSE-Verlust.</li>
+        <li><b>Score-Sicht (2021):</b> Song et al. zeigten, dass dasselbe Modell die <b>Score-Funktion</b> <span class="m">∇ log p(x)</span> (Gradient nach <span class="m">x</span>) lernt, genau das, was Kapitel 14 beim Entrauschungs-Autoencoder angelegt hatte.</li>
+        <li><b>Classifier-free Guidance:</b> Die Bedingung (Textprompt) wird im Training zufällig weggelassen und beim Erzeugen verstärkt.</li>
+        <li><b>Latente Diffusion:</b> Entrauschen im Code-Raum eines VAE (Stable Diffusion, 2022); <b>DiT</b> (2023) ersetzt das U-Net durch einen Transformer.</li>
+        <li><b>Bilanz:</b> Likelihood-Schranke wie der VAE, alle Moden wie Maximum Likelihood, scharfe Bilder wie GANs. Der Preis sind 20 bis 1000 Netzaufrufe pro Stichprobe.</li>
+      </ul>
+      <p><b>Flow Matching</b> (Lipman et al., 2022; Liu et al. „Rectified Flow“, 2022) ersetzt die stochastische Rauschkette durch eine deterministische ODE: ein Geschwindigkeitsfeld <span class="m">v<sub>θ</sub>(x, t)</span>, das Rauschen auf geraden Linien zu Daten transportiert.</p>
+      <ul>
+        <li><b>Das Ziel</b> ist schlicht der quadrierte Abstand zwischen <span class="m">v<sub>θ</sub>(x<sub>t</sub>, t)</span> und <span class="m">x<sub>1</sub> − x<sub>0</sub></span> mit <span class="m">x<sub>t</sub> = (1 − t)x<sub>0</sub> + t x<sub>1</sub></span>: eine Regression ohne Rauschplan.</li>
+        <li><b>Gerade Pfade</b> heißen wenige Integrationsschritte, oft 5 bis 10.</li>
+        <li><b>Die Theorie</b> ist die Variablenwechsel-Formel aus Abschnitt 5, nur stetig in der Zeit; Normalizing Flows (2015 bis 2018) waren die diskrete Zwischenstufe.</li>
+        <li><b>Verbreitung:</b> Stable Diffusion 3 und die meisten Bild- und Videomodelle seit 2024 sind Flow-Matching-Modelle.</li>
+      </ul>
+      <p><b>Diffusion-Policies in der Robotik.</b> Chi et al. (2023) trainierten ein Diffusionsmodell nicht über Bilder, sondern über <b>Aktionsfolgen</b>: Aus Rauschen über einen Block von 16 Aktionen wird, bedingt auf die letzten Beobachtungen, eine Trajektorie entrauscht.</p>
+      <ul>
+        <li><b>Die Begründung</b> ist exakt die VAE-Unschärfe von oben: Demonstrationen sind multimodal, Regression mittelt die Moden, ein generatives Modell über Aktionen zieht eine Mode.</li>
+        <li><b>Zahl:</b> Gegen Regression und Mischdichten stieg die Erfolgsquote in den Benchmarks der Arbeit im Mittel um rund 47 %.</li>
+        <li><b><span class="m">π0</span></b> (Physical Intelligence, 2024) setzt einen Flow-Matching-„Action Expert“ auf ein Vision-Language-Modell und erzeugt 50 Aktionen auf einmal bei 50 Hz.</li>
+        <li><b>GR00T N1</b> (NVIDIA, 2025) nutzt einen Diffusion-Transformer als schnelles „System 1“ unter einem langsamen Sprachmodell.</li>
+        <li><b>ACT</b> (Zhao et al., 2023) ist ein bedingter VAE über Aktionsblöcke, mit genau dem KL-Gewicht aus dem Labor oben als Hyperparameter.</li>
+        <li><b>Token-Policies</b> (RT-2, OpenVLA) sind autoregressiv und stehen daneben, bei der Regelrate aber im Nachteil.</li>
+        <li><b>Weltmodelle</b> sind heute Video-Diffusionsmodelle (Sora, Genie, Cosmos): die Kapitel-20-Idee „Stichproben aus dem Modell als Traum“ in groß.</li>
+      </ul>
+      <p><b>Was aus dem Rest wurde.</b></p>
+      <ul>
+        <li><b>Boltzmann-Maschinen, DBNs, DBMs</b> werden nicht mehr trainiert; ihr Erbe ist das Vortraining als Idee.</li>
+        <li><b>Autoregressive Modelle</b> sind die größte Modellklasse überhaupt: Jedes Sprachmodell ist ein neurales autoregressives Netz nach Abbildung 20.9 mit einem Transformer als Bedingter; PixelCNN und WaveNet (2016) waren die Brücke.</li>
+        <li><b>VAEs</b> leben als Bausteine weiter (der Latent-Raum von Stable Diffusion, VQ-VAE als diskreter Tokenizer).</li>
+        <li><b>GANs</b> halten sich bei Super-Resolution und als Diskriminator-Verlust in Audio-Codecs.</li>
+        <li><b>REINFORCE</b> ist unter dem Namen Policy Gradient der Kern von RLHF. Die Bewertungsfrage ist offen wie 2016, nur mit mehr Metriken.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Was bedeutet das Kapitel für gelernte Policies eines Humanoiden (Imitationslernen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real)?</p>
+    <p><b>Die Kurzform:</b> Eine moderne Policy <b>ist</b> ein generatives Modell über Aktionen, und jede Modellklasse dieses Kapitels hat ein Gegenstück am Roboter. Wie man solche Policies prüft, behandelt der Schwesterkurs <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Generatornetz <span class="m">x = g(z)</span></b></td><td>Policy mit Rauscheingang: aus <span class="m">z</span> und Beobachtung wird ein Aktionsblock. Jede Diffusion-Policy startet so, mit <span class="m">z</span> als verrauschter Trajektorie</td><td>Das <span class="m">z</span> ist bei Demonstrationen unbekannt; man muss raten, welche Mode der Demonstrator meinte</td></tr>
+        <tr><td><b>VAE und KL-Gewicht</b></td><td>ACT: bedingter VAE über 100 Aktionen, Encoder sieht die Demonstration, Decoder nur Bilder und Gelenkzustand; <span class="m">β</span> bestimmt, wie viel „Stil“ im Code landet</td><td>Zu kleines <span class="m">β</span>: Der Decoder lernt, den Code zu brauchen, der beim Einsatz nicht da ist (Prior-Sampling). Zu großes: Posterior-Kollaps, Mittelwerts-Policy</td></tr>
+        <tr><td><b>Unschärfe von Maximum Likelihood</b></td><td>Regression auf Demonstrationen mittelt die Moden: „links oder rechts um die Kiste“ wird „geradeaus“</td><td>Der Grund, warum Diffusion-Policies gewonnen haben; eine Policy braucht eine Mode, nicht den Erwartungswert</td></tr>
+        <tr><td><b>GAN-Spiel</b></td><td>GAIL: Diskriminator trennt Demonstration von Rollout, sein Logit ist die Belohnung; GAN-Bildübersetzung für Sim-to-Real (RL-CycleGAN, RCAN)</td><td>Nichtkonvergenz und Mode-Kollaps treffen auch Policies; am Roboter kostet jeder Rollout Zeit und Verschleiß</td></tr>
+        <tr><td><b>Autoregressive Netze</b></td><td>Token-Policies (RT-2, OpenVLA): Aktionen als Wörter eines Sprachmodells, exakte Likelihood, einfaches Training</td><td>Seriell erzeugen: 7 Gelenke mal 50 Schritte sind 350 Token pro Entscheidung; Diffusion erzeugt den Block parallel</td></tr>
+        <tr><td><b>Diffusionsinversion</b></td><td>Diffusion-Policy, <span class="m">π0</span>, GR00T: Aktionsblock entrauschen, 10 bis 100 Schritte; Flow Matching für wenige Schritte</td><td>Latenz: jeder Schritt ein Netzaufruf; Guidance-Gewichte und Rauschpläne sind Hyperparameter ohne Theorie am Roboter</td></tr>
+        <tr><td><b>Bedingte RBM für Motion Capture</b></td><td>Die Urform (2007): Gelenkwinkel bedingt auf die letzten Frames, neue Animationen. Heute: Bewegungs-Diffusion aus Mocap als Referenz für Humanoid-Regler</td><td>Mocap-Daten sind menschlich; der Humanoid hat andere Massen und Grenzen, Retargeting ist der schwere Teil</td></tr>
+        <tr><td><b>Bewertung</b></td><td>Likelihood der Demonstrationen gegen Erfolgsquote am Roboter; Stichproben anschauen gegen 100 Rollouts</td><td>Schöne Trajektorien aus schlechten Modellen gibt es wie schöne Bilder; nur der Rollout zählt, und der ist teuer</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Warum Policies generativ wurden<span class="oneline">Multimodalität, Aktionsblöcke und das KL-Gewicht am Roboter.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Multimodale Demonstrationen</b><p>Zehn Menschen stellen dieselbe Kiste ins Regal, jeder anders: Griff von oben oder von der Seite, erst drehen oder erst heben.</p>
+          <ul>
+            <li><b>Regression</b> lernt den Mittelwert aller zehn und greift ins Leere; das Buch beschreibt den Effekt bei VAE-Bildern (unscharf, weil Maximum Likelihood Masse zwischen die Moden legt).</li>
+            <li><b>Diffusion-Policy</b> zieht eine Stichprobe aus der Verteilung der Lösungen; welche, entscheidet das Startrauschen.</li>
+            <li><b>Darum</b> wendeten Chi et al. (2023) die Diffusionsinversion aus Abschnitt 7 auf Aktionen an, und darum hat es funktioniert.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Aktionsblöcke als „Bild“</b><p>Eine Diffusion-Policy erzeugt nicht eine Aktion, sondern einen Block von 16 bis 100 Zeitschritten mal Gelenkzahl, also eine kleine Matrix: ein Bild mit einer Zeit- und einer Gelenkachse.</p>
+          <ul>
+            <li><b>Entrauscher:</b> ein 1-D-CNN oder Transformer über die Zeit.</li>
+            <li><b>Receding horizon:</b> Ausgeführt werden nur die ersten Schritte, dann wird neu geplant.</li>
+            <li><b>Glattheit gratis:</b> Der ganze Block wird gemeinsam entrauscht; eine Token-Policy muss sie Schritt für Schritt erraten.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Das KL-Gewicht aus dem Labor, am Roboter</b><p>ACT trainiert einen bedingten VAE: Der Encoder sieht die ganze Demonstration und gibt einen Stil-Code <span class="m">z</span> aus; der Decoder (ein Transformer) erzeugt daraus plus Kamerabildern den Aktionsblock. Im Einsatz gilt <span class="m">z = 0</span>, der Prior-Mittelwert.</p>
+          <ul>
+            <li><b>KL-Gewicht</b> (im Paper <span class="m">β = 10</span>) entscheidet, wie viel Information durch <span class="m">z</span> fließen darf.</li>
+            <li><b>Zu wenig Gewicht:</b> Die Policy verlässt sich auf einen Code, den sie im Einsatz nie bekommt. <b>Zu viel:</b> Sie mittelt wieder. Das 1-D-Labor zeigt beide Enden an einem Zahlenstrahl.</li>
+          </ul></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Sim-to-Real und Weltmodelle als generative Modelle<span class="oneline">Bildübersetzung per GAN, Weltmodelle als VAE oder Video-Diffusion, und die Bewertungsfrage.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Sim-to-Real mit GANs</b><p>Ein Diskriminator, der Simulationsbilder von Kamerabildern trennt, liefert einen Generator, der das eine in das andere übersetzt (CycleGAN-Familie). RCAN dreht es um: echte Bilder werden in den kanonischen Sim-Stil übersetzt, die Policy sieht nur den.</p>
+          <ul>
+            <li><b>Geerbte Probleme:</b> Mode-Kollaps heißt hier, dass seltene Lichtverhältnisse verschwinden, und das merkt man erst am Roboter.</li>
+            <li><b>Heute</b> ersetzt oft Domain Randomization plus Diffusions-Augmentierung das Spiel.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Weltmodelle</b><p>Dreamer-artige Weltmodelle sind VAEs über die Zeit (variationale RNNs aus Abschnitt 5): Encoder vom Bild in einen latenten Zustand, Übergangsmodell im latenten Raum, Decoder zurück.</p>
+          <ul>
+            <li><b>Training im Traum:</b> Die Policy lernt auf Stichproben des Modells, genau die Verwendung, die das Schlusswort des Kapitels verspricht.</li>
+            <li><b>Neue Generation</b> (Cosmos, Genie): Video-Diffusionsmodelle, bedingt auf Aktionen; realistischer, aber zu langsam für die Regelschleife, und niemand weiß, ob ihre Physik stimmt.</li>
+            <li><b>Bewertungsfrage</b> aus Abschnitt 20.14 kehrt zurück: Ein Weltmodell mit schönen Videos kann falsche Kontaktkräfte träumen.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Prüfen generativer Policies</b><p>Eine Policy, die Stichproben zieht, ist nicht deterministisch: Dieselbe Beobachtung kann zwei verschiedene Griffe auslösen.</p>
+          <ul>
+            <li><b>Für die Validierung</b> aus dem Schwesterkurs heißt das: Ein Rollout reicht nicht, man braucht die Verteilung der Rollouts und ihre Ausläufer (CVaR).</li>
+            <li><b>Der Zufallsgenerator</b> des Entrauschers wird Teil des Prüfprotokolls.</li>
+          </ul></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Flow Matching mit physikalischen Nebenbedingungen</b><p>Flow Matching lernt ein Geschwindigkeitsfeld über Aktionsblöcke. Gelenk- und Drehmomentgrenzen und der Stützpolygon-Rand eines Humanoiden sind harte Bedingungen, die das Feld heute nicht kennt; sie werden nachträglich abgeschnitten.</p>
+      <ul>
+        <li><b>Idee:</b> Projektion des Feldes auf die zulässige Menge in jedem Integrationsschritt, im Geist eines Sicherheitsfilters aus dem Schwesterkurs.</li>
+        <li><b>Messbar:</b> Anteil unzulässiger Blöcke vor und nach der Projektion, Erfolgsquote, Latenz pro Schritt.</li>
+      </ul></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Mode-Abdeckung statt Likelihood</b><p>Das Kapitel zeigt, dass Likelihood und schöne Stichproben beide täuschen. Für eine Diffusion-Policy ist die Frage, ob sie <b>alle</b> sicheren Moden der Demonstrationen abdeckt und <b>keine</b> unsicheren erfindet.</p>
+      <ul>
+        <li><b>Maß:</b> eine Präzision-Trefferquote-Kurve im Aktionsraum (wie bei Bildverteilungen seit 2018), bezogen auf eine sichere Menge aus dem Validierungskurs.</li>
+        <li><b>Nutzen:</b> Guidance-Gewicht und Schrittzahl gegen Sicherheit statt gegen Erfolgsquote abstimmen.</li>
+      </ul></div>
+    <div class="note idea"><b class="h">Messbare Frage: Wie viele Entrauschungsschritte braucht ein Humanoid?</b><p>Diffusion-Policies laufen mit 10 bis 100 Schritten, Flow Matching mit 5 bis 10. Niemand hat systematisch gemessen, wo bei einem Ganzkörper-Humanoiden Erfolgsquote und Glattheit der Trajektorie einbrechen.</p>
+      <ul>
+        <li><b>Experiment:</b> über Schrittzahl, Blocklänge und Regelrate, mit Rollouts in Simulation und am Roboter; ein klar umrissener Beitrag.</li>
+        <li><b>Folge:</b> Das Ergebnis entscheidet, ob die Policy auf dem Roboter-Rechner oder extern laufen muss.</li>
+      </ul></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen mit „Was folgt?“, dann fünf „Was wäre, wenn“; die Erklärung nennt jeweils das Denkmuster.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Energie und Zustandssumme von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Eine RBM mit zwei sichtbaren und einer verdeckten Einheit, <span class="m">W = (1, 1)ᵀ</span>, <span class="m">b = [0, 0]</span>, <span class="m">c = −1</span>.</p>
+        <ul>
+          <li><b>(a)</b> Schreibe die Energie aller 8 Zustände auf.</li>
+          <li><b>(b)</b> Berechne <span class="m">Z</span> und <span class="m">P(v = [1, 1])</span>.</li>
+          <li><b>(c)</b> Berechne <span class="m">P(h = 1 | v = [1, 1])</span> direkt über die Sigmoide und prüfe, dass es zu (b) passt.</li>
+          <li><b>(d)</b> Welche Energie hätte derselbe Zustand, wenn die zwei sichtbaren Einheiten mit Gewicht <span class="m">R<sub>12</sub> = 2</span> verbunden wären, und was ginge dann bei der Inferenz verloren?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a)</b> <span class="m m-wrap">E = −v<sup>T</sup> W h − c h = −h(v₁ + v₂ − 1)</span>. Mit <span class="m">h = 0</span> ist jede Energie 0; mit <span class="m">h = 1</span>: <span class="m">E = 1</span>, 0, 0, −1 für <span class="m">v = 00</span>, 01, 10, 11.</li>
+          <li><b>(b)</b> <span class="m m-wrap">Z = 4 + e<sup>−1</sup> + 1 + 1 + e<sup>1</sup> ≈ 9,09</span>; <span class="m">P(v = 11) = (1 + e)/Z ≈ 0,41</span>.</li>
+          <li><b>(c)</b> <span class="m">σ(−1 + 2) = σ(1) ≈ 0,73</span>; aus (b): <span class="m">e/(1 + e) ≈ 0,73</span>.</li>
+          <li><b>(d)</b> Zusatzterm −2 v₁ v₂, also <span class="m">E(11, 1) = −3</span>; <span class="m">P(v | h)</span> wäre kein Produkt mehr, Block-Gibbs über die sichtbaren Einheiten ginge nicht.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · VAE gegen Regression auf multimodalen Aktionen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Erzeuge 2000 Demonstrationen einer 1-D-Aktion: bei Beobachtung <span class="m">o ∈ [0, 1]</span> ist die Aktion mit je 50 % <span class="m">a = +1 + 0,1ε</span> oder <span class="m">a = −1 + 0,1ε</span> (zwei Moden, „links oder rechts um die Kiste“).</p>
+        <ul>
+          <li><b>(1)</b> Trainiere ein MLP per MSE auf <span class="m">a</span> aus <span class="m">o</span> und miss die mittlere Aktion.</li>
+          <li><b>(2)</b> Trainiere einen bedingten VAE (Encoder sieht <span class="m">a</span> und <span class="m">o</span>, Decoder <span class="m">z</span> und <span class="m">o</span>, <span class="m">z</span> eindimensional) mit <span class="m">β ∈ {0,1; 1; 10}</span>. Ziehe im Einsatz <span class="m">z</span> aus dem Prior und zeichne das Histogramm der Aktionen.</li>
+          <li><b>(3)</b> Miss für jedes <span class="m">β</span> den Anteil der Aktionen mit <span class="m">|a| &lt; 0,5</span> („ins Hindernis“).</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>MSE:</b> Das Netz gibt etwa 0 aus, also genau die Mitte zwischen den Moden.</li>
+          <li><b>Kleines <span class="m">β</span>:</b> <span class="m">z</span> trennt die Moden sauber, aber <span class="m">q(z | a, o)</span> liegt weit vom Prior; Prior-Stichproben treffen Codes, die der Decoder nie gesehen hat: Streuung in der Mitte.</li>
+          <li><b><span class="m">β = 10</span>:</b> <span class="m">q</span> kollabiert auf den Prior, der Decoder ignoriert <span class="m">z</span>, das Histogramm sieht aus wie das MSE-Ergebnis.</li>
+          <li><b>Mittleres <span class="m">β</span></b> liefert zwei saubere Hügel. Das ist das Labor aus Abschnitt 5 mit einem gelernten Encoder statt Reglern.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Eine Diffusion-Policy auf dem Papier entwerfen (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid soll eine Kiste von einem Tisch ins Regal stellen, 7 Gelenke pro Arm, Regelrate 50 Hz, 200 Demonstrationen per Teleoperation.</p>
+        <ul>
+          <li><b>(1)</b> Lege Blocklänge, Beobachtungshorizont und Zahl der ausgeführten Schritte pro Planung fest und begründe sie mit Latenz und Glattheit.</li>
+          <li><b>(2)</b> Schreibe das Trainingsziel der Diffusionsinversion für den Aktionsblock hin (welche Größe sagt das Netz voraus, wovon ist es abhängig?).</li>
+          <li><b>(3)</b> Erkläre mit Abschnitt 7, warum ein Entrauschungs-Autoencoder mit einem einzigen großen Rauschschritt hier scheitern würde.</li>
+          <li><b>(4)</b> Nenne zwei Größen, die du am Roboter messen würdest, und warum die Likelihood der Demonstrationen keine davon ist.</li>
+          <li><b>(5)</b> Wie würdest du die Policy für den Validierungskurs reproduzierbar machen?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> Etwa 16 Schritte Block <span class="m">(0,32 s)</span>, 2 Beobachtungen, 8 ausgeführte Schritte: lang genug für glatte Bewegung, kurz genug, um auf Störungen zu reagieren.</li>
+          <li><b>(2)</b> Das Netz sagt das Rauschen <span class="m">ε</span> voraus, das zu einem verrauschten Aktionsblock <span class="m">A<sub>k</sub></span> auf Stufe <span class="m">k</span> addiert wurde, bedingt auf Beobachtungen und <span class="m">k</span>; Verlust <span class="m">(ε − ε<sub>θ</sub>(A<sub>k</sub>, o, k))²</span>.</li>
+          <li><b>(3)</b> Großes Rauschen macht die Entrauschungsverteilung multimodal („welcher der zehn Griffe?“), ein Schritt müsste alle auf einmal raten; viele kleine Schritte lösen das.</li>
+          <li><b>(4)</b> Erfolgsquote und kleinster Abstand zum Menschen über 50 Rollouts; die Likelihood belohnt auch Trajektorien, die am Roboter scheitern.</li>
+          <li><b>(5)</b> Seed des Startrauschens, Schrittzahl und Guidance-Gewicht ins Prüfprotokoll; ohne Seed ist jeder Rollout eine andere Stichprobe.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Boltzmann-Maschine</td><td>Boltzmann machine</td><td>Energie-Modell über Bitvektoren, <span class="m">P(x)</span> ∝ <span class="m">exp(−E(x))</span></td></tr>
+        <tr><td>die eingeschränkte Boltzmann-Maschine</td><td>restricted Boltzmann machine (RBM)</td><td>bipartit: keine Kanten innerhalb einer Schicht, Bedingte faktorisieren</td></tr>
+        <tr><td>die Zustandssumme</td><td>partition function</td><td>Normierung <span class="m">Z</span>, Summe über alle Zustände, für RBMs unberechenbar</td></tr>
+        <tr><td>das tiefe Belief-Netz</td><td>deep belief network (DBN)</td><td>oberste zwei Schichten ungerichtet, sonst gerichtet nach unten</td></tr>
+        <tr><td>die tiefe Boltzmann-Maschine</td><td>deep Boltzmann machine (DBM)</td><td>ganz ungerichtet, mehrere verdeckte Schichten, Mean-Field-Inferenz</td></tr>
+        <tr><td>das schichtweise Vortraining</td><td>greedy layer-wise pretraining</td><td>jede Schicht einzeln als RBM trainieren, dann stapeln</td></tr>
+        <tr><td>die Mean-Field-Näherung</td><td>mean field approximation</td><td>Posterior als Produkt unabhängiger Faktoren, Fixpunktiteration</td></tr>
+        <tr><td>der Reparametrisierungstrick</td><td>reparametrization trick</td><td><span class="m">y = μ + σz</span>: Stichprobe als Funktion der Parameter plus festem Zufall</td></tr>
+        <tr><td>die Baseline</td><td>baseline</td><td>Offset in REINFORCE, der die Varianz senkt, ohne die Erwartung zu ändern</td></tr>
+        <tr><td>das Generatornetz</td><td>generator network</td><td>differenzierbare Abbildung von Rauschen <span class="m">z</span> auf Daten <span class="m">x</span></td></tr>
+        <tr><td>der variationale Autoencoder</td><td>variational autoencoder (VAE)</td><td>Encoder <span class="m">q(z | x)</span>, Decoder <span class="m">p(x | z)</span>, Ziel Rekonstruktion minus KL</td></tr>
+        <tr><td>die untere Schranke der Evidenz</td><td>evidence lower bound (ELBO)</td><td><span class="m">L ≤ log p(x)</span>, das Trainingsziel des VAE</td></tr>
+        <tr><td>das generative adversariale Netz</td><td>generative adversarial network (GAN)</td><td>Generator gegen Diskriminator, Minimax-Spiel mit Sattelpunkt</td></tr>
+        <tr><td>der Diskriminator</td><td>discriminator</td><td>Netz, das echte von erzeugten Beispielen trennt; optimal <span class="m">p<sub>data</sub>/(p<sub>data</sub> + p<sub>model</sub>)</span></td></tr>
+        <tr><td>der Momentenabgleich</td><td>moment matching (MMD)</td><td>Statistiken der Stichproben an die der Daten angleichen, kernbasiert</td></tr>
+        <tr><td>das autoregressive Netz</td><td>auto-regressive network</td><td>Kettenregel, jede Bedingte ein Netz; FVBN, NADE, Sprachmodelle</td></tr>
+        <tr><td>der Entrauschungs-Autoencoder</td><td>denoising autoencoder</td><td>rekonstruiert aus verrauschter Eingabe; seine Markov-Kette erzeugt Daten</td></tr>
+        <tr><td>das generative stochastische Netz</td><td>generative stochastic network (GSN)</td><td>parametrisierter Übergangsoperator mit latenten Variablen</td></tr>
+        <tr><td>die Diffusionsinversion</td><td>diffusion inversion</td><td>Struktur schrittweise zerstören, Modell lernt je einen Schritt rückwärts</td></tr>
+        <tr><td>das Klemmen</td><td>clamping</td><td>beobachtete Einheiten festhalten, nur freie neu ziehen</td></tr>
+        <tr><td>die Diffusion-Policy</td><td>diffusion policy</td><td>Aktionsblock aus Rauschen entrauschen, bedingt auf Beobachtungen (eigene Ergänzung)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-19.html">← Kapitel 19</a>
+    <span><a href="index.html">Zurück zur Übersicht</a> · <a href="index.html">Alle Kapitel</a></span>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 20, Seiten 651 bis 716, Online-Fassung auf deeplearningbook.org; keine Folien und kein Video zu diesem Kapitel. Einordnung seit 2016 (Diffusion, Flow Matching, Diffusion-Policies) aus eigener Kenntnis der Literatur. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege trainiert eine RBM mit 784 sichtbaren und 500 verdeckten Einheiten und meldet: „Ich habe P(v) für die Testbilder exakt ausgerechnet, im Mittel −85 Nats.“ Was ist der Fehler?', opts: ['Nichts; bei 500 verdeckten Einheiten ist die Summe über h noch in Minuten berechenbar', 'Die RBM hat gar keine Likelihood, sie definiert nur bedingte Verteilungen', 'Z summiert über 2 hoch 1284 Zustände; exakt geht nicht, nur P̃(v) oder eine AIS-Schätzung', 'P(v) ist bei RBMs immer genau 1 durch die Zahl der sichtbaren Zustände'], a: 2, why: 'Denkmuster: Die Zustandssumme ist der Engpass jedes Energie-Modells. Long und Servedio haben bewiesen, dass Z für RBMs unberechenbar ist; was man exakt bekommt, ist die ungenormte Wahrscheinlichkeit, und log Z schätzt man mit AIS, mit eigener Unsicherheit.' },
+  { q: 'Dein Team hat drei RBMs schichtweise trainiert und die Gewichte unverändert zu einer DBM zusammengesetzt. Die Likelihood der DBM ist schlechter als die der ersten RBM allein. Was folgt?', opts: ['Mittlere Gewichte halbieren, unterste RBM mit doppelten sichtbaren Einheiten trainieren', 'Die DBM einfach länger mit SML trainieren, das Vortraining ist dann egal', 'Auf Pseudolikelihood umstellen, weil SML bei DBMs grundsätzlich nicht konvergiert', 'Die oberste RBM weglassen, weil tiefe Boltzmann-Maschinen nur zwei Schichten vertragen'], a: 0, why: 'Denkmuster: Eine mittlere Schicht bekommt in der DBM Eingang von oben und unten, beim RBM-Training nur von unten. Salakhutdinov und Hinton halbieren deshalb alle mittleren Gewichte und verdoppeln die Randschichten per Kopien; beim DBN dürfen die RBM-Parameter unverändert übernommen werden.' },
+  { q: 'Für die Klassifikation mit einer DBM bricht ein Kollege die Mean-Field-Iteration nach einem einzigen Durchlauf ab, „um Zeit zu sparen“. Was folgt?', opts: ['Kein Verlust, Mean Field konvergiert bei bipartiten Graphen in einem Schritt', 'Die Repräsentation wird exakter, weil weniger Iterationen weniger Näherungsfehler ansammeln', 'Die Zustandssumme wird dann unterschätzt und die Likelihood zu hoch', 'Ein Durchlauf ist ein reiner Aufwärts-MLP ohne Top-down-Feedback; das Buch nennt etwa 50'], a: 3, why: 'Denkmuster: Der Vorteil der DBM gegenüber dem DBN ist genau die ehrliche Inferenz mit Feedback von oben. Nach einer Iteration hat die zweite Schicht die erste noch nie beeinflusst; das Buch nennt rund 10 Iterationen für einen Gradienten und 50 für eine hochwertige Repräsentation.' },
+  { q: 'Ein VAE über Roboteraktionen rekonstruiert Demonstrationen fast perfekt, aber Stichproben mit z aus dem Prior ergeben unsinnige Bewegungen. Der KL-Term liegt bei 40 Nats pro Dimension. Was folgt?', opts: ['Der Decoder ist zu klein; mehr Schichten lösen das Problem', 'q(z | x) liegt weit vom Prior, Prior-Stichproben treffen fremde Codes; KL-Gewicht hoch', 'Der Prior muss durch eine Gauß-Mischung ersetzt werden, sonst ist Sampling unmöglich', 'Die Rekonstruktion ist zu gut, man muss das Rauschen im Decoder entfernen'], a: 1, why: 'Denkmuster: Die zwei Terme der Schranke ziehen in verschiedene Richtungen. Ein großer KL-Term heißt, der Encoder nutzt Codes, die unter dem Prior unwahrscheinlich sind; beim Einsatz zieht man aber aus dem Prior. Ein höheres KL-Gewicht (oder weniger Decoder-Kapazität) drückt q zum Prior zurück.' },
+  { q: 'Im GAN-Training ist der Diskriminator-Verlust nahe null, und der Gradient des Generators mit den Minimax-Kosten ist praktisch null, obwohl die Stichproben offensichtlich falsch sind. Was folgt?', opts: ['Das Training ist konvergiert; der Generator kann nicht mehr besser werden', 'Der Diskriminator muss eingefroren werden, bis der Generator aufgeholt hat', 'Die Minimax-Kosten sättigen; auf „log d(g(z)) maximieren“ umstellen', 'Die Lernrate des Generators verzehnfachen, um den kleinen Gradienten auszugleichen'], a: 2, why: 'Denkmuster: Wenn d alle Fälschungen sicher ablehnt, ist die Ableitung von log(1 − d) nach den Logits winzig. Die nicht sättigende Variante maximiert die Log-Wahrscheinlichkeit eines Fehlers des Diskriminators und behält dort einen großen Gradienten; das ist die Formulierung, die in der Praxis am besten funktioniert.' },
+  { q: 'Ein GAN oszilliert: Beide Verluste schwingen periodisch, nichts konvergiert. Ein Kollege sagt: „Lernrate zu hoch, kleiner machen.“ Was folgt?', opts: ['Er hat recht; mit kleiner Lernrate konvergiert jedes Zwei-Spieler-Spiel zum Sattelpunkt', 'Oszillation zeigt, dass der Diskriminator zu schwach ist; mehr Schichten für d', 'Das Spiel ist nullsummig und hat deshalb kein Gleichgewicht; auf Maximum Likelihood wechseln', 'Auch unendlich kleine Schritte können kreisen (v = ab); die Lernrate behebt das nicht'], a: 3, why: 'Denkmuster: Das Gleichgewicht eines Minimax-Spiels ist ein Sattelpunkt, kein Minimum. Im Beispiel v(a, b) = ab laufen die Spieler bei infinitesimalen Schritten auf einem Kreis um die Lösung; das ist eine Eigenschaft der Dynamik, nicht der Schrittweite.' },
+  { q: 'Zwei generative Modelle: A meldet eine stochastische Schätzung der Test-Log-Likelihood von −90, B eine untere Schranke von −95. Ein Kollege erklärt A zum besseren Modell. Was folgt?', opts: ['Nicht entscheidbar: Ohne die Lücke der Schranke von B kann B in Wahrheit höher liegen', 'A ist besser, weil Schätzungen immer näher am wahren Wert sind als Schranken', 'B ist besser, weil eine Schranke garantiert ist und eine Schätzung nicht', 'Beide sind gleich gut, weil 5 Nats innerhalb der üblichen Messunsicherheit liegen'], a: 0, why: 'Denkmuster: Eine Schätzung und eine Schranke messen verschiedene Dinge. Das Buch sagt, man kann nicht sagen, welches Modell die Verteilung besser erfasst, solange man nicht weiß, wie locker die Schranke ist; nur für einen praktischen Zweck mit eigener Metrik darf man entscheiden.' },
+  { q: 'Ein Kollege vergleicht sein reellwertiges MNIST-Modell (Log-Likelihood +1200) mit einem binären Modell (−85) und erklärt den Sieg. Was ist der Fehler?', opts: ['Das binäre Modell hat schlicht zu wenig Kapazität', 'Dichte und Masse sind verschiedene Dinge; Hintergrundpixel liefern beliebig hohe Dichte', 'Reellwertige Modelle dürfen auf MNIST gar nicht trainiert werden', 'Beide Zahlen müssen erst durch die Pixelzahl 784 geteilt werden, dann gewinnt das binäre'], a: 1, why: 'Denkmuster: Reell nur gegen reell, binär nur gegen binär mit derselben Binarisierung. Eine Dichte kann beliebig hoch werden, bei MNIST schon durch winzige Varianz auf konstanten Hintergrundpixeln; eine binäre Log-Likelihood ist höchstens 0.' },
+  { q: 'Ein autoregressives Modell über 7 Gelenkwinkel soll am Roboter fehlende Gelenkwerte aus den vorhandenen ergänzen, egal welche ausfallen. Es wurde mit fester Reihenfolge trainiert. Was folgt?', opts: ['Das geht direkt: Man setzt die fehlenden Werte auf null und liest die Bedingten ab', 'Man trainiert 7 Modelle, eines pro ausfallendem Gelenk', 'Man ersetzt das Modell durch eine RBM, weil nur Energie-Modelle beliebige Teilmengen inferieren', 'Mit zufälligen Ordnungen trainieren und Beobachtungsmaske übergeben; dann geht jede Teilmenge'], a: 3, why: 'Denkmuster: Die Kettenregel legt eine Ordnung fest; ein Modell mit fester Ordnung kann nur „spätere aus früheren“ vorhersagen. Uria et al. trainieren über zufällige Ordnungen mit Maske und bekommen dadurch jede bedingte Verteilung, plus ein Ensemble über Ordnungen.' },
+  { q: 'Eine diskrete Greiferwahl (greifen, warten, loslassen) wird mit REINFORCE trainiert; der Gradientenschätzer streut so stark, dass SGD kaum vorankommt. Ein Kollege will nur mehr Stichproben. Was folgt?', opts: ['Mehr Stichproben sind der einzige Weg, weil der Schätzer sonst verzerrt wird', 'Die Wahl stetig machen und reparametrisieren; diskrete Variablen sind nicht trainierbar', 'Eine Baseline b(ω) abziehen: gleiche Erwartung, deutlich kleinere Varianz', 'Die Lernrate erhöhen, damit das Rauschen sich schneller herausmittelt'], a: 2, why: 'Denkmuster: Jeder Offset, der nicht von y abhängt, lässt den Erwartungswert unverändert, weil die Score-Funktion Erwartung null hat. Die Baseline (etwa die mittlere Kostenschätzung) senkt die Varianz um Größenordnungen; mehr Stichproben helfen nur mit der Wurzel ihrer Zahl.' },
+  { q: 'Was wäre, wenn man in einer RBM doch Verbindungen zwischen den verdeckten Einheiten erlaubt, also eine Matrix S ungleich null?', opts: ['Die Zustandssumme würde berechenbar, weil das Modell dann ein Markov-Netz mit Baumstruktur ist', 'P(h | v) wäre kein Produkt mehr; Block-Gibbs und billiges CD gingen verloren', 'Nichts würde sich ändern, weil die verdeckten Einheiten bei gegebenem v ohnehin unabhängig bleiben', 'Das Modell könnte nur noch lineare Beziehungen zwischen sichtbaren Einheiten darstellen'], a: 1, why: 'Folge: Der Term hᵀSh im Exponenten koppelt die verdeckten Einheiten, die Summe zerfällt nicht mehr in Faktoren pro Einheit. Genau dieser Verzicht ist die „Einschränkung“ der RBM und der Grund für ihre praktische Trainierbarkeit.' },
+  { q: 'Was wäre, wenn man beim VAE das Gewicht β des KL-Terms auf null setzt?', opts: ['Die beste Encoder-Streuung schrumpft gegen null: ein deterministischer Autoencoder', 'Der Encoder kollabiert auf den Prior und ignoriert die Daten', 'Die Schranke wird zur exakten Log-Likelihood, weil die Näherung des Encoders wegfällt', 'Die Rekonstruktion wird schlechter, weil der KL-Term sie stützt'], a: 0, why: 'Folge: Ohne KL gibt es keinen Grund, Rauschen im Code zu haben; σ* geht gegen null, und die Codes dürfen beliebig weit vom Prior liegen. Prior-Stichproben treffen dann leere Regionen; im 1-D-Labor sieht man σ* = √(β/(16 + β)) gegen null gehen.' },
+  { q: 'Was wäre, wenn das Rauschen beim Reparametrisierungstrick selbst von den Parametern abhinge, etwa z = f(μ) statt z aus einer festen Verteilung?', opts: ['Der Gradient würde exakter, weil mehr Information über μ in z steckt', 'Nichts; Backprop rechnet durch jede differenzierbare Funktion korrekt, auch durch den Encoder', 'Voraussetzung verletzt: Der Gradient misst nicht mehr „gleiche Stichprobe, andere Parameter“', 'Die Stichprobe würde diskret und man bräuchte REINFORCE'], a: 2, why: 'Folge: Der Trick verlangt, dass ω nicht von z abhängt und z nicht von ω. Nur dann sagt die Ableitung, wie sich die Stichprobe bei unverändertem Zufall ändern würde; sonst leitet man durch die Verteilung des Zufalls selbst ab, was die Rechnung nicht abbildet.' },
+  { q: 'Was wäre, wenn der Generator eines GAN am Ausgang eine Schicht bekäme, die auf jeden erzeugten Wert Gauß-Rauschen addiert?', opts: ['Die Stichproben würden unbrauchbar, weil der Diskriminator das Rauschen sofort als Fälschung erkennt', 'Der Generator könnte keine Mannigfaltigkeit mehr nachzeichnen und würde zum VAE', 'Das Spiel würde konvex und damit garantiert konvergent', 'Jeder Punkt bekäme Dichte größer null; das entspricht einem Generator, der ein Gauß-Mittel ausgibt'], a: 3, why: 'Folge: Ohne Rauschschicht kann ein GAN Verteilungen lernen, die den Trainingspunkten Wahrscheinlichkeit null geben (Test-Likelihood minus unendlich). Mit Rauschen hat jeder Punkt positive Dichte, und die Verteilung ist dieselbe wie bei einem Generator, der den Mittelwert einer Gaußverteilung parametrisiert.' },
+  { q: 'Was wäre, wenn man die Diffusionsinversion mit einem einzigen, großen Rauschschritt statt vieler kleiner trainiert?', opts: ['Das Modell würde schneller und genauer, weil weniger Schritte weniger Näherungsfehler ansammeln', 'Ein Entrauschungs-Autoencoder mit viel Rauschen: fast unlösbar, die Zielverteilung ist multimodal', 'Die Zustandssumme müsste dann doch geschätzt werden', 'Das Modell könnte nur noch Gaußverteilungen darstellen'], a: 1, why: 'Folge: Der Witz der Diffusionsinversion ist, immer nur einen kleinen Schritt rückgängig zu machen. Mit einem großen Schritt steht man vor dem Dilemma des Entrauschungs-Autoencoders: Bei viel Rauschen müsste das Modell alle Moden auf einmal raten; viele kleine Schritte lernen die Dichte nahe den Daten genau und löschen falsche Moden fern davon.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: small, exact toy models. Plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; return r; };
+  const sig = a => 1 / (1 + Math.exp(-a));
+
+  /* --- Lab 1: RBM with 3 visible and 2 hidden units, exact distribution plus a Gibbs chain --- */
+  const rbm = $('#rbm');
+  if (rbm) {
+    const svg = $('#rbm-svg');
+    const W0 = [[1, -1], [1, 1], [-1, 1]];          // fixed sign pattern, scaled by the coupling slider
+    const rng = mkRng(7);
+    let v = [1, 0, 0], h = [0, 0], steps = 0, counts = new Array(8).fill(0);
+    const idx = vv => vv[0] * 4 + vv[1] * 2 + vv[2];
+    const lab = k => (k >> 2 & 1) + '' + (k >> 1 & 1) + '' + (k & 1);
+    const energy = (vv, hh, w, b, c) => { let e = 0; for (let i = 0; i < 3; i++) { e -= b * vv[i]; for (let j = 0; j < 2; j++) e -= vv[i] * w * W0[i][j] * hh[j]; } for (let j = 0; j < 2; j++) e -= c * hh[j]; return e; };
+    const exact = (w, b, c) => {
+      const pv = new Array(8).fill(0); let Z = 0;
+      for (let s = 0; s < 32; s++) { const vv = [(s >> 4) & 1, (s >> 3) & 1, (s >> 2) & 1], hh = [(s >> 1) & 1, s & 1]; const p = Math.exp(-energy(vv, hh, w, b, c)); Z += p; pv[idx(vv)] += p; }
+      return { pv: pv.map(p => p / Z), Z };
+    };
+    const gibbs = (w, b, c) => {
+      for (let j = 0; j < 2; j++) { let a = c; for (let i = 0; i < 3; i++) a += v[i] * w * W0[i][j]; h[j] = rng() < sig(a) ? 1 : 0; }
+      for (let i = 0; i < 3; i++) { let a = b; for (let j = 0; j < 2; j++) a += w * W0[i][j] * h[j]; v[i] = rng() < sig(a) ? 1 : 0; }
+      steps++; counts[idx(v)]++;
+    };
+    const draw = () => {
+      const w = +$('#rbm-w').value, b = +$('#rbm-b').value, c = +$('#rbm-c').value;
+      $('#rbm-w-out').textContent = de(w, 1); $('#rbm-b-out').textContent = de(b, 1); $('#rbm-c-out').textContent = de(c, 1);
+      const { pv, Z } = exact(w, b, c);
+      svg.replaceChildren();
+      const hx = [100, 200], hy = 60, vx = [60, 150, 240], vy = 200;
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+        const wij = w * W0[i][j];
+        svg.append(el('line', { x1: vx[i], y1: vy - 22, x2: hx[j], y2: hy + 22, stroke: wij >= 0 ? 'var(--accent)' : 'var(--muted)', 'stroke-width': Math.max(0.6, Math.abs(wij) * 1.6), 'stroke-dasharray': wij >= 0 ? '' : '5 4', opacity: 0.85 }));
+      }
+      const unit = (x, y, on, label) => { svg.append(el('circle', { cx: x, cy: y, r: 22, fill: on ? 'var(--accent)' : 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 1.5 })); svg.append(el('text', { x, y: y + 5, 'text-anchor': 'middle', class: 't-b', fill: on ? 'var(--bg)' : 'var(--ink)' }, label)); };
+      for (let j = 0; j < 2; j++) unit(hx[j], hy, h[j], 'h' + (j + 1));
+      for (let i = 0; i < 3; i++) unit(vx[i], vy, v[i], 'v' + (i + 1));
+      svg.append(el('text', { x: 150, y: 24, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'verdeckt (Block 1)'), el('text', { x: 150, y: 252, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'sichtbar (Block 2)'));
+      svg.append(el('text', { x: 150, y: 276, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'durchgezogen: W > 0, gestrichelt: W < 0'));
+      const L = 330, R = 630, T = 30, B = 240, mx = Math.max(...pv, ...counts.map(k => k / Math.max(1, steps))) * 1.08;
+      const bw = (R - L) / 8, Y = p => B - (B - T) * p / mx;
+      svg.append(el('line', { x1: L, x2: R, y1: B, y2: B, class: 'axis' }));
+      pv.forEach((p, k) => {
+        const x0 = L + k * bw, f = steps ? counts[k] / steps : 0;
+        svg.append(el('rect', { x: x0 + 3, y: Y(p), width: bw - 6, height: B - Y(p), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1 }));
+        svg.append(el('rect', { x: x0 + bw / 2 - 5, y: Y(f), width: 10, height: B - Y(f), fill: 'var(--robot)', opacity: 0.85 }));
+        svg.append(el('text', { x: x0 + bw / 2, y: B + 14, 'text-anchor': 'middle', class: 't-sm', 'font-family': 'var(--mono)' }, lab(k)));
+        if (k === idx(v)) svg.append(el('text', { x: x0 + bw / 2, y: Y(Math.max(p, f)) - 6, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--robot)' }, 'jetzt'));
+      });
+      svg.append(el('text', { x: L, y: 18, class: 't-sm s-muted' }, 'P(v) exakt (hell) und Häufigkeit der Kette (dunkel)'));
+      svg.append(el('text', { x: R, y: B + 30, 'text-anchor': 'end', class: 't-sm s-muted' }, 'v = v₁v₂v₃'));
+      const E = energy(v, h, w, b, c);
+      $('#rbm-e').textContent = de(E, 2); $('#rbm-p').textContent = de(pv[idx(v)], 3); $('#rbm-z').textContent = de(Z, 1); $('#rbm-n').textContent = steps;
+      const best = pv.indexOf(Math.max(...pv));
+      let worst = 0; if (steps >= 50) pv.forEach((p, k) => { worst = Math.max(worst, Math.abs(p - counts[k] / steps)); });
+      $('#rbm-msg').textContent = steps === 0 ? 'Wahrscheinlichster sichtbarer Zustand: ' + lab(best) + ' mit P = ' + de(pv[best], 3) + '. Die Kette hat noch keinen Schritt gemacht; jeder Schritt zieht erst h gegeben v, dann v gegeben h.'
+        : steps < 50 ? 'Nach ' + steps + ' Schritten sagen die Häufigkeiten noch wenig. Wahrscheinlichster Zustand exakt: ' + lab(best) + ' (' + de(pv[best], 3) + ').'
+          : worst > 0.08 ? 'Nach ' + steps + ' Schritten weicht die Kette noch bis zu ' + de(worst, 2) + ' von der exakten Verteilung ab: Bei Kopplung ' + de(w, 1) + ' hängt sie lange in einer Mode. Das ist das Mischproblem aus Kapitel 17.'
+            : 'Nach ' + steps + ' Schritten liegt die größte Abweichung der Kette bei ' + de(worst, 2) + '. Für 784 Pixel gäbe es keine exakte Spalte; die Kette wäre alles, was man hat.';
+    };
+    ['w', 'b', 'c'].forEach(i => $('#rbm-' + i).addEventListener('input', draw));
+    $('#rbm-step').addEventListener('click', () => { gibbs(+$('#rbm-w').value, +$('#rbm-b').value, +$('#rbm-c').value); draw(); });
+    $('#rbm-run').addEventListener('click', () => { for (let k = 0; k < 100; k++) gibbs(+$('#rbm-w').value, +$('#rbm-b').value, +$('#rbm-c').value); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: one-dimensional VAE, everything Gaussian and in closed form --- */
+  const vae = $('#vae');
+  if (vae) {
+    const svg = $('#vae-svg'), L = 40, R = 600;
+    const SX2 = 0.25, SLOPE = 2;                     // decoder: p(x | z) = N(2 z, 0.25)
+    const X = (z, lo, hi) => L + (R - L) * (z - lo) / (hi - lo);
+    const npdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+    const rec = (x0, mu, s) => -((x0 - SLOPE * mu) ** 2) / (2 * SX2) - SLOPE * SLOPE * s * s / (2 * SX2) - 0.5 * Math.log(2 * Math.PI * SX2);
+    const kl = (mu, s) => 0.5 * (mu * mu + s * s - 1 - Math.log(s * s));
+    const draw = () => {
+      const x0 = +$('#vae-x').value, mu = +$('#vae-mu').value, s = +$('#vae-sig').value, beta = +$('#vae-beta').value, eps = +$('#vae-eps').value;
+      $('#vae-x-out').textContent = de(x0, 1); $('#vae-mu-out').textContent = de(mu, 2); $('#vae-sig-out').textContent = de(s, 2); $('#vae-beta-out').textContent = de(beta, 1); $('#vae-eps-out').textContent = de(eps, 1);
+      const z = mu + s * eps, xh = SLOPE * z;
+      const muS = SLOPE * x0 / SX2 / (SLOPE * SLOPE / SX2 + beta), sS = Math.sqrt(beta / (SLOPE * SLOPE / SX2 + beta));
+      const r = rec(x0, mu, s), k = kl(mu, s), elbo = r - beta * k;
+      svg.replaceChildren();
+      const t1 = 20, b1 = 110, ymax = Math.max(0.5, npdf(mu, mu, s)) * 1.05, Y1 = p => b1 - (b1 - t1) * p / ymax;
+      svg.append(el('text', { x: L, y: 14, class: 't-sm s-muted' }, 'latenter Raum z: Prior N(0, 1) grau, Encoder q(z | x₀) blau, Stichprobe z = μ + σε'));
+      const path = (fn, cls) => { let d = ''; for (let i = 0; i <= 160; i++) { const zz = -4 + 8 * i / 160; d += (i ? 'L' : 'M') + X(zz, -4, 4).toFixed(1) + ' ' + Y1(Math.min(ymax, fn(zz))).toFixed(1); } svg.append(el('path', { d, fill: 'none', stroke: cls, 'stroke-width': 2 })); };
+      path(zz => npdf(zz, 0, 1), 'var(--muted)'); path(zz => npdf(zz, mu, s), 'var(--accent)');
+      svg.append(el('line', { x1: L, x2: R, y1: b1, y2: b1, class: 'axis' }));
+      [-4, -2, 0, 2, 4].forEach(zz => svg.append(el('text', { x: X(zz, -4, 4), y: b1 + 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(zz, 0))));
+      svg.append(el('line', { x1: X(muS, -4, 4), x2: X(muS, -4, 4), y1: t1, y2: b1, stroke: 'var(--safe)', 'stroke-dasharray': '4 3', 'stroke-width': 1.5 }), el('text', { x: X(muS, -4, 4) + 4, y: t1 + 10, class: 't-sm', fill: 'var(--safe)' }, 'μ*'));
+      const zc = Math.max(-4, Math.min(4, z));
+      svg.append(el('circle', { cx: X(zc, -4, 4), cy: b1, r: 5, fill: 'var(--accent)' }), el('text', { x: X(zc, -4, 4), y: b1 + 24, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--accent)' }, 'z = ' + de(z, 2)));
+      const y2 = 192;
+      svg.append(el('text', { x: L, y: 162, class: 't-sm s-muted' }, 'Datenraum x: Datenpunkt x₀ grün, Rekonstruktion x̂ = 2z blau mit Decoder-Rauschen'));
+      svg.append(el('line', { x1: L, x2: R, y1: y2, y2: y2, class: 'axis' }));
+      [-8, -4, 0, 4, 8].forEach(xx => svg.append(el('text', { x: X(xx, -8, 8), y: y2 + 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(xx, 0))));
+      const xc = Math.max(-8, Math.min(8, xh));
+      svg.append(el('rect', { x: X(xc - 1, -8, 8), y: y2 - 8, width: X(xc + 1, -8, 8) - X(xc - 1, -8, 8), height: 8, fill: 'var(--accent-soft)' }));
+      svg.append(el('circle', { cx: X(xc, -8, 8), cy: y2, r: 5, fill: 'var(--accent)' }), el('text', { x: X(xc, -8, 8), y: y2 - 12, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--accent)' }, 'x̂ = ' + de(xh, 2)));
+      svg.append(el('circle', { cx: X(x0, -8, 8), cy: y2, r: 5, fill: 'var(--safe)' }), el('text', { x: X(x0, -8, 8), y: y2 + 26, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--safe)' }, 'x₀ = ' + de(x0, 1)));
+      const t3 = 258, b3 = 340;
+      const f = m => rec(x0, m, s) - beta * kl(m, s);
+      let lo = Infinity, hi = -Infinity; for (let i = 0; i <= 120; i++) { const m = -3 + 6 * i / 120, y = f(m); lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      lo = Math.max(lo, hi - 40);
+      const Y3 = y => b3 - 6 - (b3 - 6 - t3 - 8) * (Math.max(lo, y) - lo) / Math.max(1e-6, hi - lo);
+      svg.append(el('text', { x: L, y: t3 - 4, class: 't-sm s-muted' }, 'Ziel L(μ) = Rek − β·KL bei festem σ (Ausschnitt bis 40 unter dem Maximum)'));
+      let d = ''; for (let i = 0; i <= 120; i++) { const m = -3 + 6 * i / 120; d += (i ? 'L' : 'M') + X(m, -3, 3).toFixed(1) + ' ' + Y3(f(m)).toFixed(1); }
+      svg.append(el('path', { d, fill: 'none', stroke: 'var(--robot)', 'stroke-width': 2 }));
+      svg.append(el('line', { x1: L, x2: R, y1: b3 - 6, y2: b3 - 6, class: 'axis' }));
+      svg.append(el('circle', { cx: X(mu, -3, 3), cy: Y3(f(mu)), r: 5, fill: 'var(--robot)' }), el('text', { x: X(mu, -3, 3) + 8, y: Y3(f(mu)) + 18, class: 't-sm t-b', fill: 'var(--robot)' }, 'μ = ' + de(mu, 2)));
+      svg.append(el('line', { x1: X(muS, -3, 3), x2: X(muS, -3, 3), y1: t3 + 4, y2: b3 - 6, stroke: 'var(--safe)', 'stroke-dasharray': '4 3', 'stroke-width': 1.5 }));
+      $('#vae-rec').textContent = de(r, 2); $('#vae-kl').textContent = de(k, 2); $('#vae-elbo').textContent = de(elbo, 2); $('#vae-opt').textContent = de(muS, 2) + ' · ' + de(sS, 2);
+      $('#vae-msg').textContent = beta === 0 ? 'β = 0: Das beste σ* ist 0, die Schranke belohnt kein Rauschen mehr. Das ist ein gewöhnlicher Autoencoder; Stichproben aus dem Prior hätten nichts mit den Daten zu tun.'
+        : beta >= 3 ? 'Großes β: μ* = ' + de(muS, 2) + ' rückt zum Prior, σ* = ' + de(sS, 2) + ' gegen 1. Der Encoder gibt die Daten auf, Posterior-Kollaps.'
+          : Math.abs(mu - muS) < 0.1 && Math.abs(s - sS) < 0.1 ? 'Du stehst am Optimum: Rekonstruktion ' + de(r, 2) + ', KL ' + de(k, 2) + '. Beweg ε: Die Stichprobe wandert, die Schranke nicht, denn sie ist der Erwartungswert über ε.'
+            : 'Schiebe μ auf ' + de(muS, 2) + ' und σ auf ' + de(sS, 2) + ', dann ist L maximal. Jede andere Wahl verliert entweder Rekonstruktion oder zahlt KL.';
+    };
+    ['x', 'mu', 'sig', 'beta', 'eps'].forEach(i => $('#vae-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 3: the GAN game in one dimension --- */
+  const gan = $('#gan');
+  if (gan) {
+    const svg = $('#gan-svg'), L = 44, R = 596, T = 24, B = 260, XLO = -6, XHI = 6, N = 600;
+    const X = x => L + (R - L) * (x - XLO) / (XHI - XLO);
+    const npdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+    const dfun = (x, tau, k) => sig(k * (tau - x));
+    const clampP = p => Math.min(1 - 1e-9, Math.max(1e-9, p));
+    const integ = fn => { let v = 0; const dx = (XHI - XLO) / N; for (let i = 0; i <= N; i++) v += fn(XLO + i * dx) * dx; return v; };
+    const payoff = (th, s, tau, k) => integ(x => { const d = clampP(dfun(x, tau, k)); return npdf(x, 0, 1) * Math.log(d) + npdf(x, th, s) * Math.log(1 - d); });
+    const vstar = (th, s) => integ(x => { const pd = npdf(x, 0, 1), pg = npdf(x, th, s), d = clampP(pd / (pd + pg + 1e-300)); return pd * Math.log(d) + pg * Math.log(1 - d); });
+    const genCost = (th, s, tau, k, ns) => integ(x => { const d = clampP(dfun(x, tau, k)); return npdf(x, th, s) * (ns ? -Math.log(d) : Math.log(1 - d)); });
+    const acc = (th, s, tau, k) => integ(x => { const d = dfun(x, tau, k); return npdf(x, 0, 1) * (d > 0.5 ? 1 : 0) + npdf(x, th, s) * (d <= 0.5 ? 1 : 0); }) / 2;
+    const get = () => [+$('#gan-th').value, +$('#gan-s').value, +$('#gan-tau').value, +$('#gan-k').value, $('#gan-ns').checked];
+    const setv = (id, v) => { const e = $('#gan-' + id); e.value = Math.max(+e.min, Math.min(+e.max, v)); };
+    const draw = () => {
+      const [th, s, tau, k, ns] = get();
+      $('#gan-th-out').textContent = de(th, 1); $('#gan-s-out').textContent = de(s, 2); $('#gan-tau-out').textContent = de(tau, 1); $('#gan-k-out').textContent = de(k, 1);
+      const v = payoff(th, s, tau, k), vs = vstar(th, s), a = acc(th, s, tau, k), jg = genCost(th, s, tau, k, ns);
+      const h = 1e-3, grad = (genCost(th + h, s, tau, k, ns) - genCost(th - h, s, tau, k, ns)) / (2 * h);
+      svg.replaceChildren();
+      const pmax = Math.max(npdf(0, 0, 1), npdf(th, th, s)) * 1.1, Yp = p => B - (B - T) * p / pmax, Yd = d => B - (B - T) * d;
+      svg.append(el('line', { x1: L, x2: R, y1: B, y2: B, class: 'axis' }));
+      [-6, -4, -2, 0, 2, 4, 6].forEach(x => svg.append(el('text', { x: X(x), y: B + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, de(x, 0))));
+      const curve = (fn, Y, stroke, dash, w) => { let d = ''; for (let i = 0; i <= 200; i++) { const x = XLO + (XHI - XLO) * i / 200; d += (i ? 'L' : 'M') + X(x).toFixed(1) + ' ' + Y(fn(x)).toFixed(1); } svg.append(el('path', { d, fill: 'none', stroke, 'stroke-width': w || 2, 'stroke-dasharray': dash || '' })); };
+      const area = (fn, fill) => { let d = 'M' + X(XLO) + ' ' + B; for (let i = 0; i <= 200; i++) { const x = XLO + (XHI - XLO) * i / 200; d += 'L' + X(x).toFixed(1) + ' ' + Yp(fn(x)).toFixed(1); } d += 'L' + X(XHI) + ' ' + B + 'Z'; svg.append(el('path', { d, fill, opacity: 0.35 })); };
+      area(x => npdf(x, 0, 1), 'var(--safe)'); area(x => npdf(x, th, s), 'var(--robot)');
+      curve(x => npdf(x, 0, 1), Yp, 'var(--safe)'); curve(x => npdf(x, th, s), Yp, 'var(--robot)');
+      curve(x => { const pd = npdf(x, 0, 1), pg = npdf(x, th, s); return pd / (pd + pg + 1e-300); }, Yd, 'var(--muted)', '5 4', 1.5);
+      curve(x => dfun(x, tau, k), Yd, 'var(--accent)', '', 2.5);
+      svg.append(el('line', { x1: R + 4, x2: R + 4, y1: Yd(0), y2: Yd(1), class: 'axis' }));
+      [0, 0.5, 1].forEach(d => svg.append(el('text', { x: R + 8, y: Yd(d) + 4, class: 't-sm s-muted' }, de(d, 1))));
+      svg.append(el('text', { x: R + 4, y: T - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'd(x) rechts'));
+      svg.append(el('text', { x: L, y: T - 8, class: 't-sm', fill: 'var(--safe)' }, 'p_data = N(0, 1)'), el('text', { x: L + 130, y: T - 8, class: 't-sm', fill: 'var(--robot)' }, 'p_model = N(θ, s²)'), el('text', { x: L + 275, y: T - 8, class: 't-sm', fill: 'var(--accent)' }, 'd(x)'), el('text', { x: L + 320, y: T - 8, class: 't-sm s-muted' }, 'd*(x) gestrichelt'));
+      svg.append(el('line', { x1: X(tau), x2: X(tau), y1: T, y2: B, stroke: 'var(--accent)', 'stroke-dasharray': '2 3', opacity: 0.7 }), el('text', { x: X(tau) + 4, y: B - 6, class: 't-sm', fill: 'var(--accent)' }, 'τ'));
+      $('#gan-v').textContent = de(v, 3); $('#gan-vstar').textContent = de(vs, 3); $('#gan-acc').textContent = de(a * 100, 0) + ' %'; $('#gan-jg').textContent = de(jg, 3); $('#gan-grad').textContent = de(grad, 3);
+      $('#gan-msg').textContent = Math.abs(th) < 0.15 && Math.abs(s - 1) < 0.1 ? 'Generator fast bei den Daten: max_d v = ' + de(vs, 3) + ' nahe −2 log 2 = −1,386. Der beste Diskriminator kann nur noch raten, d* ≈ ½.'
+        : Math.abs(grad) < 0.02 && !ns && a > 0.9 ? 'Der Diskriminator trifft ' + de(a * 100, 0) + ' % und das Generatorsignal ist ' + de(grad, 3) + ': Sättigung der Minimax-Kosten. Schalte die nicht sättigenden Kosten ein.'
+          : vs - v > 0.3 ? 'Dein Diskriminator holt nur ' + de(v, 2) + ' von möglichen ' + de(vs, 2) + ' heraus. Ein Diskriminator-Zug schiebt τ und k Richtung d* (gestrichelt).'
+            : 'Fast optimaler Diskriminator (v = ' + de(v, 2) + ', Maximum ' + de(vs, 2) + '). Jetzt ist der Generator dran: Sein Zug verschiebt θ gegen die Daten' + (ns ? ' mit vollem Signal.' : '; mit Minimax-Kosten wird das Signal schwach, sobald d sicher ist.');
+    };
+    $('#gan-dmove').addEventListener('click', () => {
+      let [th, s, tau, k] = get(); const h = 1e-3;
+      for (let i = 0; i < 10; i++) { const gt = (payoff(th, s, tau + h, k) - payoff(th, s, tau - h, k)) / (2 * h), gk = (payoff(th, s, tau, k + h) - payoff(th, s, tau, k - h)) / (2 * h); tau = Math.max(-4, Math.min(4, tau + 0.8 * gt)); k = Math.max(-6, Math.min(6, k + 0.8 * gk)); }
+      setv('tau', Math.round(tau * 10) / 10); setv('k', Math.round(k * 5) / 5); draw();
+    });
+    $('#gan-gmove').addEventListener('click', () => {
+      let [th, s, tau, k, ns] = get(); const h = 1e-3;
+      const gt = (genCost(th + h, s, tau, k, ns) - genCost(th - h, s, tau, k, ns)) / (2 * h), gs = (genCost(th, s + h, tau, k, ns) - genCost(th, s - h, tau, k, ns)) / (2 * h);
+      setv('th', Math.round((th - 0.6 * gt) * 10) / 10); setv('s', Math.round((s - 0.3 * gs) * 20) / 20); draw();
+    });
+    ['th', 's', 'tau', 'k'].forEach(i => $('#gan-' + i).addEventListener('input', draw));
+    $('#gan-ns').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

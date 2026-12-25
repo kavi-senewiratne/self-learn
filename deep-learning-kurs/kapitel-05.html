@@ -1,0 +1,980 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 5 · Grundlagen des maschinellen Lernens</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="5">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-04.html">← Kapitel 4</a> · <span class="eyebrow">Kapitel 5 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil I · Angewandte Mathematik und Grundlagen des ML</span>
+    <h1>Grundlagen des maschinellen Lernens</h1>
+    <p class="lead">Ein Programm, das aus Erfahrung besser wird: Das ist die ganze Idee, und dieses Kapitel macht daraus Begriffe, mit denen man rechnen kann. Es erklärt, warum ein Modell auf neuen Daten schlechter ist als auf den gelernten, woher Schätzer kommen, wie man sie bewertet, und warum die klassischen Verfahren an Bildern und Sprache scheitern. Alles, was in Teil II trainiert wird, steht auf diesem Boden.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>Lernalgorithmus</b> <span class="en">(learning algorithm)</span> verbessert seine Leistung <span class="m">P</span> bei einer Aufgabe <span class="m">T</span> durch Erfahrung E. Die lineare Regression ist das kleinste Beispiel: Modell ŷ = <span class="m">wᵀx</span>, Maß mittlerer quadratischer Fehler, Lernen durch die Normalgleichungen.</span></li>
+      <li><span class="n">2</span><span>Gezählt wird der Fehler auf <b>neuen</b> Daten, der <b>Generalisierungsfehler</b> <span class="en">(generalization error)</span>. Zu wenig <b>Kapazität</b> heißt Unteranpassung, zu viel Überanpassung; die U-Kurve dazwischen wandert mit mehr Daten nach rechts. Ohne Annahmen über die Daten gewinnt kein Verfahren (No Free Lunch).</span></li>
+      <li><span class="n">3</span><span><b>Hyperparameter</b> wie Polynomgrad oder Gewichtsabnahme darf man nicht auf dem Trainingssatz wählen, sonst gewinnt immer die größte Kapazität. Dafür gibt es den <b>Validierungssatz</b> <span class="en">(validation set)</span> und die Kreuzvalidierung; der Testsatz bleibt bis zum Schluss unberührt.</span></li>
+      <li><span class="n">4</span><span>Ein <b>Schätzer</b> <span class="en">(estimator)</span> ist eine Funktion der Daten, also selbst zufällig; <b>Bias</b> misst seinen systematischen Fehler, <b>Varianz</b> sein Zittern, MSE = Bias² + Varianz. <b>Maximum Likelihood</b> minimiert die Kreuzentropie zwischen Daten und Modell; MSE ist der Gaußfall, MAP mit Gaußprior ist Gewichtsabnahme.</span></li>
+      <li><span class="n">5</span><span>Jeder Algorithmus ist ein Rezept aus <b>Daten, Kosten, Modell und Optimierer</b>, meist <b>SGD</b> <span class="en">(stochastic gradient descent)</span> mit Minibatches. Nächste-Nachbarn und Kernmaschinen verallgemeinern nur lokal und brauchen in hohen Dimensionen exponentiell viele Beispiele: der Grund, warum es Deep Learning gibt.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 225" width="800" height="225" role="img" aria-label="Landkarte des Kapitels: oben Lernalgorithmus, Rezept und Verallgemeinerung, unten die fünf Werkzeuge Kapazität, Schätzer, Maximum Likelihood und Bayes, SGD und der Fluch der Dimension, der zu Deep Learning führt">
+        <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="180" height="70" rx="8" class="s-box"/><text x="100" y="47" text-anchor="middle" class="t-b">Lernalgorithmus</text><text x="100" y="66" text-anchor="middle" class="t-sm">Aufgabe T, Maß P, Erfahrung E</text><text x="100" y="83" text-anchor="middle" class="t-sm s-muted">Abschnitt 5.1</text>
+        <rect x="250" y="22" width="230" height="70" rx="8" class="s-acc"/><text x="365" y="47" text-anchor="middle" class="t-b">Rezept</text><text x="365" y="66" text-anchor="middle" class="t-sm">Daten + Kosten + Modell + Optimierer</text><text x="365" y="83" text-anchor="middle" class="t-sm s-muted">Abschnitt 5.10</text>
+        <rect x="540" y="22" width="250" height="70" rx="8" class="s-safe"/><text x="665" y="47" text-anchor="middle" class="t-b">Verallgemeinerung</text><text x="665" y="66" text-anchor="middle" class="t-sm">Testfehler zählt, nicht Trainingsfehler</text><text x="665" y="83" text-anchor="middle" class="t-sm s-muted">Abschnitt 5.2</text>
+        <path d="M190 57 L248 57" class="s-line" marker-end="url(#a5)"/>
+        <path d="M480 57 L538 57" class="s-line" marker-end="url(#a5)"/>
+        <text x="400" y="118" text-anchor="middle" class="t-sm s-muted">die Werkzeuge darunter; der letzte Kasten begründet, warum Teil II tiefe Netze braucht</text>
+        <rect x="10" y="135" width="140" height="70" rx="8" class="s-box"/><text x="80" y="159" text-anchor="middle" class="t-b">Kapazität</text><text x="80" y="177" text-anchor="middle" class="t-sm">Unter-, Überanpassung</text><text x="80" y="194" text-anchor="middle" class="t-sm s-muted">5.2, 5.3</text>
+        <rect x="165" y="135" width="140" height="70" rx="8" class="s-box"/><text x="235" y="159" text-anchor="middle" class="t-b">Schätzer</text><text x="235" y="177" text-anchor="middle" class="t-sm">Bias, Varianz, MSE</text><text x="235" y="194" text-anchor="middle" class="t-sm s-muted">5.4</text>
+        <rect x="320" y="135" width="150" height="70" rx="8" class="s-box"/><text x="395" y="159" text-anchor="middle" class="t-b">ML und Bayes</text><text x="395" y="177" text-anchor="middle" class="t-sm">NLL, Kreuzentropie, MAP</text><text x="395" y="194" text-anchor="middle" class="t-sm s-muted">5.5, 5.6</text>
+        <rect x="485" y="135" width="120" height="70" rx="8" class="s-acc"/><text x="545" y="159" text-anchor="middle" class="t-b">SGD</text><text x="545" y="177" text-anchor="middle" class="t-sm">Minibatch-Gradient</text><text x="545" y="194" text-anchor="middle" class="t-sm s-muted">5.9</text>
+        <rect x="620" y="135" width="170" height="70" rx="8" class="s-rob"/><text x="705" y="159" text-anchor="middle" class="t-b">Fluch der Dimension</text><text x="705" y="177" text-anchor="middle" class="t-sm">lokal reicht nicht: Deep Learning</text><text x="705" y="194" text-anchor="middle" class="t-sm s-muted">5.11</text>
+        <path d="M150 170 L163 170" class="s-line" marker-end="url(#a5)"/><path d="M305 170 L318 170" class="s-line" marker-end="url(#a5)"/><path d="M470 170 L483 170" class="s-line" marker-end="url(#a5)"/><path d="M605 170 L618 170" class="s-line" marker-end="url(#a5)"/>
+      </svg>
+      </div>
+      <figcaption>Oben der Dreiklang des Kapitels: Ein Lernalgorithmus ist ein Rezept, und sein Erfolg wird an neuen Daten gemessen. Unten die fünf Werkzeuge in Leserichtung; die Abschnitte 5.7 und 5.8 (klassische Verfahren) stehen als Beispiele dazwischen.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Die Autoren stellen zu Kapitel 5 einen kurzen Foliensatz bereit: <a href="https://www.deeplearningbook.org/lecture_slides.html"><b>Lecture Slides auf deeplearningbook.org</b></a>. Er besteht aus den dreizehn Abbildungen des Kapitels ohne weiteren Text; die Folien sind deshalb dort eingebunden, wo sie sauberer gerendert sind als die Bildausschnitte aus der Online-Fassung.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-05/folie-003.webp" alt="Folie Underfitting and Overfitting in Polynomial Estimation: drei Diagramme mit denselben sechs Punkten, links eine Gerade, in der Mitte eine Parabel, rechts ein Polynom neunten Grades mit steilem Ausschlag am linken Rand" loading="lazy"><figcaption><b>Folie 3</b>: das Bild, das man aus diesem Kapitel mitnimmt. Dieselben Punkte, drei Modelle: Die Gerade kann die Krümmung nicht, die Parabel trifft die wahre Funktion, das Polynom neunten Grades trifft jeden Punkt und daneben alles falsch. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 5 (nur privat).</span></figcaption></figure>
+    <p class="en">Buch: Kapitel 5, Seiten 96 bis 161. Kein Vorlesungsvideo zu diesem Kapitel; SGD und der Fluch der Dimension kommen in der Vorlesung zu Kapitel 6 wieder vor.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was ein Lernalgorithmus ist<span class="oneline">Aufgabe, Leistungsmaß, Erfahrung, und die lineare Regression als kleinstes vollständiges Beispiel.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Buch übernimmt die Definition von Tom Mitchell: Ein Programm <b>lernt</b> aus Erfahrung <span class="m">E</span> in Bezug auf eine Klasse von Aufgaben <span class="m">T</span> und ein Leistungsmaß <span class="m">P</span>, wenn seine Leistung bei <span class="m">T</span>, gemessen mit <span class="m">P</span>, mit <span class="m">E</span> besser wird. Die drei Buchstaben sind die Checkliste für jedes Lernproblem.</p>
+        <div class="cols">
+          <div class="tile"><h4>Aufgabe <span class="m">T</span></h4><p>Was das System mit einem <b>Beispiel</b> <span class="en">(example)</span> tun soll, einem Vektor <span class="m">x ∈ ℝⁿ</span> aus <b>Merkmalen</b> <span class="en">(features)</span>. Lernen selbst ist nicht die Aufgabe; Gehen ist die Aufgabe, Laufenlernen der Weg dorthin.</p></div>
+          <div class="tile"><h4>Leistungsmaß <span class="m">P</span></h4><p>Eine Zahl, die zur Aufgabe passt: Genauigkeit oder Fehlerrate bei Klassifikation, mittlere Log-Wahrscheinlichkeit bei Dichteschätzung. Gemessen wird auf einem <b>Testsatz</b>, den das Training nie gesehen hat.</p></div>
+          <div class="tile"><h4>Erfahrung <span class="m">E</span></h4><p>Meist ein <b>Datensatz</b>: überwacht mit Zielwert <span class="m">y</span> pro Beispiel, unüberwacht nur mit <span class="m">x</span>. Verstärkungslernen, bei dem das System mit einer Umgebung interagiert, lässt das Buch bewusst aus.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die Entwurfsmatrix</b><p><b>Form:</b> Ein Datensatz mit m Beispielen und <span class="m">n</span> Merkmalen ist eine Matrix <span class="m">X ∈ ℝ<sup>m×n</sup></span>: eine Zeile pro Beispiel, eine Spalte pro Merkmal.</p><p><b>Beispiel Iris:</b> 150 Pflanzen von 1936 mit je vier Messungen, also <span class="m">X ∈ ℝ<sup>150×4</sup></span>, dazu ein Vektor <span class="m">y</span> mit der Art jeder Pflanze.</p><p><b>Ausnahme:</b> Bilder verschiedener Größe passen nicht in eine Matrix; dann ist der Datensatz eine Menge <span class="m">{x<sup>(1)</sup>, …, x<sup>(m)</sup>}</span>.</p></div>
+        <p>Die Grenze zwischen überwacht und unüberwacht ist unscharf. Die Kettenregel der Wahrscheinlichkeit zerlegt jedes unüberwachte Problem in <span class="m">n</span> überwachte:</p>
+        <span class="eq">p(x) = ∏<sub>i=1</sub><sup>n</sup> p(x<sub>i</sub> | x<sub>1</sub>, …, x<sub>i−1</sub>)</span>
+        <p>Umgekehrt löst man <span class="m">p(y | x)</span>, indem man unüberwacht <span class="m">p(x, y)</span> lernt und dann bedingt. Die Begriffe sortieren, sie definieren nicht.</p>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Imitationslernen ist überwachtes Lernen: <span class="m">x</span> sind Kamerabild und Gelenkzustand, <span class="m">y</span> die Aktion, die der Mensch an der Fernsteuerung gewählt hat, <span class="m">P</span> ist am Ende die Erfolgsrate der Aufgabe, nicht der Fehler auf den Demonstrationen (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Aufgabenarten des Buchs, mit einem Beispiel vom Roboter<span class="oneline">Elf Arten, die alle dieselbe Form haben: ein Beispiel rein, eine Ausgabe raus.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Aufgabe</th><th>Ausgabe</th><th>Beispiel im Buch</th><th>Am Humanoiden (eigene Einordnung)</th></tr></thead>
+              <tbody>
+                <tr><td><b>Klassifikation</b></td><td>eine von <span class="m">k</span> Klassen, <span class="m">f</span>: <span class="m">ℝⁿ → {1, …, k}</span></td><td>Objekterkennung; der PR2-Roboter, der Getränke erkennt und serviert</td><td>Welches Teil liegt auf dem Band?</td></tr>
+                <tr><td><b>Klassifikation mit fehlenden Eingaben</b></td><td>eine Klasse, obwohl Merkmale fehlen</td><td>medizinische Diagnose, teure Tests</td><td>Kamera verdeckt, nur Kraftsensor liefert</td></tr>
+                <tr><td><b>Regression</b></td><td>eine reelle Zahl, <span class="m">f</span>: <span class="m">ℝⁿ → ℝ</span></td><td>Versicherungsschaden, Kurse</td><td>Greifkraft aus dem Bild schätzen</td></tr>
+                <tr><td><b>Transkription</b></td><td>Text aus unstrukturierten Daten</td><td>Hausnummern in Street View, Spracherkennung</td><td>Sprachbefehl des Bedieners</td></tr>
+                <tr><td><b>Übersetzung</b></td><td>Symbolfolge in anderer Sprache</td><td>Englisch nach Französisch</td><td>Anweisung in Aufgabenplan</td></tr>
+                <tr><td><b>Strukturierte Ausgabe</b></td><td>Vektor mit abhängigen Einträgen</td><td>Parsen, Segmentierung, Bildbeschreibung</td><td>eine ganze Trajektorie als Ausgabe</td></tr>
+                <tr><td><b>Anomalieerkennung</b></td><td>Markierung „ungewöhnlich“</td><td>Kreditkartenbetrug</td><td>Motorstrom, der nicht zur Bewegung passt</td></tr>
+                <tr><td><b>Synthese und Stichproben</b></td><td>neue Beispiele wie die Trainingsdaten</td><td>Texturen in Spielen, Sprachsynthese</td><td>Trainingsszenen für die Simulation erzeugen</td></tr>
+                <tr><td><b>Imputation</b></td><td>fehlende Einträge von <span class="m">x</span></td><td>–</td><td>ausgefallener Sensorkanal</td></tr>
+                <tr><td><b>Entrauschen</b></td><td>sauberes <span class="m">x</span> aus verrauschtem <span class="m">x̃</span></td><td>–</td><td>Tiefenbild ohne Reflexionsartefakte</td></tr>
+                <tr><td><b>Dichteschätzung</b></td><td><span class="m">p<sub>model</sub>(x)</span></td><td>löst im Prinzip alle anderen, oft aber nicht berechenbar</td><td>Welche Zustände sind überhaupt typisch?</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Keine starre Taxonomie:</b> Beim Leistungsmaß wird es schnell schwierig. Zählt bei einer Transkription nur der ganze Satz oder jedes Zeichen? Soll eine Regression viele mittlere oder wenige riesige Fehler stärker bestrafen?</p><p><b>Unberechenbare Maße:</b> Die Wahrscheinlichkeit, die ein implizites Modell einem Punkt zuweist, lässt sich oft gar nicht ausrechnen; dann braucht man einen Ersatz.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Lineare Regression: Modell, Maß und Lernregel in drei Zeilen<span class="oneline">Das Beispiel, das im ganzen Kapitel wiederkommt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Modell sagt aus einem Vektor <span class="m">x ∈ ℝⁿ</span> eine Zahl voraus, mit einem Parametervektor <span class="m">w ∈ ℝⁿ</span> als <b>Gewichten</b>:</p>
+            <span class="eq">ŷ = wᵀx</span>
+            <p>Ein positives <span class="m">w<sub>i</sub></span> heißt: Mehr von Merkmal <span class="m">i</span> erhöht die Vorhersage; null heißt: Das Merkmal spielt keine Rolle. Das Leistungsmaß ist der <b>mittlere quadratische Fehler</b> <span class="en">(mean squared error, MSE)</span> auf dem Testsatz mit m Beispielen:</p>
+            <span class="eq">MSE<sub>test</sub> = (1/m) Σ<sub>i</sub> (ŷ<sup>(test)</sup> − y<sup>(test)</sup>)<sub>i</sub>² = (1/m) ‖ŷ<sup>(test)</sup> − y<sup>(test)</sup>‖<sub>2</sub>²</span>
+            <p>Lernen heißt: <span class="m">w</span> so wählen, dass der Fehler auf dem <b>Trainingssatz</b> minimal wird. Der Gradient nach <span class="m">w</span> wird null gesetzt, und es bleibt ein lineares Gleichungssystem, die <b>Normalgleichungen</b> <span class="en">(normal equations)</span>:</p>
+            <span class="eq">w = (X<sup>(train)ᵀ</sup> X<sup>(train)</sup>)<sup>−1</sup> X<sup>(train)ᵀ</sup> y<sup>(train)</sup></span>
+            <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-1.png" alt="Links zehn Punkte mit einer Geraden durch den Ursprung, rechts die U-förmige Kurve des Trainingsfehlers über w1 mit Minimum bei etwa 1,5" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 5.1</b> aus dem Buch: zehn Trainingspunkte mit einem Merkmal, also ein einziges Gewicht <span class="m">w<sub>1</sub></span>. Links die gelernte Gerade <span class="m">y = w<sub>1x</sub></span>, rechts der Trainingsfehler als Funktion von <span class="m">w<sub>1</sub></span>; der Punkt ist die Lösung der Normalgleichungen im Minimum. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Zwei Arten „Bias“</b><p><b>Achsenabschnitt:</b> Meist nimmt man noch ein <span class="m">b</span> hinzu: ŷ = <span class="m">wᵀx + b</span>. Das ist eine affine, keine lineare Funktion, aber das Buch sagt weiter „linear“. Das <span class="m">b</span> heißt <b>Bias-Parameter</b>, weil die Ausgabe ohne Eingabe zu <span class="m">b</span> neigt.</p><p><b>Nicht der statistische Bias:</b> Mit dem Bias eines Schätzers aus Abschnitt 4 hat das nichts zu tun. Trick: <span class="m">x</span> um eine konstante 1 erweitern, dann ist <span class="m">b</span> nur ein weiteres Gewicht.</p></div>
+            <details>
+              <summary><span class="ttl">Herleitung der Normalgleichungen und Code</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit <span class="m">X = X<sup>(train)</sup></span> und <span class="m">y = y<sup>(train)</sup></span>, Gradient des Trainingsfehlers gleich null:</p>
+                <span class="eq">∇<sub>w</sub> (1/m) ‖Xw − y‖<sub>2</sub>² = 0</span>
+                <span class="eq">∇<sub>w</sub> (wᵀXᵀXw − 2wᵀXᵀy + yᵀy) = 0</span>
+                <span class="eq">2XᵀXw − 2Xᵀy = 0</span>
+                <span class="eq">w = (XᵀX)<sup>−1</sup> Xᵀy</span>
+                <p>Die Matrix <span class="m">XᵀX</span> ist nur invertierbar, wenn die Merkmale linear unabhängig sind und <span class="m">m ≥ n</span>; sonst nimmt man die Pseudoinverse aus Kapitel 2 (Abbildung 5.2 rechts entsteht genau so).</p>
+<pre><code>import numpy as np
+
+rng = np.random.default_rng(0)
+X = rng.uniform(-1, 1, size=(10, 1))          # ten examples, one feature
+y = 1.5 * X[:, 0] + 0.5 * rng.standard_normal(10)
+
+Xb = np.hstack([X, np.ones((10, 1))])          # append a constant 1: bias as a weight
+w = np.linalg.solve(Xb.T @ Xb, Xb.T @ y)       # normal equations, never invert explicitly
+mse_train = np.mean((Xb @ w - y) ** 2)
+print(w, mse_train)</code></pre>
+                <p><code>np.linalg.solve</code> löst das System direkt und ist numerisch besser als die explizite Inverse; Kapitel 4 erklärt, warum (Konditionierung).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Kapazität, Überanpassung und Unteranpassung<span class="oneline">Warum der Testfehler zählt, was Kapazität ist, und wie Regularisierung eine Vorliebe einbaut.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bis hierher war Lernen nur Optimierung: Trainingsfehler senken. Maschinelles Lernen beginnt mit der Frage, ob das Modell auch auf <b>neuen</b> Eingaben gut ist. Diesen Fehler nennt das Buch <b>Generalisierungsfehler</b> oder Testfehler: der Erwartungswert des Fehlers über die Verteilung, aus der die Eingaben im Betrieb kommen.</p>
+        <div class="note def"><b class="h">Die <code>i.i.d.</code>-Annahme</b><p><b>Annahme:</b> Alle Beispiele sind <b>unabhängig</b> und <b>identisch verteilt</b> <span class="en">(independent and identically distributed, <code>i.i.d.</code>)</span> aus derselben <b>datenerzeugenden Verteilung</b> <span class="m">p<sub>data</sub></span>. Nur so kann man vom Trainingsfehler auf den Testfehler schließen.</p><p><b>Folge:</b> Für ein fest gewähltes <span class="m">w</span> sind erwarteter Trainings- und Testfehler gleich. Erst weil wir <span class="m">w</span> aus dem Trainingssatz wählen, wird der erwartete Testfehler größer als der Trainingsfehler.</p></div>
+        <p>Ein Lernverfahren muss also zwei Dinge schaffen, und sie entsprechen den zwei zentralen Fehlerbildern:</p>
+        <div class="cols">
+          <div class="tile"><h4>Trainingsfehler klein machen</h4><p>Gelingt das nicht, liegt <b>Unteranpassung</b> <span class="en">(underfitting)</span> vor: Das Modell kann die Daten nicht einmal auswendig.</p></div>
+          <div class="tile"><h4>Lücke klein halten</h4><p>Ist der Abstand zwischen Trainings- und Testfehler zu groß, liegt <b>Überanpassung</b> <span class="en">(overfitting)</span> vor: Das Modell hat Eigenheiten des Trainingssatzes gelernt, die auf dem Testsatz nichts nützen.</p></div>
+          <div class="tile"><h4>Der Regler: Kapazität</h4><p>Die <b>Kapazität</b> <span class="en">(capacity)</span> ist die Fähigkeit, viele verschiedene Funktionen anzupassen. Man steuert sie etwa über den <b>Hypothesenraum</b>, die Menge der Funktionen, aus denen der Algorithmus wählen darf.</p></div>
+        </div>
+        <p>Das Standardbeispiel: Lineare Regression kann nur Geraden. Fügt man <span class="m">x²</span> als Merkmal hinzu, wird das Modell quadratisch in <span class="m">x</span>, bleibt aber linear in den Parametern, und die Normalgleichungen gelten weiter. Bis Grad 9 geht das so weiter:</p>
+        <span class="eq">ŷ = b + Σ<sub>i=1</sub><sup>9</sup> w<sub>i</sub> x<sup>i</sup></span>
+        <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-2.png" alt="Drei Diagramme mit denselben Punkten: Gerade (Unteranpassung), Parabel (passende Kapazität), Polynom neunten Grades, das durch alle Punkte geht und am linken Rand senkrecht abhaut (Überanpassung)" loading="lazy" style="max-width:383px"><figcaption><b>Abbildung 5.2</b> aus dem Buch: Die Daten stammen aus einer quadratischen Funktion. Die Gerade kann die Krümmung nicht, die Parabel verallgemeinert gut, das Polynom neunten Grades trifft jeden Trainingspunkt, hat aber mehr Parameter als Punkte: Unendlich viele Kurven passen, und die gewählte hat ein tiefes Tal zwischen zwei Punkten und steigt links steil an, wo die wahre Funktion fällt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-3.png" alt="Fehler über Kapazität: Trainingsfehler fällt monoton, Generalisierungsfehler ist U-förmig; links Unteranpassungszone, rechts Überanpassungszone, dazwischen die optimale Kapazität, rechts die Generalisierungslücke als Pfeil" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 5.3</b> aus dem Buch: die typische Form. Der Trainingsfehler sinkt mit der Kapazität bis zum kleinstmöglichen Wert; der Generalisierungsfehler ist U-förmig, weil irgendwann die wachsende <b>Lücke</b> <span class="en">(generalization gap)</span> den sinkenden Trainingsfehler überwiegt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Repräsentative und effektive Kapazität</b><p><b>Repräsentativ:</b> was die Modellfamilie darstellen könnte. <b>Effektiv:</b> was der Lernalgorithmus davon tatsächlich findet, und das ist weniger, weil Optimierer nicht das beste, sondern nur ein gutes Element finden.</p><p><b>Bei tiefen Netzen:</b> Die Kapazität ist deshalb kaum zu beziffern; sie hängt am nicht-konvexen Optimierungsproblem, das Kapitel 8 beschreibt.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Zweihundert Demonstrationen und eine Policy mit Millionen Parametern: Der Trainingsfehler ist fast null, und die Frage „wie groß ist die Lücke?“ lässt sich nur mit Rollouts auf dem Roboter beantworten, nicht mit dem Verlust auf den Demonstrationen (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Polynomgrad gegen Trainings- und Testfehler<span class="oneline">Dreh an Grad, Gewichtsabnahme, Datenmenge und Rauschen und sieh die U-Kurve entstehen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="poly">
+              <div class="controls">
+                <label for="poly-deg">Polynomgrad = <output id="poly-deg-out">1</output><input id="poly-deg" type="range" min="0" max="9" step="1" value="1"></label>
+                <label for="poly-lam">Gewichtsabnahme <span class="m">λ</span> = <output id="poly-lam-out">0</output><input id="poly-lam" type="range" min="-8" max="1" step="0.5" value="-8"></label>
+                <label for="poly-n">Trainingspunkte m = <output id="poly-n-out">8</output><input id="poly-n" type="range" min="4" max="60" step="1" value="8"></label>
+                <label for="poly-sig">Rauschen <span class="m">σ</span> = <output id="poly-sig-out">0,15</output><input id="poly-sig" type="range" min="0" max="0.6" step="0.05" value="0.15"></label>
+              </div>
+              <div class="fig"><svg id="poly-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links Trainingspunkte, wahre Funktion und gelerntes Polynom; rechts Trainings- und Testfehler über dem Polynomgrad mit Marke beim gewählten Grad"></svg></div>
+              <div class="readout">
+                <div><b id="poly-tr">0</b><span>MSE Training</span></div>
+                <div><b id="poly-te">0</b><span>MSE Test (500 neue Punkte)</span></div>
+                <div><b id="poly-gap">0</b><span>Lücke Test − Training</span></div>
+                <div><b id="poly-best">0</b><span>bester Grad für diesen Testsatz</span></div>
+              </div>
+              <div class="row"><button type="button" id="poly-again">Neu würfeln</button></div>
+              <p id="poly-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die wahre Funktion ist eine Parabel plus Rauschen, wie in Abbildung 5.2; gelöst wird mit den Normalgleichungen plus <span class="m">λI</span>, die Daten sind fürs Labor erfunden.</p>
+            <ul>
+              <li><b>Grad 0 und 1:</b> Der Trainingsfehler bleibt hoch, Unteranpassung.</li>
+              <li><b>Ab Grad 5 bei acht Punkten:</b> Der Testfehler läuft davon, der Trainingsfehler sinkt weiter: die Lücke aus Abbildung 5.3.</li>
+              <li><b>Mehr Punkte:</b> Der beste Grad wandert nach rechts, die rechte Kurve sinkt.</li>
+              <li><b>Mehr Rauschen:</b> Beide Kurven steigen, weil auch das beste Modell den Bayes-Fehler <span class="m">σ²</span> nicht unterbietet.</li>
+              <li><b>Gewichtsabnahme <span class="m">λ</span>:</b> zähmt den Grad 9, ohne ihn zu verbieten (Abschnitt 5.2.2).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mehr Daten, nichtparametrische Modelle, Bayes-Fehler<span class="oneline">Was mit der Kurve passiert, wenn der Trainingssatz wächst.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Bisher hatten alle Modelle einen Parametervektor fester Länge: <b>parametrische</b> Modelle. <b>Nichtparametrische</b> Modelle <span class="en">(nonparametric models)</span> lassen die Komplexität mit dem Trainingssatz wachsen. Das einfachste: <b>Nächste-Nachbar-Regression</b> speichert einfach <span class="m">X</span> und <span class="m">y</span> und gibt für einen neuen Punkt den Zielwert des nächsten gespeicherten zurück:</p>
+            <span class="eq">ŷ = y<sub>i</sub> mit i = arg min<sub>i</sub> ‖X<sub>i,:</sub> − x‖<sub>2</sub>²</span>
+            <p>Mit Mittelung bei Gleichstand erreicht das auf jedem Datensatz den kleinstmöglichen Trainingsfehler. Auch ein parametrisches Verfahren wird nichtparametrisch, wenn eine äußere Schleife den Polynomgrad mit den Daten wachsen lässt.</p>
+            <div class="note def"><b class="h">Bayes-Fehler</b><p>Selbst ein Orakel, das die wahre Verteilung <span class="m">p(x, y)</span> kennt, macht Fehler, wenn <span class="m">y</span> bei gegebenem <span class="m">x</span> zufällig ist oder von Variablen abhängt, die nicht in <span class="m">x</span> stehen. Diesen Rest nennt man <b>Bayes-Fehler</b> <span class="en">(Bayes error)</span>. Kein Modell unterbietet ihn auf dem Testsatz; auf dem Trainingssatz schon, durch Auswendiglernen.</p></div>
+            <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-4.png" alt="Oben: Fehler über der Anzahl Trainingsbeispiele auf log-Achse von 1 bis 100000, mit Bayes-Fehler als Linie, Trainings- und Testfehler für ein quadratisches Modell und für optimale Kapazität; unten: optimaler Polynomgrad steigt von 3 auf etwa 15 und bleibt dann flach" loading="lazy" style="max-width:383px"><figcaption><b>Abbildung 5.4</b> aus dem Buch: Die wahre Funktion ist ein Polynom fünften Grades mit Rauschen, je Größe 40 Trainingssätze mit 95-%-Intervallen. Oben: Für das quadratische Modell <b>steigt</b> der Trainingsfehler mit mehr Daten (größere Sätze sind schwerer zu treffen), der Testfehler fällt, bleibt aber hoch, weil die Kapazität nicht reicht. Mit optimaler Kapazität nähert sich der Testfehler dem Bayes-Fehler. Unten: Der beste Grad wächst mit den Daten und bleibt dann auf einem Plateau. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p>Zwei Regeln lassen sich ablesen: Der erwartete Generalisierungsfehler <b>steigt nie</b> mit mehr Trainingsdaten. Und ein Modell kann bei optimaler Kapazität trotzdem eine große Lücke haben; dann helfen mehr Beispiele.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">No Free Lunch und Regularisierung<span class="oneline">Kein Verfahren gewinnt im Mittel über alle Welten. Also baut man Vorlieben ein.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Induktion ist nicht gültig:</b> Aus endlich vielen Beispielen auf eine allgemeine Regel zu schließen, ist logisch nicht erlaubt. Maschinelles Lernen verspricht nur <b>wahrscheinlich</b> richtige Regeln über die <b>meisten</b> Fälle.</p><p><b>No-Free-Lunch-Theorem</b> (Wolpert 1996): Jeder Klassifikator hat, gemittelt über alle möglichen datenerzeugenden Verteilungen, dieselbe Fehlerrate auf ungesehenen Punkten wie das Raten einer festen Klasse.</p>
+            <div class="note def"><b class="h">Was daraus folgt</b><p>Es gibt keinen universell besten Lernalgorithmus und keine beste Regularisierung. Das Ziel ist, zu verstehen, welche Verteilungen in der echten Welt vorkommen und welche Verfahren auf <b>diesen</b> gut sind. Die Philosophie des Buchs: Sehr allgemeine Vorlieben (Glattheit, Komposition von Faktoren) reichen für eine große Klasse von Aufgaben.</p></div>
+            <p>Eine Vorliebe lässt sich hart einbauen, indem man Funktionen aus dem Hypothesenraum streicht, oder weich, indem man sie bestraft. <b>Gewichtsabnahme</b> <span class="en">(weight decay)</span> ergänzt den Trainingsfehler um eine Strafe für große Gewichte:</p>
+            <span class="eq">J(w) = MSE<sub>train</sub> + λ wᵀw</span>
+            <p><span class="m">λ = 0</span> heißt keine Vorliebe; großes <span class="m">λ</span> zwingt die Gewichte klein, die Kurve wird flacher und nutzt weniger Merkmale. Die unbeliebte Lösung gewinnt nur, wenn sie die Daten <b>deutlich</b> besser trifft.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-5.png" alt="Drei Diagramme mit Polynomen neunten Grades: sehr großes Lambda ergibt eine waagerechte Linie, mittleres Lambda eine glatte Kurve durch die Punkte, Lambda gegen null die überangepasste Kurve mit senkrechtem Ausschlag" loading="lazy" style="max-width:383px"><figcaption><b>Abbildung 5.5</b> aus dem Buch: immer Grad 9, nur <span class="m">λ</span> wechselt. Links erzwingt ein riesiges <span class="m">λ</span> eine Konstante (Unteranpassung), in der Mitte findet ein mittleres <span class="m">λ</span> die richtige Form mit kleinen Koeffizienten, rechts überpasst das Polynom wie in Abbildung 5.2. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Definition</b><p><b>Regularisierung</b> <span class="en">(regularization)</span> ist jede Änderung an einem Lernalgorithmus, die den Generalisierungsfehler senken soll, nicht den Trainingsfehler. Allgemein: ein <b>Regularisierer</b> <span class="m">Ω(θ)</span> als Strafterm in der Kostenfunktion; bei Gewichtsabnahme <span class="m">Ω(w) = wᵀw</span>. Kapitel 7 ist ganz diesem Thema gewidmet.</p></div>
+            <details>
+              <summary><span class="ttl">Mathematik: VC-Dimension, Schranken und die Lösung mit Gewichtsabnahme</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Vapnik-Chervonenkis-Dimension:</b> das größte m, für das es m Punkte gibt, die ein binärer Klassifikator beliebig beschriften kann.</p><p><b>Schranke:</b> Die statistische Lerntheorie zeigt, dass die Lücke zwischen Trainings- und Generalisierungsfehler nach oben beschränkt ist durch einen Term, der mit der Kapazität wächst und mit m schrumpft:</p>
+                <span class="eq">Generalisierungsfehler ≤ Trainingsfehler + O(√(Kapazität / m))</span>
+                <p>Das ist die Form, nicht die genaue Schranke. Für tiefe Netze sind solche Schranken sehr lose, und ihre effektive Kapazität ist kaum bestimmbar; das Buch nutzt sie deshalb als Rechtfertigung, nicht als Werkzeug. Occams Rasiermesser (unter gleich guten Hypothesen die einfachste) ist die informelle Fassung.</p>
+                <p>Gewichtsabnahme ändert die Normalgleichungen nur um eine Diagonale, die Lösung bleibt geschlossen:</p>
+                <span class="eq">∇<sub>w</sub> [(1/m) ‖Xw − y‖<sub>2</sub>² + λ wᵀw] = 0</span>
+                <span class="eq">w = (XᵀX + mλ I)<sup>−1</sup> Xᵀy</span>
+                <p>Die Diagonale macht <span class="m">XᵀX + mλI</span> immer invertierbar, auch bei Grad 9 und acht Punkten: Genau das rechnet das Labor oben. Die Faktoren m und 2 wandern je nach Konvention in <span class="m">λ</span>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Hyperparameter und Validierungssatz<span class="oneline">Welche Regler der Algorithmus nicht selbst stellen darf, und woher die Daten dafür kommen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Hyperparameter</b> <span class="en">(hyperparameters)</span> sind Einstellungen, die das Verhalten des Algorithmus steuern, aber nicht von ihm gelernt werden: der Polynomgrad, das <span class="m">λ</span> der Gewichtsabnahme, später Lernrate, Schichtzahl, Minibatch-Größe. Manchmal ist eine Größe Hyperparameter, weil sie schwer zu optimieren ist. Meistens aber aus einem tieferen Grund.</p>
+        <div class="note def"><b class="h">Warum nicht auf dem Trainingssatz?</b><p>Jeder Hyperparameter, der die Kapazität steuert, würde auf dem Trainingssatz immer die <b>maximale</b> Kapazität wählen: Grad 9 und <span class="m">λ = 0</span> treffen die Trainingspunkte immer besser als Grad 2 und <span class="m">λ &gt; 0</span>. Das Ergebnis wäre garantierte Überanpassung (Abbildung 5.3, rechter Rand).</p></div>
+        <div class="cols">
+          <div class="tile"><h4>Trainingssatz</h4><p>Lernt die Parameter <span class="m">w</span>. Typisch 80 % der verfügbaren Trainingsdaten.</p></div>
+          <div class="tile"><h4>Validierungssatz</h4><p>Die anderen 20 %, vom Training nie gesehen. Schätzt den Generalisierungsfehler während oder nach dem Training und wählt damit die Hyperparameter. Weil er die Hyperparameter „trainiert“, unterschätzt auch er den wahren Fehler, nur weniger stark als der Trainingssatz.</p></div>
+          <div class="tile"><h4>Testsatz</h4><p>Wird für <b>keine</b> Entscheidung über das Modell benutzt, auch nicht für Hyperparameter. Erst wenn alles feststeht, liefert er die Zahl, die man berichtet.</p></div>
+        </div>
+        <p>Das Buch warnt vor stillem Verschleiß: Wird derselbe Testsatz jahrelang von einer ganzen Forschungsgemeinde zum Schlagen des Stands der Technik benutzt, wird auch er optimistisch. Benchmarks altern; die Gemeinde zieht dann zu größeren weiter.</p>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Der Validierungssatz muss die Verteilung des Einsatzes treffen: Demonstrationen aus der Halle <span class="m">A</span> validieren keine Policy für Halle B. Die ehrlichste Validierung ist ein Rollout in neuen Szenen, und sie ist teuer (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Kreuzvalidierung: kleine Datensätze ganz nutzen<span class="oneline">Algorithmus 5.1 und das Konfidenzintervall, mit dem man zwei Verfahren vergleicht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein fester Testsatz ist ein Problem, wenn er klein ist: Dann hat der gemessene mittlere Fehler eine große statistische Unsicherheit, und „<span class="m">A</span> ist besser als <span class="m">B</span>“ lässt sich nicht behaupten. Bei hunderttausenden Beispielen ist das egal; bei kleinen Datensätzen wiederholt man Training und Test auf verschiedenen Aufteilungen.</p>
+            <p><b>k-fache Kreuzvalidierung</b> <span class="en">(k-fold cross-validation)</span>: Der Datensatz <span class="m">D</span> wird in <span class="m">k</span> disjunkte Teile geteilt. In Durchlauf <span class="m">i</span> ist Teil <span class="m">i</span> der Testsatz und der Rest der Trainingssatz; der geschätzte Generalisierungsfehler ist der Mittelwert über alle <span class="m">k</span> Durchläufe.</p><p><b>Preis:</b> Jedes Beispiel wird genau einmal getestet, dafür kostet es k-fachen Rechenaufwand. <b>Fußnote:</b> Für die Varianz dieses Mittelwerts gibt es keinen unverzerrten Schätzer (Bengio und Grandvalet 2004); man benutzt Näherungen.</p>
+<pre><code>import numpy as np
+
+def k_fold_xv(D, A, L, k, rng):
+    """Algorithm 5.1: returns one loss per example; the mean estimates the generalization error."""
+    idx = rng.permutation(len(D))
+    folds = np.array_split(idx, k)
+    e = np.empty(len(D))
+    for i in range(k):
+        test = folds[i]
+        train = np.concatenate([folds[j] for j in range(k) if j != i])
+        f = A([D[j] for j in train])             # learn on everything except fold i
+        for j in test:
+            e[j] = L(f, D[j])                    # loss of the learned function on example j
+    return e
+
+e = k_fold_xv(D, A, L, k=5, rng=np.random.default_rng(0))
+mean, se = e.mean(), e.std(ddof=1) / np.sqrt(len(e))
+print(f"{mean:.3f} ± {1.96 * se:.3f}  (95 % interval, see section 5.4.3)")</code></pre>
+            <div class="note def"><b class="h">So vergleicht man zwei Algorithmen</b><p>Mit dem Standardfehler des Mittelwerts (Abschnitt 4) bildet man das 95-%-Intervall <span class="m">μ̂ ± 1,96</span> · SE. Üblich ist: <span class="m">A</span> gilt als besser als <span class="m">B</span>, wenn die <b>obere</b> Grenze von <span class="m">A</span> unter der <b>unteren</b> Grenze von <span class="m">B</span> liegt, die Intervalle sich also nicht schneiden. Nach Kreuzvalidierung ist das statistisch nicht sauber begründet, wird aber so gemacht.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Schätzer, Bias und Varianz<span class="oneline">Ein Schätzer ist eine Funktion der Daten; Bias und Varianz sagen, wie gut, und der MSE verbindet beides.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Statistik liefert die Begriffe, mit denen sich Verallgemeinerung, Unter- und Überanpassung sauber fassen lassen. Ein <b>Punktschätzer</b> <span class="en">(point estimator)</span> für eine Größe <span class="m">θ</span> ist <b>irgendeine</b> Funktion der m <code>i.i.d.</code>-Datenpunkte:</p>
+        <span class="eq">θ̂<sub>m</sub> = g(x<sup>(1)</sup>, …, x<sup>(m)</sup>)</span>
+        <p><b>Was die Definition sagt:</b> nicht, dass <span class="m">g</span> nahe am wahren <span class="m">θ</span> liegt. Nur: Aus der frequentistischen Sicht ist <span class="m">θ</span> fest und unbekannt, die Daten sind zufällig, also ist <span class="m">θ̂</span> eine <b>Zufallsvariable</b>.</p><p><b>Funktionsschätzung:</b> Schätzt man statt eines Parameters eine ganze Funktion <span class="m">f̂</span> (etwa die Abbildung <span class="m">x ↦ y</span>), ist es dasselbe in einem Funktionenraum.</p>
+        <div class="cols">
+          <div class="tile"><h4>Bias</h4><p>bias<span class="m">(θ̂<sub>m</sub>) = E[θ̂<sub>m</sub>] − θ</span>, Erwartung über die Daten. Null heißt <b>unverzerrt</b> <span class="en">(unbiased)</span>; geht der Bias für <span class="m">m → ∞</span> gegen null, <b>asymptotisch unverzerrt</b>.</p></div>
+          <div class="tile"><h4>Varianz und Standardfehler</h4><p>Var<span class="m">(θ̂)</span> über die Zufälligkeit des Trainingssatzes; die Wurzel heißt <b>Standardfehler</b> <span class="en">(standard error, SE)</span>. Sie sagt, wie stark eine neue Stichprobe aus derselben Verteilung den Schätzwert verschieben würde.</p></div>
+          <div class="tile"><h4>Konsistenz</h4><p>plim_<span class="m">(m→∞) θ̂<sub>m</sub> = θ</span>: Mit wachsenden Daten konvergiert der Schätzer in Wahrscheinlichkeit gegen den wahren Wert. Konsistenz impliziert verschwindenden Bias; umgekehrt gilt das nicht.</p></div>
+        </div>
+        <div class="note def"><b class="h">Der Standardfehler des Mittelwerts</b><p>Für den Mittelwert von m Stichproben mit wahrer Varianz <span class="m">σ²</span> gilt SE<span class="m">(μ̂<sub>m</sub>) = σ/√m</span>. Das ist die wichtigste Zahl in jedem Experiment: Der Testfehler ist ein Mittelwert über den Testsatz, und seine Genauigkeit wächst nur mit der Wurzel aus der Testsatzgröße. Viermal so viele Testbeispiele halbieren das Intervall.</p></div>
+        <p>Zwischen Bias und Varianz muss man abwägen. Der <b>mittlere quadratische Fehler des Schätzers</b> ist beides zusammen:</p>
+        <span class="eq">MSE = E[(θ̂<sub>m</sub> − θ)²] = Bias(θ̂<sub>m</sub>)² + Var(θ̂<sub>m</sub>)</span>
+        <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-6.png" alt="Bias fällt mit der Kapazität, Varianz steigt, der Generalisierungsfehler als Summe ist U-förmig mit Minimum bei der optimalen Kapazität" loading="lazy" style="max-width:379px"><figcaption><b>Abbildung 5.6</b> aus dem Buch: Mehr Kapazität senkt den Bias (gepunktet) und erhöht die Varianz (gestrichelt); die Summe (fett) ist wieder die U-Kurve aus Abbildung 5.3. Unteranpassung ist Bias, Überanpassung ist Varianz. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Die Erfolgsrate aus 20 Rollouts hat bei <span class="m">p = 0,8</span> einen Standardfehler von <span class="m">√(0,8 · 0,2 / 20) ≈ 0,09</span>: 80 % gegen 85 % ist kein Unterschied, den man mit 20 Versuchen belegen kann (eigene Rechnung mit der Bernoulli-Formel aus Ebene 2).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Bias und Varianz eines Schätzers über viele Stichproben<span class="oneline">Dieselbe Verteilung, 400-mal neu gezogen: Wo landet der Varianzschätzer, und ist „unverzerrt“ wirklich besser?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="est">
+              <div class="controls">
+                <label for="est-m">Stichprobengröße m = <output id="est-m-out">5</output><input id="est-m" type="range" min="2" max="60" step="1" value="5"></label>
+                <label for="est-sd">wahre Streuung <span class="m">σ</span> = <output id="est-sd-out">1,0</output><input id="est-sd" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+                <label class="toggle" for="est-unb"><input id="est-unb" type="checkbox">Nenner <span class="m">m − 1</span> statt m</label>
+              </div>
+              <div class="fig"><svg id="est-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links Histogramm des Varianzschätzers über 400 Stichproben mit wahrem Wert und Mittelwert der Schätzungen; rechts Balken für Bias-Quadrat, Varianz und MSE beider Schätzer"></svg></div>
+              <div class="readout">
+                <div><b id="est-bias">0</b><span>Bias (gemessen)</span></div>
+                <div><b id="est-bias-th">0</b><span>Bias laut Formel</span></div>
+                <div><b id="est-var">0</b><span>Varianz des Schätzers</span></div>
+                <div><b id="est-mse">0</b><span>MSE = Bias² + Varianz</span></div>
+                <div><b id="est-se">0</b><span>SE des Mittelwerts <span class="m">σ/√m</span></span></div>
+              </div>
+              <div class="row"><button type="button" id="est-again">Neu würfeln</button></div>
+              <p id="est-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 400 Stichproben der Größe m aus einer Normalverteilung mit Varianz <span class="m">σ²</span>. Für jede wird die Stichprobenvarianz berechnet, links als Histogramm; rechts stehen Bias², Varianz und MSE beider Schätzer.</p>
+            <ul>
+              <li><b>Nenner m:</b> Der Mittelwert der Schätzungen liegt systematisch unter <span class="m">σ²</span>, der Bias ist −<span class="m">σ²/m</span> (bei <span class="m">m = 5</span> ein Fünftel zu klein).</li>
+              <li><b>Nenner <span class="m">m − 1</span>:</b> Der Bias verschwindet, aber die Varianz des Schätzers steigt, und der MSE ist bei kleinem m sogar <b>größer</b>: Unverzerrt ist nicht automatisch besser (Abschnitt 5.4.4).</li>
+              <li><b>Wachsendes m:</b> Bias, Varianz und der Unterschied schrumpfen; beide Schätzer sind konsistent.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnungen des Buchs: Bernoulli, Gauß, Stichprobenvarianz<span class="oneline">Drei Beispiele, in denen man Bias und Varianz von Hand ausrechnet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Bernoulli-Mittelwert.</b> Stichproben <span class="m">x<sup>(i)</sup> ∈ {0, 1}</span> mit <span class="m">P(x<sup>(i)</sup> = 1) = θ</span>. Der Schätzer ist der Anteil der Einsen:</p>
+            <span class="eq">θ̂<sub>m</sub> = (1/m) Σ<sub>i</sub> x<sup>(i)</sup></span>
+            <span class="eq">bias(θ̂<sub>m</sub>) = (1/m) Σ<sub>i</sub> E[x<sup>(i)</sup>] − θ = (1/m) · mθ − θ = 0</span>
+            <span class="eq">Var(θ̂<sub>m</sub>) = (1/m²) Σ<sub>i</sub> Var(x<sup>(i)</sup>) = θ(1 − θ)/m</span>
+            <p>Unverzerrt, und die Varianz fällt mit <span class="m">1/m</span>. Das ist die Formel für die Unsicherheit jeder Erfolgsrate.</p>
+            <p><b>Gauß-Mittelwert.</b> Für <span class="m">x<sup>(i)</sup> ~ N(μ, σ²)</span> ist der Stichprobenmittelwert <span class="m">μ̂<sub>m</sub></span> ebenfalls unverzerrt, mit Standardfehler <span class="m">σ/√m</span>. Daraus das 95-%-Intervall, das überall in den Experimenten steht:</p>
+            <span class="eq">(μ̂<sub>m</sub> − 1,96 · SE(μ̂<sub>m</sub>), μ̂<sub>m</sub> + 1,96 · SE(μ̂<sub>m</sub>))</span>
+            <p><b>Stichprobenvarianz.</b> Zwei Schätzer für <span class="m">σ²</span>:</p>
+            <span class="eq">σ̂<sub>m</sub>² = (1/m) Σ<sub>i</sub> (x<sup>(i)</sup> − μ̂<sub>m</sub>)²   mit   E[σ̂<sub>m</sub>²] = ((m − 1)/m) σ²</span>
+            <span class="eq">σ̃<sub>m</sub>² = (1/(m − 1)) Σ<sub>i</sub> (x<sup>(i)</sup> − μ̂<sub>m</sub>)²   mit   E[σ̃<sub>m</sub>²] = σ²</span>
+            <p>Der erste hat Bias −<span class="m">σ²/m</span>, weil die Abweichungen vom <b>geschätzten</b> Mittelwert kleiner sind als vom wahren. Der zweite ist unverzerrt. Die Wurzel aus keinem der beiden ist ein unverzerrter Schätzer für <span class="m">σ</span>; beide unterschätzen, der zweite weniger.</p>
+            <ul>
+              <li><span class="m">m = 5</span>: erwarteter Wert des ersten Schätzers <span class="m">0,8 σ²</span>, des zweiten <span class="m">σ²</span></li>
+              <li><span class="m">m = 20</span>: <span class="m">0,95 σ²</span> gegen <span class="m">σ²</span></li>
+              <li><span class="m">m = 100</span>: <span class="m">0,99 σ²</span> gegen <span class="m">σ²</span>; der Unterschied verschwindet</li>
+            </ul>
+            <div class="note def"><b class="h">Unverzerrt, aber nicht konsistent</b><p>Nimm als Schätzer für <span class="m">μ</span> einfach die erste Stichprobe: <span class="m">θ̂ = x<sup>(1)</sup></span>. <span class="m">E[θ̂] = μ</span>, also unverzerrt für jedes m, aber der Schätzer wird mit mehr Daten nie besser. Konsistenz ist die stärkere Eigenschaft.</p></div>
+            <details>
+              <summary><span class="ttl">Mathematik: MSE der beiden Varianzschätzer unter Gaußannahme</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für Gaußdaten ist <span class="m">(m − 1) σ̃<sub>m</sub>² / σ²</span> chi-quadrat-verteilt mit <span class="m">m − 1</span> Freiheitsgraden, Varianz 2(m − 1). Daraus:</p>
+                <span class="eq">Var(σ̃<sub>m</sub>²) = 2σ⁴/(m − 1),   MSE(σ̃<sub>m</sub>²) = 2σ⁴/(m − 1)</span>
+                <span class="eq">Var(σ̂<sub>m</sub>²) = 2(m − 1)σ⁴/m²,   MSE(σ̂<sub>m</sub>²) = (2m − 1)σ⁴/m²</span>
+                <p>Zahlenbeispiel mit <span class="m">σ = 1</span>:</p>
+                <ul>
+                  <li><span class="m">m = 5</span>: MSE unverzerrt 0,50, MSE verzerrt 0,36</li>
+                  <li><span class="m">m = 20</span>: 0,105 gegen 0,0975</li>
+                  <li><span class="m">m = 100</span>: 0,0202 gegen 0,0199</li>
+                </ul>
+                <p>Der verzerrte Schätzer gewinnt immer, knapp. Der Schätzer mit kleinstem MSE in dieser Familie hat sogar Nenner <span class="m">m + 1</span>. Das Labor misst genau diese Werte; die Abweichung ist Stichprobenrauschen der 400 Wiederholungen (eigene Rechnung, nicht im Buch).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Maximum Likelihood und Bayes<span class="oneline">Woher gute Schätzer kommen: Likelihood maximieren, Kreuzentropie minimieren, oder über alle Parameter mitteln.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Bisher wurden Schätzer geraten und dann analysiert. Das <b>Maximum-Likelihood-Prinzip</b> <span class="en">(maximum likelihood, ML)</span> leitet sie her: Wähle aus einer Modellfamilie <span class="m">p<sub>model</sub>(x; θ)</span> die Parameter, unter denen die beobachteten Daten am wahrscheinlichsten sind.</p>
+        <span class="eq">θ<sub>ML</sub> = arg max<sub>θ</sub> ∏<sub>i=1</sub><sup>m</sup> p<sub>model</sub>(x<sup>(i)</sup>; θ) = arg max<sub>θ</sub> Σ<sub>i=1</sub><sup>m</sup> log p<sub>model</sub>(x<sup>(i)</sup>; θ)</span>
+        <p>Der Logarithmus ändert das Argmax nicht, macht aus dem Produkt eine Summe und verhindert den numerischen Unterlauf von Kapitel 4. Teilt man noch durch m, steht da ein Erwartungswert unter der <b>empirischen Verteilung</b> <span class="m">p̂<sub>data</sub></span> des Trainingssatzes:</p>
+        <span class="eq">θ<sub>ML</sub> = arg max<sub>θ</sub> E<sub>x∼p̂<sub>data</sub></sub> log p<sub>model</sub>(x; θ)</span>
+        <div class="note def"><b class="h">Die Deutung, die alles zusammenhält</b><p><b>KL-Divergenz:</b> ML minimiert sie zwischen empirischer Verteilung und Modell. Weil der Term <span class="m">E log p̂<sub>data</sub>(x)</span> nicht von <span class="m">θ</span> abhängt, bleibt nur −<span class="m">E<sub>x∼p̂<sub>data</sub></sub> log p<sub>model</sub>(x)</span> zu minimieren: die <b>Kreuzentropie</b> <span class="en">(cross-entropy)</span>.</p><p><b>Jede NLL ist eine Kreuzentropie:</b> nicht nur der Verlust bei Softmax; der mittlere quadratische Fehler ist die Kreuzentropie zwischen den Daten und einem Gaußmodell.</p><p><b>Vorteil der KL-Sicht:</b> Ihr Minimum ist bekannt, nämlich null; die negative Log-Likelihood kann bei reellem <span class="m">x</span> negativ werden.</p></div>
+        <div class="cols">
+          <div class="tile"><h4>Bedingte Likelihood</h4><p>Für überwachtes Lernen: <span class="m m-wrap">θ<sub>ML</sub> = arg max Σ<sub>i</sub> log P(y<sup>(i)</sup> | x<sup>(i)</sup>; θ)</span>. Das ist die Grundlage fast aller Verfahren in Teil II.</p></div>
+          <div class="tile"><h4>Konsistenz</h4><p>Liegt <span class="m">p<sub>data</sub></span> in der Modellfamilie und gehört zu genau einem <span class="m">θ</span>, konvergiert ML gegen den wahren Wert.</p></div>
+          <div class="tile"><h4>Effizienz</h4><p>Die Cramér-Rao-Schranke: Für großes m hat kein konsistenter Schätzer einen kleineren MSE als ML. Deshalb ist ML der bevorzugte Schätzer.</p></div>
+        </div>
+        <p><b>Bayessche Sicht:</b> <span class="m">θ</span> ist nicht fest, sondern unsicher, und wird als Zufallsvariable mit einer <b>A-priori-Verteilung</b> <span class="m">p(θ)</span> behandelt; die Daten sind beobachtet, also nicht zufällig.</p><p><b>Vorhersage:</b> Die Bayes-Regel liefert die A-posteriori-Verteilung, und vorhergesagt wird durch Mitteln über <b>alle</b> Parameterwerte, gewichtet mit ihrer Posterior-Dichte.</p>
+        <span class="eq">p(θ | x<sup>(1)</sup>, …, x<sup>(m)</sup>) = p(x<sup>(1)</sup>, …, x<sup>(m)</sup> | θ) p(θ) / p(x<sup>(1)</sup>, …, x<sup>(m)</sup>)</span>
+        <span class="eq">p(x<sup>(m+1)</sup> | x<sup>(1)</sup>, …, x<sup>(m)</sup>) = ∫ p(x<sup>(m+1)</sup> | θ) p(θ | x<sup>(1)</sup>, …, x<sup>(m)</sup>) dθ</span>
+        <div class="note def"><b class="h">ML gegen Bayes in zwei Sätzen</b><p><b>Erstens:</b> Bayes sagt mit einer Verteilung über <span class="m">θ</span> voraus, nicht mit einem Punkt; die Unsicherheit steckt direkt in der Vorhersage und schützt vor Überanpassung.</p><p><b>Zweitens:</b> Der Prior zieht die Masse zu bevorzugten Lösungen, meist einfachen oder glatten; Kritiker nennen ihn subjektiv. Bayes verallgemeinert bei wenig Daten oft besser und ist bei vielen Daten rechnerisch teuer.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p><b>Verlust = Modellfamilie:</b> MSE auf Aktionen einer Imitationspolicy heißt „eine Gaußglocke um eine Aktion“.</p><p><b>Wo es versagt:</b> wenn die Demonstrationen zwei verschiedene Wege zeigen (links oder rechts um die Kiste). Mischverteilungen und Diffusion-Policies sind andere Familien, nicht andere Prinzipien (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Lineare Regression als Maximum Likelihood<span class="oneline">Warum der mittlere quadratische Fehler keine willkürliche Wahl war.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Statt einer Zahl ŷ gibt das Modell jetzt eine Verteilung aus: <span class="m">p(y | x) = N</span>(y; ŷ<span class="m">(x; w)</span>, <span class="m">σ²</span>), Gaußglocke mit der Vorhersage als Mittelwert und fester, vom Nutzer gewählter Varianz. Mit <code>i.i.d.</code>-Beispielen wird die bedingte Log-Likelihood zu</p>
+            <span class="eq">Σ<sub>i</sub> log p(y<sup>(i)</sup> | x<sup>(i)</sup>; θ) = −m log σ − (m/2) log(2π) − Σ<sub>i</sub> ‖ŷ<sup>(i)</sup> − y<sup>(i)</sup>‖² / (2σ²)</span>
+            <p>Die ersten beiden Terme hängen nicht von <span class="m">w</span> ab. Übrig bleibt eine negative Summe quadratischer Fehler: Maximieren der Log-Likelihood nach <span class="m">w</span> und Minimieren des MSE haben dieselbe Lösung, nur andere Zahlenwerte. Das rechtfertigt den MSE als ML-Verfahren im Nachhinein.</p>
+            <ul>
+              <li>Gaußmodell für <span class="m">y</span>: quadratischer Fehler</li>
+              <li>Bernoulli-Modell für <span class="m">y ∈ {0, 1}</span>: binäre Kreuzentropie (logistische Regression, Abschnitt 6)</li>
+              <li>Laplace-Modell für <span class="m">y</span>: absoluter Fehler (nicht im Buch, folgt aber aus derselben Rechnung)</li>
+            </ul>
+            <p>Das Muster lohnt sich zu merken: Wer die Verlustfunktion wählt, wählt ein Rauschmodell.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Bayessche lineare Regression und MAP<span class="oneline">Mit Gaußprior auf den Gewichten wird aus Bayes die Gewichtsabnahme, plus eine Kovarianz obendrauf.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Likelihood wie im MSE-Fall mit Varianz 1: <span class="m">p(y | X, w) = N</span>(y; Xw, I). Als Prior eine breite Gaußverteilung <span class="m">p(w) = N(w; μ<sub>0</sub>, Λ<sub>0</sub>)</span>, meist mit <span class="m">μ<sub>0</sub> = 0</span> und diagonaler Kovarianz. Produkt aus Likelihood und Prior, ausmultipliziert und wieder zu einer Gaußglocke zusammengefasst:</p>
+            <span class="eq">Λ<sub>m</sub> = (XᵀX + Λ<sub>0</sub><sup>−1</sup>)<sup>−1</sup></span>
+            <span class="eq">μ<sub>m</sub> = Λ<sub>m</sub> (Xᵀy + Λ<sub>0</sub><sup>−1</sup> μ<sub>0</sub>)</span>
+            <span class="eq">p(w | X, y) = N(w; μ<sub>m</sub>, Λ<sub>m</sub>)</span>
+            <p>Mit <span class="m">μ<sub>0</sub> = 0</span> und <span class="m">Λ<sub>0</sub> = (1/α) I</span> ist <span class="m">μ<sub>m</sub></span> genau die Lösung der frequentistischen Regression mit Gewichtsabnahme <span class="m">α wᵀw</span>. Zwei Unterschiede: Bayes ist bei <span class="m">α = 0</span> undefiniert (unendlich breiter Prior ist verboten), und Bayes liefert zusätzlich die Kovarianz <span class="m">Λ<sub>m</sub></span>, also wie sicher jede Gewichtskombination ist.</p>
+            <div class="note def"><b class="h">Maximum <span class="m">a</span> posteriori (MAP)</b><p>Die volle Posterior ist für die meisten Modelle unberechenbar. Der <b>MAP-Schätzer</b> nimmt den wahrscheinlichsten Punkt der Posterior:</p>
+            <span class="eq">θ<sub>MAP</sub> = arg max<sub>θ</sub> log p(x | θ) + log p(θ)</span>
+            <p><b>MAP ist Gewichtsabnahme:</b> Links die Log-Likelihood, rechts der Log-Prior. Mit <span class="m">p(w) = N(w; 0, (1/λ) I)</span> ist der Log-Prior proportional zu −<span class="m">λ wᵀw</span>. Der Prior senkt die Varianz des Schätzers und erhöht den Bias.</p><p><b>Nicht jeder Regularisierer:</b> Manche sind kein Logarithmus einer Verteilung, manche hängen von den Daten ab, was ein Prior nicht darf.</p></div>
+            <details>
+              <summary><span class="ttl">Mathematik: die Posterior ausmultipliziert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <span class="eq">p(w | X, y) ∝ exp(−½ (y − Xw)ᵀ(y − Xw)) · exp(−½ (w − μ<sub>0</sub>)ᵀ Λ<sub>0</sub><sup>−1</sup> (w − μ<sub>0</sub>))</span>
+                <span class="eq">∝ exp(−½ [−2yᵀXw + wᵀXᵀXw + wᵀΛ<sub>0</sub><sup>−1</sup>w − 2μ<sub>0</sub>ᵀΛ<sub>0</sub><sup>−1</sup>w])</span>
+                <span class="eq">∝ exp(−½ (w − μ<sub>m</sub>)ᵀ Λ<sub>m</sub><sup>−1</sup> (w − μ<sub>m</sub>))</span>
+                <p>Alle Terme ohne <span class="m">w</span> fallen weg; sie stecken in der Normierung aus Gleichung 3.23. Der quadratische Term in <span class="m">w</span> liefert <span class="m">Λ<sub>m</sub><sup>−1</sup> = XᵀX + Λ<sub>0</sub><sup>−1</sup></span>, der lineare Term <span class="m">μ<sub>m</sub></span>. Das ist quadratische Ergänzung in Matrixform.</p>
+<pre><code>import numpy as np
+
+def bayes_linreg(X, y, alpha):
+    """Posterior over w with prior N(0, I/alpha) and unit noise variance (section 5.6)."""
+    n = X.shape[1]
+    Lam_m = np.linalg.inv(X.T @ X + alpha * np.eye(n))   # posterior covariance
+    mu_m = Lam_m @ (X.T @ y)                             # posterior mean = ridge solution
+    return mu_m, Lam_m
+
+mu, Lam = bayes_linreg(X, y, alpha=0.1)
+print("MAP / weight-decay solution:", mu)
+print("posterior std of each weight:", np.sqrt(np.diag(Lam)))</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Klassische Verfahren: überwacht und unüberwacht<span class="oneline">Logistische Regression, SVM mit Kern-Trick, Nächste Nachbarn, Entscheidungsbäume, PCA, k-Means.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die meisten überwachten Verfahren des Buchs schätzen <span class="m">p(y | x)</span> per Maximum Likelihood in einer parametrischen Familie. Lineare Regression ist die Familie <span class="m">N(y; θᵀx, I)</span>. Für zwei Klassen braucht man eine Zahl zwischen 0 und 1, also quetscht man die lineare Funktion durch die logistische Sigmoide:</p>
+        <span class="eq">p(y = 1 | x; θ) = σ(θᵀx)</span>
+        <p>Das ist die <b>logistische Regression</b> <span class="en">(logistic regression)</span>, trotz des Namens ein Klassifikator. Sie hat keine geschlossene Lösung; man minimiert die negative Log-Likelihood per Gradientenabstieg. Dasselbe Muster, Familie hinschreiben und NLL minimieren, trägt fast jedes überwachte Problem.</p>
+        <div class="cols">
+          <div class="tile"><h4>Support Vector Machine</h4><p>Ebenfalls getrieben von <span class="m">wᵀx + b</span>, aber ohne Wahrscheinlichkeiten: positiv heißt Klasse 1. Ihre Neuerung ist der <b>Kern-Trick</b>, Ebene 2.</p></div>
+          <div class="tile"><h4><span class="m">k</span> nächste Nachbarn</h4><p>Kein Training: Für ein neues <span class="m">x</span> die <span class="m">k</span> nächsten Trainingspunkte suchen und deren <span class="m">y</span> mitteln (bei Klassen: One-hot-Vektoren, das Mittel ist eine Verteilung). Sehr hohe Kapazität, teuer, und blind dafür, welches Merkmal zählt.</p></div>
+          <div class="tile"><h4>Entscheidungsbaum</h4><p>Teilt den Eingaberaum mit achsenparallelen Schnitten in Regionen, ein Blatt pro Region, konstante Ausgabe darin. Eine schräge Grenze wie <span class="m">x<sub>2</sub> &gt; x<sub>1</sub></span> braucht viele Treppenstufen.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-7.png" alt="Oben ein Binärbaum mit Knoten 0, 1, 01, 11, 111 als Kreise und Blättern 00, 010, 011, 10, 110, 1110, 1111 als Quadrate; unten die Ebene, die durch waagerechte und senkrechte Schnitte in die entsprechenden Regionen zerlegt ist" loading="lazy" style="max-width:370px"><figcaption><b>Abbildung 5.7</b> aus dem Buch: Jeder innere Knoten (Kreis) schickt das Beispiel nach links (0) oder rechts (1); jedes Blatt (Quadrat) ist eine Region der Ebene. Die Funktion ist stückweise konstant, ein Stück pro Blatt, und jedes Blatt braucht mindestens ein Trainingsbeispiel. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Unüberwachte Verfahren sehen nur Merkmale. Die klassische Aufgabe ist die beste <b>Repräsentation</b> der Daten: so viel Information über <span class="m">x</span> behalten wie möglich und dabei einfacher sein als <span class="m">x</span>. Drei Arten von einfach: <b>niedrigdimensional</b>, <b>spärlich</b> <span class="en">(sparse)</span> (meist Nullen, dafür mehr Dimensionen) und <b>unabhängig</b> (die Faktoren der Variation entwirrt).</p>
+        <div class="cols">
+          <div class="tile"><h4>PCA als Repräsentationslernen</h4><p>Lernt eine orthogonale lineare Abbildung <span class="m">z = Wᵀx</span>, deren Elemente <b>unkorreliert</b> sind und die bei geringerer Dimension den kleinsten Rekonstruktionsfehler hat. Ein erster Schritt zur Unabhängigkeit; nichtlineare Abhängigkeiten bleiben.</p></div>
+          <div class="tile"><h4>k-Means</h4><p>Teilt die Daten in <span class="m">k</span> Haufen: abwechselnd jeden Punkt dem nächsten Zentrum zuordnen und jedes Zentrum auf den Mittelwert seiner Punkte setzen. Die Repräsentation ist ein One-hot-Vektor <span class="m">h</span>, extrem spärlich.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-8.png" alt="Links eine Punktwolke, die diagonal von unten links nach oben rechts gestreckt ist; rechts dieselben Punkte nach der PCA, waagerecht entlang z1 gestreckt und entlang z2 schmal" loading="lazy" style="max-width:381px"><figcaption><b>Abbildung 5.8</b> aus dem Buch: Links streut <span class="m">x</span> entlang einer schrägen Richtung. Rechts hat die PCA den Raum so gedreht, dass die größte Varianz auf <span class="m">z<sub>1</sub></span> liegt und die zweitgrößte auf <span class="m">z<sub>2</sub></span>; die Koordinaten sind jetzt unkorreliert. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Warum Clustering schlecht gestellt ist</b><p><b>Rote und graue Lastwagen und Autos:</b> Ein Algorithmus findet die Haufen „Auto/Lastwagen“, ein anderer „rot/grau“, ein dritter vier Haufen, die dann nicht mehr wissen, dass rote Autos grauen Autos ähnlicher sind als grauen Lastwagen.</p><p><b>Kein Kriterium</b> sagt, welche Aufteilung die Welt meint. Eine <b>verteilte Repräsentation</b> mit zwei Attributen (Farbe, Typ) hat dieses Problem nicht: das Argument für alles, was ab Kapitel 15 kommt.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Nächste-Nachbarn über Demonstrationen (den ähnlichsten gespeicherten Zustand suchen, dessen Aktion kopieren) ist eine erstaunlich starke Grundlinie für Imitationslernen; sie scheitert genau da, wo das Buch es vorhersagt: bei vielen irrelevanten Pixeln (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Der Kern-Trick<span class="oneline">Skalarprodukte durch eine Ähnlichkeitsfunktion ersetzen, und ein lineares Modell wird nichtlinear.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Viele Algorithmen lassen sich ganz über Skalarprodukte zwischen Beispielen schreiben. Für die SVM gilt:</p>
+            <span class="eq">wᵀx + b = b + Σ<sub>i=1</sub><sup>m</sup> α<sub>i</sub> xᵀx<sup>(i)</sup></span>
+            <p>Ersetzt man <span class="m">x</span> durch Merkmale <span class="m">φ(x)</span> und das Skalarprodukt durch einen <b>Kern</b> <span class="m">k(x, x<sup>(i)</sup>) = φ(x) · φ(x<sup>(i)</sup>)</span>, wird die Vorhersage</p>
+            <span class="eq">f(x) = b + Σ<sub>i</sub> α<sub>i</sub> k(x, x<sup>(i)</sup>)</span>
+            <p>Nichtlinear in <span class="m">x</span>, aber linear in <span class="m">φ(x)</span> und in <span class="m">α</span>: Das Lernen bleibt konvex mit garantierter Konvergenz. Zweiter Vorteil: <span class="m">k</span> ist oft billiger als <span class="m">φ</span> selbst, sogar bei unendlich vielen Merkmalen. Beispiel des Buchs: <span class="m">φ(x) = x</span> Einsen gefolgt von unendlich vielen Nullen, dann ist <span class="m">k(x, x<sup>(i)</sup>) = min(x, x<sup>(i)</sup>)</span>.</p>
+            <div class="note def"><b class="h">Der Gaußkern</b><p><b>Schablonenvergleich</b> <span class="en">(template matching)</span>: <span class="m">k(u, v) = N(u − v; 0, σ²I)</span>, auch <b>RBF-Kern</b>. Jedes Trainingsbeispiel wird zur Schablone seiner Klasse, und ein Testpunkt stimmt für die Klassen der Schablonen in seiner Nähe.</p><p><b>Kosten:</b> Die Vorhersage kostet <span class="m">O(m)</span>; die SVM lernt ein <span class="m">α</span> mit vielen Nullen, und nur die <b>Stützvektoren</b> <span class="en">(support vectors)</span> bleiben. Training kostet trotzdem <span class="m">O(m²)</span> für die Kernmatrix.</p><p><b>Grenze:</b> Mit generischen Kernen verallgemeinern Kernmaschinen schlecht; Abschnitt 8 sagt, warum. Die Deep-Learning-Renaissance begann 2006, als ein neuronales Netz die RBF-SVM auf MNIST schlug.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">PCA entkorreliert, k-Means in zehn Zeilen<span class="oneline">Die SVD-Herleitung des Buchs und Code für beide Verfahren.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Daten zentriert, <span class="m">E[x] = 0</span>. Die unverzerrte Kovarianz ist Var<span class="m">[x] = XᵀX/(m − 1)</span>. Mit der SVD <span class="m">X = UΣWᵀ</span> sind die Hauptkomponenten die rechten Singulärvektoren <span class="m">W</span>, denn</p>
+            <span class="eq">XᵀX = (UΣWᵀ)ᵀ(UΣWᵀ) = WΣ²Wᵀ</span>
+            <p>Projiziert man auf <span class="m">z = Wᵀx</span>, wird die Kovarianz diagonal:</p>
+            <span class="eq">Var[z] = (1/(m − 1)) WᵀXᵀXW = (1/(m − 1)) WᵀWΣ²WᵀW = Σ²/(m − 1)</span>
+            <p>weil <span class="m">UᵀU = I</span> und <span class="m">WᵀW = I</span>. Die Elemente von <span class="m">z</span> sind also paarweise unkorreliert: PCA findet die Drehung, die die Hauptachsen der Varianz auf die Koordinatenachsen legt.</p>
+<pre><code>import numpy as np
+
+def pca(X, k):
+    Xc = X - X.mean(axis=0)
+    U, S, Wt = np.linalg.svd(Xc, full_matrices=False)   # right singular vectors = principal axes
+    return Xc @ Wt[:k].T, S[:k] ** 2 / (len(X) - 1)     # scores z and their (diagonal) variances
+
+def kmeans(X, k, steps, rng):
+    mu = X[rng.choice(len(X), k, replace=False)]        # k centroids from the data
+    for _ in range(steps):
+        d = ((X[:, None, :] - mu[None, :, :]) ** 2).sum(-1)
+        h = d.argmin(axis=1)                            # assignment: index of nearest centroid
+        mu = np.stack([X[h == i].mean(axis=0) for i in range(k)])
+    return h, mu</code></pre>
+            <p>Der Rekonstruktionsfehler von k-Means (mittlerer Abstand zum Zentrum) lässt sich messen; ob die Haufen etwas in der Welt bedeuten, nicht.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Stochastischer Gradientenabstieg und das Rezept<span class="oneline">Der Gradient ist ein Erwartungswert, also reicht eine kleine Stichprobe; und fast jeder Algorithmus ist Daten + Kosten + Modell + Optimierer.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Große Trainingssätze sind nötig für gute Verallgemeinerung und teuer in der Rechnung. Die Kostenfunktion ist fast immer ein Mittel über die Beispiele, etwa die negative bedingte Log-Likelihood:</p>
+        <span class="eq">J(θ) = E<sub>x,y∼p̂<sub>data</sub></sub> L(x, y, θ) = (1/m) Σ<sub>i=1</sub><sup>m</sup> L(x<sup>(i)</sup>, y<sup>(i)</sup>, θ)   mit   L = −log p(y | x; θ)</span>
+        <p>Ein Gradientenschritt kostet <span class="m">O(m)</span>: bei Milliarden Beispielen zu lang. Die Einsicht von <b>SGD</b>: Der Gradient ist ein Erwartungswert, und ein Erwartungswert lässt sich aus einer kleinen Stichprobe schätzen. Man zieht einen <b>Minibatch</b> <span class="m">B</span> von <span class="m">m′</span> Beispielen (eins bis einige hundert, fest, egal wie groß m wird):</p>
+        <span class="eq">g = (1/m′) ∇<sub>θ</sub> Σ<sub>i=1</sub><sup>m′</sup> L(x<sup>(i)</sup>, y<sup>(i)</sup>, θ)</span>
+        <span class="eq">θ ← θ − ε g</span>
+        <p>mit der <b>Lernrate</b> <span class="m">ε</span>. <b>Kosten pro Schritt:</b> unabhängig von m. Die Zahl der Schritte bis zur Konvergenz wächst zwar mit m, aber für <span class="m">m → ∞</span> erreicht das Modell seinen besten Testfehler, bevor SGD jedes Beispiel einmal gesehen hat: Asymptotisch kostet Training mit SGD <span class="m">O(1)</span> in m.</p><p><b>Kernmaschinen dagegen</b> brauchen eine m×m-Matrix, <span class="m">O(m²)</span>. Deshalb wurde Deep Learning ab 2006 zuerst in der Forschung (besser auf mittleren Datensätzen) und dann in der Industrie (skalierbar auf großen) interessant.</p>
+        <div class="note def"><b class="h">Das Rezept (Abschnitt 5.10)</b><p><b>Vier Zutaten:</b> <b>Datensatz</b>, <b>Kostenfunktion</b>, <b>Optimierer</b> und <b>Modell</b>. Lineare Regression: Daten <span class="m">X</span>, <span class="m">y</span>; Kosten <span class="m m-wrap">J(w, b) = −E log p<sub>model</sub>(y | x)</span>; Modell <span class="m m-wrap">p<sub>model</sub>(y | x) = N(y; xᵀw + b, 1)</span>; Optimierer Normalgleichungen.</p><p><b>Eine Zutat tauschen</b> ergibt einen neuen Algorithmus: Gewichtsabnahme ist ein Zusatzterm in den Kosten, ein nichtlineares Modell erzwingt einen iterativen Optimierer, und für PCA nimmt man <span class="m">J(w) = E</span> ‖<span class="m">x − r(x; w)</span>‖² mit <span class="m">r(x) = wᵀx w</span> und ‖<span class="m">w</span>‖ = 1.</p></div>
+        <p>Das Buch ergänzt: Wirkt ein Algorithmus einzigartig, versteckt sich meist ein Spezial-Optimierer; Entscheidungsbäume und k-Means brauchen ihn, weil ihre Kosten flache Stufen haben, an denen ein Gradient nichts sieht. Die Sicht als Rezept ordnet die Verfahren in eine Taxonomie, statt sie als lange Liste zu lernen.</p>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Das Rezept ist auch die Checkliste für einen Fehlerbericht: Liegt es an den Demonstrationen, am Verlust (Gaußannahme), am Optimierer (Lernrate, Minibatch) oder am Modell? Kapitel 11 macht daraus eine Methodik (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: SGD mit verschiedener Minibatch-Größe<span class="oneline">Dieselbe lineare Regression, einmal mit einem Beispiel pro Schritt, einmal mit allen; sieh, wie der Gradient rauscht und was das kostet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="sgd">
+              <div class="controls">
+                <label for="sgd-b">Minibatch <span class="m">m′</span> = <output id="sgd-b-out">1</output> von 256<input id="sgd-b" type="range" min="0" max="8" step="1" value="0"></label>
+                <label for="sgd-lr">Lernrate <span class="m">ε</span> = <output id="sgd-lr-out">0,10</output><input id="sgd-lr" type="range" min="0.01" max="0.6" step="0.01" value="0.1"></label>
+                <label for="sgd-steps">Schritte = <output id="sgd-steps-out">60</output><input id="sgd-steps" type="range" min="10" max="300" step="10" value="60"></label>
+              </div>
+              <div class="fig"><svg id="sgd-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links Höhenlinien der Kostenfunktion in der Ebene aus Gewicht und Achsenabschnitt mit dem Weg von SGD und zum Vergleich dem Weg des vollen Gradientenabstiegs; rechts die Kosten über den Schritten auf logarithmischer Achse"></svg></div>
+              <div class="readout">
+                <div><b id="sgd-j">0</b><span>Kosten <span class="m">J</span> am Ende (SGD)</span></div>
+                <div><b id="sgd-jfull">0</b><span>Kosten <span class="m">J</span> am Ende (voller Gradient)</span></div>
+                <div><b id="sgd-evals">0</b><span>Gradienten pro Beispiel gerechnet (SGD)</span></div>
+                <div><b id="sgd-noise">0</b><span>Streuung des Minibatch-Gradienten</span></div>
+              </div>
+              <div class="row"><button type="button" id="sgd-again">Neu würfeln</button></div>
+              <p id="sgd-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 256 Punkte, Modell ŷ = wx + <span class="m">b</span>, Kosten MSE, Start bei <span class="m">(w, b) = (−1,5; 1,5)</span>. Links die Höhenlinien der Kosten (Ellipsen, weil die Kosten quadratisch sind) mit dem Weg von SGD und dem glatten Weg des vollen Gradientenabstiegs bei derselben Lernrate; rechts die Kosten über den Schritten.</p>
+            <ul>
+              <li><b><span class="m">m′ = 1</span>:</b> SGD zittert, kommt aber mit 60 Gradienten pro Beispiel in die Nähe des Minimums; der volle Gradient braucht 60 · 256 davon für einen kaum besseren Wert.</li>
+              <li><b>Streuung:</b> Der Minibatch-Gradient streut mit <span class="m">1/√m′</span>: Vervierfachen halbiert sie.</li>
+              <li><b>Lernrate:</b> Groß plus kleiner Batch ergibt ein Rauschband um das Minimum; zu groß divergiert auch der volle Gradient (Kapitel 4).</li>
+              <li><b>Erfunden:</b> Die Daten sind fürs Labor gemacht; Kapitel 8 ergänzt Momentum, Lernratenpläne und Adam.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Code: SGD für lineare Regression in NumPy<span class="oneline">Minibatch ziehen, Gradient schätzen, Schritt gehen.</span></span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+<pre><code>import numpy as np
+
+def sgd_linreg(X, y, lr=0.1, batch=8, steps=500, rng=None):
+    rng = rng or np.random.default_rng(0)
+    m, n = X.shape
+    w, b = np.zeros(n), 0.0
+    for _ in range(steps):
+        idx = rng.choice(m, batch, replace=False)   # minibatch B drawn uniformly
+        xb, yb = X[idx], y[idx]
+        err = xb @ w + b - yb                        # (batch,)
+        gw = 2 * xb.T @ err / batch                  # unbiased estimate of grad_w MSE
+        gb = 2 * err.mean()
+        w -= lr * gw                                 # theta &lt;- theta - lr * g
+        b -= lr * gb
+    return w, b
+
+w, b = sgd_linreg(X, y)
+print(w, b, np.mean((X @ w + b - y) ** 2))</code></pre>
+            <p>Der Minibatch-Gradient ist ein unverzerrter Schätzer des vollen Gradienten (Abschnitt 4, Bernoulli-Rechnung mit anderer Zufallsvariable). Seine Varianz fällt mit <span class="m">1/m′</span>; das ist der ganze Kompromiss zwischen kleinen und großen Batches, Kapitel 8 macht daraus Regeln.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Warum Deep Learning: Fluch der Dimension, Glattheit, Mannigfaltigkeiten<span class="oneline">Die klassischen Verfahren verallgemeinern nur lokal; in hohen Dimensionen reicht das nicht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die einfachen Verfahren dieses Kapitels lösen viele Probleme, aber nicht die zentralen der KI wie Sprache und Bilder. Das Buch nennt drei Gründe, die zusammengehören.</p>
+        <div class="note def"><b class="h">Fluch der Dimension</b><p><b>Exponentiell viele Zellen:</b> Will man je Achse <span class="m">v</span> Werte unterscheiden, braucht man bei <span class="m">d</span> Dimensionen <span class="m">O(v<sup>d</sup>)</span> Zellen und mindestens so viele Beispiele.</p><p><b>Leere Zellen:</b> In hohen Dimensionen gibt es für einen neuen Punkt kein Trainingsbeispiel in derselben Zelle, und das Mitteln über die Zelle, das in einer Dimension so gut funktioniert, hat nichts zu mitteln.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-05/folie-010.webp" alt="Folie Curse of Dimensionality: links eine Reihe von 10 Zellen in einer Dimension, in der Mitte ein 10 mal 10 Gitter mit teils leeren Zellen, rechts ein 10 mal 10 mal 10 Würfel aus Zellen" loading="lazy"><figcaption><b>Folie 10</b> (Abbildung 5.9 des Buchs, Grafik von Nicolas Chapados): zehn Regionen pro Achse. Eine Dimension: 10 Zellen, leicht zu füllen. Zwei: 100. Drei: 1000, und schon bei den gezeigten Beispielen bleiben viele Zellen leer. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 5 (nur privat).</span></figcaption></figure>
+        <p>Um trotzdem zu verallgemeinern, braucht jeder Algorithmus Vorannahmen über die Funktion, die er lernen soll. Der meistgenutzte implizite Prior ist der <b>Glattheits- oder Lokalkonstanz-Prior</b> <span class="en">(smoothness prior, local constancy prior)</span>:</p>
+        <span class="eq">f*(x) ≈ f*(x + ε)   für die meisten x und kleine ε</span>
+        <p>Kennt man eine gute Antwort für <span class="m">x</span>, gilt sie in der Nachbarschaft. Nächste Nachbarn kopieren den Nachbarwert, Kernmaschinen mit <b>lokalen Kernen</b> interpolieren zwischen Nachbarn, Entscheidungsbäume haben eine Konstante pro Blatt. Alle teilen das Schicksal: Um <span class="m">O(k)</span> Regionen zu unterscheiden, brauchen sie <span class="m">O(k)</span> Beispiele und <span class="m">O(k)</span> Parameter.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-05/folie-011.webp" alt="Folie Nearest Neighbor: drei Kreise als Trainingsbeispiele und drei Linien, die die Ebene in drei Regionen um je ein Beispiel teilen" loading="lazy"><figcaption><b>Folie 11</b> (Abbildung 5.10 des Buchs): Jedes Trainingsbeispiel definiert eine Region, deren Grenzen die Linien sind, ein Voronoi-Diagramm. Die Zahl der Regionen kann nicht schneller wachsen als die Zahl der Beispiele; jedes Beispiel lehrt den Lerner nur etwas über seine unmittelbare Umgebung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 5 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Das Schachbrett</b><p><b>Aufgabe:</b> ein Schachbrett mit viel mehr Feldern als Trainingsbeispielen. Mit Glattheit allein weiß der Lerner die Farbe eines neuen Punkts nur, wenn ein Beispiel im selben Feld liegt; das Muster auf leere Felder fortsetzen kann er nicht.</p><p><b>Handgemachte Annahme:</b> Mit „periodisch“ wäre es trivial, aber solche Annahmen sind für KI-Aufgaben zu speziell.</p><p><b>Kernidee von Deep Learning:</b> Die Daten entstehen durch <b>Komposition von Faktoren</b>, womöglich auf mehreren Ebenen. Diese milde Annahme erlaubt, mit <span class="m">O(k)</span> Beispielen <span class="m">O</span>(2^<span class="m">k</span>) Regionen zu unterscheiden; die Abschnitte 6.4.1, 15.4 und 15.5 machen das genau.</p></div>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Ein 640×480-Kamerabild hat 300 000 Dimensionen; eine Policy, die nur per Nähe im Pixelraum verallgemeinert, hat bei jeder neuen Beleuchtung eine leere Zelle. Verallgemeinern kann sie nur über gelernte Faktoren (Objekt, Pose, Licht), und das ist der Inhalt von Kapitel 9 und 15 (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Mannigfaltigkeiten: wo die Daten wirklich liegen<span class="oneline">Die Hypothese, dass interessante Eingaben nur einen winzigen Teil des Raums belegen, und zwei Argumente dafür.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Mannigfaltigkeit</b> <span class="en">(manifold)</span>: eine zusammenhängende Punktmenge, die um jeden Punkt lokal wie ein euklidischer Raum aussieht. Die Erdoberfläche ist eine zweidimensionale Mannigfaltigkeit im dreidimensionalen Raum; von jedem Punkt kann man nach Norden, Süden, Osten, Westen gehen.</p><p><b>Lockerer Gebrauch im ML:</b> eine Punktmenge, die sich mit wenigen Freiheitsgraden beschreiben lässt, eingebettet in einen hochdimensionalen Raum. Die Dimension darf sich von Punkt zu Punkt ändern (eine Acht ist fast überall eindimensional, am Kreuzungspunkt nicht).</p>
+            <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-11.png" alt="Punkte in der Ebene, die entlang einer verschlungenen Kurve liegen, die sich wie ein gewundener Faden mehrfach selbst kreuzt; die Kurve ist als Linie eingezeichnet" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 5.11</b> aus dem Buch: zweidimensionale Daten, die um eine eindimensionale Mannigfaltigkeit konzentriert sind, wie ein verdrehter Faden. Die Linie ist, was der Lerner finden soll. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Mannigfaltigkeitslernen</b> nimmt an, dass fast ganz <span class="m">ℝⁿ</span> aus ungültigen Eingaben besteht und die interessanten Eingaben auf wenigen Mannigfaltigkeiten liegen, mit interessanten Änderungen der Ausgabe nur entlang dieser Flächen oder beim Wechsel zwischen ihnen.</p><p><b>Für Bilder, Töne und Text</b> ist das nach Ansicht des Buchs mindestens näherungsweise richtig. Zwei Argumente:</p>
+            <ol>
+              <li><b>Konzentration.</b> Die Wahrscheinlichkeit über echte Bilder, Texte und Töne ist extrem konzentriert. Gleichverteiltes Rauschen sieht nie wie ein Gesicht aus; ein Text aus zufälligen Buchstaben ist nie Englisch.</li>
+              <li><b>Nachbarschaften.</b> Man kann sich Transformationen vorstellen, die auf der Mannigfaltigkeit entlangführen: Licht dimmen, Objekt drehen, Farbe ändern. Vermutlich sind es mehrere Mannigfaltigkeiten; die der Gesichter hängt nicht mit der der Katzengesichter zusammen.</li>
+            </ol>
+            <figure class="book"><img src="bilder/buch/kapitel-05/fig-5-12.png" alt="Ein Raster aus 20 Bildern, die alle nur aus gleichverteiltem Pixelrauschen bestehen, wie der Schnee eines analogen Fernsehers ohne Signal" loading="lazy" style="max-width:398px"><figcaption><b>Abbildung 5.12</b> aus dem Buch: Zieht man jedes Pixel gleichverteilt zufällig, entsteht nur Schnee. Ein Gesicht hat zwar positive Wahrscheinlichkeit, kommt aber praktisch nie vor: Die Bilder der KI-Anwendungen belegen einen verschwindenden Teil des Bildraums. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Koordinaten auf der Mannigfaltigkeit</b> sind die natürliche Darstellung, so wie Hausnummern entlang einer Straße statt 3-D-Koordinaten.</p><p><b>Abbildung 5.13 fehlt hier:</b> Sie zeigt Gesichter aus dem QMUL-Datensatz, die zwei Drehwinkel abdecken; der Kurs zeigt keine Fotos von Personen. Kapitel 20 (Abbildung 20.6) lernt solche Mannigfaltigkeitskoordinaten.</p>
+            <div class="note def"><b class="h">Ende von Teil I</b><p>Mit diesem Abschnitt schließt der Grundlagenteil des Buchs. Kapitel 6 beginnt mit dem ersten echten tiefen Modell, dem vorwärtsgerichteten Netz, und mit der Frage, wie es die Komposition von Faktoren tatsächlich ausnutzt.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels und dessen, was seit 2016 dazugekommen ist.</p>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Die U-Kurve</b> aus Abbildung 5.3 ist nicht die ganze Geschichte, und das Rezept aus Abschnitt 7 gilt für Modellfamilien, die das Buch nicht kennt.</p>
+      <ul>
+        <li><b>Doppelter Abstieg</b> <span class="en">(double descent, seit 2019)</span>: Jenseits des Punkts, an dem ein Modell die Trainingsdaten interpoliert, fällt der Testfehler oft wieder; sehr große Netze verallgemeinern trotz Kapazität weit über der Datenmenge.</li>
+        <li><b>Skalierungsgesetze:</b> Testverlust als Potenzgesetz in Parametern, Daten und Rechenzeit; die Modellgröße wählt heute oft das Rechenbudget, nicht ein Validierungsminimum.</li>
+        <li><b>Transformer und Diffusionsmodelle:</b> neue Familien, dasselbe Rezept: Daten, Kosten (Kreuzentropie oder Rauschvorhersagefehler), Modell, Optimierer (Adam statt reinem SGD).</li>
+        <li><b>Die Statistik bleibt:</b> Standardfehler, Validierung und <code>i.i.d.</code> sind so aktuell wie 2016 und werden genauso oft vergessen.</li>
+      </ul></div>
+    <div class="note limit"><b class="h">Kapazität tiefer Netze bleibt unbeziffert</b><p><b>Das Buch sagt es selbst:</b> VC-Schranken sind lose, und die effektive Kapazität hängt am Optimierer.</p><p><b>Zehn Jahre später</b> gibt es viele Kandidaten (Normen der Gewichte, Schärfe des Minimums, implizite Regularisierung von SGD), aber keine Zahl, die vorhersagt, ob ein bestimmtes Netz auf einem bestimmten Datensatz überpasst. Man misst es weiterhin empirisch, mit dem Validierungssatz aus Abschnitt 3.</p></div>
+    <div class="note limit"><b class="h"><code>i.i.d.</code> ist in der Robotik fast nie wahr</b><p><b>Zwei Verteilungen:</b> Demonstrationen stammen vom Menschen, der Betrieb von der Policy selbst. Jede Abweichung führt in Zustände, die im Trainingssatz fehlen (Verteilungsverschiebung, <span class="en">covariate shift</span>).</p><p><b>Keine Theorie dafür:</b> Das Kapitel setzt gleiche Verteilung voraus; Verfahren wie DAgger und die Validierung im Rollout füllen die Lücke praktisch, nicht theoretisch.</p></div>
+    <div class="note limit"><b class="h">Maximum Likelihood mittelt, wo es nicht mitteln soll</b><p><b>Falsche Familie:</b> ML wählt die Verteilung mit kleinster Kreuzentropie, und die liegt dann irgendwo zwischen den Moden. Eine Gaußglocke über „links herum“ und „rechts herum“ sagt „geradeaus in die Kiste“ voraus.</p><p><b>Im Buch nur eine Fußnote:</b> „Wahre Verteilung in der Familie“ ist dort Voraussetzung für Konsistenz; was bei Verletzung passiert, ist für Policies die eigentliche Frage.</p></div>
+    <div class="note limit"><b class="h">Der Validierungssatz altert</b><p>Das Kapitel warnt vor Benchmarks, die durch jahrelanges Wiederverwenden optimistisch werden. Heute kommt dazu, dass Trainingsdaten aus dem Netz die Testsätze oft schon enthalten (Kontamination). Für einen Roboter ist der Testsatz die Halle; sie ändert sich mit jeder Umstellung, und ein alter Validierungswert ist kein Beleg mehr.</p></div>
+    <div class="note limit"><b class="h">Die Mannigfaltigkeitshypothese ist Plausibilität, kein Beweis</b><p>Das Buch stützt sie auf Konzentration und vorstellbare Transformationen und zitiert Experimente. Für Sensordaten eines Humanoiden (Kontakte, Stöße, Verdeckungen) ist unklar, wie glatt und niedrigdimensional die Mannigfaltigkeit wirklich ist; Kontakt erzeugt Sprünge, die keine der genannten Transformationen beschreibt.</p></div>
+    <div class="note limit"><b class="h">Bayes bleibt teuer</b><p>Die Vorhersage mit der vollen Posterior ist nur für lineare Modelle geschlossen lösbar. Für Netze gibt es Näherungen (Ensembles, Dropout als Näherung, Laplace), aber keine, die bei Milliarden Parametern sauber kalibrierte Unsicherheit liefert. Kapitel 19 kommt darauf zurück.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung,</b> keine Aussagen des Buchs. Für gelernte Policies eines Humanoiden (Imitationslernen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real) ist Kapitel 5 die Sprache, in der man überhaupt über Fehler sprechen kann.</p>
+    <p><b>Drei Gegensatzpaare:</b> Trainingsfehler gegen Testfehler, Bias gegen Varianz, Verlust gegen Rauschmodell. Was man damit prüft, behandelt der Schwesterkurs <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Aufgabe, Maß, Erfahrung</b></td><td>Aufgabe: Kiste umsetzen; Maß: Erfolgsrate in Rollouts; Erfahrung: teleoperierte Demonstrationen</td><td>Das Trainingsmaß (Fehler auf Aktionen) ist nicht das Einsatzmaß (Erfolg); beide driften auseinander</td></tr>
+        <tr><td><b>Generalisierungsfehler</b></td><td>Erfolgsrate in Szenen, die in keiner Demonstration vorkamen</td><td>„Neue Szene“ ist graduell: andere Kiste, anderes Licht, anderer Tisch; es gibt nicht einen Testsatz, sondern viele</td></tr>
+        <tr><td><b>Kapazität und Daten</b></td><td>Abbildung 5.4 übersetzt: Mit 50 Demonstrationen gewinnt ein kleines Modell, mit 5000 ein großes</td><td>Demonstrationen sind teuer; die Kurve wird selten gemessen, meist geraten</td></tr>
+        <tr><td><b>Validierungssatz</b></td><td>Zurückgehaltene Demonstrationen für Hyperparameter, Rollouts als Testsatz</td><td>Rollouts sind langsam und gefährlich; man validiert deshalb auf dem Verlust, der wenig aussagt</td></tr>
+        <tr><td><b>Bias und Varianz</b></td><td>Fünf Trainingsläufe mit verschiedenen Seeds: Streuung der Erfolgsrate ist die Varianz des Schätzers „Policy“</td><td>Fünf Läufe kostet fünfmal Training; die Varianz wird fast nie berichtet</td></tr>
+        <tr><td><b>Maximum Likelihood als Verlustwahl</b></td><td>MSE auf Aktionen ist ein Gaußmodell; Diffusion-Policies und Mischverteilungen sind multimodale Familien</td><td>Welches Rauschmodell Demonstrationen wirklich haben, ist unbekannt</td></tr>
+        <tr><td><b>SGD und Minibatch</b></td><td>Demonstrationen als Minibatches; der Gradient ist unverzerrt, solange die Batches zufällig sind</td><td>Episoden sind zeitlich korreliert; ein Batch aus einer Episode verletzt die <code>i.i.d.</code>-Annahme des Schätzers</td></tr>
+        <tr><td><b>Mannigfaltigkeit</b></td><td>Latente Räume von Weltmodellen und VAEs sind Koordinaten auf der Mannigfaltigkeit der Sensordaten</td><td>Kontakt erzeugt Sprünge; die Mannigfaltigkeit hat Kanten, die lineare Nachbarschaften nicht beschreiben</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was das Kapitel für Imitationslernen konkret bedeutet</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Der Verlust auf Demonstrationen ist ein Trainingsfehler</b><p>Eine Policy, die Aktionen auf den Demonstrationen mit MSE 0,001 trifft, hat nichts bewiesen. Nach Abschnitt 2 zählt die Lücke, und die zeigt sich erst im Rollout. Jede Fortschrittskurve, die nur den Verlust zeigt, zeigt die linke Hälfte von Abbildung 5.3 und verschweigt die rechte.</p></div>
+        <div class="note robot"><b class="h">Compounding errors sind eine Verletzung von <code>i.i.d.</code></b><p><b>Trainiert auf Menschen, getestet auf sich selbst:</b> Das Kapitel hat für diesen Fall keine Theorie; es sagt nur, dass ohne <code>i.i.d.</code> wenig zu retten ist.</p><p><b>DAgger</b> (Zustände der Policy nachbeschriften) ist der Versuch, die Trainingsverteilung an die Testverteilung anzugleichen, also <code>i.i.d.</code> nachträglich herzustellen.</p></div>
+        <div class="note robot"><b class="h">Erfolgsraten brauchen Standardfehler</b><p>Mit der Bernoulli-Formel aus Abschnitt 4: Bei 20 Rollouts und 80 % Erfolg ist das 95-%-Intervall etwa 62 % bis 98 %. Zwei Policies mit 80 % und 90 % sind bei 20 Rollouts nicht unterscheidbar; dafür bräuchte man grob 150 Rollouts pro Policy. Diese Rechnung sollte in jedem Vergleich stehen.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Was das Kapitel für Sim-to-Real und Weltmodelle bedeutet</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Sim-to-Real ist Verteilungsverschiebung mit Ansage</b><p>Training in der Simulation, Test auf dem Roboter: Die datenerzeugende Verteilung wechselt per Definition. Domain Randomization macht die Trainingsverteilung breiter, damit die Testverteilung darin liegt; das ist Regularisierung durch Daten, Kapitel 7 nennt es Augmentation.</p></div>
+        <div class="note robot"><b class="h">Weltmodelle sind Dichteschätzung mit Bedingung</b><p>Ein Weltmodell lernt <span class="m">p(s<sub>t+1</sub> | s<sub>t</sub>, a<sub>t</sub>)</span>, also die bedingte Dichte aus der Aufgabenliste in Abschnitt 1. Maximum Likelihood auf Pixeln gewichtet jeden Pixel gleich; die Hand des Roboters ist aber wichtiger als die Wand. Welches Maß <span class="m">P</span> man wählt, entscheidet, was das Modell gut kann.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: die Lernkurve des Humanoiden messen</b><p><b>Abbildung 5.4 nachbauen:</b> Erfolgsrate und Verlust über 10, 30, 100, 300, 1000 Demonstrationen, für drei Modellgrößen, mit 95-%-Intervallen aus mehreren Seeds.</p><p><b>Die Frage dahinter:</b> Wo liegt für eine Manipulationsaufgabe der Punkt, ab dem mehr Daten nichts mehr bringen und nur noch Kapazität hilft, und ist die Kurve für Diffusion-Policies anders als für Gaußmodelle?</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Varianz als Warnsignal</b><p><b>Varianz messbar machen:</b> Im Kapitel ist sie eine Zahl über viele Trainingssätze; für eine Policy ist sie die Uneinigkeit eines Ensembles aus Seeds oder Bootstrap-Stichproben der Demonstrationen.</p><p><b>These:</b> Hohe Varianz der Aktion in einem Zustand zeigt an, dass der Zustand außerhalb der Trainingsverteilung liegt, also die <code>i.i.d.</code>-Annahme bricht. Zu prüfen wäre, ob diese Zahl Fehlschläge im Rollout vorhersagt und ob ein Sicherheitsfilter aus dem Schwesterkurs sie als Auslöser nutzen kann.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Welches Rauschmodell haben Demonstrationen?</b><p><b>Verlust wählen heißt Rauschmodell wählen</b> (Abschnitt 5). Die Residuen echter Teleoperationsdaten (Aktion minus Vorhersage eines guten Modells) lassen sich direkt untersuchen: gaußförmig, schwer-schwänzig, multimodal?</p><p><b>Daraus folgt</b> der passende Verlust (MSE, absolute Abweichung, Mischung, Diffusion), und der Vergleich der Erfolgsraten wäre ein sauberer, kleiner Beitrag mit klarer Hypothese.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Roboterbetrieb, dann fünf Gedankenexperimente; jede Antwort nennt das Denkmuster dahinter.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Bias, Varianz und Standardfehler von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p><b>(a)</b> Eine Policy schafft 17 von 20 Rollouts. Schätze <span class="m">θ</span>, den Standardfehler <span class="m">√(θ̂(1 − θ̂)/m)</span> und das 95-%-Intervall.</p><p><b>(b)</b> Wie viele Rollouts bräuchtest du, damit das Intervall nur noch ±5 Prozentpunkte breit ist?</p><p><b>(c)</b> Ein Kollege schätzt die Varianz von 4 Messwerten mit Nenner 4. Um welchen Faktor ist der Erwartungswert seiner Schätzung zu klein, und ist der Schätzer konsistent?</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m">θ̂ = 0,85</span>, SE = <span class="m">√(0,85 · 0,15 / 20) ≈ 0,080</span>, Intervall etwa 0,69 bis 1,0 (die Normalnäherung stößt hier an die Grenze 1). (b) <span class="m m-wrap">1,96 · √(0,85 · 0,15 / m) = 0,05</span> ergibt <span class="m">m ≈ 196</span>. (c) Erwartungswert <span class="m">(m − 1)/m = 3/4</span> von <span class="m">σ²</span>; der Bias ist −<span class="m">σ²/4</span> und verschwindet für <span class="m">m → ∞</span>, also konsistent.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Abbildung 5.4 nachbauen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Daten:</b> ein Polynom fünften Grades auf [−1, 1] mit Gaußrauschen <span class="m">σ = 0,3</span>. Für Trainingsgrößen 2, 5, 10, 20, 50, 100, 500, 2000:</p>
+        <ol>
+          <li>Passe ein quadratisches Modell und Modelle mit Grad 1 bis 15 per Normalgleichungen mit kleiner Gewichtsabnahme an.</li>
+          <li>Miss Trainings- und Testfehler auf 5000 Testpunkten, wiederhole 40-mal mit neuen Trainingssätzen und zeichne Mittelwert und 95-%-Intervall.</li>
+          <li>Trage den Grad mit kleinstem Testfehler über der Trainingsgröße auf. Markiere den Bayes-Fehler <span class="m">σ²</span>.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p><b>Numerik:</b> Skaliere <span class="m">x</span> auf [−1, 1] und nutze <code>np.linalg.solve</code> mit <span class="m">λ ≈ 10⁻⁶</span>, sonst wird <span class="m">XᵀX</span> bei Grad 15 singulär.</p><p><b>Erwartete Kurven:</b> Der Trainingsfehler des quadratischen Modells steigt mit der Datenmenge, der Testfehler des besten Grads nähert sich 0,09 von oben. Die Intervalle bei kleinen Trainingssätzen sind riesig: Das ist Varianz des Schätzers.</p><p><b>Bester Grad:</b> springt von etwa 2 bei zehn Punkten auf 5 und bleibt dann dort, weil die wahre Funktion Grad 5 hat; im Buch wächst er weiter, weil dort die Rauschstruktur anders ist.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Verteilungsverschiebung beim Imitationslernen messen (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> ein einfaches Simulationsproblem (ein Punktroboter, der um ein Hindernis zum Ziel fährt) und ein handgeschriebener Experte.</p>
+        <ol>
+          <li>Sammle 50 Expertentrajektorien und trainiere eine Policy per MSE auf Aktionen.</li>
+          <li>Miss Trainingsfehler, Fehler auf 20 zurückgehaltenen Expertentrajektorien und Erfolgsrate in 100 Rollouts der Policy.</li>
+          <li>Miss den Fehler des Experten-Labels auf den Zuständen, die die Policy selbst besucht hat: Wie weit liegen sie von den Trainingszuständen entfernt (Abstand zum nächsten Nachbarn)?</li>
+          <li>Wiederhole mit 500 Trajektorien und mit einem Durchgang DAgger. Welche der drei Zahlen aus Schritt 2 hat sich am meisten geändert?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p><b>Erwartet:</b> Trainings- und Validierungsfehler sind beide klein und fast gleich (die Verteilung ist dieselbe), die Erfolgsrate ist trotzdem schlecht. Die Policy besucht nach einem kleinen Fehler Zustände, die im Trainingssatz fehlen; ihr Nächste-Nachbar-Abstand ist deutlich größer.</p><p><b>DAgger schlägt mehr Daten,</b> weil es die Trainingsverteilung an die Testverteilung angleicht. <b>Fazit:</b> Die <code>i.i.d.</code>-Annahme aus Abschnitt 2 ist beim Imitationslernen die entscheidende Stelle, und der Validierungsfehler sieht ihre Verletzung nicht.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Lernalgorithmus</td><td>learning algorithm</td><td>wird bei Aufgabe <span class="m">T</span>, gemessen mit <span class="m">P</span>, durch Erfahrung <span class="m">E</span> besser</td></tr>
+        <tr><td>das Beispiel, das Merkmal</td><td>example, feature</td><td>ein Beispiel ist ein Vektor aus Merkmalen</td></tr>
+        <tr><td>die Entwurfsmatrix</td><td>design matrix</td><td>Datensatz als Matrix: eine Zeile pro Beispiel</td></tr>
+        <tr><td>der Generalisierungsfehler</td><td>generalization error, test error</td><td>erwarteter Fehler auf neuen Eingaben</td></tr>
+        <tr><td>die Unteranpassung</td><td>underfitting</td><td>Trainingsfehler bleibt hoch</td></tr>
+        <tr><td>die Überanpassung</td><td>overfitting</td><td>Lücke zwischen Trainings- und Testfehler zu groß</td></tr>
+        <tr><td>die Kapazität</td><td>capacity</td><td>Fähigkeit, viele Funktionen anzupassen; repräsentativ gegen effektiv</td></tr>
+        <tr><td>der Hypothesenraum</td><td>hypothesis space</td><td>Menge der Funktionen, aus denen der Algorithmus wählen darf</td></tr>
+        <tr><td>die <code>i.i.d.</code>-Annahme</td><td><code>i.i.d.</code> assumptions</td><td>Beispiele unabhängig und identisch verteilt aus <span class="m">p<sub>data</sub></span></td></tr>
+        <tr><td>der Bayes-Fehler</td><td>Bayes error</td><td>Fehler eines Orakels, das die wahre Verteilung kennt</td></tr>
+        <tr><td>die Regularisierung</td><td>regularization</td><td>Änderung, die den Testfehler senken soll, nicht den Trainingsfehler</td></tr>
+        <tr><td>die Gewichtsabnahme</td><td>weight decay</td><td>Strafe <span class="m">λ wᵀw</span> auf große Gewichte</td></tr>
+        <tr><td>der Hyperparameter</td><td>hyperparameter</td><td>Einstellung, die nicht auf dem Trainingssatz gelernt wird</td></tr>
+        <tr><td>der Validierungssatz</td><td>validation set</td><td>Teil der Trainingsdaten zur Wahl der Hyperparameter</td></tr>
+        <tr><td>die Kreuzvalidierung</td><td>k-fold cross-validation</td><td><span class="m">k</span> Aufteilungen, jedes Beispiel einmal im Test</td></tr>
+        <tr><td>der Punktschätzer</td><td>point estimator</td><td>beliebige Funktion der Daten, selbst eine Zufallsvariable</td></tr>
+        <tr><td>der Bias, die Varianz</td><td>bias, variance</td><td>systematischer Fehler; Streuung über Stichproben</td></tr>
+        <tr><td>der Standardfehler</td><td>standard error</td><td>Wurzel der Varianz des Schätzers; beim Mittelwert <span class="m">σ/√m</span></td></tr>
+        <tr><td>die Konsistenz</td><td>consistency</td><td>Schätzer konvergiert in Wahrscheinlichkeit gegen den wahren Wert</td></tr>
+        <tr><td>die Maximum-Likelihood-Schätzung</td><td>maximum likelihood estimation</td><td>Parameter, unter denen die Daten am wahrscheinlichsten sind</td></tr>
+        <tr><td>die Kreuzentropie</td><td>cross-entropy</td><td>negative Log-Likelihood unter dem Modell, gemittelt über die Daten</td></tr>
+        <tr><td>die A-priori-Verteilung</td><td>prior distribution</td><td>Verteilung über <span class="m">θ</span> vor den Daten</td></tr>
+        <tr><td>die Maximum-a-posteriori-Schätzung</td><td>MAP estimation</td><td>wahrscheinlichster Punkt der Posterior; mit Gaußprior gleich Gewichtsabnahme</td></tr>
+        <tr><td>der Kern-Trick</td><td>kernel trick</td><td>Skalarprodukte durch Kern <span class="m">k(x, x′)</span> ersetzen</td></tr>
+        <tr><td>der Minibatch</td><td>minibatch</td><td>kleine Stichprobe, mit der SGD den Gradienten schätzt</td></tr>
+        <tr><td>der Fluch der Dimension</td><td>curse of dimensionality</td><td>Konfigurationen wachsen exponentiell mit der Zahl der Variablen</td></tr>
+        <tr><td>der Glattheits-Prior</td><td>smoothness prior, local constancy prior</td><td>die Funktion ändert sich in kleinen Umgebungen kaum</td></tr>
+        <tr><td>die Mannigfaltigkeit</td><td>manifold</td><td>zusammenhängende Punktmenge, lokal wie ein euklidischer Raum</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-06.html">Kapitel 6 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 5 „Machine Learning Basics“, Seiten 96 bis 161, Online-Fassung · Folien der Autoren zu Kapitel 5 · kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Eine Imitationspolicy hat auf den 200 Demonstrationen einen MSE von 0,001, in Rollouts auf dem Roboter scheitert sie in 6 von 10 Fällen. Ein Kollege schlägt vor, länger zu trainieren, bis der Trainingsfehler null ist. Was folgt?', opts: ['Zustimmen: Ein Trainingsfehler von null ist die Voraussetzung für gute Verallgemeinerung', 'Die Lücke ist das Problem: Kapazität senken, regularisieren oder mehr Demonstrationen', 'Den MSE durch die Erfolgsrate der Rollouts als Trainingsverlust ersetzen', 'Die Lernrate erhöhen, weil der Optimierer in einem schlechten Minimum steckt'], a: 1, why: 'Denkmuster: Trainingsfehler und Lücke sind zwei getrennte Fehlerquellen (Abschnitt 5.2). Ein winziger Trainingsfehler mit schlechtem Rollout ist Überanpassung, und die heilt man nicht durch mehr Optimierung, sondern durch weniger Kapazität, Regularisierung oder mehr Daten.' },
+  { q: 'Du wählst den Polynomgrad, indem du für Grad 1 bis 9 den Fehler auf dem Trainingssatz vergleichst, und bekommst Grad 9. Was ist der Fehler?', opts: ['Grad 9 ist zu hoch für eine Parabel; man sollte den Grad per Augenmaß auf 2 setzen', 'Die Normalgleichungen sind bei Grad 9 nicht lösbar, das Ergebnis ist deshalb Zufall', 'Der Vergleich gehört auf den Testsatz, weil nur er den Generalisierungsfehler wirklich misst', 'Der Trainingssatz wählt immer die größte Kapazität; der Grad gehört auf den Validierungssatz'], a: 3, why: 'Denkmuster: Ein Hyperparameter, der die Kapazität steuert, gewinnt auf dem Trainingssatz immer mit dem Maximum (Abschnitt 5.3). Dafür gibt es den Validierungssatz; der Testsatz bleibt für die Entscheidung tabu, sonst ist die berichtete Zahl optimistisch.' },
+  { q: 'Ein Kollege berichtet: Testfehler 0,31 bei 50 Testbeispielen, der alte Stand 0,34. Er schreibt „deutlich besser“. Was folgt?', opts: ['Erst den Standardfehler σ/√m rechnen; bei 50 Beispielen überlappen die Intervalle wohl', 'Richtig, 0,31 liegt unter 0,34, und der Testsatz ist vom Training unabhängig, das reicht', 'Den Vergleich auf dem Trainingssatz wiederholen, weil er mehr Beispiele hat', 'Kreuzvalidierung ist hier nicht erlaubt, also bleibt nur ein größerer Testsatz'], a: 0, why: 'Denkmuster: Ein Testfehler ist ein Mittelwert und hat einen Standardfehler σ/√m (Abschnitt 5.4.3). Mit 50 Beispielen ist das 95-%-Intervall breit; „besser“ heißt nach der Konvention des Buchs, dass sich die Intervalle nicht schneiden.' },
+  { q: 'Ein Varianzschätzer mit Nenner m liefert bei m = 4 im Mittel 0,75 σ². Ein Kollege nennt ihn deshalb unbrauchbar. Was folgt?', opts: ['Er hat recht: Ein verzerrter Schätzer darf im maschinellen Lernen nicht benutzt werden', 'Der Schätzer ist nicht konsistent, weil sein Erwartungswert nie σ² erreicht', 'Der Bias ist −σ²/m und verschwindet mit m; der MSE ist sogar kleiner als beim unverzerrten', 'Der Fehler liegt im Nenner: Mit m + 1 wäre der Schätzer exakt unverzerrt'], a: 2, why: 'Denkmuster: Bias ist nur die Hälfte des MSE (Abschnitt 5.4.4). Der Schätzer mit Nenner m ist verzerrt, aber konsistent, und hat weniger Varianz; unter Gaußannahme ist sein MSE kleiner als der des unverzerrten Schätzers. Unverzerrt ist nicht automatisch besser.' },
+  { q: 'Für eine Greifpolicy schlägt ein Kollege vor, den MSE auf Aktionen durch eine Verteilung mit zwei Gipfeln zu ersetzen, weil die Demonstrationen links und rechts um die Kiste greifen. Was folgt?', opts: ['Ablehnen: MSE ist durch Maximum Likelihood begründet und damit immer die richtige Wahl', 'Zustimmen: MSE heißt Gaußglocke mit einem Gipfel; sie mittelt beide Wege in die Kiste', 'Erst die Lernrate senken, weil der MSE bei zwei Wegen nur langsam konvergiert', 'Zustimmen, aber nur mit Bayes, weil ML keine Mischverteilungen schätzen kann'], a: 1, why: 'Denkmuster: Die Verlustfunktion ist ein Rauschmodell (Abschnitt 5.5.1). MSE heißt Gaußglocke mit einem Mittelwert; bei zwei gleich guten Wegen liegt dieser Mittelwert in der Kiste. Eine multimodale Familie behebt das, und ML schätzt sie problemlos.' },
+  { q: 'Ein Modell wird mit MAP und Gaußprior N(0, I/λ) auf den Gewichten trainiert. Ein Kollege sagt, das sei etwas völlig anderes als Gewichtsabnahme. Was folgt?', opts: ['Er hat recht: MAP liefert eine Verteilung, Gewichtsabnahme einen Punkt', 'Er hat recht: Ein Prior darf nicht von λ abhängen, Gewichtsabnahme schon', 'Beides ist dasselbe, aber nur bei linearer Regression mit Normalgleichungen', 'Dasselbe Optimierungsproblem: Der Log-Prior ist proportional zu −λ wᵀw'], a: 3, why: 'Denkmuster: MAP maximiert Log-Likelihood plus Log-Prior (Abschnitt 5.6.1). Der Log-Prior einer Gaußglocke ist bis auf Konstanten −λ wᵀw, also exakt der Strafterm der Gewichtsabnahme, für jedes Modell, nicht nur für lineare.' },
+  { q: 'Du trainierst eine SVM mit Gaußkern auf 2 Millionen Beispielen; der Rechner braucht Tage für die Kernmatrix. Ein Kollege rät zu SGD auf einem parametrischen Modell. Was ist das Argument?', opts: ['Der Gaußkern ist numerisch instabil; ein linearer Kern wäre genauso schnell', 'SGD findet garantiert das globale Minimum, die SVM nur ein lokales', 'Die Kernmatrix kostet O(m²), ein SGD-Schritt ist von m unabhängig', 'Kernmaschinen können keine nichtlinearen Funktionen, SGD-Modelle schon'], a: 2, why: 'Denkmuster: Kosten als Funktion von m (Abschnitt 5.9). Kernmaschinen brauchen eine m×m-Matrix; SGD rechnet pro Schritt nur einen Minibatch fester Größe, asymptotisch O(1) in m. Das ist der historische Grund für die Skalierbarkeit tiefer Modelle.' },
+  { q: 'Ein Nächste-Nachbarn-Regressor soll y = x₁ aus x ∈ ℝ¹⁰⁰ lernen; die anderen 99 Merkmale sind Rauschen. Auf 500 Beispielen rät er fast zufällig. Was ist der Grund?', opts: ['Die 99 Störmerkmale bestimmen den Abstand; kNN kann Merkmale nicht gewichten', 'Nächste Nachbarn können grundsätzlich keine Regression, nur Klassifikation', '500 Beispiele reichen nicht für die Normalgleichungen eines Modells mit 100 Merkmalen', 'Der Bayes-Fehler ist bei 100 Dimensionen zu hoch für jedes mögliche Verfahren'], a: 0, why: 'Denkmuster: Lokale Verfahren verallgemeinern über Nähe, und Nähe wird von allen Merkmalen gleich bestimmt (Abschnitt 5.7.3). Ohne Gewichtung lernt kNN nie, dass nur x₁ zählt; lineare Regression würde das Gewicht der 99 Störmerkmale auf null setzen.' },
+  { q: 'Eine Policy soll aus 300 000-dimensionalen Kamerabildern verallgemeinern. Ein Kollege will mehr Demonstrationen sammeln, bis jede Zelle des Eingaberaums belegt ist. Was folgt?', opts: ['Richtig: Mit genug Beispielen ist der Fluch der Dimension besiegt, das ist nur eine Frage des Budgets', 'Die Zellen sind exponentiell viele; verallgemeinern geht nur über gelernte Faktoren, nicht über Nähe', 'Demonstrationen helfen nicht; nur ein größeres Modell kann den Fluch der Dimension brechen', 'Die Bilder auf 32×32 verkleinern, damit die Zellen in einer Simulation abzählbar werden'], a: 1, why: 'Denkmuster: O(v^d) Zellen sind bei d = 300 000 nicht füllbar (Abschnitt 5.11.1). Verallgemeinern auf leere Zellen braucht Annahmen jenseits der Glattheit, nämlich die Komposition von Faktoren; genau das soll ein tiefes Modell lernen.' },
+  { q: 'Nach 10 SGD-Schritten mit Minibatch 1 zittert die Kostenkurve stark, mit Minibatch 256 ist sie glatt, aber jeder Schritt dauert 256-mal so lang. Ein Kollege will deshalb immer den vollen Batch. Was folgt?', opts: ['Zustimmen: Nur der volle Gradient zeigt bergab, der Minibatch-Gradient ist verzerrt und zeigt oft bergauf', 'Zustimmen: Die Varianz des Minibatch-Gradienten wächst mit m, also ist der volle Batch sicherer', 'Der Minibatch-Gradient ist unverzerrt mit Streuung ~1/√m′; pro Rechenzeit lernt ein kleiner Batch meist mehr', 'Minibatch 1 ist immer besser, weil Rauschen das Minimum glatter macht'], a: 2, why: 'Denkmuster: Der Gradient ist ein Erwartungswert, und der Minibatch schätzt ihn unverzerrt (Abschnitt 5.9). Die Streuung fällt nur mit der Wurzel der Batchgröße, die Kosten linear; deshalb lohnen sich kleine Batches pro Rechenzeit, und Kapitel 8 regelt den Rest.' },
+  { q: 'Was wäre, wenn du das Labor zur Polynomregression mit 60 statt 8 Trainingspunkten laufen lässt und Grad 9 wählst?', opts: ['Der Trainingsfehler fällt auf null, weil mehr Punkte mehr Gleichungen liefern', 'Nichts ändert sich, weil die Kapazität nur vom Grad abhängt, nicht von den Daten', 'Der Testfehler steigt, weil 60 verrauschte Punkte mehr Rauschen enthalten als 8', 'Die Lücke schrumpft; Grad 9 überpasst weniger, der beste Grad wandert nach oben'], a: 3, why: 'Folge: Mit 60 Punkten hat das Polynom neunten Grades viel weniger Freiheit, die Punkte auswendig zu lernen; Trainings- und Testfehler rücken zusammen, und die optimale Kapazität steigt (Abbildung 5.4). Muster: Mehr Daten verschieben die U-Kurve nach rechts.' },
+  { q: 'Was wäre, wenn die Trainings- und die Testdaten nicht aus derselben Verteilung stammen, etwa Demonstrationen aus Halle A und Einsatz in Halle B?', opts: ['Der Trainingsfehler wird größer als der Testfehler, weil Halle B einfacher ist', 'Die Kreuzvalidierung gleicht das aus, weil sie alle Beispiele einmal testet', 'Nur die Lernrate muss angepasst werden, der Rest des Rezepts bleibt gültig', 'Der Testfehler aus Halle A gilt nicht in Halle B; die i.i.d.-Annahme ist verletzt'], a: 3, why: 'Folge: Alle Schlüsse vom Trainings- auf den Testfehler setzen dieselbe datenerzeugende Verteilung voraus (Abschnitt 5.2). Ist sie verletzt, misst der Validierungssatz die falsche Welt. Muster: Erst die Verteilung prüfen, dann den Fehler deuten.' },
+  { q: 'Was wäre, wenn du im Bias-Varianz-Labor die Stichprobengröße von 5 auf 60 erhöhst?', opts: ['Bias und Varianz beider Varianzschätzer schrumpfen; der Unterschied zwischen Nenner m und m − 1 verschwindet', 'Der Bias des Schätzers mit Nenner m bleibt −σ²/5, nur die Varianz des Schätzers sinkt mit mehr Stichproben', 'Die Varianz des Schätzers steigt, weil mehr Werte mehr Streuung erzeugen', 'Der unverzerrte Schätzer wird verzerrt, weil m − 1 bei großem m fast m ist'], a: 0, why: 'Folge: Der Bias −σ²/m fällt auf −σ²/60, die Varianz beider Schätzer fällt etwa mit 1/m, und beide Histogramme werden schmal um σ² (Abschnitt 5.4.5). Muster: Konsistenz heißt, dass mit wachsendem m Bias und Varianz zugleich verschwinden.' },
+  { q: 'Was wäre, wenn du in der SGD-Übung die Lernrate verdoppelst und den Minibatch bei 1 lässt?', opts: ['Die Kosten konvergieren doppelt so schnell zum selben Minimum, ohne Rauschen', 'Das Rauschband um das Minimum wird breiter; ab einer Grenze divergiert der Lauf', 'Die Streuung des Gradienten halbiert sich, weil sie mit 1/ε skaliert', 'Nichts ändert sich, weil die Lernrate nur beim vollen Gradienten wirkt'], a: 1, why: 'Folge: Jeder Schritt ist ε mal ein verrauschter Gradient; doppeltes ε heißt doppelt so große Zufallsschritte um das Minimum, und jenseits von 2 über dem größten Eigenwert der Hesse-Matrix explodiert selbst der volle Gradientenabstieg (Kapitel 4). Muster: Lernrate und Batchgröße regeln zusammen das Rauschen am Ziel.' },
+  { q: 'Was wäre, wenn du den Testsatz nach jedem Hyperparameter-Versuch anschaust und am Ende das beste Ergebnis berichtest?', opts: ['Das ist Standard: Der Testsatz ist genau dafür da, Hyperparameter zu vergleichen', 'Das ist erlaubt, solange der Testsatz mindestens 20 % der Daten umfasst', 'Der Testsatz wird zum Validierungssatz; die berichtete Zahl ist optimistisch', 'Das ist erlaubt, wenn man dafür die Kreuzvalidierung weglässt'], a: 2, why: 'Folge: Wer auf dem Testsatz auswählt, trainiert die Hyperparameter darauf; das Maximum über viele Versuche ist nach oben verzerrt, genau wie das Buch es für überstrapazierte Benchmarks beschreibt (Abschnitt 5.3). Muster: Jede Entscheidung verbraucht den Datensatz, auf dem sie getroffen wurde.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: own simplified models, plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const solve = (A, b) => {   // Gaussian elimination with partial pivoting; A is n×n (array of rows), b length n
+    const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+      [M[c], M[p]] = [M[p], M[c]];
+      const d = M[c][c] || 1e-12;
+      for (let r = 0; r < n; r++) { if (r === c) continue; const f = M[r][c] / d; for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k]; }
+    }
+    return M.map((row, i) => row[n] / (row[i] || 1e-12));
+  };
+
+  /* --- Lab 1: polynomial degree against training and test error (sections 5.2, 5.2.2) --- */
+  const poly = $('#poly');
+  if (poly) {
+    const svg = $('#poly-svg'), W = 640, H = 290, NMAX = 60, NT = 500, DMAX = 9;
+    const truef = x => 0.8 + 0.3 * x - 1.6 * x * x;
+    let seed = 11, bx = [], bz = [], tx = [], tz = [];
+    const roll = () => { const r = mkRng(seed); bx = []; bz = []; tx = []; tz = [];
+      for (let i = 0; i < NMAX; i++) { bx.push(-1 + 2 * r()); bz.push(r.g()); }
+      for (let i = 0; i < NT; i++) { tx.push(-1 + 2 * r()); tz.push(r.g()); } };
+    const feats = (x, d) => { const f = [1]; for (let k = 1; k <= d; k++) f.push(f[k - 1] * x); return f; };
+    const fit = (xs, ys, d, lam) => {   // ridge-regularised normal equations, bias term unpenalised
+      const n = d + 1, A = Array.from({ length: n }, () => new Array(n).fill(0)), b = new Array(n).fill(0), m = xs.length;
+      xs.forEach((x, i) => { const f = feats(x, d); for (let p = 0; p < n; p++) { b[p] += f[p] * ys[i] / m; for (let q = 0; q < n; q++) A[p][q] += f[p] * f[q] / m; } });
+      for (let p = 1; p < n; p++) A[p][p] += lam;
+      return solve(A, b);
+    };
+    const pred = (w, x) => { const f = feats(x, w.length - 1); let s = 0; for (let k = 0; k < w.length; k++) s += w[k] * f[k]; return s; };
+    const mse = (w, xs, ys) => xs.reduce((s, x, i) => s + (pred(w, x) - ys[i]) ** 2, 0) / xs.length;
+    const draw = () => {
+      const d = +$('#poly-deg').value, ls = +$('#poly-lam').value, n = +$('#poly-n').value, sg = +$('#poly-sig').value;
+      const lam = ls <= -8 ? 0 : Math.pow(10, ls);
+      $('#poly-deg-out').textContent = d; $('#poly-lam-out').textContent = lam === 0 ? '0' : (lam >= 1 ? de(lam, 0) : lam.toExponential(0).replace('e-', 'e−')); $('#poly-n-out').textContent = n; $('#poly-sig-out').textContent = de(sg, 2);
+      const xs = bx.slice(0, n), ys = xs.map((x, i) => truef(x) + sg * bz[i]), yt = tx.map((x, i) => truef(x) + sg * tz[i]);
+      const curves = []; for (let k = 0; k <= DMAX; k++) { const w = fit(xs, ys, k, lam); curves.push({ tr: mse(w, xs, ys), te: mse(w, tx, yt) }); }
+      const w = fit(xs, ys, d, lam), tr = curves[d].tr, te = curves[d].te;
+      let best = 0; curves.forEach((c, k) => { if (c.te < curves[best].te) best = k; });
+      svg.replaceChildren();
+      /* left: data and fit */
+      const L = 36, R = 330, T = 16, B = 34, YM = 2.4;
+      const X = x => L + (R - L) * (x + 1) / 2, Y = y => T + (H - T - B) * (1 - (Math.max(-YM, Math.min(YM, y)) + YM) / (2 * YM));
+      svg.append(el('rect', { x: L, y: T, width: R - L, height: H - T - B, fill: 'none', class: 'axis' }));
+      [-2, -1, 0, 1, 2].forEach(v => svg.append(el('line', { x1: L, x2: R, y1: Y(v), y2: Y(v), class: 'axis', opacity: 0.6 }), el('text', { x: L - 5, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v)));
+      [-1, 0, 1].forEach(v => svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, v)));
+      svg.append(el('text', { x: (L + R) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'x, Polynomgrad ' + d));
+      const path = (f, cls, extra) => { const pts = []; for (let i = 0; i <= 120; i++) { const x = -1 + 2 * i / 120; pts.push(X(x).toFixed(1) + ',' + Y(f(x)).toFixed(1)); } svg.append(el('polyline', Object.assign({ points: pts.join(' '), fill: 'none' }, extra))); };
+      path(truef, '', { stroke: 'var(--muted)', 'stroke-width': 1.4, 'stroke-dasharray': '4 3' });
+      path(x => pred(w, x), '', { stroke: 'var(--accent)', 'stroke-width': 2.2 });
+      xs.forEach((x, i) => svg.append(el('circle', { cx: X(x), cy: Y(ys[i]), r: 3.6, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 1 })));
+      svg.append(el('text', { x: L + 6, y: T + 13, class: 't-sm s-muted' }, 'gestrichelt: wahre Funktion'));
+      /* right: error curves over degree */
+      const L2 = 400, R2 = 626, lo = -3, hi = 1;
+      const X2 = k => L2 + (R2 - L2) * k / DMAX, Y2 = v => { const lv = Math.max(lo, Math.min(hi, Math.log10(Math.max(v, 1e-9)))); return T + (H - T - B) * (1 - (lv - lo) / (hi - lo)); };
+      svg.append(el('rect', { x: L2, y: T, width: R2 - L2, height: H - T - B, fill: 'none', class: 'axis' }));
+      [-3, -2, -1, 0, 1].forEach(v => svg.append(el('line', { x1: L2, x2: R2, y1: Y2(Math.pow(10, v)), y2: Y2(Math.pow(10, v)), class: 'axis', opacity: 0.6 }), el('text', { x: L2 - 5, y: Y2(Math.pow(10, v)) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v === 0 ? '1' : v === 1 ? '10' : '10^' + v)));
+      for (let k = 0; k <= DMAX; k++) svg.append(el('text', { x: X2(k), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, k));
+      svg.append(el('text', { x: (L2 + R2) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Polynomgrad'));
+      svg.append(el('text', { x: L2 - 28, y: T + 10, class: 't-sm s-muted' }, 'MSE'));
+      svg.append(el('polyline', { points: curves.map((c, k) => X2(k).toFixed(1) + ',' + Y2(c.te).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--fail)', 'stroke-width': 2 }));
+      svg.append(el('polyline', { points: curves.map((c, k) => X2(k).toFixed(1) + ',' + Y2(c.tr).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-dasharray': '5 3' }));
+      svg.append(el('line', { x1: X2(d), x2: X2(d), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-dasharray': '3 3' }));
+      svg.append(el('circle', { cx: X2(d), cy: Y2(te), r: 4.5, fill: 'var(--fail)' }), el('circle', { cx: X2(d), cy: Y2(tr), r: 4.5, fill: 'var(--accent)' }));
+      svg.append(el('text', { x: L2 + 5, y: H - B - 18, class: 't-sm', fill: 'var(--fail)' }, 'Test'), el('text', { x: L2 + 5, y: H - B - 6, class: 't-sm', fill: 'var(--accent)' }, 'Training (gestrichelt)'));
+      $('#poly-tr').textContent = de(tr, 3); $('#poly-te').textContent = de(te, 3); $('#poly-gap').textContent = de(te - tr, 3); $('#poly-best').textContent = best;
+      $('#poly-msg').textContent = d < 2 ? 'Unteranpassung: Grad ' + d + ' kann die Krümmung nicht; Trainings- und Testfehler sind beide hoch und nah beieinander, egal wie viele Punkte.'
+        : te - tr > Math.max(0.05, 2 * tr) && lam === 0 ? 'Überanpassung: Der Trainingsfehler ist ' + de(tr, 3) + ', der Testfehler ' + de(te, 3) + '. Mehr Punkte, kleinerer Grad oder λ > 0 schließen die Lücke.'
+          : lam >= 1 ? 'λ = ' + de(lam, 0) + ' drückt alle Gewichte außer dem Achsenabschnitt fast auf null: Die Kurve wird flach, Unteranpassung durch zu starke Vorliebe (Abbildung 5.5 links).'
+            : 'Passende Kapazität: Die Lücke ist ' + de(te - tr, 3) + ', der Testfehler liegt nahe am Bayes-Fehler σ² = ' + de(sg * sg, 3) + '. Bester Grad für diesen Testsatz: ' + best + '.';
+    };
+    roll();
+    ['deg', 'lam', 'n', 'sig'].forEach(i => $('#poly-' + i).addEventListener('input', draw));
+    $('#poly-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: bias and variance of the sample-variance estimator over many datasets (section 5.4) --- */
+  const est = $('#est');
+  if (est) {
+    const svg = $('#est-svg'), W = 640, H = 280, REP = 400, MMAX = 60;
+    let seed = 5, base = [];
+    const roll = () => { const r = mkRng(seed); base = []; for (let k = 0; k < REP; k++) { const row = []; for (let i = 0; i < MMAX; i++) row.push(r.g()); base.push(row); } };
+    const stats = (m, sd, unb) => {
+      const v = base.map(row => { let mu = 0; for (let i = 0; i < m; i++) mu += row[i] * sd; mu /= m; let ss = 0; for (let i = 0; i < m; i++) ss += (row[i] * sd - mu) ** 2; return ss / (unb ? m - 1 : m); });
+      const mean = v.reduce((s, x) => s + x, 0) / REP, vr = v.reduce((s, x) => s + (x - mean) ** 2, 0) / REP, bias = mean - sd * sd;
+      return { v, mean, vr, bias, mse: bias * bias + vr };
+    };
+    const draw = () => {
+      const m = +$('#est-m').value, sd = +$('#est-sd').value, unb = $('#est-unb').checked;
+      $('#est-m-out').textContent = m; $('#est-sd-out').textContent = de(sd, 1);
+      const sB = stats(m, sd, false), sU = stats(m, sd, true), cur = unb ? sU : sB, s2 = sd * sd;
+      svg.replaceChildren();
+      /* left: histogram of the chosen estimator */
+      const L = 36, R = 400, T = 16, B = 34, XM = 3 * s2, BINS = 36;
+      const X = v => L + (R - L) * Math.min(v, XM) / XM;
+      const h = new Array(BINS).fill(0); cur.v.forEach(v => { h[Math.min(BINS - 1, Math.floor(v / XM * BINS))]++; });
+      const mx = Math.max(...h), Y = c => T + (H - T - B) * (1 - c / mx), bw = (R - L) / BINS;
+      h.forEach((c, i) => svg.append(el('rect', { x: L + i * bw + 0.5, y: Y(c), width: bw - 1, height: H - B - Y(c), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.8 })));
+      svg.append(el('line', { x1: L, x2: R, y1: H - B, y2: H - B, class: 'axis' }));
+      [0, 1, 2, 3].forEach(k => svg.append(el('text', { x: X(k * s2), y: H - 14, 'text-anchor': k === 3 ? 'end' : 'middle', class: 't-sm s-muted' }, k === 0 ? '0' : k === 1 ? 'σ²' : k + 'σ²')));
+      svg.append(el('text', { x: (L + R) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Schätzwert für σ² in ' + REP + ' Stichproben, Nenner ' + (unb ? 'm − 1' : 'm')));
+      svg.append(el('line', { x1: X(s2), x2: X(s2), y1: T + 6, y2: H - B, stroke: 'var(--safe)', 'stroke-width': 2 }), el('text', { x: X(s2) + 4, y: T + 14, class: 't-sm t-b', fill: 'var(--safe)' }, 'wahr σ² = ' + de(s2, 2)));
+      svg.append(el('line', { x1: X(cur.mean), x2: X(cur.mean), y1: T + 24, y2: H - B, stroke: 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': '5 3' }), el('text', { x: X(cur.mean) + (cur.mean < s2 ? -4 : 4), y: T + 34, 'text-anchor': cur.mean < s2 ? 'end' : 'start', class: 't-sm t-b', fill: 'var(--fail)' }, 'Mittel ' + de(cur.mean, 2)));
+      /* right: bias², variance, MSE for both estimators */
+      const L2 = 440, R2 = 630, top = Math.max(sB.mse, sU.mse) * 1.15 || 1;
+      const Y2 = v => T + 20 + (H - T - 20 - B) * (1 - v / top);
+      svg.append(el('line', { x1: L2, x2: R2, y1: H - B, y2: H - B, class: 'axis' }));
+      const groups = [['Bias²', sB.bias ** 2, sU.bias ** 2], ['Varianz', sB.vr, sU.vr], ['MSE', sB.mse, sU.mse]], gw = (R2 - L2) / 3;
+      groups.forEach(([name, vb, vu], i) => {
+        const x0 = L2 + i * gw + 8, w = (gw - 20) / 2;
+        svg.append(el('rect', { x: x0, y: Y2(vb), width: w, height: H - B - Y2(vb), fill: unb ? 'var(--sunk)' : 'var(--accent)', stroke: 'var(--accent)', 'stroke-width': 1 }));
+        svg.append(el('rect', { x: x0 + w + 4, y: Y2(vu), width: w, height: H - B - Y2(vu), fill: unb ? 'var(--accent)' : 'var(--sunk)', stroke: 'var(--accent)', 'stroke-width': 1 }));
+        svg.append(el('text', { x: x0 + w + 2, y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, name));
+      });
+      svg.append(el('text', { x: (L2 + R2) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'links Nenner m, rechts m − 1'));
+      svg.append(el('text', { x: L2, y: T + 10, class: 't-sm s-muted' }, 'gefüllt = gewählter Schätzer'));
+      $('#est-bias').textContent = de(cur.bias, 3); $('#est-bias-th').textContent = de(unb ? 0 : -s2 / m, 3); $('#est-var').textContent = de(cur.vr, 3); $('#est-mse').textContent = de(cur.mse, 3); $('#est-se').textContent = de(sd / Math.sqrt(m), 3);
+      $('#est-msg').textContent = m <= 8
+        ? (unb ? 'Nenner m − 1: Das Mittel der Schätzungen trifft σ², aber die Verteilung ist breit und schief; der MSE ist größer als mit Nenner m (' + de(sU.mse, 3) + ' gegen ' + de(sB.mse, 3) + ').' : 'Nenner m: Das Mittel liegt bei ' + de(cur.mean / s2 * 100, 0) + ' % von σ², Bias −σ²/m = ' + de(-s2 / m, 3) + '. Trotzdem der kleinere MSE, weil die Varianz kleiner ist.')
+        : m >= 40 ? 'Bei m = ' + m + ' sind beide Schätzer fast gleich: Bias ' + de(cur.bias, 3) + ', Varianz ' + de(cur.vr, 3) + '. Konsistenz in Aktion, das Histogramm wird schmal um σ².'
+          : 'Mittlere Stichprobe: Bias ' + de(cur.bias, 3) + ' (Formel ' + de(unb ? 0 : -s2 / m, 3) + '), Varianz ' + de(cur.vr, 3) + '. Der Standardfehler des Mittelwerts wäre σ/√m = ' + de(sd / Math.sqrt(m), 3) + '.';
+    };
+    roll();
+    ['m', 'sd'].forEach(i => $('#est-' + i).addEventListener('input', draw));
+    $('#est-unb').addEventListener('change', draw);
+    $('#est-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: SGD with different minibatch sizes on a 2-parameter linear regression (section 5.9) --- */
+  const sgd = $('#sgd');
+  if (sgd) {
+    const svg = $('#sgd-svg'), W = 640, H = 290, M = 256, W0 = -1.5, B0 = 1.5;
+    let seed = 3, xs = [], ys = [], order = [];
+    const roll = () => { const r = mkRng(seed); xs = []; ys = []; order = []; for (let i = 0; i < M; i++) { const x = 2 * r(); xs.push(x); ys.push(1.2 * x - 0.4 + 0.4 * r.g()); } for (let k = 0; k < 300 * 256; k++) order.push(Math.floor(r() * M)); };
+    const cost = (w, b) => { let s = 0; for (let i = 0; i < M; i++) s += (w * xs[i] + b - ys[i]) ** 2; return s / M; };
+    const grad = (w, b, idx) => { let gw = 0, gb = 0; for (const i of idx) { const e = w * xs[i] + b - ys[i]; gw += 2 * e * xs[i]; gb += 2 * e; } return [gw / idx.length, gb / idx.length]; };
+    const draw = () => {
+      const bs = Math.pow(2, +$('#sgd-b').value), lr = +$('#sgd-lr').value, steps = +$('#sgd-steps').value;
+      $('#sgd-b-out').textContent = bs; $('#sgd-lr-out').textContent = de(lr, 2); $('#sgd-steps-out').textContent = steps;
+      /* optimum and Hessian for the contour ellipses */
+      let sx = 0, sxx = 0, sy = 0, sxy = 0; for (let i = 0; i < M; i++) { sx += xs[i]; sxx += xs[i] * xs[i]; sy += ys[i]; sxy += xs[i] * ys[i]; }
+      const ex = sx / M, exx = sxx / M, ey = sy / M, exy = sxy / M;
+      const wS = (exy - ex * ey) / (exx - ex * ex), bS = ey - wS * ex, jS = cost(wS, bS);
+      const Hw = 2 * exx, Hc = 2 * ex, Hb = 2;   // Hessian [[Hw, Hc], [Hc, Hb]]
+      const tr = Hw + Hb, det = Hw * Hb - Hc * Hc, l1 = tr / 2 + Math.sqrt(tr * tr / 4 - det), l2 = tr / 2 - Math.sqrt(tr * tr / 4 - det);
+      const v1 = [Hc, l1 - Hw], n1 = Math.hypot(v1[0], v1[1]); v1[0] /= n1; v1[1] /= n1; const v2 = [-v1[1], v1[0]];
+      /* paths */
+      const all = Array.from({ length: M }, (_, i) => i);
+      const run = (batch) => { let w = W0, b = B0; const path = [[w, b]], js = [cost(w, b)]; let ptr = 0, diverged = false;
+        for (let t = 0; t < steps; t++) { const idx = batch === M ? all : order.slice(ptr, ptr + batch); ptr += batch; const [gw, gb] = grad(w, b, idx); w -= lr * gw; b -= lr * gb; if (!isFinite(w) || Math.abs(w) > 1e3 || Math.abs(b) > 1e3) { diverged = true; break; } path.push([w, b]); js.push(cost(w, b)); }
+        return { path, js, w, b, diverged }; };
+      const S = run(bs), G = run(M);
+      /* gradient noise at the optimum: sqrt(trace Cov / batch) */
+      let c = 0; for (let i = 0; i < M; i++) { const e = wS * xs[i] + bS - ys[i]; c += (2 * e * xs[i]) ** 2 + (2 * e) ** 2; } const noise = Math.sqrt(c / M / bs);
+      svg.replaceChildren();
+      /* left: contours and paths in (w, b) */
+      const L = 36, R = 330, T = 16, B = 34, lo = -2, hi = 2.5;
+      const X = w => L + (R - L) * (Math.max(lo, Math.min(hi, w)) - lo) / (hi - lo), Y = b => T + (H - T - B) * (1 - (Math.max(lo, Math.min(hi, b)) - lo) / (hi - lo));
+      svg.append(el('rect', { x: L, y: T, width: R - L, height: H - T - B, fill: 'none', class: 'axis' }));
+      [-2, -1, 0, 1, 2].forEach(v => { svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, v)); svg.append(el('text', { x: L - 5, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v)); });
+      svg.append(el('text', { x: (L + R) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Gewicht w (waagerecht), Achsenabschnitt b (senkrecht)'));
+      [0.05, 0.2, 0.5, 1, 2, 4].forEach(lvl => { const pts = []; for (let k = 0; k <= 72; k++) { const t = 2 * Math.PI * k / 72, a = Math.sqrt(2 * lvl / l1) * Math.cos(t), bb = Math.sqrt(2 * lvl / l2) * Math.sin(t); pts.push(X(wS + a * v1[0] + bb * v2[0]).toFixed(1) + ',' + Y(bS + a * v1[1] + bb * v2[1]).toFixed(1)); } svg.append(el('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--line)', 'stroke-width': 1.2 })); });
+      const poly = (P, extra) => svg.append(el('polyline', Object.assign({ points: P.map(([w, b]) => X(w).toFixed(1) + ',' + Y(b).toFixed(1)).join(' '), fill: 'none' }, extra)));
+      poly(G.path, { stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+      poly(S.path, { stroke: 'var(--accent)', 'stroke-width': 1.6, opacity: 0.9 });
+      svg.append(el('circle', { cx: X(wS), cy: Y(bS), r: 5, fill: 'var(--safe)' }), el('circle', { cx: X(W0), cy: Y(B0), r: 4, fill: 'var(--muted)' }));
+      const last = S.path[S.path.length - 1]; svg.append(el('circle', { cx: X(last[0]), cy: Y(last[1]), r: 4.5, fill: 'var(--accent)', stroke: 'var(--surface)', 'stroke-width': 1.2 }));
+      svg.append(el('text', { x: R - 5, y: H - B - 18, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'SGD, m′ = ' + bs), el('text', { x: R - 5, y: H - B - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'gestrichelt: voller Gradient'));
+      /* right: cost over steps, log scale */
+      const L2 = 400, R2 = 626, jlo = Math.log10(Math.max(jS * 0.8, 1e-3)), jhi = Math.log10(Math.max(10, S.js[0] * 2));
+      const X2 = t => L2 + (R2 - L2) * t / steps, Y2 = j => { const lv = Math.max(jlo, Math.min(jhi, Math.log10(Math.max(j, 1e-9)))); return T + (H - T - B) * (1 - (lv - jlo) / (jhi - jlo)); };
+      svg.append(el('rect', { x: L2, y: T, width: R2 - L2, height: H - T - B, fill: 'none', class: 'axis' }));
+      svg.append(el('line', { x1: L2, x2: R2, y1: Y2(jS), y2: Y2(jS), stroke: 'var(--safe)', 'stroke-dasharray': '3 3' }), el('text', { x: L2 + 5, y: Y2(jS) - 4, class: 't-sm', fill: 'var(--safe)' }, 'Minimum J* = ' + de(jS, 3)));
+      [0, Math.round(steps / 2), steps].forEach(t => svg.append(el('text', { x: X2(t), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, t)));
+      svg.append(el('text', { x: (L2 + R2) / 2, y: H - 2, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Schritte, Kosten J logarithmisch'));
+      svg.append(el('text', { x: L2 - 30, y: T + 10, class: 't-sm s-muted' }, 'J'));
+      svg.append(el('polyline', { points: G.js.map((j, t) => X2(t).toFixed(1) + ',' + Y2(j).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2, 'stroke-dasharray': '5 3' }));
+      svg.append(el('polyline', { points: S.js.map((j, t) => X2(t).toFixed(1) + ',' + Y2(j).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.8 }));
+      const jEnd = S.js[S.js.length - 1], jEndG = G.js[G.js.length - 1];
+      $('#sgd-j').textContent = S.diverged ? '∞' : de(jEnd, 3); $('#sgd-jfull').textContent = G.diverged ? '∞' : de(jEndG, 3);
+      $('#sgd-evals').textContent = (steps * bs).toLocaleString('de-DE'); $('#sgd-noise').textContent = de(noise, 3);
+      $('#sgd-msg').textContent = G.diverged ? 'Lernrate ' + de(lr, 2) + ' ist größer als 2 geteilt durch den größten Eigenwert der Hesse-Matrix (' + de(2 / l1, 2) + '): Selbst der volle Gradientenabstieg explodiert. Das ist Kapitel 4, nicht SGD.'
+        : S.diverged ? 'Mit Minibatch ' + bs + ' und Lernrate ' + de(lr, 2) + ' divergiert SGD, der volle Gradient noch nicht: Das Rauschen stößt den Lauf aus dem stabilen Bereich.'
+          : bs === M ? 'Minibatch = alle 256 Beispiele: SGD und voller Gradientenabstieg sind identisch, ' + (steps * M).toLocaleString('de-DE') + ' Gradienten pro Beispiel für J = ' + de(jEnd, 3) + '.'
+            : 'SGD erreicht J = ' + de(jEnd, 3) + ' mit ' + (steps * bs).toLocaleString('de-DE') + ' Beispielgradienten, der volle Gradient J = ' + de(jEndG, 3) + ' mit ' + (steps * M).toLocaleString('de-DE') + '. Streuung des Minibatch-Gradienten ' + de(noise, 3) + (bs > 1 ? ', das ' + de(Math.sqrt(bs), 1) + '-fache kleiner als bei m′ = 1.' : '; viermal so viele Beispiele im Batch halbieren sie.');
+    };
+    roll();
+    ['b', 'lr', 'steps'].forEach(i => $('#sgd-' + i).addEventListener('input', draw));
+    $('#sgd-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

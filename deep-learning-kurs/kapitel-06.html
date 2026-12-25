@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 6 · Tiefe vorwärtsgerichtete Netze</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="6">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-05.html">← Kapitel 5</a> · <span class="eyebrow">Kapitel 6 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Tiefe vorwärtsgerichtete Netze</h1>
+    <p class="lead">Bis hierher konnten die Modelle nur Geraden und Ebenen. Dieses Kapitel baut das erste echte neuronale Netz: eine Kette aus linearen Abbildungen und einer kleinen Knickfunktion dazwischen, die aus einer unlösbaren Aufgabe (XOR) eine lösbare macht. Dazu kommen die vier Entscheidungen, die jedes Netz braucht: Kostenfunktion, Ausgabeeinheit, verdeckte Einheit, Architektur, und der Algorithmus, der die Gradienten dafür liefert.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>vorwärtsgerichtetes Netz</b> <span class="en">(feedforward network)</span> ist eine Kette von Funktionen <span class="m">f(x) = f⁽³⁾(f⁽²⁾(f⁽¹⁾(x)))</span>. Die Länge der Kette ist die <b>Tiefe</b>, die Zahl der Einheiten pro Schicht die <b>Breite</b>; Zwischenschichten heißen <b>verdeckt</b>, weil die Daten nicht sagen, was sie ausgeben sollen.</span></li>
+      <li><span class="n">2</span><span>Ein lineares Modell kann <b>XOR</b> nicht lernen. Eine verdeckte Schicht <span class="m">h = max{0, Wᵀx + c}</span> faltet den Eingaberaum so, dass die beiden Einsen auf einen Punkt fallen und eine Gerade reicht. Die Knickfunktion <b>ReLU</b> <span class="en">(rectified linear unit)</span> ist dafür die Standardwahl.</span></li>
+      <li><span class="n">3</span><span>Die Kostenfunktion ist fast immer die <b>negative Log-Likelihood</b>, also die <b>Kreuzentropie</b> <span class="en">(cross-entropy)</span>. Ausgabeeinheit und Kosten gehören zusammen: linear für Gauß (MSE), Sigmoid für Bernoulli, Softmax für Multinoulli; der <span class="m">log</span> hebt das <span class="m">exp</span> der Einheit auf.</span></li>
+      <li><span class="n">4</span><span>Das <b>Universalitätstheorem</b> <span class="en">(universal approximation theorem)</span> sagt: eine verdeckte Schicht genügt, um jede stetige Funktion <i>darzustellen</i>, nicht, dass man sie <i>lernen</i> kann. Tiefe Netze brauchen oft exponentiell weniger Einheiten und verallgemeinern besser.</span></li>
+      <li><span class="n">5</span><span><b>Backpropagation</b> ist nur die Kettenregel, aber in einer Reihenfolge, die jede Teilableitung genau einmal berechnet (Tabellenfüllen). Der Aufwand ist proportional zur Zahl der Kanten im <b>Rechengraphen</b>, wie der Vorwärtslauf; lernen tut dann ein Optimierer wie SGD.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: Eingabe, verdeckte Schichten, Ausgabeeinheit und Kosten als Kette nach rechts; darunter die vier Entwurfsentscheidungen; ein Pfeil Backpropagation läuft von den Kosten zurück zu den Parametern">
+        <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker><marker id="a6r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--fail)"/></marker></defs>
+        <rect x="10" y="30" width="120" height="64" rx="8" class="s-box"/><text x="70" y="57" text-anchor="middle" class="t-b">Eingabe x</text><text x="70" y="76" text-anchor="middle" class="t-sm">Merkmale, Bild, Zustand</text>
+        <rect x="170" y="22" width="200" height="80" rx="8" class="s-acc"/><text x="270" y="48" text-anchor="middle" class="t-b">Verdeckte Schichten</text><text x="270" y="68" text-anchor="middle" class="t-sm">h = g(Wᵀx + c), ReLU</text><text x="270" y="88" text-anchor="middle" class="t-sm s-muted">Abschnitt 1, 4 und 5</text>
+        <rect x="410" y="22" width="180" height="80" rx="8" class="s-acc"/><text x="500" y="48" text-anchor="middle" class="t-b">Ausgabeeinheit</text><text x="500" y="68" text-anchor="middle" class="t-sm">linear, Sigmoid, Softmax</text><text x="500" y="88" text-anchor="middle" class="t-sm s-muted">Abschnitt 3</text>
+        <rect x="630" y="22" width="160" height="80" rx="8" class="s-safe"/><text x="710" y="48" text-anchor="middle" class="t-b">Kosten J(θ)</text><text x="710" y="68" text-anchor="middle" class="t-sm">−E log p(y | x)</text><text x="710" y="88" text-anchor="middle" class="t-sm s-muted">Abschnitt 2</text>
+        <path d="M130 62 L168 62" class="s-line" marker-end="url(#a6)"/>
+        <path d="M370 62 L408 62" class="s-line" marker-end="url(#a6)"/>
+        <path d="M590 62 L628 62" class="s-line" marker-end="url(#a6)"/>
+        <text x="149" y="54" text-anchor="middle" class="t-sm s-muted">vorwärts</text>
+        <path d="M710 102 L710 128 L270 128 L270 104" fill="none" stroke="var(--fail)" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a6r)"/>
+        <text x="490" y="122" text-anchor="middle" class="t-sm" fill="var(--fail)">Backpropagation: ∇θ J über die Kettenregel, rückwärts, jede Kante einmal (Abschnitt 6 und 7)</text>
+        <rect x="10" y="150" width="180" height="64" rx="8" class="s-box"/><text x="100" y="174" text-anchor="middle" class="t-b">Kostenfunktion</text><text x="100" y="194" text-anchor="middle" class="t-sm">Kreuzentropie statt MSE</text>
+        <rect x="210" y="150" width="180" height="64" rx="8" class="s-box"/><text x="300" y="174" text-anchor="middle" class="t-b">Ausgabeverteilung</text><text x="300" y="194" text-anchor="middle" class="t-sm">Gauß, Bernoulli, Multinoulli</text>
+        <rect x="410" y="150" width="180" height="64" rx="8" class="s-box"/><text x="500" y="174" text-anchor="middle" class="t-b">Verdeckte Einheit</text><text x="500" y="194" text-anchor="middle" class="t-sm">ReLU, Varianten, tanh</text>
+        <rect x="610" y="150" width="180" height="64" rx="8" class="s-rob"/><text x="700" y="174" text-anchor="middle" class="t-b">Architektur</text><text x="700" y="194" text-anchor="middle" class="t-sm">Tiefe vor Breite</text>
+        <text x="400" y="145" text-anchor="middle" class="t-sm s-muted">die vier Entscheidungen, die jedes Netz braucht</text>
+      </svg>
+      </div>
+      <figcaption>Oben der Vorwärtslauf von der Eingabe bis zu den Kosten, der rote Pfeil ist Backpropagation. Unten die vier Entwurfsentscheidungen, die das Kapitel der Reihe nach klärt. Eigene Darstellung nach dem Aufbau des Kapitels.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Ian Goodfellow stellt das Kapitel in einer Lesegruppe bei Google vor: <a href="https://www.youtube.com/watch?v=FW4vJfr7qmc"><b>Chapter 6: Deep Feedforward Networks auf YouTube</b></a>, knapp 55 Minuten, mit Fragen aus dem Publikum. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="FW4vJfr7qmc"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">18 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=35s" data-t="35"><span class="t">0:35</span></a><span><b>Was das Kapitel ist.</b> Vorwärtsgerichtete Netze sind Funktionsapproximatoren, die an eine Trainingsmenge angepasst werden. Fast alles Weitere im Buch sind Erweiterungen dieser Ideen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=98s" data-t="98"><span class="t">1:38</span></a><span><b>XOR ist nicht linear trennbar.</b> Zwei Bits, Ausgabe 1 genau dann, wenn eines gesetzt ist. Im Eingaberaum liegen die Einsen diagonal; keine Gerade trennt sie von den Nullen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=172s" data-t="172"><span class="t">2:52</span></a><span><b>Verdeckte Einheit und Aktivierungsfunktion.</b> Erst Merkmale berechnen, dann klassifizieren. Jedes Merkmal ist eine lineare Abbildung plus eine Nichtlinearität; ReLU ist linear für positive Werte und null sonst, stückweise linear mit zwei Stücken.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=310s" data-t="310"><span class="t">5:10</span></a><span><b>Frage: Warum ist ReLU so wirksam?</b> Zwei Gründe: ein starker Gradient, und ein über den ganzen Bereich gleiches Verhalten. Steht die Einheit auf 10, soll aber 1 liefern, weiß der Gradient trotzdem, wohin. Andere Funktionen taugen ähnlich gut; ReLU ist auch eine kulturelle Festlegung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=462s" data-t="462"><span class="t">7:42</span></a><span><b>Die Parameter des XOR-Netzes.</b> Eine 2×2-Matrix <span class="m">W</span> von den Eingaben zur verdeckten Schicht, ein Vektor <span class="m">w</span> mit zwei Einträgen zur Ausgabe, dazu zwei Vorspannungen <span class="m">c</span> und eine Vorspannung <span class="m">b</span>.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=527s" data-t="527"><span class="t">8:47</span></a><span><b>Eine Lösung von Hand.</b> Minimiert man den MSE, kommt etwas mit vielen Dezimalstellen heraus. Zum Nachvollziehen gibt es eine Lösung aus ganzen Zahlen: <span class="m">W</span> aus Einsen, so dass jedes Merkmal die Bits summiert, dann die zweite Einheit um eins nach unten geschoben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=667s" data-t="667"><span class="t">11:07</span></a><span><b>Der Merkmalsraum, gefaltet.</b> Beide Einsen fallen auf denselben Punkt <span class="m">h = [1, 0]</span>; man kann sich das wie ein Umklappen des Bildes an einer Spiegelachse vorstellen. Danach trennt eine Gerade. Das ist die Idee aus Kapitel 1, Repräsentationen zählen, nur jetzt lernbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=918s" data-t="918"><span class="t">15:18</span></a><span><b>Frage: Ist der Knick der ReLU ein Problem?</b> Nur wenn der Code dort NaN zurückgäbe; in der Praxis gibt man am Knick null zurück. Goodfellows Praktiker-Erklärung: Man trifft nie genau null, sondern ein gerundetes −<span class="m">ε</span>, und dort ist die Ableitung null.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1080s" data-t="1080"><span class="t">18:00</span></a><span><b>Kreuzentropie als Lebenseinstellung.</b> Man lernt keine Abbildung von <span class="m">x</span> nach <span class="m">y</span>, sondern die Parameter einer bedingten Verteilung über <span class="m">y</span>. Dann ist die Kostenfunktion in mindestens 90 % der Fälle schon festgelegt: die Kreuzentropie dieser Verteilung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1244s" data-t="1244"><span class="t">20:44</span></a><span><b>Tabelle der Ausgabetypen.</b> Binär: Bernoulli, Sigmoid, binäre Kreuzentropie. Diskret: Multinoulli, Softmax. Stetig: Gauß mit linearer Ausgabe ergibt MSE, eine Gaußmischung ergibt eine Mixture-Density-Schicht; alles mit derselben Kreuzentropie.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1613s" data-t="1613"><span class="t">26:53</span></a><span><b>Mixture-Density-Netz.</b> Drei Gaußkomponenten, Mittelwert und Varianz jeder Komponente kommen aus dem Netz. Links hohe Varianz, rechts niedrige, die Mittelwerte folgen verschiedenen Ästen; alles nur mit der Kreuzentropie angepasst.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1675s" data-t="1675"><span class="t">27:55</span></a><span><b>Nicht mischen: Sigmoid mit MSE.</b> Über dem Logit <span class="m">z</span>: Die Kreuzentropie wächst links linear, der Gradient sagt immer „nach rechts“. Der MSE drückt dieselbe Vorliebe aus, ist aber nur in einem kleinen Fenster informativ und sättigt sonst, weil nur der <span class="m">log</span> das <span class="m">exp</span> der Sigmoid aufhebt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1857s" data-t="1857"><span class="t">30:57</span></a><span><b>Warum man Netzen lange nicht traute.</b> Die Netze von Rumelhart und Hinton 1986 funktionieren auch heute, sogar mit Sigmoid-Einheiten. Ein Teil des schlechten Rufs kam vermutlich daher, dass man MSE auf Softmax und Sigmoid anwendete, ohne genug Experimente, um das als Ursache zu erkennen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=1922s" data-t="1922"><span class="t">32:02</span></a><span><b>Verdeckte Einheiten: einfach ReLU.</b> Außer bei rekurrenten Netzen gibt es wenig zu entscheiden. Kosinus-Anekdote: Als Beleg, dass auch unveröffentlichte Einheiten funktionieren, lief Kosinus als Aktivierung auf MNIST, und es ging gut. Maxout hält er heute für nicht konsistent besser.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=2140s" data-t="2140"><span class="t">35:40</span></a><span><b>Universalitätstheorem: darstellen, nicht lernen.</b> Eine verdeckte Schicht genügt, um jede Funktion beliebig genau darzustellen. Das heißt nicht, dass die Optimierung sie findet (schlecht konditionierte Hesse-Matrix, Sattelpunkte, Rauschen) oder dass sie verallgemeinert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=2225s" data-t="2225"><span class="t">37:05</span></a><span><b>Warum tiefer?</b> Rechnerisch: Das Theorem nennt die Mindesttiefe, nicht die Breite, und die kann bei einer Schicht exponentiell groß werden. Statistisch: weniger Parameter und die Vorannahme, dass die Funktion aus aufeinander aufbauenden Teilen besteht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=2597s" data-t="2597"><span class="t">43:17</span></a><span><b>Street-View-Experimente.</b> Hausnummern aus Fotos transkribieren, 2013: Die Testgenauigkeit stieg mit jeder zusätzlichen Schicht, irgendwann mit abnehmendem Ertrag. Die Kontrolle: Ein dreischichtiges Netz breiter zu machen half nicht, es überpasste sogar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=2842s" data-t="2842"><span class="t">47:22</span></a><span><b>Backprop ist „nur die Kettenregel“.</b> In Anführungszeichen, weil es eine bestimmte Implementierung ist: Tabellenfüllen, damit nichts doppelt gerechnet wird. Gegenstück Checkpointing: nur jeden n-ten Wert speichern, den Rest neu rechnen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=3065s" data-t="3065"><span class="t">51:05</span></a><span><b>Wiederholte Teilausdrücke.</b> In der Kette <span class="m">z = f(f(f(w)))</span> taucht <span class="m">f(w)</span> in der ausgeschriebenen Ableitung zweimal auf; Backprop speichert den Wert als <span class="m">x</span>. In einem echten Netz würde das sonst explodieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=3132s" data-t="3132"><span class="t">52:12</span></a><span><b>Symbol-zu-Symbol.</b> Theano und TensorFlow bauen aus dem Graphen einen zweiten Graphen für die Ableitung. Die Sprache ist damit unter Ableiten abgeschlossen: Man kann die Ableitung noch einmal ableiten. Bibliotheken, die nur eine Zahl zurückgeben, können das nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=FW4vJfr7qmc&t=3206s" data-t="3206"><span class="t">53:26</span></a><span><b>Hesse-Vektor-Produkte.</b> Die ganze Hesse-Matrix ist bei Millionen Parametern nicht darstellbar. Aber Gradient mal Vektor, und davon noch einmal der Gradient, liefert Hv: eine zweite Ableitung in einer gewählten Richtung, nützlich für Optimierer zweiter Ordnung.</span></li>
+      </ul></div>
+    </details>
+    <p class="en"><b>Buch:</b> Kapitel 6, Seiten 164 bis 223. <b>Nur im Buch:</b> die Sigmoid-Herleitung (6.2.2.2), die Softmax-Eigenschaften (6.2.2.3), Maxout und weitere Einheiten (6.3), die Formel von Montúfar (6.4.1), die Algorithmen 6.1 bis 6.6, Vorwärtsmodus-Autodiff (6.5.9) und die Geschichte (6.6).</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Die Folien der Autoren liegen auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a> (Kapitel 6, 30 Folien, Stand 2016). Die meisten zeigen Buchfiguren; hier die, die etwas ergänzen. Weitere Folien stehen in den Inhaltsboxen, wo sie passen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-06/folie-012.webp" alt="Folie Output Types: Tabelle mit Ausgabetyp, Ausgabeverteilung, Ausgabeschicht und Kostenfunktion; binär Bernoulli Sigmoid binäre Kreuzentropie, diskret Multinoulli Softmax, stetig Gauß linear MSE, stetig Mischung Mixture Density, stetig beliebig siehe Teil III" loading="lazy"><figcaption><b>Folie 12</b>: die Tabelle, die im Buch über mehrere Abschnitte verteilt ist. Jede Zeile ist dieselbe Regel: Verteilung wählen, dann folgt die Ausgabeschicht, und die Kosten sind immer die Kreuzentropie dieser Verteilung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-06/folie-014.webp" alt="Folie Don’t mix and match: über dem Logit z von −3 bis 3 die Sigmoid σ(z), die Kreuzentropie, die links linear ansteigt, und der MSE, der flach bleibt" loading="lazy"><figcaption><b>Folie 14</b>: Sigmoid-Ausgabe mit Ziel 1. Die Kreuzentropie (orange) steigt links linear und liefert dort einen konstanten Gradienten; der MSE (grün) ist nur um <span class="m">z ≈ 0</span> steil und sättigt links, genau dort, wo das Modell am falschesten liegt. Das Labor in Abschnitt 2 rechnet die Kurven nach. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Vom linearen Modell zum Netz: XOR lernen<span class="oneline">Warum eine Gerade scheitert, und wie zwei verdeckte Einheiten mit ReLU den Raum falten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein lineares Modell ist bequem: Es lässt sich geschlossen oder konvex anpassen. Aber es kann keine <b>Wechselwirkung</b> zweier Eingaben ausdrücken. Das Buch nennt drei Auswege, um ein lineares Modell auf eine Transformation <span class="m">φ(x)</span> statt auf <span class="m">x</span> anzuwenden:</p>
+        <div class="cols">
+          <div class="tile"><h4>Generisches <span class="m">φ</span></h4><p>Etwa der unendlichdimensionale RBF-Kern. Passt jede Trainingsmenge, verallgemeinert aber oft schlecht, weil nur lokale Glattheit als Vorwissen drinsteckt.</p></div>
+          <div class="tile"><h4>Handgebautes <span class="m">φ</span></h4><p>Jahrzehnte Merkmalsentwurf pro Fachgebiet (Sprache, Bilder), kaum übertragbar. Bis Deep Learning der dominierende Weg.</p></div>
+          <div class="tile"><h4>Gelerntes <span class="m">φ</span></h4><p><span class="m">y = f(x; θ, w) = φ(x; θ)ᵀw</span>. Die Parameter <span class="m">θ</span> lernen die Repräsentation, <span class="m">w</span> bildet sie auf die Ausgabe ab. Das gibt die Konvexität auf, aber der Gewinn überwiegt.</p></div>
+        </div>
+        <div class="note def"><b class="h">Das XOR-Beispiel</b><p><b>Aufgabe:</b> XOR <span class="en">(exclusive or)</span> gibt 1 aus, wenn genau eines der Bits <span class="m">x₁</span>, <span class="m">x₂</span> gesetzt ist. Vier Trainingspunkte, kein Verallgemeinern nötig, nur Anpassen.</p>
+        <ul>
+          <li><b>Lineares Modell:</b> Mit MSE und <span class="m">f(x; w, b) = xᵀw + b</span> liefern die Normalgleichungen <span class="m">w = 0</span> und <span class="m">b</span> = ½. Das Modell gibt überall 0,5 aus.</li>
+          <li><b>Warum es scheitert:</b> Bei <span class="m">x₁ = 0</span> müsste die Ausgabe mit <span class="m">x₂</span> steigen, bei <span class="m">x₁ = 1</span> fallen. Ein festes Gewicht <span class="m">w₂</span> kann das nicht.</li>
+        </ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-1.png" alt="Zwei Diagramme: links der Eingaberaum x1, x2 mit den Zielwerten 0 bei (0,0) und (1,1), 1 bei (0,1) und (1,0); rechts der gelernte Merkmalsraum h1, h2 mit 0 bei (0,0), 1 bei (1,0) und 0 bei (2,1)" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 6.1</b> aus dem Buch: Links lässt sich keine Gerade zwischen die fetten Einsen und Nullen legen. Rechts, nach der verdeckten Schicht, liegen beide Einsen auf dem Punkt <span class="m">h = [1, 0]</span>; jetzt reicht eine Gerade, die in <span class="m">h₁</span> steigt und in <span class="m">h₂</span> fällt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Die Lösung ist ein Netz mit einer verdeckten Schicht aus zwei Einheiten: <span class="m">h = f⁽¹⁾(x; W, c)</span>, dann <span class="m">y = f⁽²⁾(h; w, b)</span>. Wäre <span class="m">f⁽¹⁾</span> linear, bliebe das Ganze linear (xᵀWw = <span class="m">xᵀw′</span>). Also nimmt man eine affine Abbildung und danach eine feste nichtlineare <b>Aktivierungsfunktion</b> <span class="en">(activation function)</span> <span class="m">g</span>, elementweise angewendet:</p>
+        <span class="eq">h = g(Wᵀx + c),  h<sub>i</sub> = g(xᵀW<sub>:,i</sub> + c<sub>i</sub>)</span>
+        <span class="eq">g(z) = max{0, z}  (ReLU)</span>
+        <span class="eq">f(x; W, c, w, b) = wᵀ max{0, Wᵀx + c} + b</span>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-2.png" alt="Dasselbe Netz zweimal gezeichnet: links jede Einheit als Knoten (x1, x2 unten, h1, h2 in der Mitte, y oben, alle Kanten eingezeichnet), rechts ein Knoten pro Schicht x, h, y mit den Beschriftungen W und w an den Kanten" loading="lazy" style="max-width:186px"><figcaption><b>Abbildung 6.2</b> aus dem Buch: zwei Zeichenstile. Links jede Einheit einzeln, rechts ein Knoten pro Vektor; die Kanten tragen die Parameternamen, Vorspannungen werden weggelassen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-3.png" alt="Die ReLU-Funktion g(z) = max{0, z}: null für negative z, dann eine Gerade mit Steigung 1" loading="lazy" style="max-width:303px"><figcaption><b>Abbildung 6.3</b> aus dem Buch: die ReLU, die empfohlene Standardaktivierung. Stückweise linear mit zwei Stücken, deshalb fast so leicht zu optimieren und zu verallgemeinern wie ein lineares Modell, und trotzdem Baustein eines universellen Approximators. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine gelernte Policy für einen Humanoiden ist genau so eine Kette: Gelenkwinkel und Bildmerkmale hinein, verdeckte Schichten, Motorziele heraus. Die „Wechselwirkung“, die ein lineares Modell nicht kann, ist dort Alltag: Ob der Fuß nach vorn soll, hängt davon ab, ob der andere gerade Last trägt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Lösung aus dem Buch, Zeile für Zeile nachgerechnet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Buch gibt die Parameter vor; so ist jeder Schritt mit ganzen Zahlen nachvollziehbar:</p>
+            <span class="eq">W = [[1, 1], [1, 1]],  c = [0, −1]ᵀ,  w = [1, −2]ᵀ,  b = 0</span>
+            <p>Die Entwurfsmatrix <span class="m">X</span> hat die vier Eingaben als Zeilen: (0,0), (0,1), (1,0), (1,1). Dann:</p>
+            <ul>
+              <li>XW: Jede Einheit summiert die Bits, beide Spalten gleich: 0, 1, 1, 2.</li>
+              <li>Plus <span class="m">c</span>: erste Spalte 0, 1, 1, 2; zweite Spalte −1, 0, 0, 1. Alle vier Punkte liegen jetzt auf einer Geraden mit Steigung 1, und die Ausgabe müsste entlang dieser Geraden 0, 1, 0 lauten: unmöglich für eine Gerade.</li>
+              <li>ReLU: zweite Spalte wird zu 0, 0, 0, 1. Der Punkt (0,0) rutscht von (0, −1) nach (0, 0). Die Punkte liegen nicht mehr auf einer Geraden.</li>
+              <li>Mal <span class="m">w = [1, −2]</span>: 1·0 − 2·0 = 0, 1·1 − 2·0 = 1, 1·1 − 2·0 = 1, 1·2 − 2·1 = 0. Alle vier richtig, Fehler null.</li>
+            </ul>
+            <p>In Wirklichkeit rät niemand die Lösung; ein Gradientenverfahren findet sie oder eine der vielen gleichwertigen. Welche, hängt von der Initialisierung ab, und schöne ganzzahlige Lösungen kommen dabei fast nie heraus.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: XOR mit einem ReLU-Netz<span class="oneline">Stell die neun Parameter ein und sieh, wie sich die Ausgabekarte und der Merkmalsraum verändern. Schalte die ReLU ab und das Netz wird linear.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="xor">
+              <div class="controls">
+                <label for="xor-w11"><span class="m">W₁₁</span> = <output id="xor-w11-out">1,0</output><input id="xor-w11" type="range" min="-2" max="2" step="0.25" value="1"></label>
+                <label for="xor-w12"><span class="m">W₁₂</span> = <output id="xor-w12-out">1,0</output><input id="xor-w12" type="range" min="-2" max="2" step="0.25" value="1"></label>
+                <label for="xor-w21"><span class="m">W₂₁</span> = <output id="xor-w21-out">1,0</output><input id="xor-w21" type="range" min="-2" max="2" step="0.25" value="1"></label>
+                <label for="xor-w22"><span class="m">W₂₂</span> = <output id="xor-w22-out">1,0</output><input id="xor-w22" type="range" min="-2" max="2" step="0.25" value="1"></label>
+                <label for="xor-c1"><span class="m">c₁</span> = <output id="xor-c1-out">0,0</output><input id="xor-c1" type="range" min="-2" max="2" step="0.25" value="0"></label>
+                <label for="xor-c2"><span class="m">c₂</span> = <output id="xor-c2-out">−1,0</output><input id="xor-c2" type="range" min="-2" max="2" step="0.25" value="-1"></label>
+                <label for="xor-v1"><span class="m">w₁</span> = <output id="xor-v1-out">1,0</output><input id="xor-v1" type="range" min="-3" max="3" step="0.25" value="1"></label>
+                <label for="xor-v2"><span class="m">w₂</span> = <output id="xor-v2-out">−2,0</output><input id="xor-v2" type="range" min="-3" max="3" step="0.25" value="-2"></label>
+                <label for="xor-b"><span class="m">b</span> = <output id="xor-b-out">0,0</output><input id="xor-b" type="range" min="-2" max="2" step="0.25" value="0"></label>
+              </div>
+              <div class="row"><label class="toggle"><input type="checkbox" id="xor-lin">ohne ReLU, also <span class="m">g(z) = z</span></label><button type="button" id="xor-reset">Lösung aus dem Buch</button></div>
+              <div class="fig"><svg id="xor-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Ausgabe des Netzes als Farbkarte über dem Eingaberaum mit den vier Trainingspunkten, rechts der Merkmalsraum h1, h2 mit den vier Punkten und der Trenngeraden"></svg></div>
+              <div class="readout">
+                <div><b id="xor-y00">0</b><span><span class="m">f(0, 0)</span>, Ziel 0</span></div>
+                <div><b id="xor-y01">0</b><span><span class="m">f(0, 1)</span>, Ziel 1</span></div>
+                <div><b id="xor-y10">0</b><span><span class="m">f(1, 0)</span>, Ziel 1</span></div>
+                <div><b id="xor-y11">0</b><span><span class="m">f(1, 1)</span>, Ziel 0</span></div>
+                <div><b id="xor-mse">0</b><span>MSE über die vier Punkte</span></div>
+              </div>
+              <p id="xor-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> eine eigene Rechnung, keine Buchfigur.</p>
+            <ul>
+              <li><b>Links die Farbkarte:</b> die Ausgabe <span class="m">f(x)</span> auf einem Gitter über [−0,25; 1,25]²; dunkler Akzent ist nahe 1.</li>
+              <li><b>Rechts der h-Raum:</b> die vier Punkte nach der verdeckten Schicht und die Gerade <span class="m">wᵀh + b = 0,5</span>, an der die Ausgabe kippt. Mit der Buchlösung fallen (0,1) und (1,0) auf denselben Punkt.</li>
+              <li><b>Haken „ohne ReLU“:</b> Das Netz bleibt linear, die Karte wird eine Ebene, die die vier Punkte nie trifft, egal wie du die Regler stellst.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Code: das XOR-Netz in NumPy, vorwärts</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+<pre><code>import numpy as np
+
+X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)   # design matrix, one example per row
+W = np.ones((2, 2)); c = np.array([0., -1.])                   # first layer (eq. 6.4, 6.5)
+w = np.array([1., -2.]); b = 0.                                # output layer (eq. 6.6)
+
+def relu(z):
+    return np.maximum(0, z)
+
+H = relu(X @ W + c)          # hidden features, eq. 6.10: [[0,0],[1,0],[1,0],[2,1]]
+y = H @ w + b                # outputs, eq. 6.11: [0, 1, 1, 0]
+print(H, y, ((y - np.array([0, 1, 1, 0])) ** 2).mean())   # MSE 0.0</code></pre>
+            <p>Die Spaltenkonvention des Buchs (Wᵀx für einen Spaltenvektor <span class="m">x</span>) wird in NumPy zu XW für eine Zeile pro Beispiel. Das ist dieselbe Rechnung wie in der Ebene-2-Box, nur für alle vier Beispiele gleichzeitig, und so arbeitet jede Deep-Learning-Bibliothek: ein Minibatch als Matrix.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Gradientenbasiertes Lernen und Kostenfunktionen<span class="oneline">Nichtkonvexe Kosten, Maximum Likelihood als Rezept, und warum die Kreuzentropie den Gradienten am Leben hält.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Wie bei linearen Modellen:</b> Modell, Kosten und Optimierer wählen (Abschnitt 5.10). Der große Unterschied ist, dass die Nichtlinearität die Kosten <b>nichtkonvex</b> macht.</p>
+        <ul>
+          <li><b>Keine Garantie mehr:</b> Statt eines Gleichungslösers oder eines konvexen Optimierers gibt es nur iterative Gradientenverfahren, die die Kosten auf einen kleinen Wert drücken.</li>
+          <li><b>Initialisierung zählt:</b> Gewichte klein und zufällig, Vorspannungen null oder klein positiv (Details in Kapitel 8).</li>
+        </ul>
+        <div class="note def"><b class="h">Maximum Likelihood als Rezept</b><p>Meist definiert das Modell eine bedingte Verteilung <span class="m">p(y | x; θ)</span>. Dann ist die Kostenfunktion schon festgelegt: die negative Log-Likelihood, gleichbedeutend die <b>Kreuzentropie</b> zwischen Daten und Modell.</p></div>
+        <span class="eq">J(θ) = −E<sub>x,y∼p̂<sub>data</sub></sub> log p<sub>model</sub>(y | x)   (6.12)</span>
+        <p>Die konkrete Form folgt aus <span class="m">log p</span><sub>model</sub>. Ist das Modell eine Gaußverteilung <span class="m">N(y; f(x; θ), I)</span>, ergibt sich bis auf Konstanten der mittlere quadratische Fehler:</p>
+        <span class="eq">J(θ) = ½ E<sub>x,y∼p̂<sub>data</sub></sub> ‖y − f(x; θ)‖² + const   (6.13)</span>
+        <p><b>Der Vorteil:</b> Man muss keine Kostenfunktion pro Modell erfinden. Wer <span class="m">p(y | x)</span> angibt, hat die Kosten gleich mit.</p>
+        <p><b>Das wiederkehrende Thema:</b> Der <b>Gradient muss groß und vorhersagbar</b> bleiben. Viele Ausgabeeinheiten enthalten ein <span class="m">exp</span>, das für sehr negative Argumente sättigt; der <span class="m">log</span> in der negativen Log-Likelihood hebt es auf.</p>
+        <div class="cols">
+          <div class="tile"><h4>Kein Minimum</h4><p>Die Kreuzentropie hat für übliche Modelle oft keinen kleinsten Wert: Diskrete Modelle kommen 0 und 1 beliebig nahe, und ein Gauß-Modell mit lernbarer Varianz kann die Dichte auf den Trainingszielen gegen unendlich treiben. Regularisierung (Kapitel 7) verhindert diesen unbegrenzten Gewinn.</p></div>
+          <div class="tile"><h4>Bedingte Statistik statt Verteilung</h4><p>Manchmal will man nur eine Kennzahl von <span class="m">y</span> gegeben <span class="m">x</span>. Dann wird die Kostenfunktion zum <b>Funktional</b>: eine Abbildung von Funktionen auf Zahlen, minimiert mit Variationsrechnung (Abschnitt 19.4.2).</p></div>
+          <div class="tile"><h4>Zwei Ergebnisse daraus</h4><p>MSE minimieren liefert <span class="m">f*(x) = E[y | x]</span>, den bedingten Mittelwert. Der mittlere absolute Fehler liefert den bedingten Median. Beide führen mit sättigenden Ausgabeeinheiten aber zu kleinen Gradienten; deshalb ist die Kreuzentropie beliebter, auch wenn man keine ganze Verteilung braucht.</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor: Sigmoid-Ausgabe mit Kreuzentropie gegen MSE<span class="oneline">Schiebe den Logit z und lies ab, welche Kostenfunktion dem Optimierer noch sagt, wohin.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="ce">
+              <div class="controls">
+                <label for="ce-z">Logit <span class="m">z</span> = <output id="ce-z-out">−3,0</output><input id="ce-z" type="range" min="-6" max="6" step="0.1" value="-3"></label>
+              </div>
+              <div class="row"><label class="toggle"><input type="checkbox" id="ce-y1" checked>Ziel <span class="m">y = 1</span> (ohne Haken: <span class="m">y = 0</span>)</label></div>
+              <div class="fig"><svg id="ce-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Über dem Logit z die Sigmoid, die Kreuzentropie und der MSE als Kurven, mit einer Markierung am gewählten z und den beiden Gradienten als Tangenten"></svg></div>
+              <div class="readout">
+                <div><b id="ce-sig">0</b><span><span class="m">σ(z) = P(y = 1)</span></span></div>
+                <div><b id="ce-l">0</b><span>Kreuzentropie</span></div>
+                <div><b id="ce-dl">0</b><span>dKE/dz = <span class="m">σ(z) − y</span></span></div>
+                <div><b id="ce-m">0</b><span>MSE <span class="m">(σ(z) − y)²</span></span></div>
+                <div><b id="ce-dm">0</b><span>dMSE/dz</span></div>
+              </div>
+              <p id="ce-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> die Kurven von Folie 14, selbst gerechnet.</p>
+            <ul>
+              <li><b>Klar falsch</b> <span class="m">(y = 1, z = −3)</span>: Die Kreuzentropie hat Steigung <span class="m">σ(z) − 1 ≈ −0,95</span>, der Optimierer bekommt einen fast konstanten Schub nach rechts.</li>
+              <li><b>MSE sättigt:</b> Steigung 2(σ − 1)σ(1 − σ) ≈ −0,09, zehnmal kleiner, und bei <span class="m">z = −6</span> praktisch null. Das Modell ist falsch und lernt trotzdem nichts.</li>
+              <li><b>Rechts, schon richtig:</b> Dort sättigen beide, und das ist in Ordnung.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Logit, Bernoulli und Softplus</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Sigmoid-Ausgabe lässt sich herleiten, statt sie zu setzen. Man nimmt an, die unnormierten Log-Wahrscheinlichkeiten seien linear in <span class="m">y</span> und <span class="m">z</span>, exponenziert und normiert über die zwei Werte von <span class="m">y</span>:</p>
+            <span class="eq">log P̃(y) = yz,  P̃(y) = exp(yz)</span>
+            <span class="eq">P(y) = exp(yz) / (exp(0) + exp(z)) = σ((2y − 1)z)   (6.23)</span>
+            <p>Die Variable <span class="m">z</span> heißt <b>Logit</b>. Die negative Log-Likelihood wird mit <span class="m">ζ(a) = log(1 + exp(a))</span>, der Softplus-Funktion aus Abschnitt 3.10:</p>
+            <span class="eq">J = −log σ((2y − 1)z) = ζ((1 − 2y)z)   (6.26)</span>
+            <p><b>Wann Softplus sättigt:</b> nur bei sehr negativem Argument, also <span class="m">y = 1</span> mit sehr positivem <span class="m">z</span> oder <span class="m">y = 0</span> mit sehr negativem <span class="m">z</span>: wenn das Modell schon richtig liegt.</p>
+            <p><b>Falsches Vorzeichen:</b> Dann ist das Argument <span class="m">|z|</span>, Softplus nähert sich seinem Argument und die Ableitung <span class="m">sign(z)</span>. Der Gradient schrumpft nicht.</p>
+            <p><b>Für die Software:</b> die Kosten als Funktion von <span class="m">z</span> schreiben, nie als <span class="m">log</span> ŷ, sonst gibt ein unterlaufendes <span class="m">σ(z) = 0</span> minus unendlich.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Ausgabeeinheiten<span class="oneline">Linear für Gauß, Sigmoid für Bernoulli, Softmax für Multinoulli, und Mischungen für mehrgipflige Ausgaben.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Wahl der Kosten ist an die Ausgabeeinheit gekoppelt. Das Netz liefert Merkmale <span class="m">h = f(x; θ)</span>, die Ausgabeschicht macht daraus die Parameter einer Verteilung. Jede Ausgabeeinheit kann im Prinzip auch verdeckte Einheit sein (Abschnitt 4).</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Einheit</th><th>Verteilung über <span class="m">y</span></th><th>Rechnung</th><th>Kosten aus Maximum Likelihood</th></tr></thead>
+          <tbody>
+            <tr><td><b>Linear</b></td><td>Gauß <span class="m">N</span>(y; ŷ, I)</td><td>ŷ = <span class="m">Wᵀh + b</span></td><td>MSE; sättigt nicht, unproblematisch für jeden Optimierer</td></tr>
+            <tr><td><b>Sigmoid</b></td><td>Bernoulli, <span class="m">P(y = 1 | x)</span></td><td>ŷ = <span class="m">σ(wᵀh + b)</span></td><td>Softplus im Logit, Gradient bleibt bei falscher Antwort groß</td></tr>
+            <tr><td><b>Softmax</b></td><td>Multinoulli über <span class="m">n</span> Klassen</td><td><span class="m">z = Wᵀh + b</span>, dann normieren</td><td><span class="m">log</span> softmax(z)<sub><span class="m">i</span></sub> = <span class="m">z</span><sub><span class="m">i</span></sub> − <span class="m">log Σ</span><sub><span class="m">j</span></sub> <span class="m">exp</span>(z<sub><span class="m">j</span></sub>)</td></tr>
+            <tr><td><b>Mixture Density</b></td><td>Gaußmischung mit <span class="m">n</span> Komponenten</td><td>Softmax für die Anteile, linear für die Mittelwerte, Softplus für die Varianzen</td><td>negative Log-Likelihood der Mischung; Gradienten teils instabil, Clipping hilft</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Warum nicht einfach abschneiden?</b><p>Man könnte <span class="m m-wrap">P(y = 1 | x) = max{0, min{1, wᵀh + b}}</span> setzen. Das ist eine gültige Verteilung, aber sobald der lineare Teil das Intervall verlässt, ist der Gradient null, und der Optimierer hat keinen Hinweis mehr. Die Sigmoid plus Kreuzentropie sorgt dafür, dass es <i>immer</i> einen starken Gradienten gibt, wenn das Modell falsch liegt.</p></div>
+        <p><b>Softmax</b> verallgemeinert die Sigmoid auf <span class="m">n</span> Werte: softmax(z)<sub><span class="m">i</span></sub> = <span class="m">exp</span>(z<sub><span class="m">i</span></sub>) / <span class="m">Σ</span><sub><span class="m">j</span></sub> <span class="m">exp</span>(z<sub><span class="m">j</span></sub>).</p>
+        <ul>
+          <li><b>Zwei Terme in der Log-Likelihood:</b> <span class="m">z</span><sub><span class="m">i</span></sub> trägt immer direkt bei und kann nicht sättigen; <span class="m">log Σ exp</span> ist ungefähr <span class="m">max</span><sub><span class="m">j</span></sub> <span class="m">z</span><sub><span class="m">j</span></sub>.</li>
+          <li><b>Was bestraft wird:</b> vor allem die aktivste falsche Vorhersage; ein schon richtig klassifiziertes Beispiel trägt fast nichts bei.</li>
+          <li><b>Ohne Regularisierung</b> lernt Maximum Likelihood die Softmax so, dass sie die Häufigkeiten der Trainingsmenge wiedergibt.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-4.png" alt="Streudiagramm von y über x: Punkte, die links in zwei Bändern laufen, sich in der Mitte kreuzen und rechts in drei Äste aufspalten, einen oben, einen in der Mitte, einen unten" loading="lazy" style="max-width:364px"><figcaption><b>Abbildung 6.4</b> aus dem Buch: Stichproben aus einem Netz mit Mixture-Density-Ausgabe. Für dasselbe <span class="m">x</span> gibt es rechts drei mögliche <span class="m">y</span>; eine einzelne Gaußverteilung würde in die Lücke zwischen den Ästen zielen. Anteile, Mittelwerte und Varianzen der drei Komponenten hängen alle nichtlinear von <span class="m">x</span> ab. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Mehrgipflige Ausgaben sind in der Robotik die Regel: Um eine Kiste herum kann man links oder rechts greifen. Eine MSE-Policy mittelt beide Wege und greift in die Kiste. Mixture-Density-Köpfe waren die Antwort von 2016; heute übernehmen Diffusion-Policies diese Rolle (siehe Robotik-Brücke).</p></div>
+
+        <details>
+          <summary><span class="ttl">Softmax im Detail: Sättigung, Stabilität, n − 1 Parameter, Name</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Sättigung.</b> softmax(z)<sub><span class="m">i</span></sub> geht gegen 1, wenn <span class="m">z</span><sub><span class="m">i</span></sub> weit über den anderen liegt, und gegen 0, wenn ein anderes <span class="m">z</span><sub><span class="m">j</span></sub> weit darüber liegt. Kosten ohne <span class="m">log</span>, etwa der quadratische Fehler, lernen dann nichts (Bridle, 1990).</li>
+              <li><b>Nur Differenzen zählen.</b> softmax(z) = softmax<span class="m">(z + c)</span> für jeden Skalar <span class="m">c</span>. Deshalb rechnet man numerisch stabil mit softmax(z − max<sub><span class="m">i</span></sub> <span class="m">z</span><sub><span class="m">i</span></sub>), ohne Über- oder Unterlauf.</li>
+              <li><b>Überparametrisiert.</b> Die <span class="m">n</span> Ausgaben summieren sich zu 1, also reichen <span class="m">n − 1</span> Logits; die Sigmoid ist genau das, eine Softmax über zwei Werte mit einem Logit auf 0. In der Praxis macht die überparametrisierte Fassung kaum einen Unterschied.</li>
+              <li><b>Wettbewerb.</b> Weil die Ausgaben sich zu 1 summieren, drückt ein Gewinner die anderen herunter, ähnlich lateraler Hemmung im Kortex; im Extrem „winner-take-all“.</li>
+              <li><b>Falscher Name.</b> Die Funktion ist eine weiche Version von <span class="m">arg max</span>, nicht von <span class="m">max</span> (das wäre softmax<span class="m">(z)ᵀz</span>). „Softargmax“ wäre richtiger, aber der Name ist eingebrannt.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: stabile Softmax und Kreuzentropie aus den Logits</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def log_softmax(z):                      # z: (batch, n) logits
+    z = z - z.max(axis=1, keepdims=True)  # eq. 6.33: shift, softmax is invariant
+    return z - np.log(np.exp(z).sum(axis=1, keepdims=True))   # eq. 6.30
+
+def cross_entropy(z, y):                 # y: (batch,) integer class labels
+    return -log_softmax(z)[np.arange(len(y)), y].mean()
+
+z = np.array([[2.0, -1.0, 0.5], [-3.0, 4.0, 0.0]])
+print(cross_entropy(z, np.array([0, 1])))   # 0.133: both examples already right
+
+# gradient on the logits, the "q_i - p_i" a human would derive by hand (section 6.5.9)
+p = np.exp(log_softmax(z)); onehot = np.eye(3)[[0, 1]]
+print((p - onehot) / len(z))</code></pre>
+                <p>Zwei Punkte, die das Buch betont: nie <span class="m">log</span>(softmax(z)) als zwei Schritte rechnen (Unterlauf), und die Verschiebung um das Maximum kostet nichts. In PyTorch heißt das <code>F.cross_entropy(z, y)</code> und nimmt die Logits, nicht die Wahrscheinlichkeiten.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Andere Ausgabetypen: Varianz lernen, Präzision, Mischungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Allgemein liefert <span class="m">f(x; θ) = ω</span> die Parameter einer Verteilung über <span class="m">y</span>, und die Kosten sind −<span class="m">log p(y; ω(x))</span>. Will man die Varianz einer Gaußverteilung lernen, hat man drei Möglichkeiten, sie zu parametrisieren:</p>
+            <ul>
+              <li><b>Präzision</b> <span class="m">β = 1/σ²</span>: Die Log-Likelihood enthält nur Produkte mit <span class="m">β</span> und <span class="m">log β</span>, beides gut konditioniert. Empfohlen, als Diagonalmatrix diag<span class="m">(β)</span>.</li>
+              <li><b>Varianz</b>: braucht eine Division, die nahe null beliebig steil wird, also instabile Gradienten.</li>
+              <li><b>Standardabweichung</b>: Division und Quadrat; der Gradient durch das Quadrat verschwindet nahe null.</li>
+            </ul>
+            <p>Positiv wird die Präzision über Softplus: <span class="m">β = ζ(a)</span>. Hängt die Varianz von <span class="m">x</span> ab, heißt das Modell <b>heteroskedastisch</b>. Eine volle Kovarianz schreibt man als <span class="m">Σ(x) = B(x)B(x)ᵀ</span>, braucht aber <span class="m">O(d³)</span> für Determinante und Inverse und ist selten.</p>
+            <p><b>Mehrgipflige Regression:</b> Eine Gaußmischung ist die natürliche Ausgabe (Mixture Density Network). Das Netz liefert einen Softmax-Vektor <span class="m">p(c = i | x)</span>, eine <span class="m">n</span> × d-Matrix von Mittelwerten und die Kovarianzen.</p>
+            <ul>
+              <li><b>Automatische Zuordnung:</b> Die negative Log-Likelihood gewichtet jedes Beispiel pro Komponente mit der Wahrscheinlichkeit, dass diese es erzeugt hat; man muss nicht wissen, welche es war.</li>
+              <li><b>Explodierende Gradienten:</b> durch die Division durch kleine Varianzen; das Buch nennt Gradient Clipping (Abschnitt 10.11.1) als Abhilfe.</li>
+              <li><b>Bewährt für</b> Sprachsignale und Bewegungen physischer Objekte.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Verdeckte Einheiten<span class="oneline">ReLU als Standard, ihre Verwandten, Sigmoid und tanh, und was sonst noch funktioniert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das ist die eine Entscheidung, die es nur bei Netzen gibt: Welche Funktion <span class="m">g</span> rechnet die verdeckte Schicht <span class="m">h = g(Wᵀx + b)</span>? Das Buch ist ehrlich: Es gibt wenige feste Prinzipien, die Suche ist Versuch und Irrtum auf der Validierungsmenge, und <b>ReLU ist eine ausgezeichnete Standardwahl</b>.</p>
+        <div class="cols">
+          <div class="tile"><h4>ReLU <span class="m">max{0, z}</span></h4><p>Auf halbem Bereich null, sonst linear. Ableitung 1, wo die Einheit aktiv ist, zweite Ableitung fast überall 0: Der Gradient ist groß <i>und</i> konsistent. Nachteil: Beispiele mit Aktivierung null lernen nichts. Tipp: Vorspannung auf 0,1 setzen, damit die Einheiten anfangs aktiv sind.</p></div>
+          <div class="tile"><h4>Verallgemeinerungen</h4><p>Steigung <span class="m">α</span><sub><span class="m">i</span></sub> für <span class="m">z &lt; 0</span>: <span class="m">g(z, α)</span><sub><span class="m">i</span></sub> = <span class="m">max</span>(0, z<sub><span class="m">i</span></sub>) + <span class="m">α</span><sub><span class="m">i</span></sub> <span class="m">min</span>(0, z<sub><span class="m">i</span></sub>). Betrag <span class="m">(α = −1)</span> für Bilder mit Polaritätsumkehr, <b>Leaky ReLU</b> <span class="m">(α ≈ 0,01)</span>, <b>PReLU</b> mit gelerntem <span class="m">α</span>. <b>Maxout</b> nimmt das Maximum über Gruppen von <span class="m">k</span> Werten und lernt damit die Aktivierung selbst.</p></div>
+          <div class="tile"><h4>Sigmoid und tanh</h4><p>Vor der ReLU der Standard. Sie sättigen auf dem größten Teil ihres Bereichs und sind nur nahe 0 empfindlich; als verdeckte Einheiten heute abgeraten. Wenn doch, dann tanh: tanh(0) = 0, nahe null wie die Identität, Training ähnelt dem eines linearen Modells. Unverzichtbar bleiben sie in rekurrenten Netzen und probabilistischen Modellen.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-015.webp" alt="Folie Hidden units: Use ReLUs 90 % of the time; for RNNs see chapter 10; for some research projects get creative; many hidden units perform comparably to ReLUs, new ones that perform comparably are rarely interesting" loading="lazy"><figcaption><b>Folie 15</b>: die ganze Entscheidung in vier Zeilen. In der Vorlesung ergänzt Goodfellow, ReLU sei auch eine Konvention, auf die sich die Gemeinschaft geeinigt hat, und selbst sein Maxout sei nicht konsistent besser. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Nicht differenzierbar, na und?</b><p><b>Der Knick:</b> <span class="m">max{0, z}</span> hat bei <span class="m">z = 0</span> keine Ableitung, links 0, rechts 1. Das stört nicht, weil Training nie an einem Punkt mit Gradient null ankommt, sondern die Kosten nur deutlich senkt (Abbildung 4.3).</p>
+        <p><b>In der Software:</b> eine der einseitigen Ableitungen zurückgeben. Heuristisch: Ein Rechner trifft praktisch nie genau 0, sondern ein kleines <span class="m">ε</span>, das auf 0 gerundet wurde.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Aktivierungsfunktionen und ihre Ableitungen<span class="oneline">Wähle eine Funktion, schiebe den Punkt z und sieh, wo der Gradient lebt und wo er stirbt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="act">
+              <div class="row" role="radiogroup" aria-label="Aktivierungsfunktion">
+                <label class="toggle"><input type="radio" name="act-fn" id="act-sig" value="sig">Sigmoid</label>
+                <label class="toggle"><input type="radio" name="act-fn" id="act-tanh" value="tanh">tanh</label>
+                <label class="toggle"><input type="radio" name="act-fn" id="act-softplus" value="softplus">Softplus</label>
+                <label class="toggle"><input type="radio" name="act-fn" id="act-leaky" value="leaky">Leaky ReLU <span class="m">(α = 0,1)</span></label>
+                <label class="toggle"><input type="radio" name="act-fn" id="act-relu" value="relu" checked>ReLU</label>
+              </div>
+              <div class="controls">
+                <label for="act-z">Punkt <span class="m">z</span> = <output id="act-z-out">1,5</output><input id="act-z" type="range" min="-5" max="5" step="0.1" value="1.5"></label>
+              </div>
+              <div class="row"><label class="toggle"><input type="checkbox" id="act-grad" checked>Ableitung <span class="m">g′(z)</span> einblenden</label></div>
+              <div class="fig"><svg id="act-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Die gewählte Aktivierungsfunktion und ihre Ableitung über z von −5 bis 5, mit Markierung am gewählten Punkt und schattiertem Sättigungsbereich"></svg></div>
+              <div class="readout">
+                <div><b id="act-g">0</b><span><span class="m">g(z)</span></span></div>
+                <div><b id="act-dg">0</b><span><span class="m">g′(z)</span></span></div>
+                <div><b id="act-sat">0 %</b><span>Anteil von [−5, 5] mit <span class="m">g′</span> unter 0,05</span></div>
+              </div>
+              <p id="act-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> fünf Einheiten, dieselbe Achse.</p>
+            <ul>
+              <li><b>ReLU und Leaky ReLU:</b> Die Ableitung ist 1 oder 0, links tot, rechts volle Kraft; Leaky hält links 0,1 übrig.</li>
+              <li><b>Softplus:</b> die glatte ReLU, sättigt weniger und ist trotzdem empirisch schlechter, ein Beispiel dafür, wie wenig Intuition hier hilft.</li>
+              <li><b>Sigmoid und tanh:</b> nur um null herum ein nennenswerter Gradient; der Anteil im Readout zeigt, wie viel vom Bereich „gesättigt“ ist (Schwelle 0,05, eine Wahl fürs Labor).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Weitere Einheiten: Kosinus, lineare Schichten, RBF, Softplus, Hard tanh</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Viele unveröffentlichte Aktivierungen funktionieren genauso gut wie die bekannten. Als Beleg trainierten die Autoren ein Netz mit <span class="m">h = cos</span>(Wx + <span class="m">b</span>) auf MNIST: unter 1 % Fehler. Neue Einheiten werden nur veröffentlicht, wenn sie klar besser sind; „vergleichbar gut“ ist so häufig, dass es uninteressant ist. Ein paar besondere Fälle:</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Einheit</th><th>Formel</th><th>Wozu</th></tr></thead>
+              <tbody>
+                <tr><td><b>Linear</b> (keine Aktivierung)</td><td><span class="m">h = g(VᵀUᵀx + b)</span> statt <span class="m">g(Wᵀx + b)</span></td><td>Faktorisiert <span class="m">W</span>: <span class="m">(n + p)q</span> statt np Parameter, erzwingt niedrigen Rang; oft reicht das und spart Parameter</td></tr>
+                <tr><td><b>Softmax</b> als verdeckte Einheit</td><td>wie Ausgabe</td><td>als Schalter über <span class="m">k</span> Optionen in Architekturen mit Speicher (Abschnitt 10.12)</td></tr>
+                <tr><td><b>RBF</b></td><td><span class="m">h</span><sub><span class="m">i</span></sub> = <span class="m">exp</span>(−‖<span class="m">W</span><sub>:,<span class="m">i</span></sub> − <span class="m">x</span>‖² / σ<sub><span class="m">i</span></sub>²)</td><td>aktiv, wenn <span class="m">x</span> einer Schablone nahekommt; sättigt für fast alle <span class="m">x</span> auf 0, schwer zu optimieren</td></tr>
+                <tr><td><b>Softplus</b></td><td><span class="m">ζ(a) = log</span>(1 + e<sup><span class="m">a</span></sup>)</td><td>glatte ReLU; im Vergleich von Glorot et al. (2011) schlechter als ReLU, Gebrauch abgeraten</td></tr>
+                <tr><td><b>Hard tanh</b></td><td><span class="m">max(−1, min(1, a))</span></td><td>wie tanh und ReLU geformt, aber beschränkt (Collobert, 2004)</td></tr>
+              </tbody>
+            </table></div>
+            <p>Der gemeinsame Grundsatz aller ReLU-Varianten: Modelle sind leichter zu optimieren, wenn ihr Verhalten näher an linear ist. Dasselbe Prinzip trägt die LSTM in Kapitel 10, die Information über die Zeit per Summation weiterreicht.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Architektur: Tiefe und Breite<span class="oneline">Das Universalitätstheorem verspricht Darstellbarkeit, nicht Lernbarkeit; Tiefe spart Einheiten und verallgemeinert besser.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Architektur</b> heißt: Wie viele Einheiten, und wie sind sie verbunden? Die meisten Netze sind Ketten von Schichten, jede eine Funktion der vorigen:</p>
+        <span class="eq">h⁽¹⁾ = g⁽¹⁾(W⁽¹⁾ᵀx + b⁽¹⁾),  h⁽²⁾ = g⁽²⁾(W⁽²⁾ᵀh⁽¹⁾ + b⁽²⁾), …</span>
+        <p><b>Zwei Stellschrauben:</b> <b>Tiefe</b> (Zahl der Schichten) und <b>Breite</b> (Einheiten pro Schicht). Schon eine verdeckte Schicht reicht, um die Trainingsmenge anzupassen.</p>
+        <p><b>Warum tiefer:</b> Tiefere Netze kommen oft mit viel weniger Einheiten aus und verallgemeinern häufiger besser, sind aber schwerer zu optimieren. Die richtige Architektur findet man durch Experimente mit dem Validierungsfehler.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-017.webp" alt="Folie Architecture Basics: das XOR-Netz mit x1, x2, h1, h2 und y; ein senkrechter Maßstab Depth und ein waagerechter Maßstab Width" loading="lazy"><figcaption><b>Folie 17</b>: Tiefe und Breite am kleinsten Netz des Kapitels. In der Vorlesung: Bei frei wählbaren Breiten nimmt Goodfellow alle Schichten gleich breit; die Suche über Tiefe und eine gemeinsame Breite lohnt sich, die über jede Schicht einzeln selten. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Universalitätstheorem</b><p><b>Aussage:</b> Ein vorwärtsgerichtetes Netz mit linearer Ausgabe und einer verdeckten Schicht mit „quetschender“ Aktivierung (etwa Sigmoid) kann jede Borel-messbare Funktion zwischen endlichdimensionalen Räumen beliebig genau approximieren, wenn es genug verdeckte Einheiten hat (Hornik et al., 1989; Cybenko, 1989).</p>
+        <p><b>Reichweite:</b> auch für die Ableitungen (Hornik et al., 1990) und für ReLU (Leshno et al., 1993). Jede stetige Funktion auf einer abgeschlossenen, beschränkten Teilmenge des <span class="m">ℝⁿ</span> ist Borel-messbar.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-018.webp" alt="Folie Universal Approximator Theorem: eine verdeckte Schicht genügt, um darzustellen (nicht zu lernen); warum also tiefer? Flache Netze brauchen womöglich exponentiell mehr Breite und überpassen stärker" loading="lazy"><figcaption><b>Folie 18</b>: der Kern in zwei Worten, <i>represent</i> gegen <i>learn</i>. Zwei Gründe für Tiefe: Breite und Überanpassung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+        <p><b>Was das Theorem nicht sagt:</b> Ein großes Netz kann die Funktion <i>darstellen</i>; mehr nicht.</p>
+        <ul>
+          <li><b>Finden:</b> Der Trainingsalgorithmus kann scheitern (Optimierung) oder die falsche Funktion wählen (Überanpassung, No-free-lunch aus Abschnitt 5.2.1).</li>
+          <li><b>Größe:</b> Im schlimmsten Fall exponentiell viele Einheiten; im Binärfall <span class="m">O(2ⁿ)</span> Freiheitsgrade für eine Funktion auf <span class="m">n</span> Bits, weil es 2^(2ⁿ) solche Funktionen gibt.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-5.png" alt="Drei Bilder: links ein Quadrat mit Datenpunkten und einer gestrichelten Spiegelachse; in der Mitte ist das Quadrat entlang der Achse gefaltet, die Punkte liegen übereinander; rechts noch einmal gefaltet, das Muster wiederholt sich viermal" loading="lazy" style="max-width:397px"><figcaption><b>Abbildung 6.5</b> aus dem Buch (nach Montúfar et al., 2014): Eine Betragseinheit gibt für Spiegelpunkte dieselbe Ausgabe; die Spiegelachse ist die Hyperebene aus Gewichten und Vorspannung. Was darüber gerechnet wird (grüne Fläche), erscheint gespiegelt. Mitte: Falten des Raums an der Achse. Rechts: ein zweites Falten durch eine weitere Einheit, das Muster wiederholt sich viermal. Mit jeder Schicht verdoppeln sich die Regionen, also exponentiell in der Tiefe. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-6.png" alt="Testgenauigkeit in Prozent über der Zahl der verdeckten Schichten: Kurve steigt von etwa 92,3 % bei 3 Schichten über 94,7 % bei 5 auf etwa 96 % bei 11 Schichten, mit abnehmender Steigung" loading="lazy" style="max-width:429px"><figcaption><b>Abbildung 6.6</b> aus dem Buch: Hausnummern aus Street-View-Fotos (Goodfellow et al., 2014d). Die Testgenauigkeit steigt mit jeder Schicht von 3 bis 11, zuletzt flacher. Die x-Achse zählt die verdeckten Schichten (3 bis 11); ihr Titel fehlt in der Online-Fassung, Folie 20 unten zeigt ihn. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-7.png" alt="Testgenauigkeit über der Parameterzahl für drei Kurven: 3 Schichten faltend steigt bis 93 % und fällt dann; 3 Schichten vollverbunden bleibt bei 93 %; 11 Schichten faltend steigt von 94 % auf 96 %" loading="lazy" style="max-width:460px"><figcaption><b>Abbildung 6.7</b> aus dem Buch: die Kontrolle. Mehr Parameter ohne mehr Tiefe (blau, grün) helfen nicht; flache Modelle überpassen ab etwa 20 Millionen Parametern, das elfschichtige Netz gewinnt noch mit 60 Millionen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="cols">
+          <figure class="slide"><img src="bilder/folien/kapitel-06/folie-020.webp" alt="Folie Better Generalization with Greater Depth: dieselbe Kurve wie Abbildung 6.6 mit vollständigen Achsen, Schichten 3 bis 11, Genauigkeit 92 bis 96,5 Prozent" loading="lazy"><figcaption><b>Folie 20</b>: Abbildung 6.6 mit vollständigen Achsen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-06/folie-021.webp" alt="Folie Large, Shallow Models Overfit More: Abbildung 6.7 mit vollständigen Achsen, Parameterzahl 0 bis 10 hoch 8" loading="lazy"><figcaption><b>Folie 21</b>: Abbildung 6.7 mit vollständigen Achsen, Parameter in Einheiten von 10⁸. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Policies für Humanoiden sind selten tief im Sinne von 50 Schichten; ein MLP mit drei bis vier Schichten und ein paar hundert Einheiten reicht oft für die Regelung aus Zustandsvektoren. Tief wird es dort, wo Bilder hineinkommen (Kapitel 9) oder eine Sequenz (Kapitel 10).</p></div>
+
+        <details>
+          <summary><span class="ttl">Warum Tiefe exponentiell hilft: die Formel von Montúfar</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Stückweise lineare Netze (ReLU, Maxout) zerlegen den Eingaberaum in lineare Regionen. Montúfar et al. (2014) zeigen: Ein tiefes ReLU-Netz mit <span class="m">d</span> Eingaben, Tiefe <span class="m">l</span> und <span class="m">n</span> Einheiten pro Schicht erzeugt bis zu</p>
+            <span class="eq">O( (n/d)<sup>d(l−1)</sup> · n<sup>d</sup> )   (6.42)</span>
+            <p>Regionen, exponentiell in der Tiefe <span class="m">l</span>. Für Maxout mit <span class="m">k</span> Filtern pro Einheit sind es <span class="m">O</span>(k<sup><span class="m">(l−1)+d</span></sup>). Ein flaches Netz bräuchte für dieselbe Funktion exponentiell viele Einheiten. Die Beweise begannen mit Logikschaltungen (Håstad, 1986) und wurden über Schwellenwerteinheiten bis zu stetigen Netzen ausgedehnt.</p>
+            <ul>
+              <li>Zahlenbeispiel: <span class="m">d = 2</span>, <span class="m">n = 4</span>, <span class="m">l = 3</span>: (4/2)<sup>2·2</sup> · 4² = 16 · 16 = 256 Regionen mit 8 verdeckten Einheiten.</li>
+              <li>Ein flaches Netz mit 8 Einheiten in zwei Dimensionen kann höchstens <span class="m">Σ</span><sub><span class="m">j≤2</span></sub> <span class="m">C(8, j) = 1 + 8 + 28 = 37</span> Regionen bilden (Hyperebenen-Zählung); die 256 sind eine obere Schranke für tief, die 37 eine für flach.</li>
+            </ul>
+            <p><b>Vorbehalt:</b> Ob die Funktionen, die man in KI-Anwendungen lernen will, diese Struktur haben, ist nicht garantiert.</p>
+            <p><b>Das statistische Argument:</b> Ein tiefes Modell drückt die Vorannahme aus, dass die Zielfunktion eine <b>Komposition</b> einfacher Funktionen ist, ein Programm aus Schritten, deren jeder die Ausgabe des vorigen nutzt. Empirisch verallgemeinern tiefe Netze auf vielen Aufgaben besser, also scheint die Vorannahme nützlich.</p>
+            <p>In der Vorlesung nennt Goodfellow die Grenze nach oben: Breite 1 bei großer Tiefe erzeugt einen Informationsflaschenhals; eine Million Eingabemerkmale will man nicht in einer Zahl pro Schicht zusammenfassen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Jenseits der Kette: Sprungverbindungen und dünne Verbindungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Keine Kette nötig:</b> Viele Architekturen haben eine Hauptkette und dazu <b>Sprungverbindungen</b> <span class="en">(skip connections)</span> von Schicht <span class="m">i</span> nach <span class="m">i + 2</span> oder weiter; sie erleichtern dem Gradienten den Weg zu den eingabenahen Schichten.</p>
+            <p><b>Wie Schichten verbunden sind:</b> In der Standardschicht mit Matrix <span class="m">W</span> ist jede Eingabe mit jeder Ausgabe verbunden. Spezialisierte Netze (Faltung, Kapitel 9) verbinden jede Einheit nur mit wenigen; das spart Parameter und Rechenzeit, ist aber problemabhängig.</p>
+            <p><b>Mehr Rat</b> zur Architektur gibt das Kapitel nicht; der kommt in den Anwendungskapiteln.</p>
+            <div class="note limit"><b class="h">Einordnung von heute</b><p>Die Sprungverbindungen, die das Buch in einem Satz erwähnt, wurden mit ResNet (2015) zur Voraussetzung für Netze mit über 100 Schichten; Goodfellow nennt in der Vorlesung Batchnorm und ResNet als das, was seit seinen Street-View-Experimenten das Optimieren tiefer Netze möglich machte.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Backpropagation: die Kettenregel auf Rechengraphen<span class="oneline">Rechengraph, Kettenregel für Vektoren, und warum die Tabelle das Entscheidende ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Beim <b>Vorwärtslauf</b> <span class="en">(forward propagation)</span> fließt die Information von <span class="m">x</span> über die verdeckten Schichten zu ŷ und weiter zu den Kosten <span class="m">J(θ)</span>. <b>Backpropagation</b> (Rumelhart et al., 1986) lässt die Information von den Kosten rückwärts fließen, um den Gradienten zu berechnen. Zwei Missverständnisse räumt das Buch gleich aus:</p>
+        <ul>
+          <li>Backprop ist <b>nicht der Lernalgorithmus</b>, sondern nur die Gradientenberechnung. Lernen macht ein Optimierer wie SGD damit.</li>
+          <li>Backprop ist <b>nicht auf Netze beschränkt</b>. Es berechnet <span class="m">∇</span><sub><span class="m">x</span></sub> <span class="m">f(x, y)</span> für beliebige Funktionen, auch Jacobi-Matrizen; hier nur der Fall mit einem skalaren Ausgang.</li>
+        </ul>
+        <div class="note def"><b class="h">Rechengraph</b><p>Jeder Knoten ist eine Variable (Skalar, Vektor, Matrix, Tensor). Eine <b>Operation</b> ist eine einfache Funktion mit genau einem Ausgang; komplexere Funktionen entstehen durch Komposition. Wird <span class="m">y</span> aus <span class="m">x</span> durch eine Operation berechnet, gibt es eine Kante von <span class="m">x</span> nach <span class="m">y</span>.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-8.png" alt="Vier Rechengraphen: (a) z = x mal y; (b) logistische Regression mit u1 = dot(x, w), u2 = u1 + b, ŷ = σ(u2); (c) ReLU-Schicht H = relu(XW + b) mit matmul und Addition; (d) lineare Regression mit Weight Decay, in der w sowohl in dot als auch in sqr, sum und mal λ eingeht" loading="lazy" style="max-width:371px"><figcaption><b>Abbildung 6.8</b> aus dem Buch: (a) Multiplikation, (b) logistische Regression, Zwischenwerte ohne Namen heißen <span class="m">u</span><sup>(i)</sup>, (c) eine ReLU-Schicht auf einem Minibatch <span class="m">X</span>, (d) ein Graph, in dem <span class="m">w</span> zweimal gebraucht wird: für die Vorhersage und für die Strafe <span class="m">λ Σ w</span><sub><span class="m">i</span></sub>². <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Die <b>Kettenregel</b> der Analysis (nicht die der Wahrscheinlichkeit) leitet zusammengesetzte Funktionen ab. Für Skalare mit <span class="m">y = g(x)</span>, <span class="m">z = f(y)</span>:</p>
+        <span class="eq">dz/dx = (dz/dy) · (dy/dx)   (6.44)</span>
+        <p>Für <span class="m">x ∈ ℝᵐ</span>, <span class="m">y ∈ ℝⁿ</span> und skalares <span class="m">z</span>:</p>
+        <span class="eq">∂z/∂x<sub>i</sub> = Σ<sub>j</sub> (∂z/∂y<sub>j</sub>) · (∂y<sub>j</sub>/∂x<sub>i</sub>)   (6.45)</span>
+        <span class="eq">∇<sub>x</sub> z = (∂y/∂x)ᵀ ∇<sub>y</sub> z   (6.46)</span>
+        <p><span class="m">∂y/∂x</span> ist die <span class="m">n</span> × m-Jacobi-Matrix von <span class="m">g</span>. Backprop besteht aus genau solchen <b>Jacobi-Gradient-Produkten</b>, einem pro Operation. Für Tensoren gilt dasselbe; man denkt sie sich zu Vektoren abgerollt, und (∇<sub><span class="m">X</span></sub> <span class="m">z</span>)<sub><span class="m">i</span></sub> ist <span class="m">∂z/∂X</span><sub><span class="m">i</span></sub> für jedes Indextupel <span class="m">i</span>.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-06/folie-024.webp" alt="Folie Simple Back-Prop Example: das XOR-Netz, links ein Pfeil nach oben Forward prop compute activations, oben compute loss, rechts ein Pfeil nach unten Back-prop compute derivatives" loading="lazy"><figcaption><b>Folie 24</b>: Vorwärts die Aktivierungen und die Kosten, rückwärts die Ableitungen. Die Aktivierungen vom Hinweg werden auf dem Rückweg wiederverwendet; das ist der Speicherbedarf von Backprop. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Wiederholte Teilausdrücke und die Tabelle<span class="oneline">Warum die naive Kettenregel explodiert und Backprop linear in der Zahl der Kanten bleibt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Ableitung hinzuschreiben ist leicht; sie effizient auszuwerten nicht, weil Teilausdrücke mehrfach vorkommen. Die Kette <span class="m">x = f(w)</span>, <span class="m">y = f(x)</span>, <span class="m">z = f(y)</span> zeigt das:</p>
+            <span class="eq">∂z/∂w = (∂z/∂y)(∂y/∂x)(∂x/∂w) = f′(y) f′(x) f′(w)   (6.51)</span>
+            <span class="eq">= f′(f(f(w))) · f′(f(w)) · f′(w)   (6.52)</span>
+            <p>In 6.52 steht <span class="m">f(w)</span> zweimal. Backprop rechnet es einmal und speichert es als <span class="m">x (6.51)</span>; die Alternative rechnet es neu und spart Speicher. In großen Graphen gibt es exponentiell viele solcher Wiederholungen, was die naive Kettenregel unbrauchbar macht.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-06/folie-026.webp" alt="Folie Repeated Subexpressions: die Kette w, x, y, z mit f an jeder Kante (Abbildung 6.9) und die Gleichungen 6.50 bis 6.53; zwei Pfeile zeigen auf die beiden Vorkommen von f(w) mit dem Hinweis Back-prop avoids computing this twice" loading="lazy"><figcaption><b>Folie 26</b> zeigt Abbildung 6.9 zusammen mit der ausgeschriebenen Ableitung; die Pfeile markieren das doppelte <span class="m">f(w)</span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 6 (nur privat).</span></figcaption></figure>
+            <p><b>Algorithmus 6.1 und 6.2</b> (skalare Fassung). Die Knoten <span class="m">u</span><sup>(1)</sup> bis <span class="m">u</span><sup>(n<sub><span class="m">i</span></sub>)</sup> sind die Eingaben, <span class="m">u</span><sup>(n)</sup> ist der skalare Ausgang (die Kosten). Vorwärts werden die Knoten in topologischer Reihenfolge ausgewertet, <span class="m">u</span><sup>(i)</sup> = <span class="m">f</span><sup>(i)</sup>(A<sup>(i)</sup>) mit den Eltern <span class="m">A</span><sup>(i)</sup>. Rückwärts füllt man eine Tabelle <code>grad_table</code>:</p>
+            <span class="eq">grad_table[u<sup>(n)</sup>] ← 1</span>
+            <span class="eq">grad_table[u<sup>(j)</sup>] ← Σ<sub>i : j ∈ Pa(u<sup>(i)</sup>)</sub> grad_table[u<sup>(i)</sup>] · ∂u<sup>(i)</sup>/∂u<sup>(j)</sup>   (6.53)</span>
+            <p>für <span class="m">j = n − 1</span> hinunter bis 1.</p>
+            <ul>
+              <li><b>Jede Kante einmal:</b> eine Teilableitung, eine Multiplikation, eine Addition. Der Aufwand ist <b>linear in der Zahl der Kanten</b>, dieselbe Größenordnung wie der Vorwärtslauf.</li>
+              <li><b>Ohne Tabelle:</b> Schreibt man 6.53 nichtrekursiv aus, wird daraus eine Summe über alle Pfade von <span class="m">j</span> nach <span class="m">n (6.55)</span>, und die Zahl der Pfade wächst exponentiell mit der Tiefe.</li>
+              <li><b>Dynamische Programmierung</b> nennt das Buch den Trick mit der Tabelle.</li>
+            </ul>
+            <div class="note def"><b class="h">Speicher gegen Zeit</b><p>Backprop speichert jeden Zwischenwert und rechnet nichts doppelt. Wer wenig Speicher hat, kann Teilausdrücke neu berechnen; in der Vorlesung heißt das Checkpointing: nur jeden n-ten Wert behalten. Heute Standard beim Training großer Sprachmodelle (activation checkpointing).</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Backpropagation Schritt für Schritt an einem zweischichtigen Netz<span class="oneline">Ein skalares Netz x → ReLU → Ausgabe → Kosten. Lies jeden Vorwärtswert und jeden Gradienten ab, dann mach einen Gradientenschritt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="bp">
+              <div class="controls">
+                <label for="bp-x">Eingabe <span class="m">x</span> = <output id="bp-x-out">2,0</output><input id="bp-x" type="range" min="-3" max="3" step="0.1" value="2"></label>
+                <label for="bp-y">Ziel <span class="m">y</span> = <output id="bp-y-out">1,0</output><input id="bp-y" type="range" min="-3" max="3" step="0.1" value="1"></label>
+                <label for="bp-w1"><span class="m">w⁽¹⁾</span> = <output id="bp-w1-out">0,50</output><input id="bp-w1" type="range" min="-2" max="2" step="0.05" value="0.5"></label>
+                <label for="bp-b1"><span class="m">b⁽¹⁾</span> = <output id="bp-b1-out">−0,50</output><input id="bp-b1" type="range" min="-2" max="2" step="0.05" value="-0.5"></label>
+                <label for="bp-w2"><span class="m">w⁽²⁾</span> = <output id="bp-w2-out">1,50</output><input id="bp-w2" type="range" min="-2" max="2" step="0.05" value="1.5"></label>
+                <label for="bp-b2"><span class="m">b⁽²⁾</span> = <output id="bp-b2-out">0,00</output><input id="bp-b2" type="range" min="-2" max="2" step="0.05" value="0"></label>
+              </div>
+              <div class="row"><button type="button" id="bp-step">Einen Gradientenschritt, <span class="m">η = 0,1</span></button><button type="button" id="bp-reset">Zurücksetzen</button></div>
+              <div class="fig"><svg id="bp-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Rechengraph von x über a1, h, a2 bis zu den Kosten L; in jedem Knoten der Vorwärtswert, darunter in Rot der Gradient dL nach diesem Knoten; die Parameter w1, b1, w2, b2 mit ihren Gradienten"></svg></div>
+              <div class="readout">
+                <div><b id="bp-L">0</b><span>Kosten <span class="m">L</span> = ½<span class="m">(a⁽²⁾ − y)²</span></span></div>
+                <div><b id="bp-gw1">0</b><span><span class="m">∂L/∂w⁽¹⁾</span></span></div>
+                <div><b id="bp-gb1">0</b><span><span class="m">∂L/∂b⁽¹⁾</span></span></div>
+                <div><b id="bp-gw2">0</b><span><span class="m">∂L/∂w⁽²⁾</span></span></div>
+                <div><b id="bp-gb2">0</b><span><span class="m">∂L/∂b⁽²⁾</span></span></div>
+                <div><b id="bp-steps">0</b><span>Schritte gegangen</span></div>
+              </div>
+              <p id="bp-msg" class="en"></p>
+            </div>
+            <p><b>Vorwärts</b> (oben in jedem Knoten): <span class="m">a⁽¹⁾ = w⁽¹⁾x + b⁽¹⁾</span>, <span class="m">h = max{0, a⁽¹⁾}</span>, <span class="m">a⁽²⁾ = w⁽²⁾h + b⁽²⁾</span>, <span class="m">L</span> = ½<span class="m">(a⁽²⁾ − y)²</span>.</p>
+            <ul>
+              <li><b>Rückwärts (rot):</b> Die Tabelle beginnt mit <span class="m">∂L/∂L = 1</span>, dann <span class="m">g = a⁽²⁾ − y</span>; danach wird <span class="m">g</span> mit der lokalen Ableitung jeder Kante multipliziert: mal <span class="m">h</span> für <span class="m">w⁽²⁾</span>, mal <span class="m">w⁽²⁾</span> für <span class="m">h</span>, mal <span class="m">[a⁽¹⁾ &gt; 0]</span> durch die ReLU, mal <span class="m">x</span> für <span class="m">w⁽¹⁾</span>.</li>
+              <li><b>Tote ReLU:</b> Schiebe <span class="m">b⁽¹⁾</span> unter −<span class="m">w⁽¹⁾x</span>. Die ReLU wird inaktiv, und die Gradienten der ersten Schicht sind exakt null.</li>
+              <li><b>Schritt-Knopf:</b> <span class="m">θ</span> ← <span class="m">θ − 0,1 · ∇</span><sub><span class="m">θ</span></sub><span class="m">L</span> auf allen vier Parametern; das ist der Teil, der <i>nicht</i> Backprop ist.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Code: Algorithmus 6.3 und 6.4, Vorwärts- und Rückwärtslauf eines MLP</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Das Buch schreibt den voll verbundenen Fall als zwei Algorithmen. Vorwärts: <span class="m">a</span><sup>(k)</sup> = <span class="m">b</span><sup>(k)</sup> + <span class="m">W</span><sup>(k)</sup><span class="m">h</span><sup><span class="m">(k−1)</span></sup>, <span class="m">h</span><sup>(k)</sup> = <span class="m">f</span>(a<sup>(k)</sup>), Kosten <span class="m">J = L</span>(ŷ, <span class="m">y</span>) + <span class="m">λΩ(θ)</span>. Rückwärts beginnt mit <span class="m">g</span> ← <span class="m">∇</span><sub>ŷ</sub><span class="m">L</span> und läuft von <span class="m">k = l</span> bis 1:</p>
+            <span class="eq">g ← g ⊙ f′(a<sup>(k)</sup>)</span>
+            <span class="eq">∇<sub>b<sup>(k)</sup></sub> J = g + λ∇<sub>b<sup>(k)</sup></sub> Ω,  ∇<sub>W<sup>(k)</sup></sub> J = g h<sup>(k−1)ᵀ</sup> + λ∇<sub>W<sup>(k)</sup></sub> Ω</span>
+            <span class="eq">g ← W<sup>(k)ᵀ</sup> g</span>
+<pre><code>import numpy as np
+
+def forward(x, Ws, bs):                     # algorithm 6.3, one example x (column vector)
+    hs, as_ = [x], []
+    for W, b in zip(Ws, bs):
+        a = b + W @ hs[-1]; as_.append(a)
+        hs.append(np.maximum(0, a))         # ReLU on every layer, output included (keeps it short)
+    return hs, as_
+
+def backward(hs, as_, y, Ws, lam=0.0):      # algorithm 6.4, loss ½‖ŷ − y‖², weight decay λ‖W‖²
+    g = hs[-1] - y                          # ∇_ŷ L
+    grads = []
+    for k in reversed(range(len(Ws))):
+        g = g * (as_[k] > 0)                # g ⊙ f'(a)   (ReLU: 1 where active)
+        gW = g @ hs[k].T + 2 * lam * Ws[k]  # ∇_W J, hs[k] is h^(k-1)
+        gb = g.copy()                       # ∇_b J
+        grads.append((gW, gb))
+        g = Ws[k].T @ g                     # pass to the layer below
+    return grads[::-1]</code></pre>
+            <p><b>Pro Schicht:</b> Die Ableitung nach den Parametern braucht nur <span class="m">g</span> und die gespeicherte Aktivierung <span class="m">h</span><sup><span class="m">(k−1)</span></sup>; danach wird <span class="m">g</span> mit <span class="m">W</span><sup><span class="m">(k)ᵀ</span></sup> nach unten gereicht.</p>
+            <ul>
+              <li><b>Rechenaufwand:</b> eine Multiplikation mit jeder Gewichtsmatrix vorwärts und mit ihrer Transponierten rückwärts, <span class="m">O(w)</span> für <span class="m">w</span> Gewichte.</li>
+              <li><b>Speicher:</b> die Eingaben zu jeder Nichtlinearität, <span class="m">O</span>(m n<sub><span class="m">h</span></sub>) für Minibatchgröße m und <span class="m">n</span><sub><span class="m">h</span></sub> verdeckte Einheiten.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Backprop in der Praxis: Symbol-zu-Symbol, bprop-Regeln, Autodiff<span class="oneline">Wie Bibliotheken den Gradienten als zweiten Graphen bauen, was eine Operation wissen muss, und was Backprop nicht ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Zwei Arten,</b> Backprop zu implementieren:</p>
+        <ul>
+          <li><b>Symbol-zu-Zahl</b> (Torch, Caffe): nimmt den Graphen und Zahlen für die Eingaben, gibt Zahlen für den Gradienten zurück.</li>
+          <li><b>Symbol-zu-Symbol</b> (Theano, TensorFlow): fügt dem Graphen neue Knoten hinzu, die die Ableitung beschreiben; ein Auswertungsmotor rechnet später mit beliebigen Zahlen. Vorteil: Die Ableitung ist selbst ein Graph, also kann man sie noch einmal ableiten.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-10.png" alt="Links die Kette w, x, y, z mit f an jeder Kante; rechts dieselbe Kette, ergänzt um Knoten dz/dy, dy/dx, dx/dw, die per f' aus y, x, w entstehen, und um Produktknoten dz/dx und dz/dw" loading="lazy" style="max-width:301px"><figcaption><b>Abbildung 6.10</b> aus dem Buch: Symbol-zu-Symbol. Aus dem Graphen für <span class="m">z = f(f(f(w)))</span> (links) baut Backprop den Graphen für dz/dw (rechts), ohne je eine Zahl anzufassen. Die Knoten dz/dx und dz/dw sind Produkte der lokalen Ableitungen mit dem schon berechneten Gradienten von oben. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Was eine Operation können muss</b><p><b>Graphzugriff:</b> Jede Variable <span class="m">V</span> kennt <code>get_operation(V)</code>, <code>get_consumers(V, G)</code> (Kinder) und <code>get_inputs(V, G)</code> (Eltern).</p>
+        <p><b>Die bprop-Regel:</b> Jede Operation <code>op</code> hat eine Methode <code>bprop</code>, die ein Jacobi-Vektor-Produkt liefert. Für <span class="m">C</span> = AB muss sie bei Gradient <span class="m">G</span> auf <span class="m">C</span> für <span class="m">A</span> den Wert GBᵀ liefern und für <span class="m">B</span> den Wert <span class="m">AᵀG</span>.</p>
+        <p><b>Backprop selbst</b> kennt keine Ableitungsregeln; es ruft nur die <code>bprop</code>-Regeln mit den richtigen Argumenten.</p></div>
+        <span class="eq">op.bprop(inputs, X, G) = Σ<sub>i</sub> (∇<sub>X</sub> op.f(inputs)<sub>i</sub>) G<sub>i</sub>   (6.54)</span>
+        <p>Eine Feinheit: <code>bprop</code> tut so, als wären alle Eingaben verschieden. Bekommt <code>mul</code> zweimal <span class="m">x</span> für <span class="m">x²</span>, liefert es für beide Eingaben <span class="m">x</span>; Backprop addiert die beiden Beiträge zu 2x. Allgemein gilt: Erreicht man einen Knoten rückwärts über mehrere Pfade, werden die Gradienten summiert.</p>
+        <p><b>Algorithmus 6.5 und 6.6:</b> Der Graph wird auf Vorfahren von <span class="m">z</span> und Nachkommen der Zielvariablen <span class="m">T</span> beschnitten, <code>grad_table[z] ← 1</code>.</p>
+        <ul>
+          <li><b>build_grad, rekursiv:</b> Für jeden Konsumenten <span class="m">C</span> von <span class="m">V</span> erst dessen Gradienten <span class="m">D</span> holen, dann <code>op.bprop(inputs, V, D)</code>, und die Beiträge summieren.</li>
+          <li><b>Kosten:</b> höchstens <span class="m">O(n²)</span> Operationen für <span class="m">n</span> Knoten, weil der Graph höchstens <span class="m">O(n²)</span> Kanten hat; bei den kettenförmigen Kosten echter Netze <span class="m">O(n)</span>.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-06/fig-6-11.png" alt="Rechengraph: X und W1 gehen per matmul in U1, relu ergibt H, H und W2 per matmul in U2, U2 und y per cross_entropy in J_MLE; W1 und W2 gehen je per sqr und sum in u4 und u6, die zu u7 addiert und mal λ zu u8 werden; J ist J_MLE plus u8" loading="lazy" style="max-width:381px"><figcaption><b>Abbildung 6.11</b> aus dem Buch: Kosten eines einschichtigen MLP mit Kreuzentropie und Weight Decay (Gleichung 6.56). Rückwärts gibt es zwei Pfade zu jedem <span class="m">W</span>: über die Kreuzentropie und über die Strafe, die immer <span class="m">2λW</span><sup>(i)</sup> beiträgt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Das MLP-Beispiel aus 6.5.7 rückwärts verfolgt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Netz ohne Vorspannungen: <span class="m">H = max</span>{0, XW<sup>(1)</sup>}, Logits HW<sup>(2)</sup>, Kosten</p>
+            <span class="eq">J = J<sub>MLE</sub> + λ(Σ<sub>i,j</sub> (W<sup>(1)</sup><sub>i,j</sub>)² + Σ<sub>i,j</sub> (W<sup>(2)</sup><sub>i,j</sub>)²)   (6.56)</span>
+            <p>Sei <span class="m">G</span> der Gradient auf den Logits <span class="m">U</span><sup>(2)</sup>, den die Operation <code>cross_entropy</code> liefert. Dann:</p>
+            <ul>
+              <li>Kurzer Zweig: <span class="m">HᵀG</span> auf den Gradienten von <span class="m">W</span><sup>(2)</sup> (bprop für das zweite matmul-Argument).</li>
+              <li>Langer Zweig: <span class="m">∇</span><sub><span class="m">H</span></sub> <span class="m">J</span> = GW<sup>(2)ᵀ</sup> (erstes Argument), dann nullt <code>relu</code> alle Komponenten, wo <span class="m">U</span><sup>(1)</sup> &lt; 0; Ergebnis <span class="m">G′</span>. Zuletzt <span class="m">XᵀG′</span> auf den Gradienten von <span class="m">W</span><sup>(1)</sup>.</li>
+              <li>Strafe: <span class="m">2λW</span><sup>(i)</sup> auf beide.</li>
+            </ul>
+            <p>Der Graph für diesen Gradienten wäre schon zu groß zum Zeichnen; genau das ist der Nutzen: Backprop erzeugt Gradienten, die ein Mensch zwar herleiten könnte, aber nicht will.</p>
+            <div class="note limit"><b class="h">Was Backprop nicht kann</b><p>Vereinfachen. Für Softmax mit Kreuzentropie weiß ein Mensch, dass <span class="m">∂J/∂z</span><sub><span class="m">i</span></sub> = <span class="m">q</span><sub><span class="m">i</span></sub> − <span class="m">p</span><sub><span class="m">i</span></sub> ist; Backprop schleppt den Gradienten durch alle <span class="m">exp</span>, Summen und Logarithmen. Die optimale Reihenfolge der Kettenregel zu finden ist NP-vollständig (Naumann, 2008). Theano und TensorFlow nutzen Mustervereinfachungen als Heuristik.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Autodiff außerhalb von Deep Learning: Rückwärts- und Vorwärtsmodus</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Backprop ist ein Spezialfall der <b>automatischen Differentiation</b>, nämlich die <b>Rückwärtsakkumulation</b> <span class="en">(reverse mode accumulation)</span>. Das Gegenstück ist der <b>Vorwärtsmodus</b>, der die Ableitungen in der Reihenfolge des Vorwärtslaufs mitführt. Der Unterschied ist die Multiplikationsreihenfolge einer Kette von Jacobi-Matrizen ABCD:</p>
+            <ul>
+              <li>Ist <span class="m">D</span> ein Spaltenvektor und hat <span class="m">A</span> viele Zeilen (ein Ausgang, viele Eingänge), rechnet man von rechts: nur Matrix-Vektor-Produkte. Das ist der Rückwärtsmodus, ideal für Kosten mit Millionen Parametern.</li>
+              <li>Hat <span class="m">A</span> weniger Zeilen als <span class="m">D</span> Spalten (viele Ausgänge, wenige Eingänge), ist links nach rechts billiger: der Vorwärtsmodus, etwa für Jacobi-Matrizen oder Echtzeitgradienten in rekurrenten Netzen (Williams und Zipser, 1989). Er braucht keinen Speicher für den ganzen Graphen.</li>
+            </ul>
+            <p><b>Code statt Graph:</b> Außerhalb des maschinellen Lernens differenziert man oft direkt Programmcode (Python, <span class="m">C</span>).</p>
+            <p><b>Explizite Graphen:</b> Deep-Learning-Bibliotheken bauen sie aus vordefinierten Operationen. Der Nutzer ist auf diese beschränkt, aber jede kann eine handoptimierte, numerisch stabilere <code>bprop</code>-Regel haben; das Buch nennt Backprop „nicht den einzigen oder optimalen Weg, aber einen praktischen“.</p>
+            <p>Weitere Komplikationen echter Implementierungen: Operationen mit mehreren Ausgängen (Maximum und sein Index in einem Durchlauf), Speicher für die Summation vieler Tensoren (ein Puffer statt vieler Zwischentensoren), Datentypen (32-Bit, 64-Bit, Ganzzahlen), und Operationen ohne definierten Gradienten.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Höhere Ableitungen: Hesse-Vektor-Produkte</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Ableitung der Ableitung:</b> Symbol-zu-Symbol-Bibliotheken können das. Eine einzelne zweite Ableitung braucht man selten; interessant sind Eigenschaften der <b>Hesse-Matrix</b> <span class="m">H</span>.</p>
+            <p><b>Zu groß zum Bilden:</b> Bei <span class="m">n</span> Parametern ist sie <span class="m">n × n</span>, bei Milliarden also nicht darstellbar. Ausweg sind <b>Krylov-Verfahren</b>, die nur Matrix-Vektor-Produkte brauchen, und die bekommt man mit zwei Gradienten (Christianson, 1992):</p>
+            <span class="eq">Hv = ∇<sub>x</sub> [ (∇<sub>x</sub> f(x))ᵀ v ]   (6.59)</span>
+            <p>Der äußere Gradient leitet eine Funktion des inneren Gradienten ab. Kommt <span class="m">v</span> selbst aus einem Graphen, muss man der Software sagen, nicht durch diesen Graphen zu differenzieren. Die ganze Hesse-Matrix erhielte man mit He<sup>(i)</sup> für alle Einheitsvektoren, was man praktisch nie tut.</p>
+            <details>
+              <summary><span class="ttl">Code: Hesse-Vektor-Produkt in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+
+def hvp(f, x, v):
+    """Hessian-vector product H v of a scalar function f at x, eq. 6.59."""
+    x = x.detach().requires_grad_(True)
+    g = torch.autograd.grad(f(x), x, create_graph=True)[0]   # inner gradient, keep the graph
+    return torch.autograd.grad(g @ v, x)[0]                   # gradient of (g · v); v is a constant
+
+f = lambda x: (x ** 3).sum() + x[0] * x[1]       # H = diag(6x) + off-diagonal ones at (0,1), (1,0)
+x = torch.tensor([1.0, 2.0]); v = torch.tensor([1.0, 0.0])
+print(hvp(f, x, v))                              # tensor([6., 1.])</code></pre>
+                <p><code>create_graph=True</code> ist das Symbol-zu-Symbol aus dem Buch: Der innere Gradient bleibt ein differenzierbarer Graph. <span class="m">v</span> ist ein Tensor ohne <code>requires_grad</code>, also wird nicht durch ihn differenziert.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Geschichte: von Minskys XOR zur ReLU<span class="oneline">Warum die Ideen seit 1986 gleich sind und die Ergebnisse trotzdem besser wurden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Die Werkzeuge sind alt:</b> Kettenregel im 17. Jahrhundert (Leibniz, <span class="m">L</span>’Hôpital), Gradientenabstieg im 19. (Cauchy, 1847).</li>
+          <li><b>Perzeptron und Minsky:</b> Ab den 1940ern motivierten Funktionsapproximatoren lineare Modelle wie das Perzeptron. Kritiker wie Minsky zeigten, dass sie XOR nicht lernen können, was eine Gegenbewegung gegen neuronale Netze auslöste.</li>
+          <li><b>Backprop vor Backprop:</b> Effiziente Kettenregel per dynamischer Programmierung erschien in den 1960ern und 1970ern für Regelungstechnik (Kelley, Bryson, Dreyfus) und Sensitivitätsanalyse (Linnainmaa, 1976).</li>
+          <li><b>1981 bis 1986:</b> Werbos schlug sie für Netze vor; 1985/86 wurde die Idee mehrfach unabhängig wiederentdeckt (LeCun, Parker, Rumelhart et al.). <i>Parallel Distributed Processing</i> machte Backprop populär und brachte den Konnektionismus mit verteilten Repräsentationen.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Was sich nicht geändert hat</h4><p>Derselbe Backprop, derselbe Gradientenabstieg wie in den 1980ern. Der Fortschritt von 1986 bis 2015 kommt vor allem von größeren Datensätzen (weniger Verallgemeinerungsproblem) und größeren Netzen (Rechner, Software).</p></div>
+          <div class="tile"><h4>Zwei algorithmische Änderungen</h4><p>Kreuzentropie statt MSE, als Ideen aus der Statistik ins maschinelle Lernen wanderten; stückweise lineare Einheiten statt Sigmoid. Jarrett et al. (2009): „die Gleichrichter-Nichtlinearität ist der wichtigste Einzelfaktor“, bei kleinen Datensätzen wichtiger als das Lernen der verdeckten Gewichte überhaupt.</p></div>
+          <div class="tile"><h4>Die ReLU-Schleife</h4><p>Gleichrichtung gab es schon im Cognitron und Neocognitron (Fukushima, 1975, 1980); Sigmoiden verdrängten sie in den 1980ern, und bis in die 2000er mied man Knicke aus Aberglauben. Glorot et al. (2011) motivierten sie neu aus der Neurobiologie: Neuronen sind oft inaktiv, sonst proportional, meist dünn besetzt.</p></div>
+        </div>
+        <p>Von 2006 bis 2012 glaubte man, vorwärtsgerichtete Netze bräuchten die Stütze probabilistischer Modelle (unüberwachtes Vortraining). Heute ist es umgekehrt: Überwachtes, gradientenbasiertes Lernen in vorwärtsgerichteten Netzen ist das Werkzeug, mit dem man probabilistische Modelle wie VAE und GAN baut (Kapitel 20).</p>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung aus Buch, Vorlesung und dem, was seit 2016 dazugekommen ist; nichts davon steht so im Kapitel.</p>
+    <div class="note limit"><b class="h">Darstellen ist nicht lernen</b><p>Das Universalitätstheorem beantwortet nur die Frage nach der Existenz. Ob Gradientenabstieg die Lösung findet, hängt von Initialisierung, Lernrate und Aktivierung ab, und das Kapitel gibt dafür außer „Versuch es mit ReLU“ keine Garantie. Kapitel 8 handelt genau davon.</p></div>
+    <div class="note limit"><b class="h">Tote ReLUs und Sättigung</b><p>Eine ReLU mit <span class="m">z &lt; 0</span> liefert Gradient null; eine Sigmoid-Einheit bei <span class="m">|z| &gt; 5</span> fast null. Beides heißt: Die Einheit lernt in diesem Schritt nichts. Das Labor in Box 6 zeigt die tote ReLU an einer Zahl; in der Praxis sieht man es als Schicht, deren Gewichte sich nie bewegen.</p></div>
+    <div class="note limit"><b class="h">Die Architekturwahl bleibt Handwerk</b><p>Tiefe schlägt Breite im Street-View-Experiment, aber das Buch kann nicht sagen, wie tief. Die Regel „Validierungsfehler entscheidet“ ist richtig und teuer: Jeder Punkt in Abbildung 6.6 ist ein ganzer Trainingslauf.</p></div>
+    <div class="note limit"><b class="h">Backprop differenziert, vereinfacht aber nicht</b><p>Die Gradienten, die Autodiff erzeugt, sind korrekt, oft aber nicht numerisch stabil, wenn man Softmax und Logarithmus getrennt implementiert. Die handgeschriebene <code>bprop</code>-Regel für <code>log_softmax</code> ist der Grund, warum Bibliotheken solche Operationen als Einheit anbieten.</p></div>
+    <div class="note limit"><b class="h">Was das Buch für Ausgaben nicht behandelt</b><p>Mischdichten sind das anspruchsvollste Ausgabemodell im Kapitel; strukturierte Ausgaben (Sequenzen, Graphen), Quantile oder robuste Kosten (Huber) kommen nicht vor. Für Roboterbahnen, die multimodal sind, reicht eine Gauß-Ausgabe mit MSE oft nicht, und genau das ist der Anlass für die Mischdichte.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Wo die Vorlesung endet:</b> Batchnorm und ResNet als Lösung für tiefe Netze.</p>
+    <ul>
+      <li><b>Dazugekommen:</b> Transformer (2017) als dominierende Architektur, GELU und SiLU als glatte ReLU-Verwandte, Adam als Standardoptimierer.</li>
+      <li><b>Skalierungsgesetze (2020)</b> ersetzen das Breite-gegen-Tiefe-Experiment durch Rechenbudget-Kurven; Autodiff in PyTorch und JAX ist Alltag, niemand sieht mehr <code>bprop</code>-Regeln.</li>
+      <li><b>Unverändert:</b> Kreuzentropie, ReLU und Backprop selbst.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Eigene Einordnung: Was aus Kapitel 6 für die Steuerung eines Humanoiden trägt, und wo es hakt. Die Prüfseite dazu ist der <a href="../validierung-kurs/index.html">Validierungskurs</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td>XOR und Nichtlinearität</td><td>Eine Policy, die „links frei und rechts frei“ anders behandelt als „genau eines frei“, braucht eine verdeckte Schicht; lineare Regler aus dem Zustandsvektor können das nicht.</td><td>Wie viele verdeckte Einheiten? Das Buch rät zum Validierungsfehler, aber Rollouts auf dem Roboter sind teuer.</td></tr>
+        <tr><td>Kostenfunktion als negative Log-Likelihood</td><td>Für ein Verhaltensklonen aus Demonstrationen heißt MSE auf Gelenkziele „Gauß-Annahme mit fester Varianz“. Ist das Verhalten multimodal (links oder rechts um das Hindernis), mittelt MSE in die Mitte.</td><td>Mischdichten oder Diffusion (Kapitel 20) lösen das, kosten aber Inferenzzeit im Regeltakt.</td></tr>
+        <tr><td>Ausgabeeinheiten</td><td>Gelenkmomente: lineare Ausgabe. Greifer offen/zu: Sigmoid. Kontaktphase aus vier Zuständen: Softmax.</td><td>Beschränkte Momente brauchen einen Clip oder Tanh; der Gradient verschwindet dann am Anschlag.</td></tr>
+        <tr><td>ReLU gegen Sigmoid</td><td>Policies für Laufen nutzen heute ReLU, ELU oder Tanh in kleinen MLPs; ReLU ist auf dem Mikrocontroller am billigsten.</td><td>Tanh-Policies sind glatter, was Aktuatoren schont; ReLU-Policies können an Knicken „rattern“.</td></tr>
+        <tr><td>Tiefe gegen Breite</td><td>Zustandsbasierte Regler: 2 bis 4 Schichten mit 256 Einheiten sind üblich; Tiefe zahlt sich vor allem mit Bildeingabe aus.</td><td>Jede Schicht kostet Latenz im 1-kHz-Takt; das Universalitätstheorem sagt dazu nichts.</td></tr>
+        <tr><td>Backprop und Rechengraph</td><td>Differenzierbare Simulatoren und differenzierbare Dynamikmodelle sind Rechengraphen; der Gradient einer Bahnkostenfunktion nach den Policy-Parametern läuft durch sie hindurch.</td><td>Kontakte sind unstetig; die Ableitung durch einen Stoß ist null oder unendlich.</td></tr>
+        <tr><td>Hesse-Vektor-Produkte</td><td>Natürlicher Gradient und TRPO nutzen Fisher-Vektor-Produkte, die genauso wie 6.59 aus zwei Gradienten entstehen.</td><td>Zwei Rückwärtsläufe pro Iteration; bei großen Policies zu teuer, daher PPO.</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Verhaltensklonen als Kapitel-6-Aufgabe</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Verhaltensklonen</b> ist genau die Aufgabe des Kapitels: Eingabe Zustand <span class="m">x</span>, Ziel Aktion <span class="m">y</span> aus Demonstrationen, Modell ein MLP, Kosten −<span class="m">log p(y | x)</span>. Jede Wahl aus Abschnitt 6.2 hat eine Roboterbedeutung:</p>
+        <ul>
+          <li><b>Lineare Ausgabe mit MSE</b> nimmt an, dass es für jeden Zustand eine typische Aktion mit gaußschem Rauschen gibt.</li>
+          <li><b>Mischdichte</b> lässt mehrere typische Aktionen zu.</li>
+          <li><b>Softmax über diskretisierte Aktionen</b> (etwa 256 Stufen pro Gelenk) macht aus der Regression eine Klassifikation und erbt deren gutes Gradientenverhalten.</li>
+        </ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Kreuzentropie-Lektion gilt hier doppelt: Wer eine Greifentscheidung mit MSE auf eine Sigmoid-Ausgabe trainiert, lernt die falschen Fälle (sicher falsch) am langsamsten. Prüfen kann man das wie im Labor von Box 2: Gradient der Kosten bei sicher falscher Vorhersage ausrechnen; ist er nahe null, ist die Kostenfunktion falsch gewählt.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Backprop durch die Dynamik: wo der Gradient bricht</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Die Kette:</b> Ein Rechengraph über <span class="m">T</span> Zeitschritte <span class="m">s</span><sub><span class="m">t+1</span></sub> = <span class="m">f</span>(s<sub><span class="m">t</span></sub>, <span class="m">π</span><sub><span class="m">θ</span></sub>(s<sub><span class="m">t</span></sub>)) hat Länge <span class="m">T</span>, und 6.53 gilt unverändert.</p>
+        <ul>
+          <li><b>Kontakte:</b> Kontaktereignisse im Simulator sind nicht differenzierbar, die lokale Jacobi-Matrix springt.</li>
+          <li><b>Lange Ketten:</b> Der Gradient wächst exponentiell oder verschwindet (Kapitel 10 behandelt das bei rekurrenten Netzen).</li>
+          <li><b>Trotzdem rückwärts:</b> Der Rückwärtsmodus bleibt richtig, weil <span class="m">θ</span> viele Komponenten hat und die Kosten skalar sind.</li>
+        </ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>Praktische Regel aus der Analyse: Gradienten über höchstens wenige Dutzend Schritte, glatte Kontaktmodelle, und den Gradienten clippen. Was Backprop liefert, ist dann eine Richtung, nicht die Wahrheit über das Zweikörperproblem Fuß gegen Boden.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Ausgabeverteilungen für Humanoid-Policies systematisch vergleichen</b><p><b>Eigene Einordnung.</b> Gauß mit fester Varianz, Gauß mit gelernter Varianz, Mischdichte, diskretisierte Softmax: Welche Ausgabeeinheit aus Abschnitt 6.2 liefert bei gleichem MLP die beste Erfolgsquote auf dem Roboter?</p>
+    <p><b>Messbar</b> mit einem festen Datensatz und einem festen Netz; neu wäre die Verbindung zur Multimodalität und Varianz der Demonstrationen.</p></div>
+    <div class="note idea"><b class="h">Tiefe gegen Latenz im Regeltakt</b><p>Eigene Einordnung. Abbildung 6.6 misst Genauigkeit über Tiefe. Für Regler zählt auch die Zeit pro Vorwärtslauf. Eine Pareto-Front Tiefe × Breite × Latenz auf der Steuerungshardware, mit dem Validierungsfehler aus Abschnitt 6.4 als Qualitätsmaß, fehlt für Humanoiden.</p></div>
+    <div class="note idea"><b class="h">Rückwärtsmodus mit Kontaktglättung</b><p><b>Eigene Einordnung.</b> Backprop durch Dynamik bricht an Kontakten. Eine Arbeit könnte glatte Ersatzableitungen für Stoßereignisse definieren, wie den Straight-through-Schätzer, den das Buch für nicht differenzierbare Operationen erwähnt.</p>
+    <p><b>Messen,</b> ob die so erhaltene Richtung die Policy wirklich verbessert; der Prüfteil gehört in den <a href="../validierung-kurs/index.html">Validierungskurs</a>.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Fragen. Die ersten zehn stellen eine Situation und fragen, was folgt; die letzten fünf ändern eine Bedingung des Kapitels.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · XOR mit Sigmoid statt ReLU (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Nimm die Gewichte aus Abschnitt 6.1 (W aus Einsen, <span class="m">c = (0, −1)</span>, <span class="m">w = (1, −2)</span>, <span class="m">b = 0</span>) und ersetze die ReLU durch die Sigmoid-Funktion. Rechne die vier Ausgaben aus. Löst das Netz XOR noch?</p>
+        <p><b>Wenn nicht:</b> Finde durch Probieren eine Skalierung der Gewichte, bei der die Sigmoid-Fassung die vier Punkte wenigstens richtig trennt (Schwelle 0,5 nach einem passenden <span class="m">b</span>).</p>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Ebene 2</span></summary><div class="body">
+          <ul>
+            <li><b>Mit <span class="m">σ</span> statt ReLU:</b> <span class="m">h</span> für (0,0) ist <span class="m">(σ(0), σ(−1)) = (0,5, 0,269)</span>, für <span class="m m-wrap">(1,1) (σ(2), σ(1)) = (0,881, 0,731)</span>.</li>
+            <li><b>Die Ausgaben</b> <span class="m">h₁ − 2h₂</span>: (0,0): −0,038; (0,1) und (1,0): <span class="m">σ(1) − 2σ(0) = −0,269</span>; (1,1): −0,581. Falsche Reihenfolge: (0,0) ist der größte Wert, die Einsen liegen dazwischen.</li>
+            <li><b>Faktor 10 auf <span class="m">W</span> und <span class="m">c</span>:</b> <span class="m">σ</span> wird fast eine Stufe, <span class="m">h</span> geht gegen (1, 0,5)/(1, 1)/(0,5, 0). Dann liefert (0,0) den Wert 0,5 − 2·0 = 0,5, (1,1) gibt 1 − 2 = −1, (0,1) gibt 1 − 1 = 0.</li>
+            <li><b>Zusätzlich <span class="m">c</span> verschieben,</b> damit <span class="m">h₁</span> bei (0,0) klein wird; etwa <span class="m">c = (−5, −15)</span> bei Faktor 10.</li>
+            <li><b>Lehre:</b> Die Lösung aus dem Buch ist auf die ReLU zugeschnitten; Sigmoid braucht große Gewichte und sitzt dann in der Sättigung.</li>
+          </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Backprop von Hand gegen Autodiff (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Implementiere Algorithmus 6.3 und 6.4 in NumPy für ein MLP mit zwei verdeckten ReLU-Schichten (Breite 16) und Softmax-Ausgabe mit Kreuzentropie auf einem Spielzeugdatensatz (drei Klassen, zweidimensional, 300 Punkte).</p>
+        <ul>
+          <li><b>Gradienten prüfen:</b> per finiter Differenz, (J(θ + ε e<sub><span class="m">i</span></sub>) − <span class="m">J</span>(θ − ε e<sub><span class="m">i</span></sub>)) / <span class="m">2ε</span> mit <span class="m">ε = 10⁻⁵</span>, und dann gegen <code>torch.autograd</code>.</li>
+          <li><b>Stabilität messen:</b> Kreuzentropie über <code>log(softmax(z))</code> gegen die Fassung <code>z − max(z) − log Σ exp(z − max(z))</code> bei Logits der Größe 1000.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Ebene 2</span></summary><div class="body">
+          <ul>
+            <li><b>Start von <span class="m">g</span>:</b> Der Gradient auf den Logits ist softmax(z) − onehot(y), gemittelt über den Minibatch; damit beginnt Algorithmus 6.4.</li>
+            <li><b>Toleranz:</b> Die relative Abweichung zur finiten Differenz sollte unter 10⁻⁶ liegen (float64).</li>
+            <li><b>Logits um 1000:</b> Die naive Fassung liefert <code>inf − inf = nan</code> schon im Vorwärtslauf; die stabile Fassung ist exakt.</li>
+            <li><b>Typischer Fehler:</b> Die ReLU-Maske muss aus <span class="m">a</span><sup>(k)</sup> vor der Nichtlinearität kommen, nicht aus <span class="m">h</span><sup>(k)</sup>.</li>
+          </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Multimodale Aktionen und die Wahl der Ausgabeeinheit (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Erzeuge Demonstrationen eines Planarroboters, der ein Hindernis links oder rechts umfährt (je 50 %, Aktion = Querversatz in Metern aus {−0,3, +0,3} plus Rauschen 0,02).</p>
+        <ul>
+          <li><b>Drei Ausgaben trainieren:</b> (a) linear mit MSE, (b) Mischdichte mit zwei Komponenten (Gleichung 6.35), (c) Softmax über 21 diskretisierte Querversätze.</li>
+          <li><b>Messen:</b> den Anteil der Rollouts, die das Hindernis treffen, wenn die Policy ihre wahrscheinlichste Aktion ausführt.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Ebene 2</span></summary><div class="body">
+          <ul>
+            <li><b>(a) MSE:</b> lernt den Mittelwert 0 und fährt durch das Hindernis, Trefferquote nahe 100 %.</li>
+            <li><b>(b) Mischdichte:</b> lernt beide Moden, braucht aber die Vorsichtsmaßnahmen aus Abschnitt 6.2.2.4 (Varianz nicht unter eine Schranke, Gradient clippen), sonst springt der Verlust.</li>
+            <li><b>(c) Softmax:</b> am robustesten zu trainieren, verliert aber Auflösung zwischen den 21 Stufen.</li>
+            <li><b>Lehre:</b> die Robotik-Fassung von „die Kostenfunktion ist eine Annahme über die Verteilung“.</li>
+          </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch (mit Artikel)</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das vorwärtsgerichtete Netz</td><td>feedforward network, MLP</td><td>Kette von Funktionen ohne Rückkopplung; Information fließt nur von <span class="m">x</span> nach ŷ.</td></tr>
+        <tr><td>die verdeckte Schicht</td><td>hidden layer</td><td>Schicht, deren Werte die Trainingsdaten nicht vorgeben; das Netz muss sie selbst wählen.</td></tr>
+        <tr><td>die Aktivierungsfunktion</td><td>activation function</td><td>Elementweise Nichtlinearität <span class="m">g</span> nach der affinen Transformation.</td></tr>
+        <tr><td>die Gleichrichter-Einheit</td><td>rectified linear unit, ReLU</td><td><span class="m">g(z) = max{0, z}</span>; Standardwahl für verdeckte Einheiten.</td></tr>
+        <tr><td>die Kostenfunktion</td><td>cost function, loss</td><td>Was der Optimierer minimiert; meist die negative Log-Likelihood plus Regularisierung.</td></tr>
+        <tr><td>die Kreuzentropie</td><td>cross-entropy</td><td>Negative Log-Likelihood der Daten unter dem Modell; der Name des Buches für alle solchen Kosten.</td></tr>
+        <tr><td>die Sättigung</td><td>saturation</td><td>Zustand, in dem eine Aktivierung flach ist und der Gradient fast null wird.</td></tr>
+        <tr><td>die Softmax-Funktion</td><td>softmax</td><td>Normierte Exponentialfunktion; macht aus <span class="m">n</span> Logits eine Verteilung über <span class="m">n</span> Klassen.</td></tr>
+        <tr><td>der Logit</td><td>logit</td><td>Die unnormierte Log-Wahrscheinlichkeit <span class="m">z</span> vor Sigmoid oder Softmax.</td></tr>
+        <tr><td>die Mischdichte</td><td>mixture density</td><td>Ausgabe als gewichtete Summe mehrerer Gauß-Verteilungen; für mehrgipflige Ziele.</td></tr>
+        <tr><td>das Universalitätstheorem</td><td>universal approximation theorem</td><td>Eine verdeckte Schicht kann jede stetige Funktion auf einem Kompaktum beliebig gut darstellen.</td></tr>
+        <tr><td>die Tiefe, die Breite</td><td>depth, width</td><td>Zahl der Schichten; Zahl der Einheiten pro Schicht.</td></tr>
+        <tr><td>der Rechengraph</td><td>computational graph</td><td>Gerichteter Graph aus Variablen und Operationen; Grundlage für Backprop.</td></tr>
+        <tr><td>die Kettenregel</td><td>chain rule</td><td>Ableitung einer Komposition als Produkt der Ableitungen, für Vektoren mit der Jacobi-Matrix.</td></tr>
+        <tr><td>die Fehlerrückführung</td><td>back-propagation</td><td>Gradientenberechnung durch rückwärts laufende Kettenregel mit Tabelle; kein Lernalgorithmus.</td></tr>
+        <tr><td>die Jacobi-Matrix</td><td>Jacobian</td><td>Matrix aller partiellen Ableitungen einer Vektorfunktion.</td></tr>
+        <tr><td>die Rückwärtsakkumulation</td><td>reverse mode accumulation</td><td>Autodiff-Modus, der von der Ausgabe her multipliziert; Backprop ist ein Spezialfall.</td></tr>
+        <tr><td>das Hesse-Vektor-Produkt</td><td>Hessian-vector product</td><td>Hv aus zwei Gradienten (6.59), ohne die Hesse-Matrix zu bilden.</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav">
+    <a href="kapitel-07.html">Weiter: Kapitel 7 · Regularisierung</a>
+    <a href="index.html">Alle Kapitel</a>
+  </nav>
+
+  <footer>
+    <p>Quellen: Goodfellow, Bengio, Courville, <i>Deep Learning</i> (MIT Press 2016), Kapitel 6, Online-Fassung deeplearningbook.org; Folien der Autoren; Vorlesung von Ian Goodfellow (YouTube FW4vJfr7qmc). Texte in eigenen Worten; Robotik-Brücke und Promotionsideen sind eigene Einordnung. Abbildungen und Folien nur für den privaten Lerngebrauch.</p>
+  </footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege trainiert ein lineares Modell auf den vier XOR-Punkten. Der mittlere quadratische Fehler bleibt bei 0,25, egal wie lange er trainiert. Was folgt?',
+    opts: ['Mehr Daten sammeln, das Modell ist nur unterbestimmt', 'Eine verdeckte Schicht mit Nichtlinearität einbauen', 'Die Lernrate halbieren und länger trainieren', 'Die Merkmale auf Mittelwert null normieren'], a: 1,
+    why: 'Denkmuster: Ein lineares Modell kann XOR nicht trennen; 0,25 ist sein bestes Ergebnis (Ausgabe 0,5 überall). Erst eine gelernte Repräsentation φ(x) macht die Punkte linear trennbar.' },
+  { q: 'Ein Klassifikator mit Sigmoid-Ausgabe wird mit dem mittleren quadratischen Fehler trainiert. Bei Beispielen, die er sicher falsch einordnet, ist der Gradient fast null. Was folgt?',
+    opts: ['Die Lernrate um Faktor 100 erhöhen', 'Die Sigmoid durch eine lineare Ausgabe ersetzen', 'Kreuzentropie statt MSE, sie hebt die Sättigung auf', 'Mehr verdeckte Einheiten einbauen'], a: 2,
+    why: 'Denkmuster: Der Logarithmus in der Kreuzentropie macht aus der Sättigung der Sigmoid einen linearen Verlauf; der Gradient bei sicher falscher Vorhersage ist dann etwa 1 statt fast 0.' },
+  { q: 'Ein Kollege sagt Gelenkmomente zwischen −50 und 50 Nm mit einer Sigmoid-Ausgabeeinheit vorher. Was ist der Fehler?',
+    opts: ['Sigmoid liefert Werte in (0, 1), hier passt eine lineare Einheit', 'Die Sigmoid muss durch Tanh ersetzt werden, sonst sättigt sie', 'Momente brauchen immer eine Softmax über diskrete Stufen', 'Die Einheit ist richtig, nur die Lernrate ist zu klein'], a: 0,
+    why: 'Denkmuster: Die Ausgabeeinheit folgt aus der Verteilung des Ziels. Eine reelle, unbeschränkte Größe ist ein Gauß-Mittelwert, also lineare Ausgabe mit MSE; Sigmoid gehört zu Bernoulli.' },
+  { q: 'Ein sechsschichtiges Netz mit Sigmoid-Einheiten in allen verdeckten Schichten lernt kaum; die Gradienten der unteren Schichten sind winzig. Was folgt?',
+    opts: ['Die Ausgabe auf Softmax umstellen', 'Die Trainingsmenge verdoppeln', 'Das Netz um drei Schichten verbreitern', 'Die Sigmoid-Einheiten durch ReLU ersetzen'], a: 3,
+    why: 'Denkmuster: Sigmoid sättigt auf beiden Seiten, und jede Schicht multipliziert den Gradienten mit höchstens 0,25. ReLU hat Ableitung 1, wo sie aktiv ist, und ist die Standardwahl für verdeckte Einheiten.' },
+  { q: 'Nach dem Training zeigt sich: Die eingehenden Gewichte von 30 Prozent der ReLU-Einheiten haben sich seit dem Start nie bewegt. Was folgt?',
+    opts: ['Weight Decay senken, die Gewichte sind zu stark bestraft', 'Die Einheiten sind tot, Vorspannung leicht positiv setzen', 'Die Lernrate erhöhen, der Gradient ist nur zu klein', 'Alles normal, ReLU-Netze sind dünn besetzt'], a: 1,
+    why: 'Denkmuster: Eine ReLU mit z < 0 bekommt Gradient null und kann sich nicht mehr erholen. Das Buch rät zu kleiner positiver Vorspannung (etwa 0,1), damit die Einheiten anfangs aktiv sind.' },
+  { q: 'Ein dreischichtiges Netz erreicht 93 Prozent Testgenauigkeit. Der Kollege verdreifacht die Breite, die Trainingsgenauigkeit steigt, die Testgenauigkeit fällt. Was folgt?',
+    opts: ['Die Lernrate senken, das Netz divergiert', 'Noch mehr Parameter, bis der Fehler wieder sinkt', 'Tiefer statt breiter, flache Modelle überpassen', 'Die Validierungsmenge vergrößern'], a: 2,
+    why: 'Denkmuster: Abbildung 6.7. Parameter in der Breite erhöhen die Kapazität ohne die Vorannahme der Komposition; Tiefe hat im Street-View-Experiment mit gleicher Parameterzahl besser verallgemeinert.' },
+  { q: 'Ein Kollege sagt: „Nach dem Universalitätstheorem reicht eine verdeckte Schicht, die lernt das schon.“ Was ist der Fehler?',
+    opts: ['Das Theorem gilt nur für Sigmoid-Einheiten, nicht für ReLU', 'Das Theorem verlangt mindestens drei verdeckte Schichten', 'Das Theorem gilt nur für lineare Zielfunktionen', 'Das Theorem verspricht Darstellbarkeit, nicht Lernbarkeit'], a: 3,
+    why: 'Denkmuster: Existenz einer Lösung heißt nicht, dass Gradientenabstieg sie findet oder dass sie verallgemeinert; und die nötige Breite kann exponentiell sein.' },
+  { q: 'Jemand schreibt die Ableitung der Kosten als Summe über alle Pfade im Rechengraphen aus. Bei 20 Schichten läuft das Programm nicht mehr durch. Was folgt?',
+    opts: ['Eine Tabelle der Gradienten, jede Kante nur einmal', 'Den Graphen in den Vorwärtsmodus der Autodiff umstellen', 'Die Tiefe des Netzes auf drei Schichten begrenzen', 'Finite Differenzen statt der Kettenregel nutzen'], a: 0,
+    why: 'Denkmuster: Die Zahl der Pfade wächst exponentiell, die Zahl der Kanten linear. Gleichung 6.53 füllt eine Tabelle pro Knoten und besucht jede Kante genau einmal; das ist Backprop.' },
+  { q: 'Ein Kollege erklärt: „Backpropagation ist der Lernalgorithmus des Netzes.“ Was ist der Fehler?',
+    opts: ['Backprop ist nur ein Spezialfall des Vorwärtsmodus', 'Backprop berechnet nur den Gradienten, lernen tut SGD', 'Backprop lernt nur die Ausgabeschicht', 'Backprop gilt nur für Netze ohne verdeckte Schichten'], a: 1,
+    why: 'Denkmuster: Backprop beantwortet nur „wie groß ist ∇θ J?“. Welche Richtung und Schrittweite daraus ein Update macht, entscheidet der Optimierer; das Buch trennt die beiden ausdrücklich.' },
+  { q: 'Für ein Krylov-Verfahren braucht ein Team Produkte der Hesse-Matrix mit Vektoren, bei einer Milliarde Parametern. Was folgt?',
+    opts: ['Die Hesse-Matrix per finiter Differenz spaltenweise bilden', 'Die Hesse-Matrix in 32 Bit statt 64 Bit speichern', 'Hv als Gradient von (∇f)ᵀv rechnen, zwei Rückwärtsläufe', 'Nur die Diagonale der Hesse-Matrix berechnen'], a: 2,
+    why: 'Denkmuster: Die Matrix wäre 10¹⁸ Einträge groß; Gleichung 6.59 liefert Hv ohne sie, weil Symbol-zu-Symbol-Backprop den Gradienten noch einmal ableiten kann.' },
+  { q: 'Was wäre, wenn die verdeckten Einheiten keine Aktivierungsfunktion hätten, also g die Identität wäre?',
+    opts: ['Das Netz würde schneller konvergieren, aber gleich gut', 'Der Gradient würde mit der Tiefe verschwinden', 'Nur die Ausgabeschicht müsste nichtlinear sein', 'Das Netz wäre insgesamt linear und könnte XOR nicht lernen'], a: 3,
+    why: 'Folge: Die Komposition affiner Abbildungen ist affin, Tiefe und Breite ändern daran nichts. Denkmuster: Die Nichtlinearität ist der ganze Grund für die verdeckte Schicht.' },
+  { q: 'Was wäre, wenn eine Softmax-Ausgabe mit dem mittleren quadratischen Fehler auf den Wahrscheinlichkeiten trainiert würde statt mit der Kreuzentropie?',
+    opts: ['Die Sättigung bliebe, sichere Fehler würden kaum gelernt', 'Die Kosten wären konvex und das Training deutlich schneller', 'Die Ausgabe wäre keine Verteilung mehr', 'Der Gradient wäre für alle Beispiele gleich groß'], a: 0,
+    why: 'Folge: Ohne den Logarithmus bleibt die exponentielle Sättigung der Softmax in den Kosten, und sicher falsche Vorhersagen liefern fast keinen Gradienten. Denkmuster: Die Kosten müssen die Exponentialfunktion der Ausgabe aufheben.' },
+  { q: 'Was wäre, wenn man alle verdeckten ReLU-Einheiten mit einer Vorspannung von −100 initialisierte?',
+    opts: ['Das Netz lernt normal, die Vorspannung gleicht sich aus', 'Alle Einheiten tot, Gradient der verdeckten Schichten null', 'Nur die Ausgabeschicht wäre betroffen', 'Die Ausgabe würde explodieren'], a: 1,
+    why: 'Folge: Jede Einheit hat z < 0, liefert 0 und Gradient 0; die Gewichte der verdeckten Schichten bekämen nie ein Update. Denkmuster: ReLU lernt nur im aktiven Bereich.' },
+  { q: 'Was wäre, wenn man den Gradienten eines Netzes mit zehn Millionen Parametern und skalaren Kosten im Vorwärtsmodus statt im Rückwärtsmodus berechnete?',
+    opts: ['Es ginge schneller, weil kein Zwischenspeicher nötig ist', 'Das Ergebnis würde ungenauer', 'Die Zeit stiege etwa um den Faktor der Parameterzahl', 'Es wäre identisch, nur anders angeordnet'], a: 2,
+    why: 'Folge: Ein Vorwärtsdurchlauf liefert eine Richtungsableitung; für zehn Millionen Richtungen bräuchte man zehn Millionen Durchläufe. Denkmuster: viele Eingänge, ein Ausgang, also Rückwärtsmodus.' },
+  { q: 'Was wäre, wenn die Kosten kein Skalar wären, sondern ein Vektor mit 1000 Komponenten, dessen ganze Jacobi-Matrix man braucht?',
+    opts: ['Backprop ginge für Vektorausgaben dann gar nicht mehr', 'Ein einziger Rückwärtslauf lieferte die ganze Jacobi-Matrix', 'Der Vorwärtsmodus wäre dann immer schlechter', 'Rückwärts bräuchte 1000 Läufe, einen pro Ausgangskomponente'], a: 3,
+    why: 'Folge: Jeder Rückwärtslauf berechnet eine Zeile der Jacobi-Matrix. Denkmuster: Rückwärtsmodus skaliert mit der Zahl der Ausgänge, Vorwärtsmodus mit der Zahl der Eingänge; bei 1000 Ausgängen und wenigen Eingängen gewänne der Vorwärtsmodus.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => (Math.abs(x) < 1e-12 ? 0 : x).toFixed(n).replace('-', '−').replace('.', ',');
+  const val = id => parseFloat($('#' + id).value);
+  const relu = z => Math.max(0, z);
+  const sig = z => 1 / (1 + Math.exp(-z));
+
+  /* ---------- Lab 1: XOR with a ReLU network ---------- */
+  (function () {
+    const svg = $('#xor-svg'); if (!svg) return;
+    const ids = ['w11', 'w12', 'w21', 'w22', 'c1', 'c2', 'v1', 'v2', 'b'];
+    const book = { w11: 1, w12: 1, w21: 1, w22: 1, c1: 0, c2: -1, v1: 1, v2: -2, b: 0 };
+    const pts = [[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 0]];
+    function net(x1, x2, p, lin) {
+      let a1 = p.w11 * x1 + p.w21 * x2 + p.c1, a2 = p.w12 * x1 + p.w22 * x2 + p.c2;
+      const h1 = lin ? a1 : relu(a1), h2 = lin ? a2 : relu(a2);
+      return { h1, h2, y: p.v1 * h1 + p.v2 * h2 + p.b };
+    }
+    function draw() {
+      const p = {}; ids.forEach(i => { p[i] = val('xor-' + i); $('#xor-' + i + '-out').textContent = de(p[i], 2); });
+      const lin = $('#xor-lin').checked;
+      svg.replaceChildren();
+      // left: heatmap of y over the input square
+      const ox = 40, oy = 20, S = 230, N = 23, cell = S / N;
+      const lo = -0.25, hi = 1.25;
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const x1 = lo + (i + 0.5) / N * (hi - lo), x2 = lo + (j + 0.5) / N * (hi - lo);
+        const y = net(x1, x2, p, lin).y;
+        const t = Math.max(0, Math.min(1, y));
+        svg.appendChild(el('rect', { x: ox + i * cell, y: oy + S - (j + 1) * cell, width: cell + 0.5, height: cell + 0.5, fill: 'var(--accent)', 'fill-opacity': (0.08 + 0.82 * t).toFixed(2) }));
+      }
+      svg.appendChild(el('rect', { x: ox, y: oy, width: S, height: S, fill: 'none', class: 'axis' }));
+      svg.appendChild(el('text', { x: ox + S / 2, y: oy + S + 16, class: 't-sm', 'text-anchor': 'middle' }, 'x₁ (0 bis 1), Füllung = Ausgabe y'));
+      svg.appendChild(el('text', { x: 320, y: 294, class: 't-sm', 'text-anchor': 'middle' }, `W = [[${de(p.w11, 2)}, ${de(p.w12, 2)}], [${de(p.w21, 2)}, ${de(p.w22, 2)}]], c = [${de(p.c1, 2)}, ${de(p.c2, 2)}], w = [${de(p.v1, 2)}, ${de(p.v2, 2)}], b = ${de(p.b, 2)}${lin ? ', ohne ReLU' : ''}`));
+      svg.appendChild(el('text', { x: ox - 8, y: oy + S / 2, class: 't-sm', 'text-anchor': 'middle', transform: `rotate(-90 ${ox - 8} ${oy + S / 2})` }, 'x₂'));
+      let mse = 0; const ys = [];
+      pts.forEach(([x1, x2, t]) => {
+        const r = net(x1, x2, p, lin); ys.push(r); mse += (r.y - t) ** 2 / 4;
+        const cx = ox + (x1 - lo) / (hi - lo) * S, cy = oy + S - (x2 - lo) / (hi - lo) * S;
+        svg.appendChild(el('circle', { cx, cy, r: 9, fill: t ? 'var(--accent)' : 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 2 }));
+        svg.appendChild(el('text', { x: cx, y: cy + 4, class: 't-sm', 'text-anchor': 'middle', fill: t ? 'var(--surface)' : 'var(--ink)' }, String(t)));
+      });
+      // right: hidden space h1, h2 with the output line v·h + b = 0.5
+      const rx = 360, ry = 20, R = 230; const hmin = -0.3, hmax = 2.5;
+      const mapx = h => rx + (Math.max(hmin, Math.min(hmax, h)) - hmin) / (hmax - hmin) * R, mapy = h => ry + R - (Math.max(hmin, Math.min(hmax, h)) - hmin) / (hmax - hmin) * R;
+      svg.appendChild(el('rect', { x: rx, y: ry, width: R, height: R, fill: 'var(--sunk)', class: 'axis' }));
+      svg.appendChild(el('text', { x: rx + R / 2, y: ry + R + 16, class: 't-sm', 'text-anchor': 'middle' }, 'h₁, Raum der verdeckten Schicht (−0,3 bis 2,5)'));
+      svg.appendChild(el('text', { x: rx - 8, y: ry + R / 2, class: 't-sm', 'text-anchor': 'middle', transform: `rotate(-90 ${rx - 8} ${ry + R / 2})` }, 'h₂'));
+      // decision line v1 h1 + v2 h2 + b = 0.5
+      if (Math.abs(p.v2) > 1e-9 || Math.abs(p.v1) > 1e-9) {
+        const segs = [];
+        for (let k = 0; k <= 50; k++) {
+          const h1 = k / 50 * hmax;
+          if (Math.abs(p.v2) > 1e-9) { const h2 = (0.5 - p.b - p.v1 * h1) / p.v2; if (h2 >= hmin && h2 <= hmax) segs.push([mapx(h1), mapy(h2)]); }
+          else { const h1c = (0.5 - p.b) / p.v1; if (h1c >= hmin && h1c <= hmax) { segs.push([mapx(h1c), mapy(hmin)], [mapx(h1c), mapy(hmax)]); break; } }
+        }
+        if (segs.length > 1) svg.appendChild(el('polyline', { points: segs.map(s => s.join(',')).join(' '), fill: 'none', stroke: 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
+      }
+      pts.forEach(([x1, x2, t], k) => {
+        const r = ys[k]; const cx = mapx(r.h1), cy = mapy(r.h2);
+        svg.appendChild(el('circle', { cx, cy, r: 9, fill: t ? 'var(--accent)' : 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 2 }));
+        const twin = ys.findIndex((o, j) => j < k && Math.abs(o.h1 - r.h1) < 1e-9 && Math.abs(o.h2 - r.h2) < 1e-9);
+        svg.appendChild(el('text', { x: cx + 12, y: twin >= 0 ? cy + 18 : cy - 8, class: 't-sm' }, `(${x1},${x2})`));
+      });
+      ['00', '01', '10', '11'].forEach((k, i) => { $('#xor-y' + k).textContent = de(ys[i].y, 2); });
+      $('#xor-mse').textContent = de(mse, 3);
+      const msg = $('#xor-msg');
+      if (lin) msg.textContent = 'Ohne ReLU ist h eine affine Abbildung von x; die Punkte (0,1) und (1,0) landen gespiegelt um (0,0) und (1,1), keine Gerade trennt sie. Der beste Fehler eines linearen Modells ist 0,25.';
+      else if (mse < 1e-6) msg.textContent = 'Fehler null: Die ReLU klappt (1,0) und (0,1) auf denselben Punkt h = (1, 0); im h-Raum liegen die drei Bilder auf einer Geraden, die die rote Linie trennt.';
+      else if (mse < 0.05) msg.textContent = 'Fast richtig. Der Rest ist die lineare Ausgabe, die die drei Punkte im h-Raum trennen muss.';
+      else msg.textContent = 'Fehler ' + de(mse, 3) + '. Schau rechts: Liegen die blauen Punkte (Ziel 1) auf einer Seite der roten Linie und die weißen auf der anderen?';
+    }
+    ids.forEach(i => $('#xor-' + i).addEventListener('input', draw));
+    $('#xor-lin').addEventListener('change', draw);
+    $('#xor-reset').addEventListener('click', () => { ids.forEach(i => { $('#xor-' + i).value = book[i]; }); $('#xor-lin').checked = false; draw(); });
+    draw();
+  })();
+
+  /* ---------- Lab 2: sigmoid output, cross-entropy vs MSE ---------- */
+  (function () {
+    const svg = $('#ce-svg'); if (!svg) return;
+    const ce = (z, y) => Math.log1p(Math.exp(-Math.abs(z))) + Math.max(0, (1 - 2 * y) * z); // softplus((1-2y) z), stable
+    const mse = (z, y) => 0.5 * (sig(z) - y) ** 2;
+    function draw() {
+      const z = val('ce-z'), y = $('#ce-y1').checked ? 1 : 0;
+      $('#ce-z-out').textContent = de(z, 1);
+      svg.replaceChildren();
+      const ox = 50, oy = 20, W = 560, H = 220, zmin = -6, zmax = 6, ymax = 6;
+      const X = v => ox + (v - zmin) / (zmax - zmin) * W, Y = v => oy + H - Math.min(v, ymax) / ymax * H;
+      svg.appendChild(el('rect', { x: ox, y: oy, width: W, height: H, fill: 'var(--sunk)', class: 'axis' }));
+      [0, 2, 4, 6].forEach(v => { svg.appendChild(el('line', { x1: ox, x2: ox + W, y1: Y(v), y2: Y(v), class: 'axis', 'stroke-dasharray': '2 4' })); svg.appendChild(el('text', { x: ox - 6, y: Y(v) + 4, class: 't-sm', 'text-anchor': 'end' }, String(v))); });
+      [-6, -3, 0, 3, 6].forEach(v => svg.appendChild(el('text', { x: X(v), y: oy + H + 16, class: 't-sm', 'text-anchor': 'middle' }, de(v, 0))));
+      svg.appendChild(el('text', { x: ox + W / 2, y: oy + H + 32, class: 't-sm', 'text-anchor': 'middle' }, 'Logit z, Ziel y = ' + y));
+      const line = (f, attrs) => { const pts = []; for (let k = 0; k <= 120; k++) { const zz = zmin + k / 120 * (zmax - zmin); pts.push(X(zz) + ',' + Y(f(zz, y))); } svg.appendChild(el('polyline', Object.assign({ points: pts.join(' '), fill: 'none', 'stroke-width': 2.5 }, attrs))); };
+      line(ce, { stroke: 'var(--accent)' });
+      line((zz, yy) => 10 * mse(zz, yy), { stroke: 'var(--fail)' });
+      const lx = y === 1 ? ox + W - 10 : ox + 10, la = y === 1 ? 'end' : 'start';
+      svg.appendChild(el('text', { x: lx, y: oy + 16, class: 't-sm', 'text-anchor': la, fill: 'var(--accent)' }, 'Kreuzentropie −log P(y | z)'));
+      svg.appendChild(el('text', { x: lx, y: oy + 32, class: 't-sm', 'text-anchor': la, fill: 'var(--fail)' }, 'MSE ½(σ(z) − y)², zehnfach gezeichnet'));
+      svg.appendChild(el('line', { x1: X(z), x2: X(z), y1: oy, y2: oy + H, stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }));
+      svg.appendChild(el('circle', { cx: X(z), cy: Y(ce(z, y)), r: 6, fill: 'var(--accent)' }));
+      svg.appendChild(el('circle', { cx: X(z), cy: Y(10 * mse(z, y)), r: 6, fill: 'var(--fail)' }));
+      const s = sig(z), dl = s - y, dm = (s - y) * s * (1 - s);
+      $('#ce-sig').textContent = de(s, 3); $('#ce-l').textContent = de(ce(z, y), 3); $('#ce-dl').textContent = de(dl, 3);
+      $('#ce-m').textContent = de(mse(z, y), 4); $('#ce-dm').textContent = de(dm, 4);
+      const wrong = (y === 1 && z < -2) || (y === 0 && z > 2);
+      $('#ce-msg').textContent = wrong
+        ? 'Sicher falsch: Der Gradient der Kreuzentropie ist ' + de(Math.abs(dl), 2) + ' (fast 1, Steigung konstant), der von MSE nur ' + de(Math.abs(dm), 4) + '. MSE sättigt, weil σ′(z) gegen 0 geht; die Kreuzentropie nicht, weil ihr Logarithmus die Exponentialfunktion aufhebt.'
+        : (Math.abs(dl) < 0.05 ? 'Sicher richtig: Beide Gradienten sind klein, hier soll das Lernen auch aufhören. Softplus geht gegen 0.' : 'Unsicherer Bereich: Beide Kosten haben einen brauchbaren Gradienten. Schiebe z weit auf die falsche Seite des Ziels.');
+    }
+    $('#ce-z').addEventListener('input', draw); $('#ce-y1').addEventListener('change', draw); draw();
+  })();
+
+  /* ---------- Lab 3: activation functions and derivatives ---------- */
+  (function () {
+    const svg = $('#act-svg'); if (!svg) return;
+    const F = {
+      sig: { name: 'Sigmoid σ(z)', f: sig, d: z => sig(z) * (1 - sig(z)), sat: z => Math.abs(z) > 4 },
+      tanh: { name: 'tanh(z)', f: Math.tanh, d: z => 1 - Math.tanh(z) ** 2, sat: z => Math.abs(z) > 3 },
+      softplus: { name: 'Softplus ζ(z) = log(1 + eᶻ)', f: z => Math.log1p(Math.exp(-Math.abs(z))) + Math.max(0, z), d: sig, sat: z => z < -4 },
+      leaky: { name: 'Leaky ReLU, α = 0,1', f: z => z > 0 ? z : 0.1 * z, d: z => z > 0 ? 1 : 0.1, sat: () => false },
+      relu: { name: 'ReLU max{0, z}', f: relu, d: z => z > 0 ? 1 : 0, sat: z => z <= 0 }
+    };
+    function draw() {
+      const key = document.querySelector('input[name="act-fn"]:checked').value, A = F[key];
+      const z = val('act-z'), showD = $('#act-grad').checked;
+      $('#act-z-out').textContent = de(z, 1);
+      svg.replaceChildren();
+      const ox = 50, oy = 20, W = 560, H = 220, zmin = -5, zmax = 5, gmin = -2, gmax = 4;
+      const X = v => ox + (v - zmin) / (zmax - zmin) * W, Y = v => oy + H - (Math.max(gmin, Math.min(gmax, v)) - gmin) / (gmax - gmin) * H;
+      svg.appendChild(el('rect', { x: ox, y: oy, width: W, height: H, fill: 'var(--sunk)', class: 'axis' }));
+      svg.appendChild(el('line', { x1: ox, x2: ox + W, y1: Y(0), y2: Y(0), class: 'axis' }));
+      svg.appendChild(el('line', { x1: X(0), x2: X(0), y1: oy, y2: oy + H, class: 'axis' }));
+      [-2, 0, 1, 2, 4].forEach(v => svg.appendChild(el('text', { x: ox - 6, y: Y(v) + 4, class: 't-sm', 'text-anchor': 'end' }, de(v, 0))));
+      [-5, -2.5, 0, 2.5, 5].forEach(v => svg.appendChild(el('text', { x: X(v), y: oy + H + 16, class: 't-sm', 'text-anchor': 'middle' }, de(v, 1))));
+      svg.appendChild(el('text', { x: ox + W / 2, y: oy + H + 32, class: 't-sm', 'text-anchor': 'middle' }, 'Eingabe z der Einheit'));
+      const line = (f, attrs) => { const pts = []; for (let k = 0; k <= 200; k++) { const zz = zmin + k / 200 * (zmax - zmin); pts.push(X(zz) + ',' + Y(f(zz))); } svg.appendChild(el('polyline', Object.assign({ points: pts.join(' '), fill: 'none', 'stroke-width': 2.5 }, attrs))); };
+      line(A.f, { stroke: 'var(--accent)' });
+      if (showD) line(A.d, { stroke: 'var(--fail)', 'stroke-dasharray': '6 3' });
+      svg.appendChild(el('text', { x: ox + 8, y: oy + 16, class: 't-sm', fill: 'var(--accent)' }, 'g(z) = ' + A.name));
+      if (showD) svg.appendChild(el('text', { x: ox + 8, y: oy + 32, class: 't-sm', fill: 'var(--fail)' }, 'g′(z), was Backprop durchreicht'));
+      svg.appendChild(el('line', { x1: X(z), x2: X(z), y1: oy, y2: oy + H, stroke: 'var(--ink)', 'stroke-dasharray': '4 3' }));
+      svg.appendChild(el('circle', { cx: X(z), cy: Y(A.f(z)), r: 6, fill: 'var(--accent)' }));
+      if (showD) svg.appendChild(el('circle', { cx: X(z), cy: Y(A.d(z)), r: 6, fill: 'var(--fail)' }));
+      const g = A.f(z), dg = A.d(z), sat = A.sat(z);
+      let flat = 0; for (let k = 0; k <= 200; k++) if (A.d(zmin + k / 200 * (zmax - zmin)) < 0.05) flat++;
+      $('#act-g').textContent = de(g, 3); $('#act-dg').textContent = de(dg, 3); $('#act-sat').textContent = Math.round(100 * flat / 201) + ' %';
+      const m = {
+        sig: sat ? 'Sättigung: g′ = ' + de(dg, 4) + '. Ein Gradient von oben wird hier fast ausgelöscht; über mehrere Sigmoid-Schichten multipliziert sich das.' : 'Im mittleren Bereich lernt die Sigmoid; ihr größter Anstieg ist 0,25 bei z = 0, also dämpft jede Schicht den Gradienten mindestens um den Faktor 4.',
+        tanh: sat ? 'Sättigung wie bei der Sigmoid, aber symmetrisch um 0; tanh(z) = 2σ(2z) − 1.' : 'Bei z nahe 0 ist tanh fast die Identität (g′ = 1); deshalb trainiert tanh leichter als die Sigmoid, solange die Aktivierungen klein bleiben.',
+        softplus: sat ? 'Links sättigt Softplus gegen 0 wie die Sigmoid, nur langsamer; g′ = σ(z) = ' + de(dg, 4) + '.' : 'Glatte ReLU: überall differenzierbar, g′ = σ(z). Empirisch trotzdem schlechter als ReLU; das Buch rät davon ab.',
+        leaky: z > 0 ? 'Aktiv: g′ = 1, der Gradient geht unverändert durch.' : 'Inaktiv, aber nicht tot: g′ = 0,1. Die Einheit bekommt noch einen kleinen Gradienten und kann sich erholen.',
+        relu: z > 0 ? 'Aktiv: g′ = 1, der Gradient geht unverändert durch. Zweite Ableitung null, keine Krümmungseffekte.' : 'Inaktiv: Ausgabe 0 und g′ = 0. Von hier kommt kein Gradient mehr an die Gewichte dieser Einheit; bleibt es dabei, ist die Einheit tot.'
+      };
+      $('#act-msg').textContent = m[key];
+    }
+    document.querySelectorAll('input[name="act-fn"]').forEach(r => r.addEventListener('change', draw));
+    $('#act-z').addEventListener('input', draw); $('#act-grad').addEventListener('change', draw); draw();
+  })();
+
+  /* ---------- Lab 4: back-propagation step by step ---------- */
+  (function () {
+    const svg = $('#bp-svg'); if (!svg) return;
+    const ids = ['x', 'y', 'w1', 'b1', 'w2', 'b2'];
+    const init = { x: 2, y: 1, w1: 0.5, b1: -0.5, w2: 1.5, b2: 0 };
+    let steps = 0;
+    function fwdbwd(p) {
+      const a1 = p.w1 * p.x + p.b1, h = relu(a1), a2 = p.w2 * h + p.b2, L = 0.5 * (a2 - p.y) ** 2;
+      const g = a2 - p.y, gw2 = h * g, gb2 = g, gh = p.w2 * g, ga1 = a1 > 0 ? gh : 0, gw1 = p.x * ga1, gb1 = ga1;
+      return { a1, h, a2, L, g, gw2, gb2, gh, ga1, gw1, gb1 };
+    }
+    function node(x, y, w, label, fwd, bwd) {
+      svg.appendChild(el('rect', { x: x - w / 2, y: y - 30, width: w, height: 60, rx: 8, fill: 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      svg.appendChild(el('text', { x, y: y - 12, class: 't-sm', 'text-anchor': 'middle' }, label));
+      svg.appendChild(el('text', { x, y: y + 6, class: 't-b', 'text-anchor': 'middle' }, fwd));
+      svg.appendChild(el('text', { x, y: y + 22, class: 't-sm', 'text-anchor': 'middle', fill: 'var(--fail)' }, bwd));
+    }
+    function arrow(x1, x2, y, up) {
+      svg.appendChild(el('line', { x1, x2, y1: y, y2: y, stroke: up ? 'var(--ink)' : 'var(--fail)', 'stroke-width': 2, 'stroke-dasharray': up ? '' : '5 3' }));
+      const tip = up ? x2 : x1, dir = up ? -1 : 1;
+      svg.appendChild(el('polygon', { points: `${tip},${y} ${tip + dir * 8},${y - 4} ${tip + dir * 8},${y + 4}`, fill: up ? 'var(--ink)' : 'var(--fail)' }));
+    }
+    function draw() {
+      const p = {}; ids.forEach(i => { p[i] = val('bp-' + i); $('#bp-' + i + '-out').textContent = de(p[i], i === 'x' || i === 'y' ? 1 : 2); });
+      const r = fwdbwd(p);
+      svg.replaceChildren();
+      const ys = 110, xs = [60, 190, 320, 450, 580];
+      svg.appendChild(el('text', { x: 20, y: 24, class: 't-sm' }, 'oben: Vorwärtswert, unten in Rot: ∂L/∂(Knoten), aus der Tabelle von rechts nach links'));
+      node(xs[0], ys, 80, 'x', de(p.x, 1), '');
+      node(xs[1], ys, 100, 'a⁽¹⁾ = w⁽¹⁾x + b⁽¹⁾', de(r.a1, 3), de(r.ga1, 3));
+      node(xs[2], ys, 100, 'h = max{0, a⁽¹⁾}', de(r.h, 3), de(r.gh, 3));
+      node(xs[3], ys, 100, 'a⁽²⁾ = w⁽²⁾h + b⁽²⁾', de(r.a2, 3), de(r.g, 3));
+      node(xs[4], ys, 90, 'L = ½(a⁽²⁾ − y)²', de(r.L, 3), '1');
+      arrow(xs[0] + 40, xs[1] - 50, ys - 10, true); arrow(xs[1] + 50, xs[2] - 50, ys - 10, true); arrow(xs[2] + 50, xs[3] - 50, ys - 10, true); arrow(xs[3] + 50, xs[4] - 45, ys - 10, true);
+      arrow(xs[0] + 40, xs[1] - 50, ys + 10, false); arrow(xs[1] + 50, xs[2] - 50, ys + 10, false); arrow(xs[2] + 50, xs[3] - 50, ys + 10, false); arrow(xs[3] + 50, xs[4] - 45, ys + 10, false);
+      // local derivatives on the edges
+      const edge = (x, t) => svg.appendChild(el('text', { x, y: ys + 46, class: 't-sm', 'text-anchor': 'middle', fill: 'var(--fail)' }, t));
+      edge((xs[0] + xs[1]) / 2 - 5, '·w⁽¹⁾'); edge((xs[1] + xs[2]) / 2, r.a1 > 0 ? '·1 (aktiv)' : '·0 (inaktiv)'); edge((xs[2] + xs[3]) / 2, '·w⁽²⁾'); edge((xs[3] + xs[4]) / 2, '·(a⁽²⁾ − y)');
+      // parameters below
+      const par = (x, label, v, g) => { svg.appendChild(el('rect', { x: x - 48, y: 196, width: 96, height: 56, rx: 8, fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.5 })); svg.appendChild(el('text', { x, y: 214, class: 't-sm', 'text-anchor': 'middle' }, label + ' = ' + de(v, 2))); svg.appendChild(el('text', { x, y: 236, class: 't-sm', 'text-anchor': 'middle', fill: 'var(--fail)' }, '∂L/∂' + label + ' = ' + de(g, 3))); };
+      par(130, 'w⁽¹⁾', p.w1, r.gw1); par(250, 'b⁽¹⁾', p.b1, r.gb1); par(390, 'w⁽²⁾', p.w2, r.gw2); par(510, 'b⁽²⁾', p.b2, r.gb2);
+      svg.appendChild(el('text', { x: 320, y: 274, class: 't-sm', 'text-anchor': 'middle' }, 'Ziel y = ' + de(p.y, 1) + ', Lernrate η = 0,1 für den Schritt-Knopf'));
+      $('#bp-L').textContent = de(r.L, 4); $('#bp-gw1').textContent = de(r.gw1, 3); $('#bp-gb1').textContent = de(r.gb1, 3);
+      $('#bp-gw2').textContent = de(r.gw2, 3); $('#bp-gb2').textContent = de(r.gb2, 3); $('#bp-steps').textContent = String(steps);
+      const msg = $('#bp-msg');
+      if (r.a1 <= 0) msg.textContent = 'Tote ReLU: a⁽¹⁾ = ' + de(r.a1, 2) + ' ≤ 0, also h = 0 und lokale Ableitung 0. Die Gradienten von w⁽¹⁾ und b⁽¹⁾ sind exakt null; nur w⁽²⁾ (Gradient h·g = 0, weil h = 0) und b⁽²⁾ lernen noch. Die erste Schicht kommt aus diesem Zustand per Gradientenabstieg nicht heraus.';
+      else if (r.L < 1e-4) msg.textContent = 'Kosten fast null: g = a⁽²⁾ − y ≈ 0, und damit sind alle Gradienten klein. Das Netz hat das eine Beispiel gelernt.';
+      else msg.textContent = 'Rückwärts: g = a⁽²⁾ − y = ' + de(r.g, 3) + '. Dann ∂L/∂w⁽²⁾ = h·g = ' + de(r.h, 3) + '·' + de(r.g, 3) + ' = ' + de(r.gw2, 3) + '; ∂L/∂h = w⁽²⁾·g = ' + de(r.gh, 3) + '; durch die aktive ReLU unverändert; ∂L/∂w⁽¹⁾ = x·' + de(r.ga1, 3) + ' = ' + de(r.gw1, 3) + '.';
+    }
+    ids.forEach(i => $('#bp-' + i).addEventListener('input', () => { draw(); }));
+    $('#bp-step').addEventListener('click', () => {
+      const p = {}; ids.forEach(i => { p[i] = val('bp-' + i); });
+      const r = fwdbwd(p), eta = 0.1, clamp = v => Math.max(-2, Math.min(2, v));
+      $('#bp-w1').value = clamp(p.w1 - eta * r.gw1); $('#bp-b1').value = clamp(p.b1 - eta * r.gb1);
+      $('#bp-w2').value = clamp(p.w2 - eta * r.gw2); $('#bp-b2').value = clamp(p.b2 - eta * r.gb2);
+      steps++; draw();
+    });
+    $('#bp-reset').addEventListener('click', () => { ids.forEach(i => { $('#bp-' + i).value = init[i]; }); steps = 0; draw(); });
+    draw();
+  })();
+})();
+</script>
+</body>
+</html>

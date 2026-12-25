@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 14 · Autoencoder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="14">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-13.html">← Kapitel 13</a> · <span class="eyebrow">Kapitel 14 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Autoencoder</h1>
+    <p class="lead">Ein Netz, das seine Eingabe nur abschreiben soll, klingt nutzlos. Der Trick ist, ihm das Abschreiben schwer zu machen: ein enger Flaschenhals, eine Strafe, Rauschen am Eingang. Dann muss es sich merken, was an den Daten wichtig ist, und genau diese Zusammenfassung ist das Ziel. Das Kapitel zeigt, wie aus „kopieren“ ein Werkzeug für Merkmale, Mannigfaltigkeiten und Wahrscheinlichkeitsdichten wird.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>Autoencoder</b> <span class="en">(autoencoder)</span> besteht aus einem <b>Encoder</b> <span class="m">h = f(x)</span>, der die Eingabe in einen <b>Code</b> <span class="en">(code)</span> verwandelt, und einem <b>Decoder</b> <span class="m">r = g(h)</span>, der daraus eine <b>Rekonstruktion</b> <span class="en">(reconstruction)</span> baut. Trainiert wird auf einen kleinen Rekonstruktionsfehler, aber das Ziel ist der Code, nicht die Kopie.</span></li>
+      <li><span class="n">2</span><span>Eine perfekte Kopie lernt nichts. Der <b>unvollständige</b> <span class="en">(undercomplete)</span> Autoencoder hat weniger Code-Dimensionen als Eingaben; mit linearem Decoder und quadratischem Fehler findet er genau den Unterraum der <b>PCA</b>. Zu viel Kapazität macht auch den Flaschenhals wertlos.</span></li>
+      <li><span class="n">3</span><span><b>Regularisierte</b> Autoencoder dürfen überkomplett sein, bekommen dafür eine zweite Forderung: ein <b>dünn besetzter</b> Code <span class="en">(sparse)</span>, kleine <b>Ableitungen</b> des Codes nach der Eingabe <span class="en">(contractive)</span> oder Robustheit gegen <b>Rauschen</b> <span class="en">(denoising)</span>. Die Strafe hängt von den Daten ab, ist also kein Prior im Bayes-Sinn.</span></li>
+      <li><span class="n">4</span><span>Der <b>Denoising-Autoencoder</b> rekonstruiert aus einer verrauschten Kopie <span class="m">x̃</span> das saubere <span class="m">x</span>. Dabei lernt er ein Vektorfeld <span class="m">g(f(x)) − x</span>, das auf die Datenmannigfaltigkeit zeigt und den <b>Score</b> <span class="m">∇ log p(x)</span> schätzt: Aus Entrauschen wird Dichteschätzung.</span></li>
+      <li><span class="n">5</span><span>Alle Varianten balancieren zwei Kräfte: Trainingsbeispiele gut rekonstruieren und unempfindlich gegen alles Übrige sein. Der Kompromiss ergibt Codes, die nur den <b>Tangentialrichtungen</b> der Mannigfaltigkeit folgen. Der <b>kontraktive</b> Autoencoder macht das explizit über die Jacobi-Matrix des Encoders.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: Eingabe x über Encoder f zum Code h, über Decoder g zur Rekonstruktion r; darunter die vier Wege, die Kopie zu verhindern: Flaschenhals, Sparsity, Rauschen, Kontraktion, und wohin sie führen">
+        <defs><marker id="a14" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="24" width="120" height="56" rx="8" class="s-box"/><text x="70" y="48" text-anchor="middle" class="t-b">Eingabe x</text><text x="70" y="67" text-anchor="middle" class="t-sm">Bild, Zustand, Signal</text>
+        <rect x="220" y="24" width="150" height="56" rx="8" class="s-acc"/><text x="295" y="48" text-anchor="middle" class="t-b">Code h = f(x)</text><text x="295" y="67" text-anchor="middle" class="t-sm">das eigentliche Ziel</text>
+        <rect x="460" y="24" width="160" height="56" rx="8" class="s-box"/><text x="540" y="48" text-anchor="middle" class="t-b">Rekonstruktion r</text><text x="540" y="67" text-anchor="middle" class="t-sm">r = g(h) ≈ x</text>
+        <rect x="660" y="24" width="130" height="56" rx="8" class="s-safe"/><text x="725" y="48" text-anchor="middle" class="t-b">Verlust L(x, r)</text><text x="725" y="67" text-anchor="middle" class="t-sm">z. B. ‖x − r‖²</text>
+        <path d="M130 52 L218 52" class="s-line" marker-end="url(#a14)"/><text x="174" y="44" text-anchor="middle" class="t-sm s-muted">Encoder f</text>
+        <path d="M370 52 L458 52" class="s-line" marker-end="url(#a14)"/><text x="414" y="44" text-anchor="middle" class="t-sm s-muted">Decoder g</text>
+        <path d="M620 52 L658 52" class="s-line" marker-end="url(#a14)"/>
+        <rect x="10" y="128" width="180" height="62" rx="8" class="s-box"/><text x="100" y="150" text-anchor="middle" class="t-b">Flaschenhals</text><text x="100" y="168" text-anchor="middle" class="t-sm">dim h &lt; dim x</text><text x="100" y="183" text-anchor="middle" class="t-sm s-muted">→ PCA-Unterraum, Abschnitt 1</text>
+        <rect x="210" y="128" width="180" height="62" rx="8" class="s-box"/><text x="300" y="150" text-anchor="middle" class="t-b">Sparsity Ω(h)</text><text x="300" y="168" text-anchor="middle" class="t-sm">λ Σ|h<tspan baseline-shift="sub" font-size="9">i</tspan>|</text><text x="300" y="183" text-anchor="middle" class="t-sm s-muted">→ Laplace-Prior, Abschnitt 2</text>
+        <rect x="410" y="128" width="180" height="62" rx="8" class="s-acc"/><text x="500" y="150" text-anchor="middle" class="t-b">Rauschen C(x̃ | x)</text><text x="500" y="168" text-anchor="middle" class="t-sm">L(x, g(f(x̃)))</text><text x="500" y="183" text-anchor="middle" class="t-sm s-muted">→ Score-Feld, Abschnitt 4</text>
+        <rect x="610" y="128" width="180" height="62" rx="8" class="s-acc"/><text x="700" y="150" text-anchor="middle" class="t-b">Kontraktion</text><text x="700" y="168" text-anchor="middle" class="t-sm">λ ‖∂f/∂x‖²<tspan baseline-shift="sub" font-size="9">F</tspan></text><text x="700" y="183" text-anchor="middle" class="t-sm s-muted">→ Tangenten, Abschnitt 6</text>
+        <path d="M295 80 L100 126" class="s-line" marker-end="url(#a14)"/><path d="M295 80 L300 126" class="s-line" marker-end="url(#a14)"/><path d="M295 80 L500 126" class="s-line" marker-end="url(#a14)"/><path d="M295 80 L700 126" class="s-line" marker-end="url(#a14)"/>
+        <rect x="150" y="204" width="500" height="22" rx="6" class="s-rob"/><text x="400" y="219" text-anchor="middle" class="t-sm">gemeinsamer Nenner: Mannigfaltigkeit der Daten lernen, Abschnitt 5</text>
+      </svg>
+      </div>
+      <figcaption>Oben der Weg von der Eingabe über den Code zur Rekonstruktion. Unten die vier Griffe, mit denen das Buch die bloße Kopie verhindert; alle vier laufen auf dasselbe hinaus: die Struktur der Datenmannigfaltigkeit im Code festzuhalten.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellow hat zu jedem Kapitel einen kurzen Foliensatz veröffentlicht: <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Der Satz zu Kapitel 14 ist knapp (15 Folien) und folgt den Buchfiguren; zwei Folien fassen die Idee des Kapitels in Stichworten, die restlichen stehen unten bei den Inhalten.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-14/folie-004.webp" alt="Folie „Avoiding Trivial Identity“: unvollständige Autoencoder (h kleiner als x, f oder g mit wenig Kapazität, müssen Information in h wegwerfen) gegen überkomplette Autoencoder (h größer als x, müssen regularisiert werden)" loading="lazy"><figcaption><b>Folie 4</b>: die Zweiteilung des Kapitels in einem Bild. Unvollständig heißt, der Code ist kleiner als die Eingabe und muss Information wegwerfen; überkomplett heißt, der Code ist größer und braucht eine Regularisierung, sonst kopiert er. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 14 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-14/folie-005.webp" alt="Folie „Regularized Autoencoders“ mit vier Punkten: sparse, denoising, Autoencoder mit Dropout auf der verborgenen Schicht, contractive" loading="lazy"><figcaption><b>Folie 5</b>: die vier regularisierten Varianten. Die Folie nennt zusätzlich Dropout auf der Code-Schicht, das im Buchkapitel nicht vorkommt; Kapitel 7 erklärt Dropout, hier wirkt es wie zufälliges Rauschen im Code statt in der Eingabe. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 14 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Kopieren als Aufgabe: Encoder, Code, Decoder<span class="oneline">Warum ein Netz, das nur abschreibt, trotzdem etwas lernt, und wann der Flaschenhals genau die PCA ergibt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Autoencoder:</b> ein Feedforward-Netz, das versucht, seine Eingabe auf den Ausgang zu kopieren. Innen hat es eine verborgene Schicht <span class="m">h</span>, den <b>Code</b>.</p>
+        <ul>
+          <li><b>Zwei Teile:</b> der <b>Encoder</b> <span class="m">h = f(x)</span> und der <b>Decoder</b> <span class="m">r = g(h)</span>; <span class="m">r</span> heißt Rekonstruktion.</li>
+          <li><b>Perfekt kopieren wäre nutzlos:</b> Würde das Netz <span class="m">g(f(x)) = x</span> überall lernen, hätte es nichts gelernt. Autoencoder werden deshalb so gebaut, dass sie <i>nicht</i> perfekt kopieren können.</li>
+          <li><b>Nur ungefähr, nur Ähnliches:</b> Sie kopieren näherungsweise und nur Eingaben, die den Trainingsdaten ähneln. Weil das Modell wählen muss, welche Aspekte es kopiert, lernt es oft nützliche Eigenschaften der Daten.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-1.png" alt="Drei Kreise x, h, r; Pfeil f von x nach h, Pfeil g von h nach r" loading="lazy" style="max-width:121px"><figcaption><b>Abbildung 14.1</b> aus dem Buch: die allgemeine Struktur. Der Encoder <span class="m">f</span> bildet <span class="m">x</span> auf den Code <span class="m">h</span> ab, der Decoder <span class="m">g</span> den Code auf die Rekonstruktion <span class="m">r</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Trainiert wie jedes Netz</h4><p>Minibatch-Gradientenabstieg mit Backpropagation auf den Rekonstruktionsverlust. Das Buch nennt als Alternative die <b>Rezirkulation</b> <span class="en">(recirculation)</span>, biologisch plausibler, praktisch kaum genutzt.</p></div>
+          <div class="tile"><h4>Alt und wieder neu</h4><p>Die Idee stammt aus den 1980ern (LeCun 1987, Bourlard und Kamp 1988) und diente der Dimensionsreduktion. Die Verbindung zu latenten Variablenmodellen hat sie in die generative Modellierung geholt (Kapitel 20).</p></div>
+          <div class="tile"><h4>Stochastisch verallgemeinert</h4><p>Moderne Autoencoder ersetzen die Funktionen <span class="m">f</span> und <span class="m">g</span> durch Verteilungen <span class="m">p<sub>encoder</sub>(h | x)</span> und <span class="m">p<sub>decoder</sub>(x | h)</span>; Abschnitt 3 greift das auf.</p></div>
+        </div>
+        <div class="note def"><b class="h">Unvollständiger Autoencoder</b><p>Hat der Code weniger Dimensionen als die Eingabe, heißt der Autoencoder <b>unvollständig</b> <span class="en">(undercomplete)</span>. Er muss die auffälligsten Merkmale der Trainingsdaten behalten. Trainiert wird auf</p>
+        <span class="eq">L(x, g(f(x)))</span>
+        <p><b>Verlust:</b> <span class="m">L</span> bestraft Abweichungen zwischen <span class="m">g(f(x))</span> und <span class="m">x</span>, etwa als mittlerer quadratischer Fehler.</p>
+        <p><b>PCA als Nebenprodukt:</b> Ist der Decoder linear und <span class="m">L</span> der quadratische Fehler, spannt der Code denselben Unterraum auf wie die <b>Hauptkomponentenanalyse</b> <span class="en">(PCA)</span>. Nichtlineare <span class="m">f</span> und <span class="m">g</span> ergeben eine mächtigere, nichtlineare Verallgemeinerung der PCA.</p></div>
+        <div class="note limit"><b class="h">Die Falle zu großer Kapazität</b><ul>
+          <li><b>Gedankenexperiment:</b> Ein Code mit einer einzigen Dimension, aber ein sehr starker Encoder könnte jedes Trainingsbeispiel Nummer <span class="m">i</span> auf die Zahl <span class="m">i</span> abbilden; der Decoder lernt die Tabelle zurück.</li>
+          <li><b>Was es zeigt:</b> In der Praxis passiert das nicht, aber ein zu mächtiger Autoencoder kann die Kopieraufgabe lösen, ohne etwas über die Verteilung der Daten zu lernen.</li>
+          <li><b>Überkomplett:</b> Dasselbe Problem hat ein Code mit gleich vielen oder mehr Dimensionen als die Eingabe <span class="en">(overcomplete)</span>. Dann kopiert schon ein linearer Encoder plus linearer Decoder perfekt.</li>
+        </ul></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein unvollständiger Autoencoder über Gelenkwinkel und Momente eines Humanoiden komprimiert 30 bis 40 Freiheitsgrade auf wenige Koordinaten; was die lineare Variante findet, ist die PCA der Bewegungsdaten, also die Synergien, mit denen Biomechaniker seit langem arbeiten (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: linearer Autoencoder mit Flaschenhals<span class="oneline">Daten in 3-D, Code mit 1, 2 oder 3 Dimensionen. Sieh, wie der Rekonstruktionsfehler mit der Engpassbreite fällt und wann der Flaschenhals nichts mehr wegwirft.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pca">
+              <div class="controls">
+                <label for="pca-k">Code-Dimension <span class="m">k</span> = <output id="pca-k-out">1</output><input id="pca-k" type="range" min="1" max="3" step="1" value="1"></label>
+                <label for="pca-thick">Dicke der Daten quer zur Ebene = <output id="pca-thick-out">0,15</output><input id="pca-thick" type="range" min="0" max="1" step="0.05" value="0.15"></label>
+                <label for="pca-ratio">Streckung der zweiten Richtung = <output id="pca-ratio-out">0,50</output><input id="pca-ratio" type="range" min="0.05" max="1" step="0.05" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="pca-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die Datenpunkte in der Ebene der ersten beiden Hauptrichtungen mit ihren Rekonstruktionen, rechts die Varianz je Hauptrichtung als Balken; behaltene Richtungen gefüllt, weggeworfene schraffiert"></svg></div>
+              <div class="readout">
+                <div><b id="pca-err">0</b><span>mittlerer Rekonstruktionsfehler ‖<span class="m">x − r</span>‖²</span></div>
+                <div><b id="pca-kept">0 %</b><span>Anteil erklärter Varianz</span></div>
+                <div><b id="pca-eig">–</b><span>Varianz je Hauptrichtung</span></div>
+              </div>
+              <div class="row"><button type="button" id="pca-again">Neu würfeln</button></div>
+              <p id="pca-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> 160 Punkte liegen nahe einer schiefen Ebene im 3-D-Raum; „Dicke“ ist das Rauschen senkrecht dazu, „Streckung“ die Ausdehnung der zweiten Richtung in der Ebene.</p>
+            <ul>
+              <li><b>Geschlossene Lösung:</b> Der lineare Autoencoder mit quadratischem Fehler und Code-Dimension <span class="m">k</span> behält die <span class="m">k</span> Hauptrichtungen mit der größten Varianz. Sein Fehler ist die Summe der weggeworfenen Varianzen.</li>
+              <li><b><span class="m">k = 3</span>:</b> Fehler null, der Autoencoder kopiert, der Code sagt nichts mehr über die Struktur.</li>
+              <li><b>Kein Netz im Labor:</b> Es rechnet Kovarianz und Eigenvektoren selbst (Jacobi-Rotation). Das ist genau das Ergebnis, auf das Gradiententraining eines linearen Autoencoders zuläuft.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: linearer und nichtlinearer Autoencoder in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+d, k = 3, 1                                  # input dim, code dim (undercomplete: k &lt; d)
+X = torch.randn(2000, d) @ torch.tensor([[2., .8, .3], [0, 1., .4], [0, 0, .1]])
+
+lin = nn.Sequential(nn.Linear(d, k, bias=False), nn.Linear(k, d, bias=False))
+mlp = nn.Sequential(nn.Linear(d, 16), nn.Tanh(), nn.Linear(16, k),   # encoder f
+                    nn.Linear(k, 16), nn.Tanh(), nn.Linear(16, d))   # decoder g
+
+def train(ae, steps=3000, lr=1e-2):
+    opt = torch.optim.Adam(ae.parameters(), lr)
+    for _ in range(steps):
+        r = ae(X)                                # r = g(f(x))
+        loss = ((r - X) ** 2).sum(1).mean()      # L(x, g(f(x))), squared error
+        opt.zero_grad(); loss.backward(); opt.step()
+    return loss.item()
+
+print("linear  ", train(lin))    # converges to the PCA subspace error
+print("nonlinear", train(mlp))   # can do slightly better on curved data, same here</code></pre>
+                <p>Der lineare Autoencoder landet beim Fehler der PCA mit <span class="m">k</span> Komponenten, egal wie man ihn initialisiert; das Gewicht des Decoders spannt den Hauptunterraum auf, wenn auch nicht in orthonormaler Basis. Der nichtlineare schlägt ihn nur, wenn die Daten gekrümmt sind.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Regularisierte Autoencoder: Sparsity und Strafen<span class="oneline">Statt den Code zu verengen, bekommt der Verlust eine zweite Forderung. Warum das kein Prior ist, und doch einer.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Regularisierte Autoencoder:</b> Statt Encoder und Decoder flach und den Code klein zu halten, ergänzt man den Verlust um Eigenschaften, die das Modell neben dem Kopieren haben soll. So lassen sich Code-Größe und Kapazität frei nach der Komplexität der Daten wählen.</p>
+        <ul>
+          <li><b>Drei Forderungen:</b> <b>Dünnbesetztheit</b> des Codes, <b>kleine Ableitungen</b> des Codes nach der Eingabe oder <b>Robustheit</b> gegen Rauschen und fehlende Eingaben.</li>
+          <li><b>Überkomplett erlaubt:</b> Ein solcher Autoencoder darf nichtlinear und überkomplett sein und lernt trotzdem etwas Nützliches, obwohl seine Kapazität für die Identität reichen würde.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Sparse Autoencoder</h4><p>Verlust plus Strafe auf dem Code: <span class="m">L(x, g(f(x))) + Ω(h)</span>. Typisch für Merkmale, die ein Klassifikator weiterverwendet.</p></div>
+          <div class="tile"><h4>Ableitungen bestrafen</h4><span class="eq">Ω(h, x) = λ Σ<sub>i</sub> ‖∇<sub>x</sub> h<sub>i</sub>‖²</span><p>Der Code soll sich kaum ändern, wenn <span class="m">x</span> sich wenig ändert. Das ist der <b>kontraktive</b> Autoencoder, Abschnitt 6.</p></div>
+          <div class="tile"><h4>Rekonstruktionsterm ändern</h4><p>Statt <span class="m">x</span> bekommt der Encoder eine verrauschte Kopie <span class="m">x̃</span>: <span class="m">L(x, g(f(x̃)))</span>. Der <b>Denoising</b>-Autoencoder, Abschnitt 4.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-14/folie-006.webp" alt="Folie „Sparse Autoencoders“: Kapazität durch einen Strafterm auf großen Code begrenzen; Spezialfall des variationalen Autoencoders mit probabilistischem Modell, Laplace-Prior entspricht L1-Strafe, Dirac-Posterior" loading="lazy"><figcaption><b>Folie 6</b>: Goodfellow fasst den Sparse Autoencoder als Spezialfall des variationalen Autoencoders (Kapitel 20) mit einer Dirac-Verteilung als Näherungsposterior; das Buchkapitel sagt dasselbe in Worten, ohne den Begriff VAE. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 14 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Warum das kein Prior im strengen Sinn ist</b><p><b>Weight Decay</b> lässt sich als MAP-Schätzung lesen: Man maximiert <span class="m">log p(x | θ) + log p(θ)</span>, und die Strafe ist der Log-Prior über die Parameter (Abschnitt 5.6).</p><p><b>Autoencoder-Strafen</b> hängen von den <i>Daten</i> ab, nicht nur von <span class="m">θ</span>; sie sind deshalb per Definition kein Prior. Man kann sie als Vorliebe für bestimmte Funktionen lesen.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Dünn besetzte Codes über Kraft-Momenten-Signale sind leicht zu lesen: Wenige aktive Einheiten pro Kontaktereignis, und ein Überwachungsmodul kann fragen, ob ein ungewohntes Muster aktiv ist (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Sparsity als Prior über latente Variablen<span class="oneline">Mit einem anderen Blick ist die Strafe doch ein Prior: über h, nicht über θ. Dann ist der Sparse Autoencoder eine Näherung an Maximum Likelihood.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nimm ein Modell mit sichtbaren Variablen <span class="m">x</span> und latenten <span class="m">h</span> und expliziter gemeinsamer Verteilung</p>
+            <span class="eq">p<sub>model</sub>(x, h) = p<sub>model</sub>(h) · p<sub>model</sub>(x | h)</span>
+            <p>Hier ist <span class="m">p<sub>model</sub>(h)</span> der Prior des Modells über die latenten Variablen, seine Überzeugung, bevor es <span class="m">x</span> sieht; das ist etwas anderes als der Prior <span class="m">p(θ)</span> über Parameter. Die Log-Likelihood zerfällt in eine Summe über alle <span class="m">h</span>:</p>
+            <span class="eq">log p<sub>model</sub>(x) = log Σ<sub>h</sub> p<sub>model</sub>(h, x)</span>
+            <p>Der Autoencoder nähert diese Summe durch einen einzigen, sehr wahrscheinlichen Wert von <span class="m">h</span>: den Encoder-Ausgang. Das ähnelt Sparse Coding (Abschnitt 13.4), nur dass <span class="m">h</span> aus einem parametrischen Encoder kommt statt aus einer Optimierung. Mit diesem <span class="m">h</span> maximiert man</p>
+            <span class="eq">log p<sub>model</sub>(h, x) = log p<sub>model</sub>(h) + log p<sub>model</sub>(x | h)</span>
+            <p>Der erste Term kann Sparsity erzwingen. Mit dem Laplace-Prior</p>
+            <span class="eq">p<sub>model</sub>(h<sub>i</sub>) = (λ/2) · e<sup>−λ|h<sub>i</sub>|</sup></span>
+            <p>wird der negative Log-Prior zur Betragsstrafe:</p>
+            <span class="eq">−log p<sub>model</sub>(h) = Σ<sub>i</sub> (λ|h<sub>i</sub>| − log(λ/2)) = Ω(h) + const</span>
+            <span class="eq">Ω(h) = λ Σ<sub>i</sub> |h<sub>i</sub>|</span>
+            <p><b>Konstante und <span class="m">λ</span>:</b> Die Konstante hängt nur von <span class="m">λ</span> ab und wird verworfen; <span class="m">λ</span> ist ein Hyperparameter. Auch ein Student-t-Prior erzeugt Sparsity.</p>
+            <p><b>Keine Regularisierung mehr:</b> Aus dieser Sicht ist die Strafe eine Folge der Verteilung des Modells über seine latenten Variablen. Die gelernten Merkmale sind nützlich, weil sie die latenten Variablen beschreiben, die die Eingabe erklären.</p>
+            <div class="note def"><b class="h">Zwei weitere Fäden aus dem Buch</b><ul>
+              <li><b>Ranzato et al. (2007, 2008):</b> Sparsity ähnelt dem <span class="m">log</span> Z-Term ungerichteter Modelle. <span class="m">log Z</span> zu minimieren verhindert hohe Wahrscheinlichkeit überall, Sparsity verhindert kleinen Rekonstruktionsfehler überall; eine Analogie, keine Gleichung.</li>
+              <li><b>Glorot et al. (2011):</b> echte Nullen im Code durch ReLU-Einheiten plus Betragsstrafe, so dass man die Zahl der Nullen im Mittel steuern kann.</li>
+            </ul></div>
+            <details>
+              <summary><span class="ttl">Code: Sparse Autoencoder mit L1-Strafe auf dem Code</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+d, m, lam = 784, 1024, 1e-3                  # overcomplete code: m &gt; d
+f = nn.Sequential(nn.Linear(d, m), nn.ReLU())   # ReLU gives exact zeros in h
+g = nn.Linear(m, d)
+opt = torch.optim.Adam(list(f.parameters()) + list(g.parameters()), 1e-3)
+
+for x in loader:                                # x: (batch, 784) in [0, 1]
+    h = f(x)
+    r = g(h)
+    rec = ((r - x) ** 2).sum(1).mean()          # L(x, g(f(x)))
+    omega = lam * h.abs().sum(1).mean()         # Ω(h) = λ Σ|h_i|, Laplace prior on h
+    loss = rec + omega
+    opt.zero_grad(); loss.backward(); opt.step()
+
+active = (f(x) &gt; 0).float().mean().item()       # fraction of nonzero code units
+print(f"rec {rec.item():.3f}  active units {active:.2%}")</code></pre>
+                <p>Mit <span class="m">λ</span> steuert man, wie viele Einheiten pro Beispiel feuern. Zu groß, und der Code wird leer (Rekonstruktion bricht ein); zu klein, und der überkomplette Code kopiert.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Tiefe, Ausgabeverteilungen und stochastische Encoder<span class="oneline">Warum Encoder und Decoder jeweils tief sein dürfen, und wie aus Funktionen Verteilungen werden.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Tiefe ist erlaubt:</b> Autoencoder werden oft mit je einer Schicht im Encoder und Decoder trainiert, aber das ist keine Pflicht. Encoder und Decoder sind selbst Feedforward-Netze, also gelten für beide die Vorteile der Tiefe aus Abschnitt 6.4.1.</p>
+        <ul>
+          <li><b>Eine Schicht reicht für die Identität:</b> Der universelle Approximationssatz sagt, dass schon eine verborgene Schicht die Identität auf dem Datenbereich beliebig gut darstellt.</li>
+          <li><b>Aber der Weg zum Code ist flach:</b> Dann lassen sich keine beliebigen Bedingungen an den Code stellen, etwa Sparsity.</li>
+          <li><b>Tiefer Autoencoder:</b> Mit mindestens einer zusätzlichen Schicht im Encoder kann er jede Abbildung von Eingabe zu Code annähern.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Exponentiell billiger</h4><p>Tiefe kann die Kosten, manche Funktionen darzustellen, exponentiell senken und ebenso die Menge nötiger Trainingsdaten.</p></div>
+          <div class="tile"><h4>Besser komprimiert</h4><p>Hinton und Salakhutdinov (2006): Tiefe Autoencoder komprimieren deutlich besser als flache oder lineare.</p></div>
+          <div class="tile"><h4>Schichtweise vortrainiert</h4><p>Übliche Strategie: einen Stapel flacher Autoencoder gierig vortrainieren. Darum begegnet man flachen Autoencodern auch dann, wenn das Ziel ein tiefer ist.</p></div>
+        </div>
+        <p><b>Ausgabeverteilung statt Verlustfunktion.</b> Wie in Abschnitt 6.2.2.4 wählt man für ein Feedforward-Netz eine Ausgabeverteilung <span class="m">p(y | x)</span> und minimiert −<span class="m">log p(y | x)</span>. Beim Autoencoder ist <span class="m">x</span> zugleich Ziel und Eingabe. Gegeben den Code <span class="m">h</span>, liefert der Decoder eine bedingte Verteilung <span class="m">p<sub>decoder</sub>(x | h)</span>, und man trainiert auf</p>
+        <span class="eq">−log p<sub>decoder</sub>(x | h)</span>
+        <div class="tbl"><table>
+          <thead><tr><th>Art von <span class="m">x</span></th><th>Ausgabeeinheit</th><th>Verteilung</th><th>Verlust</th></tr></thead>
+          <tbody>
+            <tr><td>reellwertig</td><td>linear (Mittelwert)</td><td>Gauß</td><td>mittlerer quadratischer Fehler</td></tr>
+            <tr><td>binär</td><td>Sigmoid</td><td>Bernoulli</td><td>Kreuzentropie</td></tr>
+            <tr><td>diskret</td><td>Softmax</td><td>Kategorial</td><td>Kreuzentropie</td></tr>
+          </tbody>
+        </table></div>
+        <p>Die Ausgabevariablen gelten meist als bedingt unabhängig gegeben <span class="m">h</span>, damit die Verteilung billig auszuwerten ist; Mischdichte-Ausgaben erlauben auch Korrelationen.</p>
+        <div class="note def"><b class="h">Stochastischer Encoder</b><p>Radikaler ist, auch die Encoder-Funktion <span class="m">f(x)</span> durch eine Verteilung <span class="m">p<sub>encoder</sub>(h | x)</span> zu ersetzen. Jedes latente Variablenmodell <span class="m">p<sub>model</sub>(h, x)</span> definiert so einen stochastischen Encoder und Decoder:</p>
+        <span class="eq">p<sub>encoder</sub>(h | x) = p<sub>model</sub>(h | x)</span>
+        <span class="eq">p<sub>decoder</sub>(x | h) = p<sub>model</sub>(x | h)</span>
+        <p>Im Allgemeinen passen die beiden Verteilungen nicht zu einer eindeutigen gemeinsamen Verteilung. Alain et al. (2015) zeigen, dass Denoising-Training sie mit genug Kapazität und Beispielen asymptotisch verträglich macht.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-2.png" alt="Drei Kreise x, h, r; Pfeil von x nach h mit p_encoder(h | x), Pfeil von h nach r mit p_decoder(x | h)" loading="lazy" style="max-width:185px"><figcaption><b>Abbildung 14.2</b> aus dem Buch: der stochastische Autoencoder. Encoder und Decoder sind keine Funktionen mehr, sondern injizieren Rauschen; ihre Ausgabe ist eine Stichprobe aus <span class="m">p<sub>encoder</sub>(h | x)</span> beziehungsweise <span class="m">p<sub>decoder</sub>(x | h)</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Für Sensordaten mit Kontakt ist die Gauß-Annahme am Ausgang oft falsch: Kraftsignale springen beim Aufsetzen. Eine Mischdichte am Decoder-Ausgang fängt das auf, kostet aber die bedingte Unabhängigkeit (eigene Einordnung).</p></div>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Denoising-Autoencoder: aus Entrauschen wird Dichteschätzung<span class="oneline">Rauschen rein, sauberes x raus. Der Umweg lehrt ein Vektorfeld, das auf die Daten zeigt und den Score der Verteilung schätzt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <b>Denoising-Autoencoder</b> <span class="en">(denoising autoencoder, DAE)</span> bekommt einen verdorbenen Datenpunkt als Eingabe und soll den unverdorbenen vorhersagen. Man führt einen <b>Verfälschungsprozess</b> <span class="en">(corruption process)</span> <span class="m">C(x̃ | x)</span> ein, eine bedingte Verteilung über verdorbene Kopien <span class="m">x̃</span> gegeben <span class="m">x</span>. Trainiert wird auf</p>
+        <span class="eq">L(x, g(f(x̃)))</span>
+        <p>statt auf <span class="m">L(x, g(f(x)))</span>. Der Autoencoder muss die Verfälschung rückgängig machen, nicht bloß kopieren; deshalb darf er überkomplett und mächtig sein. Das Verfahren:</p>
+        <ol>
+          <li>Ein Trainingsbeispiel <span class="m">x</span> aus den Daten ziehen.</li>
+          <li>Eine verdorbene Fassung <span class="m">x̃</span> aus <span class="m">C(x̃ | x)</span> ziehen.</li>
+          <li>Das Paar <span class="m">(x, x̃)</span> als Trainingsbeispiel nutzen: <span class="m m-wrap">p<sub>reconstruct</sub>(x | x̃) = p<sub>decoder</sub>(x | h)</span> mit <span class="m">h = f(x̃)</span>.</li>
+        </ol>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-3.png" alt="Rechengraph: x wird über C(x̃ | x) zu x̃, Encoder f zu h, Decoder g zu L; x fließt außerdem direkt in L" loading="lazy" style="max-width:143px"><figcaption><b>Abbildung 14.3</b> aus dem Buch: der Rechengraph des DAE-Verlusts. Der Verlust <span class="m m-wrap">L = −log p<sub>decoder</sub>(x | h = f(x̃))</span> vergleicht die Rekonstruktion der verdorbenen Kopie mit dem sauberen Original. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-14/folie-009.webp" alt="Folie „Score Matching“: Score ist ∇x log p(x); ein Dichtemodell wird angepasst, indem man den Score des Modells an den Score der Daten angleicht; manche Denoising-Autoencoder entsprechen Score Matching auf bestimmten Dichtemodellen" loading="lazy"><figcaption><b>Folie 9</b>: Score Matching in drei Zeilen. Der Score ist der Gradient der Log-Dichte nach der Eingabe, nicht nach den Parametern. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 14 (nur privat).</span></figcaption></figure>
+        </div>
+        <p>Solange der Encoder deterministisch ist, bleibt der DAE ein Feedforward-Netz und wird wie jedes andere trainiert, als stochastischer Gradientenabstieg auf der Erwartung</p>
+        <span class="eq">−E<sub>x∼p̂<sub>data</sub></sub> E<sub>x̃∼C(x̃|x)</sub> log p<sub>decoder</sub>(x | h = f(x̃))</span>
+        <div class="note def"><b class="h">Die wichtigste Eigenschaft</b><p><b>Vektorfeld:</b> Mit bedingt gaußscher Ausgabe lernt der DAE ein Feld <span class="m">g(f(x)) − x</span>, das den <b>Score</b> <span class="m">∇ log p<sub>data</sub>(x)</span> schätzt.</p><p><b>Score Matching</b> (Hyvärinen 2005) ist eine Alternative zu Maximum Likelihood: Das Modell soll an jedem Trainingspunkt denselben Score haben wie die Datenverteilung. Das Gradientenfeld von <span class="m">log p<sub>data</sub></span> zu lernen ist ein Weg, die Struktur von <span class="m">p<sub>data</sub></span> selbst zu lernen (Abschnitt 18.4).</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-4.png" alt="S-förmige schwarze Kurve mit roten Kreuzen als Trainingspunkte; grüne Pfeile zeigen von außen auf die Kurve; ein grauer Kreis um einen Punkt x zeigt den Verfälschungsprozess, ein grauer Pfeil führt zu x̃" loading="lazy" style="max-width:385px"><figcaption><b>Abbildung 14.4</b> aus dem Buch: Der DAE lernt, die verdorbene Kopie <span class="m">x̃</span> zurück zum Original zu bringen. Die roten Kreuze liegen nahe einer eindimensionalen Mannigfaltigkeit (schwarz), der graue Kreis zeigt gleich wahrscheinliche Verfälschungen. Mit quadratischem Fehler schätzt <span class="m">g(f(x̃))</span> den Erwartungswert <span class="m">E[x | x̃]</span>, also den Schwerpunkt der sauberen Punkte, die <span class="m">x̃</span> erzeugt haben könnten; <span class="m">g(f(x̃)) − x̃</span> zeigt ungefähr auf den nächsten Punkt der Mannigfaltigkeit (grüne Pfeile). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein DAE über Zustandsschätzungen eines Humanoiden ist ein gelerntes „Zurück zur Normalität“: Der Pfeil <span class="m">g(f(x)) − x</span> sagt, in welche Richtung ein gemessener Zustand von der Erfahrung abweicht, und seine Länge ist ein Neuheitsmaß (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: das Vektorfeld eines Denoising-Autoencoders<span class="oneline">Punkte auf einer gebogenen Mannigfaltigkeit, Gauß-Rauschen mit Stärke σ. Das Labor rechnet die optimale Rekonstruktion E[x | x̃] und zeichnet die Pfeile g(f(x)) − x.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="dae">
+              <div class="controls">
+                <label for="dae-sigma">Rauschstärke <span class="m">σ</span> = <output id="dae-sigma-out">0,25</output><input id="dae-sigma" type="range" min="0.05" max="0.8" step="0.05" value="0.25"></label>
+                <label for="dae-grid">Pfeile je Achse = <output id="dae-grid-out">16</output><input id="dae-grid" type="range" min="8" max="24" step="2" value="16"></label>
+                <label for="dae-shape">Form der Mannigfaltigkeit = <output id="dae-shape-out">Bogen</output><input id="dae-shape" type="range" min="0" max="2" step="1" value="0"></label>
+              </div>
+              <div class="fig"><svg id="dae-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Vektorfeld der optimalen Denoising-Rekonstruktion minus Eingabe über einem Gitter; Datenpunkte als orange Punkte auf einer Kurve, Pfeile zeigen zur Kurve hin"></svg></div>
+              <div class="readout">
+                <div><b id="dae-mean">0</b><span>mittlere Pfeillänge</span></div>
+                <div><b id="dae-max">0</b><span>längster Pfeil</span></div>
+                <div><b id="dae-near">0</b><span>mittlere Länge nahe der Daten (Abstand &lt; <span class="m">σ</span>)</span></div>
+              </div>
+              <p id="dae-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die orangen Punkte sind die Daten, die Pfeile das Feld <span class="m">r(x) − x</span>.</p>
+            <ul>
+              <li><b>Kein Netz, sondern der Satz aus Abbildung 14.4:</b> Mit Gauß-Rauschen und quadratischem Fehler ist die beste Rekonstruktion der Erwartungswert <span class="m">E[x<sub>sauber</sub> | x̃]</span>. Bei 200 Datenpunkten ist das exakt ein gewichteter Mittelwert mit Gewichten <span class="m">exp</span>(−‖<span class="m">x̃ − x<sub>i</sub></span>‖² / 2σ²).</li>
+              <li><b>Kleines <span class="m">σ</span>:</b> kurze Pfeile, die nur nahe der Kurve etwas tun, dazwischen fast null.</li>
+              <li><b>Großes <span class="m">σ</span>:</b> lange Pfeile, die von weit her auf den Schwerpunkt zeigen und die Kurve verwischen. Genau das meint das Buch mit der verschmierten Dichte bei festem Rauschen; erst <span class="m">σ</span> gegen null wird konsistent.</li>
+              <li><b>Nullstellen:</b> Auf der Kurve schrumpfen die Pfeile, weil die Rekonstruktion stimmt. Zwischen zwei Armen des Bogens entsteht eine Nullstelle, die das Feld von beiden Seiten verlässt, ein Minimum der geschätzten Dichte.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-5.png" alt="Vektorfeld in der Ebene: orange Punkte bilden Spiralarme, schwarze Pfeile zeigen auf die Arme; nahe den Armen werden die Pfeile kurz, zwischen den Armen gibt es Nullstellen" loading="lazy" style="max-width:396px"><figcaption><b>Abbildung 14.5</b> aus dem Buch: das von einem echten DAE gelernte Vektorfeld um eine eindimensionale Spirale im 2-D-Raum. Jeder Pfeil ist proportional zu Rekonstruktion minus Eingabe und zeigt zu höherer Wahrscheinlichkeit. Nullstellen liegen auf den Maxima der Dichte (den Spiralarmen) und auf den Minima (mitten zwischen zwei Armen). Lange Pfeile sitzen dort, wo die Wahrscheinlichkeit klein ist; auf den Armen schrumpfen sie, weil die Rekonstruktion genauer wird. Nach Alain und Bengio (2013). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: Score, Gauß-Verfälschung und der Faktor dazwischen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für reellwertige <span class="m">x</span> trainiert man mit quadratischem Fehler und isotropem Gauß-Rauschen:</p>
+                <span class="eq">‖g(f(x̃)) − x‖²</span>
+                <span class="eq">C(x̃ = x̃ | x) = N(x̃; μ = x, Σ = σ²I)</span>
+                <p>Dann schätzt <span class="m">g(f(x)) − x</span> den Score <span class="m">∇ log p<sub>data</sub>(x)</span> bis auf einen multiplikativen Faktor, nämlich den mittleren quadratischen Rekonstruktionsfehler, in erster Näherung <span class="m">σ²</span>:</p>
+                <span class="eq">g(f(x)) − x ≈ σ² · ∇<sub>x</sub> log p<sub>data</sub>(x)</span>
+                <ul>
+                  <li><b>Allgemein gültig:</b> Dieses Ergebnis gilt für beliebige Encoder und Decoder (Alain und Bengio 2013).</li>
+                  <li><b>Vincent (2011)</b> war auf eine Bauart beschränkt: Sigmoid-Einheiten im Code, lineare Rekonstruktion, Gauß-Rauschen, quadratischer Fehler. Dafür ist Denoising-Training gleichwertig zum Training einer RBM mit gaußschen sichtbaren Einheiten per <b>Denoising Score Matching</b> (Kingma und LeCun 2010).</li>
+                  <li><b>Warum die Einschränkung:</b> Es gibt keine Garantie, dass <span class="m">g(f(x)) − x</span> überhaupt der Gradient einer Funktion ist. Kamyshanska und Memisevic (2015) beschreiben eine Familie flacher Autoencoder, für die das stets gilt.</li>
+                </ul>
+                <ul>
+                  <li>Festes Rauschniveau: Regularisiertes Score Matching ist kein konsistenter Schätzer, es liefert eine verschmierte Verteilung.</li>
+                  <li>Rauschniveau gegen 0, wenn die Zahl der Beispiele gegen unendlich geht: Konsistenz kehrt zurück.</li>
+                  <li>Score Matching auf RBMs ergibt Rekonstruktionsfehler plus eine Strafe, die der kontraktiven Strafe ähnelt (Swersky et al. 2011); der Autoencoder-Gradient nähert Contrastive Divergence (Bengio und Delalleau 2009).</li>
+                </ul>
+                <p>Wie man aus einem DAE Stichproben zieht, also ihn als generatives Modell nutzt, beschreibt Abschnitt 20.11.</p>
+              </div>
+            </details>
+            <details>
+              <summary><span class="ttl">Historische Einordnung aus dem Buch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <ul>
+                  <li><b>Entrauschen mit MLPs</b> gibt es seit LeCun (1987) und Gallinari et al. (1987); Behnke (2001) nutzte rekurrente Netze für Bilder. Ein DAE ist in diesem Sinn nur ein MLP, das entrauscht.</li>
+                  <li><b>Der Name meint mehr:</b> ein Modell, das als Nebeneffekt des Entrauschens eine gute Darstellung lernt. Diese Idee kam erst mit Vincent et al. (2008, 2010); die Darstellung dient dem Vortraining tieferer Netze.</li>
+                  <li><b>Inayoshi und Kurita (2005)</b> verfolgten ähnliche Ziele (Rekonstruktionsfehler plus überwachtes Ziel, Rauschen in der verborgenen Schicht), aber mit linearem Encoder und schwächerer Funktionsfamilie.</li>
+                </ul>
+              </div>
+            </details>
+            <details>
+              <summary><span class="ttl">Code: Denoising-Autoencoder und Pfeilfeld in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+sigma = 0.25
+X = manifold_points(2000)                     # (2000, 2) on a curved 1-D manifold
+ae = nn.Sequential(nn.Linear(2, 64), nn.Tanh(), nn.Linear(64, 64), nn.Tanh(), nn.Linear(64, 2))
+opt = torch.optim.Adam(ae.parameters(), 1e-3)
+
+for step in range(5000):
+    x = X[torch.randint(len(X), (256,))]
+    x_tilde = x + sigma * torch.randn_like(x)  # C(x̃ | x) = N(x, σ² I)
+    r = ae(x_tilde)                            # g(f(x̃))
+    loss = ((r - x) ** 2).sum(1).mean()        # compare with the CLEAN x
+    opt.zero_grad(); loss.backward(); opt.step()
+
+grid = torch.stack(torch.meshgrid(torch.linspace(-2, 2, 20), torch.linspace(-2, 2, 20), indexing="ij"), -1).reshape(-1, 2)
+with torch.no_grad():
+    field = ae(grid) - grid                    # ≈ σ² · ∇ log p_data(grid)
+print(field.norm(dim=1).mean())                # short near the data, long far away</code></pre>
+                <p>Das Feld zeichnet man wie im Labor als Pfeile. Wer <span class="m">σ</span> über das Training hinweg verkleinert, bekommt ein schärferes Feld; genau diese Idee, Rauschen in Stufen, tragen die Diffusionsmodelle weiter (siehe „2016 gegen heute“).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Mannigfaltigkeiten lernen: zwei Kräfte, eine Tangente<span class="oneline">Daten liegen nahe einer dünnen Fläche im Eingaberaum. Der Code soll nur den Richtungen entlang dieser Fläche folgen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Mannigfaltigkeitsannahme:</b> Wie viele Lernverfahren nutzen Autoencoder die Annahme, dass die Daten sich um eine niedrigdimensionale <b>Mannigfaltigkeit</b> <span class="en">(manifold)</span> konzentrieren (Abschnitt 5.11.3).</p>
+        <ul>
+          <li><b>Nur darauf funktionieren</b> reicht manchen Verfahren: richtig auf der Mannigfaltigkeit, Unsinn daneben. Autoencoder gehen weiter und sollen ihre Struktur lernen.</li>
+          <li><b>Tangentialebenen</b> <span class="en">(tangent planes)</span> beschreiben sie: An einem Punkt <span class="m">x</span> einer d-dimensionalen Mannigfaltigkeit spannen <span class="m">d</span> Basisvektoren die Richtungen auf, in die man sich unendlich wenig bewegen kann, ohne sie zu verlassen.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-6.png" alt="Eine blaue, gekrümmte Kurve in der Ebene mit Punkten; an mehreren Punkten hängen kleine MNIST-Bilder der Ziffer 9, verschieden hoch verschoben; ein graues Bild zeigt die Tangentenrichtung mit hellen und dunklen Pixeln" loading="lazy" style="max-width:317px"><figcaption><b>Abbildung 14.6</b> aus dem Buch: eine eindimensionale Mannigfaltigkeit im 784-dimensionalen Bildraum. Ein MNIST-Bild wird senkrecht verschoben; der Verschiebungsbetrag ist die Koordinate entlang der Mannigfaltigkeit, die als gekrümmter Pfad durch den Bildraum läuft (hier per PCA in 2-D projiziert). Jeder Punkt hat eine Tangente; das graue Bild zeigt eine davon im Bildraum: Grau bleibt gleich, Weiß wird heller, Schwarz dunkler, wenn man ihr folgt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die zwei Kräfte jedes Autoencoder-Trainings</b><ul>
+          <li><b>Rekonstruieren:</b> Eine Darstellung <span class="m">h</span> lernen, aus der sich das Trainingsbeispiel <span class="m">x</span> zurückgewinnen lässt. Entscheidend: <span class="m">x</span> stammt aus den Trainingsdaten, der Autoencoder muss unwahrscheinliche Eingaben nicht rekonstruieren.</li>
+          <li><b>Einschränkung erfüllen:</b> Ein Architekturlimit (Flaschenhals) oder ein Strafterm. Beide bevorzugen Lösungen, die weniger empfindlich auf die Eingabe reagieren.</li>
+        </ul><p><b>Keine Kraft allein taugt:</b> Kopieren ist nutzlos, die Eingabe ignorieren auch. Zusammen zwingen sie den Code, nur die Variationen darzustellen, die zum Rekonstruieren der Trainingsbeispiele nötig sind.</p><p><b>Folge nahe einer Mannigfaltigkeit:</b> Nur Änderungen tangential zu ihr müssen Änderungen in <span class="m">h = f(x)</span> auslösen. Der Encoder wird unempfindlich gegen Richtungen senkrecht dazu und liefert ein lokales Koordinatensystem.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-7.png" alt="Diagramm r(x) über x: gestrichelte blaue Identitätsgerade, grüne Treppenfunktion als optimale Rekonstruktion, die die Identität an den Datenpunkten x0, x1, x2 schneidet; Pfeile am Boden zeigen von beiden Seiten auf jeden Datenpunkt" loading="lazy" style="max-width:379px"><figcaption><b>Abbildung 14.7</b> aus dem Buch: Die Mannigfaltigkeit besteht hier aus drei Punkten (nulldimensional). Die optimale Rekonstruktion <span class="m">r(x)</span> (grün) schneidet die Identität (gestrichelt) genau an den Datenpunkten; die Pfeile unten sind <span class="m">r(x) − x</span> und zeigen immer zum nächsten Datenpunkt. Der DAE macht die Ableitung von <span class="m">r</span> um die Datenpunkte klein, der kontraktive Autoencoder tut das mit dem Encoder. Zwischen den Punkten darf die Ableitung groß sein: Dort muss die Rekonstruktion weit springen, um verdorbene Punkte zurück auf die Mannigfaltigkeit zu bringen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Mannigfaltigkeit der Gehbewegungen eines Humanoiden ist niedrigdimensional (Phase, Geschwindigkeit, Richtung), liegt aber in einem hochdimensionalen Gelenkraum. Ein Encoder, der nur tangential empfindlich ist, ignoriert Sensorrauschen senkrecht dazu und reagiert auf echte Gangänderungen (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Nichtparametrisch gegen parametrisch: Nachbarschaftsgraphen und ihre Grenze<span class="oneline">Die klassische Mannigfaltigkeitslehre interpoliert zwischen Nachbarn. Das Buch erklärt, warum das bei KI-Daten nicht reicht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Einbettung</b> <span class="en">(embedding)</span>: Gelernt wird meist eine Darstellung der Datenpunkte auf oder nahe der Mannigfaltigkeit, ein Vektor mit weniger Dimensionen als der umgebende Raum.</p>
+            <p><b>Zwei Wege:</b> Nichtparametrische Verfahren lernen eine Einbettung pro Trainingsbeispiel; parametrische lernen eine Abbildung (den Encoder), die jeden Punkt des Eingaberaums einbettet.</p>
+            <ul>
+              <li><b>Nächste-Nachbarn-Graph</b> <span class="en">(nearest neighbor graph)</span>: Die frühe Forschung war fast ganz <b>nichtparametrisch</b>; ein Knoten pro Trainingsbeispiel, Kanten zu nahen Nachbarn.</li>
+              <li><b>Tangente aus Nachbarn:</b> Jeder Knoten bekommt eine Tangentialebene aus den Differenzvektoren zu seinen Nachbarn (Isomap, LLE, Laplacian Eigenmaps, t-SNE und andere, die das Buch aufzählt).</li>
+              <li><b>Globale Koordinaten</b> entstehen durch eine Optimierung oder ein lineares Gleichungssystem.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-9.png" alt="Gewellte Fläche im Raum, gepflastert mit vielen flachen Ellipsen, die sich überlappen und der Fläche folgen" loading="lazy" style="max-width:397px"><figcaption><b>Abbildung 14.9</b> aus dem Buch: Kennt man die Tangentialebenen, lässt sich die Mannigfaltigkeit mit lokalen Koordinatensystemen pflastern. Jede Ellipse ist eine lokal flache Gaußverteilung, ein „Pfannkuchen“ mit winziger Varianz senkrecht und großer Varianz in den Tangentialrichtungen; ihre Mischung schätzt die Dichte (Manifold-Parzen-Fenster, Vincent und Bengio 2003). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note limit"><b class="h">Die Grenze lokaler Verfahren</b><ul>
+              <li><b>Bengio und Monperrus (2005):</b> Ist die Mannigfaltigkeit nicht glatt (viele Spitzen, Täler, Windungen), braucht man für jede davon Trainingsbeispiele. Lokale Interpolation kann nicht auf ungesehene Variationen verallgemeinern.</li>
+              <li><b>Beispiel aus Abbildung 14.6:</b> Verschiebt man ein Bild, durchläuft eine einzelne Pixelkoordinate einen Berg oder ein Tal für jeden Helligkeitsberg oder jedes Tal im Bild.</li>
+              <li><b>Folge:</b> Die Komplexität des Bildinhalts treibt die Komplexität der Mannigfaltigkeit, die eine simple Transformation erzeugt. Das motiviert verteilte Darstellungen und tiefes Lernen.</li>
+            </ul></div>
+            <p>Das Buch illustriert den Nachbarschaftsgraphen in Abbildung 14.8 mit Gesichtsbildern aus dem QMUL-Datensatz; die Figur ist hier wegen der abgebildeten Personen nicht eingebunden.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Kontraktive Autoencoder: die Jacobi-Matrix im Zaum<span class="oneline">Eine Strafe auf die Ableitung des Encoders. Warum sie nur lokal kontrahiert und wo ihre Singulärwerte die Tangenten verraten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <b>kontraktive Autoencoder</b> <span class="en">(contractive autoencoder, CAE)</span> von Rifai et al. (2011) setzt eine explizite Strafe auf den Code <span class="m">h = f(x)</span>, die die Ableitungen von <span class="m">f</span> so klein wie möglich machen soll:</p>
+        <span class="eq">Ω(h) = λ ‖∂f(x)/∂x‖²<sub>F</sub></span>
+        <p>Das ist die quadrierte Frobenius-Norm (Summe der quadrierten Einträge) der <b>Jacobi-Matrix</b> des Encoders. Weil die Strafe nur an Trainingspunkten wirkt, lernt der Autoencoder Merkmale, die etwas über die Trainingsverteilung sagen.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-14/folie-015.webp" alt="Folie „Contractive Autoencoders“ mit Gleichung 14.18 und Abbildung 14.10: Eingabebild eines Hundes, darunter acht Tangentenvektoren aus lokaler PCA (bunte, verrauschte Flecken) und acht aus dem kontraktiven Autoencoder (glatte, lokale Kanten)" loading="lazy"><figcaption><b>Folie 15</b>: Gleichung 14.18 und das CIFAR-Beispiel auf einer Seite. Oben die Tangenten der lokalen PCA, unten die des CAE. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 14 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Verwandt mit dem DAE</h4><p>Alain und Bengio (2013): Im Grenzfall kleinen Gauß-Rauschens ist der Denoising-Fehler gleich einer kontraktiven Strafe auf der <i>Rekonstruktion</i> <span class="m">g(f(x))</span>. Der DAE widersteht kleinen, aber endlichen Störungen der Eingabe, der CAE unendlich kleinen, und zwar im <i>Encoder</i>.</p></div>
+          <div class="tile"><h4>Wo die Strafe hingehört</h4><p>Für Merkmale, die ein Klassifikator weiterverwendet, bringt die Strafe auf <span class="m">f(x)</span> meist bessere Genauigkeit als auf <span class="m">g(f(x))</span>. Eine Strafe auf <span class="m">f(x)</span> hat auch enge Verbindungen zu Score Matching.</p></div>
+          <div class="tile"><h4>Nur lokal kontraktiv</h4><p>Alle Störungen eines Trainingspunkts landen nahe <span class="m">f(x)</span>. Global dürfen zwei Punkte <span class="m">x</span>, <span class="m">x′</span> weiter auseinander abgebildet werden als sie liegen; zwischen Mannigfaltigkeiten darf <span class="m">f</span> expandieren (Abbildung 14.7).</p></div>
+        </div>
+        <div class="note def"><b class="h">Warum „kontraktiv“</b><ul>
+          <li><b>Nachbarschaft schrumpft:</b> Der CAE soll Störungen widerstehen, also eine Nachbarschaft von Eingaben auf eine kleinere Nachbarschaft von Ausgaben abbilden.</li>
+          <li><b>Formal:</b> Die Jacobi-Matrix <span class="m">J</span> nähert den Encoder an einem Punkt als linearen Operator. Der heißt kontraktiv, wenn ‖Jx‖ ≤ 1 für alle Einheitsvektoren <span class="m">x</span> bleibt, sein Bild der Einheitskugel also in der Einheitskugel liegt.</li>
+          <li><b>Die Strafe</b> auf die Frobenius-Norm an jedem Trainingspunkt soll jeden dieser lokalen Operatoren zur Kontraktion machen.</li>
+          <li><b>Sigmoid-Trick:</b> Am leichtesten gelingt das durch Sättigung bei 0 oder 1. Der Code wird fast binär und füllt den Hyperwürfel.</li>
+        </ul></div>
+        <div class="note def"><b class="h">Der Kompromiss</b><ul>
+          <li><b>Zwei Extreme:</b> Rekonstruktionsfehler allein will die Identität, die Strafe allein will konstante Merkmale.</li>
+          <li><b>Dazwischen:</b> ein Encoder, dessen Ableitungen <span class="m">∂f(x)/∂x</span> fast überall winzig sind; nur wenige Einheiten, also wenige Richtungen im Eingaberaum, behalten große Ableitungen.</li>
+          <li><b>Tangenten:</b> Richtungen mit großem Jx ändern <span class="m">h</span> schnell und nähern deshalb die Tangentialebenen der Mannigfaltigkeit an.</li>
+          <li><b>Experiment von Rifai et al.:</b> Die meisten Singulärwerte von <span class="m">J</span> fallen unter 1. Einige bleiben darüber, weil der Rekonstruktionsterm die Richtungen mit der meisten lokalen Varianz kodieren will; ihre Singulärvektoren sind die gelernten Tangenten.</li>
+        </ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-14/fig-14-10.png" alt="Tabelle: links das Eingabebild eines schwarzen Hundes mit blauem Geschirr, rechts acht Tangentenvektoren je Zeile; obere Zeile lokale PCA ohne Parameterteilung (bunte, verrauschte Flecken), untere Zeile kontraktiver Autoencoder (glatte, lokale Hell-Dunkel-Kanten um Kopf und Beine)" loading="lazy" style="max-width:410px"><figcaption><b>Abbildung 14.10</b> aus dem Buch: Tangentenvektoren der Mannigfaltigkeit an einem CIFAR-10-Hundebild, geschätzt aus den führenden Singulärvektoren der Jacobi-Matrix <span class="m">∂h/∂x</span>. Lokale PCA und CAE finden beide lokale Tangenten, aber der CAE schätzt aus wenig Daten genauer, weil er Parameter über Orte teilt, die dieselben aktiven Einheiten nutzen. Seine Tangenten entsprechen dem Bewegen oder Verändern von Teilen des Objekts, etwa Kopf oder Beine. Nach Rifai et al. <span class="m">(2011c)</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Singulärvektoren der Encoder-Jacobi-Matrix an einem Kamerabild des Arbeitsraums sagen, auf welche Bildänderungen eine gelernte Policy überhaupt reagiert. Ist „Mensch tritt ins Bild“ keine dieser Richtungen, ist das ein Sicherheitsbefund, lange bevor etwas passiert (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: kontraktive Strafe gegen Rekonstruktion<span class="oneline">Ein winziger Autoencoder in 1-D mit drei Datenpunkten wird im Browser trainiert. Drehe λ und sieh, wie die Rekonstruktionskurve flacher wird und wo sie trotzdem steil bleibt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="cae">
+              <div class="controls">
+                <label for="cae-lam">Strafgewicht <span class="m">λ</span> = <output id="cae-lam-out">0,02</output><input id="cae-lam" type="range" min="0" max="0.3" step="0.01" value="0.02"></label>
+                <label for="cae-hid">Code-Einheiten = <output id="cae-hid-out">8</output><input id="cae-hid" type="range" min="2" max="16" step="2" value="8"></label>
+                <label for="cae-steps">Trainingsschritte = <output id="cae-steps-out">600</output><input id="cae-steps" type="range" min="200" max="1500" step="100" value="600"></label>
+              </div>
+              <div class="fig"><svg id="cae-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Rekonstruktionsfunktion r(x) über x neben der Identität mit drei Datenpunkten, rechts die Frobenius-Norm der Jacobi-Matrix des Encoders über x"></svg></div>
+              <div class="readout">
+                <div><b id="cae-rec">0</b><span>Rekonstruktionsfehler an den drei Punkten</span></div>
+                <div><b id="cae-jac">0</b><span>mittlere quadrierte Jacobi-Norm des Encoders an den Datenpunkten</span></div>
+                <div><b id="cae-slope">0</b><span>mittlere Steigung von <span class="m">r</span> zwischen den Punkten</span></div>
+              </div>
+              <div class="row"><button type="button" id="cae-again">Neu initialisieren und trainieren</button></div>
+              <p id="cae-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Drei Datenpunkte bei 0,25, 0,5 und 0,75 wie in Abbildung 14.7, ein Encoder mit Sigmoid-Einheiten, ein linearer Decoder mit gebundenen Gewichten (W_g = W_f^T, wie bei Rifai et al.).</p>
+            <ul>
+              <li><b>Verlust:</b> Rekonstruktionsfehler an den drei Punkten plus <span class="m">λ</span> mal quadrierte Jacobi-Norm des Encoders, per Gradientenabstieg. In 1-D ist die Jacobi-Strafe einfach <span class="m">Σ<sub>j</sub> (∂h<sub>j</sub>/∂x)²</span>.</li>
+              <li><b><span class="m">λ = 0</span>:</b> <span class="m">r</span> nähert die Identität an, so gut es die Kapazität erlaubt.</li>
+              <li><b><span class="m">λ</span> wächst:</b> Die Jacobi-Norm an den drei Punkten sinkt (rechte Tafel, Punkte), <span class="m">r</span> wird flacher und kippt von der Identität weg Richtung Mittelwert. Das ist der Kompromiss beider Kräfte in Zahlen.</li>
+              <li><b>Treppe aus Abbildung 14.7:</b> Die Skizze im Buch ist idealisiert. Mit drei Punkten und gebundenen Gewichten bleibt die Kurve glatt, denn eine steile Stufe kostet hier auch Rekonstruktion (Stufenhöhe = Encoder-Gewicht).</li>
+              <li><b>Wo die Strafe gilt:</b> Nur an den Datenpunkten. Zwischen ihnen darf die Jacobi-Norm groß bleiben, dort gibt es keine Trainingsdaten.</li>
+              <li><b><span class="m">λ</span> zu groß:</b> Der Code wird konstant, die Rekonstruktion fällt auf den Mittelwert, die zweite Kraft hat gewonnen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik und zwei praktische Fallen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für eine Sigmoid-Schicht <span class="m">h = σ</span>(Wx + <span class="m">b</span>) ist die Jacobi-Matrix</p>
+                <span class="eq">J = ∂h/∂x = diag(h ⊙ (1 − h)) · W</span>
+                <span class="eq">‖J‖²<sub>F</sub> = Σ<sub>j</sub> (h<sub>j</sub>(1 − h<sub>j</sub>))² · Σ<sub>i</sub> W<sub>ji</sub>²</span>
+                <p>Für eine Schicht ist das billig: Man braucht nur die Aktivierungen und die Zeilennormen von W. Der Faktor <span class="m">h<sub>j</sub>(1 − h<sub>j</sub>)</span> erklärt, warum Sättigung die Strafe am leichtesten senkt.</p>
+                <ul>
+                  <li><b>Falle 1, Tiefe:</b> Bei tiefen Autoencodern wird die Strafe teuer. Rifai et al. trainieren eine Folge einschichtiger Autoencoder, jeder rekonstruiert die verborgene Schicht des vorigen; die Komposition ist kontraktiv, wenn jede Schicht es ist.</li>
+                  <li><b>Nicht dasselbe:</b> Das ist keine Strafe auf die Jacobi-Matrix des ganzen tiefen Modells, trifft aber die wesentlichen Eigenschaften.</li>
+                  <li><b>Falle 2, Skala:</b> Ohne Maßstab am Decoder ist die Strafe nutzlos. Der Encoder multipliziert mit einer kleinen Zahl <span class="m">ε</span>, der Decoder teilt durch <span class="m">ε</span>; für <span class="m">ε</span> gegen 0 geht <span class="m">Ω(h)</span> gegen 0, die Rekonstruktion bleibt perfekt, gelernt ist nichts.</li>
+                  <li><b>Gebundene Gewichte</b> <span class="en">(tied weights)</span> verhindern das bei Rifai et al.: Die Gewichtsmatrix von <span class="m">g</span> ist die Transponierte der von <span class="m">f</span>.</li>
+                </ul>
+<pre><code>import torch, torch.nn as nn
+
+d, m, lam = 784, 512, 0.1
+W = nn.Parameter(torch.randn(m, d) * 0.01); b = nn.Parameter(torch.zeros(m)); c = nn.Parameter(torch.zeros(d))
+opt = torch.optim.Adam([W, b, c], 1e-3)
+
+for x in loader:                               # x: (batch, 784)
+    h = torch.sigmoid(x @ W.T + b)             # encoder f, sigmoid units
+    r = h @ W + c                              # decoder g with tied weights W_g = W_f^T
+    rec = ((r - x) ** 2).sum(1).mean()
+    jac = ((h * (1 - h)) ** 2 @ (W ** 2).sum(1)).mean()   # ‖∂h/∂x‖²_F per example, closed form
+    loss = rec + lam * jac
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Vorhergesagte Sparse-Zerlegung und Anwendungen<span class="oneline">Ein Encoder, der Inferenz vorhersagt; Dimensionsreduktion und semantisches Hashing als die klassischen Einsatzfelder.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Predictive Sparse Decomposition</b> (PSD, Kavukcuoglu et al. 2008) ist ein Hybrid aus Sparse Coding und parametrischem Autoencoder: Ein parametrischer Encoder lernt, das Ergebnis der iterativen Inferenz vorherzusagen.</p>
+        <p><b>Drei Spieler:</b> Encoder <span class="m">f(x)</span> und Decoder <span class="m">g(h)</span> sind parametrisch; beim Training wird <span class="m">h</span> zusätzlich vom Optimierer gesteuert. Minimiert wird</p>
+        <span class="eq">‖x − g(h)‖² + λ|h|<sub>1</sub> + γ‖h − f(x)‖²</span>
+        <ul>
+          <li><b>Wechselnde Minimierung:</b> wie beim Sparse Coding abwechselnd nach <span class="m">h</span> und nach den Parametern.</li>
+          <li><b>Schnell nach <span class="m">h</span>:</b> <span class="m">f(x)</span> liefert einen guten Startwert, und der dritte Term hält <span class="m">h</span> ohnehin nahe <span class="m">f(x)</span>; zehn Schritte Gradientenabstieg reichen.</li>
+          <li><b>Anders als Nachschalten:</b> PSD regularisiert den Decoder so, dass <span class="m">f(x)</span> gute Codes erraten kann, statt erst Sparse Coding und dann einen Prädiktor zu trainieren.</li>
+          <li><b>Im Einsatz</b> läuft nur noch <span class="m">f</span>; die Iteration ist Trainingswerkzeug.</li>
+          <li><b>Gelernte approximative Inferenz</b> (Abschnitt 19.5): PSD trainiert ein gerichtetes Sparse-Coding-Modell, indem es eine untere Schranke an die Log-Likelihood maximiert.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Dimensionsreduktion</h4><p>Hinton und Salakhutdinov (2006): Stapel aus RBMs vortrainiert, dann als tiefer Autoencoder mit Flaschenhals von 30 Einheiten feintrainiert. Weniger Rekonstruktionsfehler als PCA mit 30 Dimensionen, und die Kategorien bilden getrennte Cluster.</p></div>
+          <div class="tile"><h4>Warum weniger Dimensionen helfen</h4><p>Kleinere Räume kosten weniger Speicher und Rechenzeit, und viele Verfahren legen semantisch verwandte Beispiele nebeneinander; das hilft beim Verallgemeinern.</p></div>
+          <div class="tile"><h4>Semantisches Hashing</h4><p>Code niedrigdimensional <i>und binär</i>: Dann wird er zum Schlüssel einer Hashtabelle. Alle Einträge mit demselben Code sind die Treffer; einzelne Bits kippen findet ähnliche Einträge. Für Text und Bilder gezeigt.</p></div>
+        </div>
+        <div class="note def"><b class="h">Der Trick für binäre Codes</b><ul>
+          <li><b>Ziel:</b> Sigmoid-Einheiten in der letzten Encoder-Schicht sollen für jede Eingabe fast bei 0 oder 1 sättigen.</li>
+          <li><b>Rauschen vor der Sigmoid:</b> Beim Training injiziert man additives Rauschen direkt vor der Nichtlinearität und erhöht es mit der Zeit. Um Information zu retten, vergrößert das Netz die Eingaben der Sigmoid, bis sie sättigt.</li>
+          <li><b>Norouzi und Fleet (2011)</b> trainieren die Hashfunktion direkt auf einen Verlust, der die Suche nach nahen Beispielen belohnt.</li>
+        </ul></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein binärer Code über Szenen ist ein schneller Erfahrungsspeicher: „War ich schon in so einer Situation?“ wird zu einem Hash-Zugriff, und eine Policy könnte Situationen ohne Treffer vorsichtiger behandeln (eigene Einordnung).</p></div>
+        <details>
+          <summary><span class="ttl">Zahlenbeispiel: Hashtabelle mit 32-Bit-Code</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li>32 Bits ergeben 2<sup>32</sup> ≈ 4,3 Milliarden mögliche Codes; eine Datenbank mit 10 Millionen Einträgen belegt also nur einen winzigen Teil, und ein Treffer im selben Eimer ist schon sehr ähnlich.</li>
+              <li>Ein Bit kippen: 32 Nachbarcodes. Zwei Bits: 32 · 31 / 2 = 496. Drei Bits: 4960. Die Suche über alle Codes mit Hamming-Abstand bis 3 kostet 5489 Zugriffe, unabhängig von der Datenbankgröße.</li>
+              <li>Zum Vergleich: Die Suche nach dem nächsten Nachbarn im 784-dimensionalen Pixelraum kostet 10 Millionen Abstandsrechnungen pro Anfrage.</li>
+            </ul>
+            <p>Das ist der Grund, warum das Buch sagt, dass Informationssuche „mehr als üblich“ von Dimensionsreduktion profitiert: Nicht nur die Darstellung wird besser, die Suche selbst wechselt die Komplexitätsklasse.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels, der Folien und dessen, was seit 2016 passiert ist.</p>
+    <div class="note limit"><b class="h">Kopieren ist nicht die Aufgabe, aber die einzige Zahl</b><p>Jede Variante wird auf Rekonstruktionsfehler trainiert, obwohl niemand die Rekonstruktion will. Ob der Code für eine spätere Aufgabe taugt, sagt der Verlust nicht; das Buch nennt die nützlichen Eigenschaften selbst „Nebenprodukt“.</p><p><b>Beispiel:</b> Ein Code kann hervorragend rekonstruieren und für einen Klassifikator wertlos sein, etwa wenn er Pixelrauschen treu abbildet.</p></div>
+    <div class="note limit"><b class="h">Die Strafe hat keinen Prior</b><p>Weil <span class="m">Ω</span> von den Daten abhängt, fehlt die Bayes-Lesart, die bei Weight Decay sagt, welche Annahme man macht. Die Lesart als Prior über latente Variablen gilt nur für Sparsity.</p><p><b>Offen:</b> Für kontraktive und Denoising-Strafen bleibt es bei „bevorzugt unempfindliche Funktionen“, ohne zu sagen, wie unempfindlich richtig ist. <span class="m">λ</span> und <span class="m">σ</span> sind Hyperparameter ohne Theorie der Wahl.</p></div>
+    <div class="note limit"><b class="h">Score nur mit Faktor und nur verschmiert</b><p>Der DAE schätzt den Score bis auf einen multiplikativen Faktor, und bei festem Rauschen die Dichte einer verschmierten Verteilung. Konsistenz braucht <span class="m">σ</span> gegen null mit unendlich vielen Daten; in der Praxis hat man eines von beiden. Ob <span class="m">g(f(x)) − x</span> überhaupt ein Gradientenfeld ist, garantiert für allgemeine Architekturen niemand.</p></div>
+    <div class="note limit"><b class="h">Kontraktion ist billig, aber nur einschichtig</b><p>Die Jacobi-Strafe hat für eine Schicht eine geschlossene Form; für tiefe Encoder weicht das Buch auf schichtweises Training aus, das nicht dasselbe Optimum hat. Und ohne gebundene Gewichte ist die Strafe durch den <span class="m">ε</span>-Trick wertlos; die Bindung ist eine Architekturentscheidung, keine Folge der Theorie.</p></div>
+    <div class="note limit"><b class="h">Mannigfaltigkeit ist eine Annahme</b><p>Das ganze Kapitel lebt von „Daten konzentrieren sich nahe einer niedrigdimensionalen Fläche“. Für Bilder einer Objektklasse stimmt das.</p><p><b>Roboter:</b> Sensordaten mit Kontaktwechseln bilden Stücke mit Sprüngen dazwischen; ein glatter Encoder muss die Sprünge verschmieren oder die Kontraktion verletzen.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p>Drei Fäden des Kapitels sind inzwischen Hauptstraßen, einer ist versandet.</p><ul>
+      <li><b>Denoising wurde Diffusion:</b> Statt einem festen <span class="m">σ</span> schätzt ein Netz den Score bei vielen Rauschstufen zugleich (Rauschleiter, Song und Ermon 2019; DDPM, Ho et al. 2020) und läuft dem Score folgend vom Rauschen zu den Daten. Das ist Abbildung 14.5 in 1000 Stufen mit U-Nets statt flacher Encoder.</li>
+      <li><b>Maskierte Autoencoder</b> (He et al. 2021): Denoising mit „Verfälschung = 75 % der Bildkacheln entfernen“ und einem Vision Transformer als Encoder, heute Standard-Vortraining für Bildmodelle. BERT ist dasselbe Rezept für Text.</li>
+      <li><b>Vektorquantisierte Autoencoder</b> (VQ-VAE, van den Oord et al. 2017) machen aus dem Flaschenhals ein diskretes Codebuch; deshalb arbeiten Bild- und Audio-Generatoren heute auf Token. Semantisches Hashing hatte denselben Gedanken, nur ohne Generierung.</li>
+      <li><b>Versandet: schichtweises Vortraining.</b> Mit BatchNorm, Residualverbindungen und Adam trainiert man tiefe Netze direkt; die Skalierungsgesetze belohnen Daten und Rechenzeit statt Vortrainings-Tricks.</li>
+      <li><b>Kontraktion lebt weiter</b> in der Lipschitz-Regularisierung (Spectral Norm, Gradient Penalty). Welche Richtungen ein Encoder ignoriert, ist heute die Frage nach Robustheit gegen gegnerische Störungen (Kapitel 7).</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Was Autoencoder für gelernte Policies eines Humanoiden bedeuten, steht nicht im Buch. Für die Prüfung gelernter Policies siehe den Schwesterkurs <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <p><b>Roter Faden:</b> Fast jede moderne Policy hat einen Encoder, der Kamerabilder und Propriozeption in einen latenten Zustand bringt, und dieser Encoder wird selten darauf geprüft, welche Richtungen er wegwirft.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Unvollständiger Code</b></td><td>Latenter Zustand einer Policy aus 640×480-Bildern plus 40 Gelenken; VLA-Modelle und Diffusion-Policies arbeiten alle auf so einem Code</td><td>Der Flaschenhals wird fast nie auf Rekonstruktion geprüft; niemand weiß, was er wegwirft, bis eine Situation fehlt</td></tr>
+        <tr><td><b>Denoising-Autoencoder</b></td><td>Robuster Encoder gegen Kamerarauschen, Regen, verdeckte Pixel; Pfeillänge ‖<span class="m">g(f(x)) − x</span>‖ als Neuheitsmaß für Out-of-Distribution-Zustände</td><td>Das Rauschen im Einsatz ist nicht gaußsch (Verdeckung, Lichtwechsel); gegen nicht trainierte Verfälschungen hilft der DAE nicht</td></tr>
+        <tr><td><b>Score-Feld</b></td><td>Diffusion-Policies erzeugen Aktionsfolgen, indem sie einem gelernten Score im Aktionsraum folgen; das ist Abbildung 14.5 für Trajektorien aus Demonstrationen</td><td>Das Feld ist nur nahe der Demonstrationen verlässlich; in neuen Zuständen zeigt es irgendwohin, und die Policy folgt trotzdem</td></tr>
+        <tr><td><b>Kontraktiver Encoder</b></td><td>Encoder, der nur auf aufgabenrelevante Bildänderungen reagiert; Singulärvektoren der Jacobi-Matrix als Prüfliste, worauf die Policy schaut</td><td>Sicherheitsrelevante Änderungen (Mensch tritt ein) sind in Demonstrationen selten und werden kontrahiert, also ignoriert</td></tr>
+        <tr><td><b>Mannigfaltigkeit der Bewegung</b></td><td>Gang, Griff und Balance liegen auf niedrigdimensionalen Flächen im Gelenkraum; ein Code entlang der Tangenten ist ein kompakter Aktionsraum für Imitationslernen</td><td>Kontaktwechsel zerreißen die Fläche; ein glatter Encoder verschmiert genau die Momente, in denen es gefährlich wird</td></tr>
+        <tr><td><b>Weltmodell</b></td><td>Encoder plus Übergangsmodell im Code plus Decoder: Dreamer-artige Modelle sind Autoencoder mit einer Dynamik im Flaschenhals; Planung geschieht im Code</td><td>Rekonstruktionsverlust gewichtet Pixel, nicht Relevanz; ein kleiner Mensch am Bildrand kostet weniger Verlust als ein Schatten an der Wand</td></tr>
+        <tr><td><b>Sim-to-Real</b></td><td>Denoising-Training mit Domänenrandomisierung als Verfälschungsprozess: Der Encoder lernt, Rendering-Unterschiede als Rauschen zu behandeln</td><td>Die Realität liegt nicht innerhalb der Verfälschungsverteilung der Simulation; der Encoder kontrahiert dann in die falsche Richtung</td></tr>
+        <tr><td><b>Semantisches Hashing</b></td><td>Binärer Szenencode als Erfahrungsspeicher: Hash-Treffer heißt „bekannte Situation“, kein Treffer heißt vorsichtiger fahren</td><td>Bits sättigen auf Trainingsdaten; neue Szenen bekommen trotzdem einen Code und landen in irgendeinem Eimer</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was ein Encoder wegwirft, prüft niemand<span class="oneline">Vier Beobachtungen, warum Abschnitt 5 und 6 für die Sicherheit gelernter Policies wichtiger sind, als sie klingen.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Die zwei Kräfte als Prüfkriterium</b><p>Rekonstruieren gegen unempfindlich sein ist die Sprache, in der man den Encoder einer Policy befragen kann: Was lässt sich aus dem Code zurückgewinnen?</p><p><b>Test:</b> Lässt sich die Position eines Menschen im Bild aus dem latenten Zustand dekodieren, hat der Encoder sie behalten; wenn nicht, kann die Policy sie nicht berücksichtigen. Ein Hilfsdecoder für sicherheitsrelevante Größen ist ein billiger Test.</p></div>
+        <div class="note robot"><b class="h">Jacobi-Singulärvektoren als Aufmerksamkeitskarte</b><p>Abbildung 14.10 zeigt, dass die führenden Singulärvektoren der Encoder-Jacobi-Matrix lesbar sind: Sie entsprechen Objektteilen. Für eine Policy aus Bildern lassen sie sich genauso berechnen und zeigen, welche Bildänderungen den Code bewegen. Das ist eine Alternative zu Saliency-Karten, mit sauberer Mathematik.</p></div>
+        <div class="note robot"><b class="h">Neuheit über Rekonstruktion</b><p>‖<span class="m">g(f(x)) − x</span>‖ ist das einfachste Out-of-Distribution-Maß: groß dort, wo das Score-Feld weit von der Mannigfaltigkeit zeigt. Es ist auf Trainingsdaten kalibrierbar und läuft in Echtzeit.</p><p><b>Schwäche aus Abschnitt 6:</b> Zwischen zwei Mannigfaltigkeiten expandiert der Encoder, dort sind Rekonstruktionen unvorhersehbar; eine Null im Feld kann ein Dichteminimum sein, kein Datenpunkt.</p></div>
+        <div class="note robot"><b class="h">Diffusion-Policy ist ein DAE mit Zeitachse</b><p>Wer Abschnitt 4 verstanden hat, versteht Diffusion-Policies: Der Verfälschungsprozess verrauscht Aktionsfolgen aus Demonstrationen, das Netz lernt den Score, die Policy integriert ihn. Alle Grenzen des Kapitels gelten dort weiter, vor allem die verschmierte Dichte bei endlichem Rauschen und die Unverlässlichkeit fern der Daten.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Mannigfaltigkeiten mit Kontaktwechseln</b><p>Das Kapitel setzt eine glatte Mannigfaltigkeit voraus; Bewegung mit Kontakt ist stückweise glatt mit Sprüngen.</p><p><b>Vorschlag:</b> ein Code aus diskreter Kontaktphase (VQ-Codebuch) plus kontinuierlichen Tangentenkoordinaten (kontraktiver Encoder innerhalb der Phase). <b>Messbar:</b> Rekonstruktionsfehler und Jacobi-Norm getrennt an Kontaktwechseln und dazwischen, verglichen mit einem glatten Encoder gleicher Größe.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Was der Encoder kontrahiert</b><p>Die Singulärwerte der Encoder-Jacobi-Matrix einer VLA- oder Diffusion-Policy sagen, welche Eingaberichtungen die Policy ignoriert.</p><p><b>Forschungsfrage:</b> Liegen sicherheitsrelevante Richtungen (Mensch im Bild, Hindernis am Boden) in den kontrahierten Unterräumen? Lässt sich das durch einen Hilfsdecoder im Training verhindern, ohne die Aufgabe zu verschlechtern? Prüfbar mit den Methoden des Schwesterkurses Validierung.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Rekonstruktionsfehler als OOD-Detektor am Roboter</b><p>‖<span class="m">g(f(x)) − x</span>‖ gegen die Fehlerrate einer Policy auftragen, über tausend Episoden mit gezielt verschobenen Bedingungen (Licht, Objekte, Personen).</p><p><b>Hypothese aus Abschnitt 4:</b> Der Fehler steigt mit dem Abstand zur Trainingsmannigfaltigkeit, aber nicht monoton mit der Fehlerrate, weil es Nullstellen zwischen Mannigfaltigkeiten gibt. <b>Ergebnis:</b> eine Kalibrierkurve und eine Aussage, ab welchem Fehler die Policy abgeben sollte.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Situationen aus Training und Robotik; gefragt ist das Denkmuster, nicht die Definition.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Flaschenhals und PCA von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Zweidimensionale Daten haben die Kovarianzmatrix mit Einträgen 4 und 1 auf der Diagonalen und 0 daneben.</p>
+        <ol>
+          <li><b>(a)</b> Welchen Rekonstruktionsfehler (mittleres ‖<span class="m">x − r</span>‖²) erreicht ein linearer Autoencoder mit quadratischem Fehler und Code-Dimension 1 bestenfalls, und welche Richtung kodiert er?</li>
+          <li><b>(b)</b> Was ändert sich, wenn der Decoder nichtlinear sein darf, die Daten aber gaußsch bleiben?</li>
+          <li><b>(c)</b> Die Daten liegen nun auf dem Kreis mit Radius 2. Welche Code-Dimension braucht ein nichtlinearer Autoencoder für Fehler null, und warum schafft das der lineare nicht?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a)</b> Er behält die Richtung mit Varianz 4 und wirft die mit Varianz 1 weg; der Fehler ist die weggeworfene Varianz, also 1.</li>
+          <li><b>(b)</b> Nichts: Für gaußsche Daten ist die Hauptrichtung die beste eindimensionale Zusammenfassung. Ein nichtlinearer Decoder kann aus einer Zahl keine zweite unabhängige gaußsche Koordinate zurückholen.</li>
+          <li><b>(c)</b> Eine Dimension, der Winkel: <span class="m">h</span> = atan2(x₂, x₁), <span class="m">g(h) = (2 cos h, 2 sin h)</span>. Der lineare Autoencoder kodiert nur Geraden durch den Ursprung und behält den Fehler 2 (Varianz jeder Koordinate auf dem Kreis).</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · DAE und Score auf einer Spirale (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Erzeuge 5000 Punkte auf einer zweiarmigen Spirale in 2-D.</p>
+        <ol>
+          <li><b>Training:</b> ein DAE (zwei verborgene Schichten mit 64 Einheiten, Tanh) mit Gauß-Rauschen <span class="m">σ = 0,1</span>, 0,3 und 0,6; zeichne jeweils das Feld <span class="m">g(f(x)) − x</span> auf einem Gitter wie in Abbildung 14.5.</li>
+          <li><b>Vergleich:</b> Berechne die Dichte einer Kerndichteschätzung und deren Score per Autodiff; vergleiche Richtung und Länge der Pfeile mit <span class="m">σ²</span> · Score.</li>
+          <li><b>Nullstellen:</b> Finde sie zwischen den Armen und prüfe, ob dort die Dichte ein Minimum hat.</li>
+          <li><b>Zusatz:</b> Lasse <span class="m">σ</span> während des Trainings von 0,6 auf 0,05 fallen und beobachte, was sich am Feld ändert.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>Kleines <span class="m">σ</span>:</b> Richtung nahe der Arme stimmt, Pfeile kurz; weit weg vom Datenbereich rauscht das Feld.</li>
+          <li><b>Großes <span class="m">σ</span>:</b> Auch ferne Pfeile zeigen korrekt, aber die Arme verschmelzen, und <span class="m">σ²</span> · Score weicht vom Feld ab, weil die Näherung nur für kleines <span class="m">σ</span> gilt.</li>
+          <li><b>Nullstellen</b> zwischen den Armen sind Sattel- oder Minimalpunkte der verschmierten Dichte, nicht der echten.</li>
+          <li><b>Fallendes <span class="m">σ</span>:</b> Das Feld wird nahe der Arme scharf und bleibt fern davon brauchbar. Das ist die Rauschleiter der Diffusionsmodelle.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Was der Encoder einer Policy wegwirft (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Nimm einen vortrainierten Bild-Encoder (etwa den eines kleinen Weltmodells oder ein ResNet bis zur vorletzten Schicht) und ein Bild eines Arbeitsraums.</p>
+        <ol>
+          <li><b>Jacobi-Matrix:</b> Berechne sie für den Code nach dem Bild per Autodiff, dazu die zehn größten Singulärwerte und Singulärvektoren; zeichne die Vektoren als Bilder wie in Abbildung 14.10.</li>
+          <li><b>Störung:</b> Füge einen kleinen Menschen am Bildrand ein (Ausschnitt einpasten) und miss, wie stark sich der Code ändert, verglichen mit einer Helligkeitsänderung gleicher Pixelnorm.</li>
+          <li><b>Forderung:</b> Welches Verhältnis beider Änderungen würdest du für eine sichere Policy fordern, und wie ließe es sich im Training (Hilfsdecoder, Strafe) erzwingen?</li>
+          <li><b>Annahme:</b> Welche Annahme aus Abschnitt 5 verletzt dein Test, und was bedeutet das für die Aussagekraft?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>Typischer Befund:</b> Globale Helligkeit bewegt den Code stärker als ein kleiner Mensch, weil Pixelnorm und Relevanz nichts miteinander zu tun haben.</li>
+          <li><b>Forderung:</b> Sicherheitsrelevante Richtungen brauchen Singulärwerte über denen von Störrichtungen; erzwingen lässt sich das mit einem Hilfsdecoder, der die Personenposition aus dem Code rekonstruieren muss.</li>
+          <li><b>Verletzte Annahme:</b> Ein eingepasteter Ausschnitt liegt nicht auf der Datenmannigfaltigkeit; dort darf der Encoder beliebig expandieren oder kontrahieren. Aussagen gelten nur für Testbilder aus der Einsatzverteilung.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Autoencoder</td><td>autoencoder</td><td>Netz, das seine Eingabe über einen Code zu kopieren versucht</td></tr>
+        <tr><td>der Encoder</td><td>encoder</td><td>Abbildung <span class="m">f</span> von der Eingabe zum Code</td></tr>
+        <tr><td>der Decoder</td><td>decoder</td><td>Abbildung <span class="m">g</span> vom Code zur Rekonstruktion</td></tr>
+        <tr><td>der Code</td><td>code</td><td>verborgene Darstellung <span class="m">h = f(x)</span></td></tr>
+        <tr><td>die Rekonstruktion</td><td>reconstruction</td><td>Ausgabe <span class="m">r = g(h)</span>, soll <span class="m">x</span> ähneln</td></tr>
+        <tr><td>unvollständig</td><td>undercomplete</td><td>Code mit weniger Dimensionen als die Eingabe</td></tr>
+        <tr><td>überkomplett</td><td>overcomplete</td><td>Code mit mehr Dimensionen als die Eingabe</td></tr>
+        <tr><td>der regularisierte Autoencoder</td><td>regularized autoencoder</td><td>Verlust mit zweiter Forderung: Sparsity, kleine Ableitung, Rauschrobustheit</td></tr>
+        <tr><td>der dünn besetzte Autoencoder</td><td>sparse autoencoder</td><td>Strafe <span class="m">Ω(h)</span> auf dem Code, meist Betragssumme</td></tr>
+        <tr><td>der Denoising-Autoencoder</td><td>denoising autoencoder (DAE)</td><td>rekonstruiert das saubere <span class="m">x</span> aus einer verdorbenen Kopie <span class="m">x̃</span></td></tr>
+        <tr><td>der Verfälschungsprozess</td><td>corruption process</td><td>Verteilung <span class="m">C(x̃ | x)</span>, die das Rauschen beschreibt</td></tr>
+        <tr><td>der Score</td><td>score</td><td>Gradient der Log-Dichte nach der Eingabe, <span class="m">∇ log p(x)</span></td></tr>
+        <tr><td>das Score Matching</td><td>score matching</td><td>Modell so anpassen, dass sein Score dem der Daten gleicht</td></tr>
+        <tr><td>der kontraktive Autoencoder</td><td>contractive autoencoder (CAE)</td><td>Strafe auf die Frobenius-Norm der Encoder-Jacobi-Matrix</td></tr>
+        <tr><td>die Jacobi-Matrix</td><td>Jacobian matrix</td><td>Matrix aller partiellen Ableitungen <span class="m">∂h<sub>j</sub>/∂x<sub>i</sub></span></td></tr>
+        <tr><td>die Mannigfaltigkeit</td><td>manifold</td><td>niedrigdimensionale Fläche, nahe der die Daten liegen</td></tr>
+        <tr><td>die Tangentialebene</td><td>tangent plane</td><td>Richtungen, in die man sich lokal auf der Mannigfaltigkeit bewegen kann</td></tr>
+        <tr><td>die Einbettung</td><td>embedding</td><td>niedrigdimensionale Darstellung eines Punkts der Mannigfaltigkeit</td></tr>
+        <tr><td>die gebundenen Gewichte</td><td>tied weights</td><td>Decoder-Matrix ist die Transponierte der Encoder-Matrix</td></tr>
+        <tr><td>das semantische Hashing</td><td>semantic hashing</td><td>binärer Code als Schlüssel einer Hashtabelle zur Suche</td></tr>
+        <tr><td>die vorhergesagte Sparse-Zerlegung</td><td>predictive sparse decomposition (PSD)</td><td>Encoder lernt, das Ergebnis der Sparse-Coding-Inferenz vorherzusagen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-15.html">Kapitel 15 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 14, Seiten 499 bis 523 · Folien von Ian Goodfellow zu Kapitel 14 (2016-09-30) · kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege zeigt stolz einen Autoencoder mit eindimensionalem Code, aber sehr tiefem Encoder und Decoder: Rekonstruktionsfehler auf den Trainingsdaten exakt null. Was folgt?', opts: ['Der Code hat die Hauptrichtung der Daten gefunden, wie bei der Hauptkomponentenanalyse', 'Das Modell ist fertig; Fehler null auf den Trainingsdaten ist genau das Trainingsziel', 'Zu viel Kapazität: Der Code kann Beispiele durchnummerieren, statt Struktur zu lernen', 'Der Decoder ist zu schwach und sollte eine weitere verborgene Schicht bekommen'], a: 2, why: 'Denkmuster: Kopieren ist nicht das Ziel. Mit genug Kapazität kann ein 1-D-Code jedes Beispiel x(i) auf die Zahl i abbilden und der Decoder die Tabelle zurücklesen; Fehler null sagt dann nichts über die Datenverteilung. Flaschenhals wirkt nur bei begrenzter Kapazität, sonst braucht es eine Strafe.' },
+  { q: 'Dein linearer Autoencoder (Code 10, Eingabe 100, quadratischer Fehler) läuft seit Stunden. Eine Kollegin schlägt vor, ihn durch eine PCA mit 10 Komponenten zu ersetzen, und behauptet denselben Rekonstruktionsfehler. Was folgt?', opts: ['Zustimmen: Linearer Decoder plus quadratischer Fehler spannt den PCA-Unterraum auf', 'Ablehnen: PCA ist orthogonal, der Autoencoder findet einen ganz anderen Unterraum', 'Ablehnen: Ein Autoencoder braucht Nichtlinearität, sonst lernt er nur die Identität', 'Zustimmen, aber nur, wenn der Code überkomplett ist und ein Sparsity-Term dazukommt'], a: 0, why: 'Denkmuster: Das Buch sagt es ausdrücklich: Bei linearem Decoder und quadratischem Fehler lernt der unvollständige Autoencoder den Hauptunterraum der PCA als Nebenprodukt. Die Basis ist nicht orthonormal, der aufgespannte Raum und der Fehler sind dieselben; die PCA hat eine geschlossene Lösung.' },
+  { q: 'In einem Bericht steht: „Die L1-Strafe des Sparse Autoencoders ist eine MAP-Schätzung mit Laplace-Prior über die Gewichte θ, wie bei Weight Decay.“ Was ist der Fehler?', opts: ['Kein Fehler: Jede Strafe im Verlust entspricht einem Prior über die Parameter', 'Der Laplace-Prior gehört zur L2-Strafe und der Gauß-Prior zur L1-Strafe', 'Sparsity-Strafen brauchen ReLU-Einheiten, sonst gibt es gar keinen Prior', 'Der Prior gilt für den Code h, nicht für θ; Ω hängt von den Daten ab'], a: 3, why: 'Denkmuster: Ein Prior im Bayes-Sinn darf nicht von den Daten abhängen. Ω(h) = λ Σ|h_i| wirkt auf den Code, der aus x berechnet wird; die Lesart als Laplace-Prior gilt für die latenten Variablen h eines generativen Modells, nicht für θ. Weight Decay ist ein Prior über θ, Sparsity nicht.' },
+  { q: 'Ein überkompletter Autoencoder (Code 2000, Eingabe 784) ohne Regularisierer erreicht Verlust nahe null. Die gelernten Merkmale nützen dem Klassifikator danach nichts. Was folgt?', opts: ['Mehr Epochen trainieren; der Klassifikator braucht eine noch viel bessere Rekonstruktion', 'Erwartbar: Überkomplett ohne Strafe kopiert; Sparsity, Rauschen oder Kontraktion fehlen', 'Den Code auf 784 Einheiten setzen, dann kann er die Eingabe nicht mehr kopieren', 'Den Decoder tiefer machen, weil flache Decoder keine nützlichen Merkmale erzeugen'], a: 1, why: 'Denkmuster: Ohne Flaschenhals muss eine zweite Kraft her. Mit Code-Dimension ≥ Eingabe kopiert schon ein linearer Encoder plus Decoder perfekt; 784 Einheiten lösen das nicht. Regularisierte Autoencoder dürfen überkomplett sein, weil Sparsity, Denoising oder die kontraktive Strafe die Identität ausschließen.' },
+  { q: 'Du zeichnest das Vektorfeld r(x) − x eines Denoising-Autoencoders über 2-D-Daten mit zwei Clustern. Genau in der Mitte zwischen den Clustern ist das Feld null. Ein Kollege schließt: Dort liegen also auch Daten. Was ist der Fehler?', opts: ['Kein Fehler: Nullstellen des Felds liegen immer auf der Datenmannigfaltigkeit', 'Das Feld müsste dort maximal sein; eine Nullstelle zeigt einen Programmierfehler an', 'Nullstellen gibt es auch an Dichteminima, mitten zwischen zwei Mannigfaltigkeiten', 'Bei zwei Clustern ist das Feld überall null, weil sich die Pfeile gegenseitig aufheben'], a: 2, why: 'Denkmuster: Das Feld schätzt den Score, und ein Gradient ist auch an Minima null. Abbildung 14.5: Nullstellen an den Maxima der Dichte (auf den Armen) und an den Minima dazwischen. Die Umgebung unterscheidet sie: Zeigen die Pfeile hin, ist es ein Maximum; zeigen sie weg, ein Minimum.' },
+  { q: 'Ein Teammitglied will einen Denoising-Autoencoder mit festem σ = 0,3 als Dichteschätzer einsetzen und die Dichte im Bericht als „exakt geschätzt“ ausweisen. Was folgt?', opts: ['Mit festem σ schätzt der DAE eine verschmierte Dichte; exakt wird es nur für σ gegen null', 'Zulässig: Score Matching ist bei jedem σ ein konsistenter Schätzer der Datendichte', 'Zulässig, wenn der Encoder deterministisch ist, weil dann p_decoder die Dichte exakt trifft', 'Unzulässig, weil ein Denoising-Autoencoder grundsätzlich nichts über die Dichte lernt'], a: 0, why: 'Denkmuster: Rauschen verschmiert. Regularisiertes Score Matching mit festem Rauschniveau ist kein konsistenter Schätzer; es findet eine geglättete Fassung der Verteilung. Konsistenz gibt es nur, wenn σ mit wachsender Datenmenge gegen null geht. Dazu kommt der unbekannte Faktor zwischen Feld und Score.' },
+  { q: 'Beim Training eines kontraktiven Autoencoders fällt Ω(h) auf fast null bei perfekter Rekonstruktion. Beim Nachsehen sind alle Encoder-Gewichte winzig und die Decoder-Gewichte riesig. Was folgt?', opts: ['Alles in Ordnung: Genau diese Kombination ist das Ziel des kontraktiven Trainings', 'λ war zu klein gewählt; mit größerem λ wird der Encoder von selbst sinnvoll', 'Die Sigmoid-Einheiten sind gesättigt, das Netz muss neu initialisiert werden', 'Der ε-Trick: Encoder skaliert klein, Decoder skaliert groß; Gewichte binden'], a: 3, why: 'Denkmuster: Eine Strafe ohne Maßstab lässt sich mit einer Skalierung aushebeln. Encoder mal ε, Decoder durch ε: Ω geht gegen null, die Rekonstruktion bleibt perfekt, gelernt ist nichts. Rifai et al. verhindern das durch gebundene Gewichte (Decoder-Matrix = Transponierte der Encoder-Matrix); größeres λ macht den Trick nur attraktiver.' },
+  { q: 'Du berechnest die Jacobi-Matrix des Bild-Encoders einer Humanoid-Policy. Die Richtung „Mensch tritt ins Bild“ hat Singulärwert 0,01, die Richtung „Beleuchtung ändert sich“ 3,0. Was folgt?', opts: ['Gut: Der Encoder ist kontraktiv und damit robust gegen alle Arten von Störung', 'Der Encoder kontrahiert die sicherheitsrelevante Richtung; die Policy sieht sie kaum', 'Der Encoder expandiert global, das verletzt die Mannigfaltigkeitsannahme des Kapitels', 'Singulärwerte unter 1 sind bei Encodern unmöglich; die Berechnung ist fehlerhaft'], a: 1, why: 'Denkmuster: Richtungen mit kleinem Jx ändern h kaum, der Code ist dort blind. Kontraktion ist nur dann gut, wenn sie Störrichtungen trifft; hier ist es umgekehrt, der Encoder behandelt den Menschen als Rauschen und das Licht als Signal. Ein Hilfsdecoder für die Personenposition würde die Richtung im Code erzwingen (eigene Einordnung).' },
+  { q: 'Hinton und Salakhutdinov erreichten mit einem tiefen Autoencoder und Flaschenhals 30 weniger Fehler als PCA mit 30 Komponenten. Ein Kollege folgert: „Lineare Flaschenhälse sind immer schlechter, PCA brauchen wir nie mehr.“ Was folgt?', opts: ['Stimmt: Tiefe Autoencoder schlagen die PCA bei jeder Datenverteilung', 'Falsch: PCA hat bei gleicher Code-Dimension stets den kleineren Fehler', 'Nur bei gekrümmten Daten; bei gaußschen Daten erreicht die PCA das Optimum', 'Der Vergleich ist unzulässig, weil die PCA keine Rekonstruktion liefert'], a: 2, why: 'Denkmuster: Nichtlinearität zahlt sich nur aus, wenn die Mannigfaltigkeit gekrümmt ist. Für gaußsche Daten ist der lineare Unterraum mit k Dimensionen bereits die beste k-dimensionale Zusammenfassung; ein tiefer Autoencoder kann dort höchstens gleichziehen. Bilder sind gekrümmt, daher der Gewinn im Experiment.' },
+  { q: 'Dein Encoder für semantisches Hashing liefert Code-Werte, die sich um 0,4 bis 0,6 drängen statt bei 0 und 1. Die Hashtabelle wird nutzlos. Was fehlt im Training?', opts: ['Rauschen vor der Sigmoid, im Training ansteigend, bis die Einheiten sättigen', 'Eine kleinere Code-Dimension, damit die Hashtabelle weniger Eimer bekommt', 'Ein linearer Ausgang statt der Sigmoid, weil eine Sigmoid nie exakte Nullen liefert', 'Mehr Gewicht auf der Rekonstruktion, dann rundet der Decoder die Bits von selbst'], a: 0, why: 'Denkmuster: Rauschen zwingt zu großen Vor-Aktivierungen. Das Buch nennt den Trick: additives Rauschen direkt vor der Sigmoid, dessen Stärke mit der Zeit wächst. Um Information zu retten, vergrößert das Netz die Eingaben der Sigmoid, bis sie sättigt, und der Code wird binär.' },
+  { q: 'Was wäre, wenn du im Flaschenhals-Labor bei dreidimensionalen Daten die Code-Dimension k = 3 wählst?', opts: ['Der Fehler sinkt auf die Dicke quer zur Ebene, und der Code bleibt informativ', 'Der Fehler wird null, der Autoencoder kopiert, und der Code sagt nichts mehr', 'Der Fehler bleibt bestehen, weil ein linearer Code nie alle drei Richtungen trifft', 'Die Varianzbalken verschwinden, weil die PCA bei k = d nicht mehr definiert ist'], a: 1, why: 'Folge: Mit k = d gibt es keinen Flaschenhals; alle Hauptrichtungen werden behalten, die weggeworfene Varianz ist null. Das ist die bloße Kopie, vor der das Kapitel warnt: Rekonstruktion perfekt, Struktur nicht gelernt. Denkmuster: Der Flaschenhals ist die Kraft, die Struktur erzwingt.' },
+  { q: 'Was wäre, wenn du beim Denoising-Autoencoder das Rauschen σ gegen null fahren lässt, bei festem Datensatz und fester Architektur?', opts: ['Das Feld wird überall länger, weil kleine Störungen schwerer zu entfernen sind', 'Der DAE wird zum Sparse Autoencoder, weil der Rauschterm in eine L1-Strafe übergeht', 'Das Feld bleibt gleich, weil σ nur die Länge der Rekonstruktion skaliert', 'Der DAE nähert sich einem Autoencoder mit kontraktiver Strafe auf g(f(x))'], a: 3, why: 'Folge: Alain und Bengio zeigen, dass der Denoising-Fehler im Grenzfall kleinen Gauß-Rauschens einer kontraktiven Strafe auf der Rekonstruktionsfunktion entspricht. Die Pfeile werden kurz und nur nahe der Daten verlässlich; Denkmuster: DAE und CAE sind zwei Enden derselben Idee, endliche gegen unendlich kleine Störung.' },
+  { q: 'Was wäre, wenn du im Labor zum kontraktiven Autoencoder das Strafgewicht λ sehr groß wählst?', opts: ['r(x) wird zur Identität, weil die Strafe nur zwischen den Datenpunkten wirkt', 'Die Jacobi-Norm steigt an den Datenpunkten, weil das Netz der Strafe entgegenhält', 'Der Code wird konstant, und r fällt auf den Mittelwert der Datenpunkte zurück', 'Die Treppe aus Abbildung 14.7 wird steiler und trifft alle Datenpunkte exakt'], a: 2, why: 'Folge: Die zweite Kraft gewinnt. Die Strafe allein will Merkmale, die sich mit x nicht ändern; ein konstanter Code kann nur einen Wert rekonstruieren, und der beste ist der Mittelwert. Denkmuster: Nur der Kompromiss beider Kräfte lernt die Mannigfaltigkeit, jedes Extrem ist nutzlos.' },
+  { q: 'Was wäre, wenn die Daten nicht nahe einer niedrigdimensionalen Mannigfaltigkeit liegen, sondern den Eingaberaum gleichmäßig füllen?', opts: ['Kein Code kann Richtungen ignorieren; verlustfreie Kompression wird unmöglich', 'Der Autoencoder lernt trotzdem Tangenten, nur mit zufälliger Orientierung', 'Der DAE findet ein Feld mit Nullstellen auf einem regelmäßigen Gitter', 'Der kontraktive Autoencoder wird global kontraktiv und damit optimal'], a: 0, why: 'Folge: Die Mannigfaltigkeitsannahme ist der Grund, warum der Encoder senkrechte Richtungen wegwerfen darf, ohne Rekonstruktion zu verlieren. Gleichverteilte Daten haben keine solchen Richtungen; jede Kompression kostet Fehler, und Tangenten gibt es nicht. Denkmuster: Autoencoder lernen Struktur nur, wo Struktur ist.' },
+  { q: 'Was wäre, wenn du den Verlust des Denoising-Autoencoders gegen die verrauschte Eingabe x̃ statt gegen das saubere x rechnest?', opts: ['Das Training wird stabiler, weil Eingabe und Ziel nun dieselbe Verteilung haben', 'Es ist wieder nur Kopieren mit verrauschter Eingabe; das Score-Feld geht verloren', 'Der DAE lernt den negativen Score, die Pfeile zeigen von den Daten weg', 'Nichts ändert sich, weil der Erwartungswert von x̃ bei Gauß-Rauschen x ist'], a: 1, why: 'Folge: L(x̃, g(f(x̃))) ist der gewöhnliche Autoencoder-Verlust auf verrauschten Daten; das Netz darf die Identität lernen, und r(x) − x wird null statt auf die Daten zu zeigen. Denkmuster: Das Entrauschen entsteht nur, weil Eingabe und Ziel verschieden sind, der Vergleich mit dem sauberen x ist der ganze Trick.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: small self-contained models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const sig = z => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+
+  /* --- Lab 1: linear autoencoder with bottleneck = PCA with k components (closed form via Jacobi eigen-decomposition) --- */
+  const pca = $('#pca');
+  if (pca) {
+    const svg = $('#pca-svg'), W = 640, H = 280, N = 160;
+    let seed = 7;
+    /* fixed tilt of the data plane in 3-D: rotation about z then about x */
+    const ca = Math.cos(0.6), sa = Math.sin(0.6), cb = Math.cos(0.9), sb = Math.sin(0.9);
+    const rot = ([a, b, c]) => { const x1 = ca * a - sa * b, y1 = sa * a + ca * b, z1 = c; return [x1, cb * y1 - sb * z1, sb * y1 + cb * z1]; };
+    const eig3 = M => {   // cyclic Jacobi rotations for a symmetric 3x3 matrix; returns [values, vectors(columns)]
+      const A = M.map(r => r.slice()), V = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      for (let sweep = 0; sweep < 30; sweep++) {
+        let off = 0; for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) off += A[p][q] * A[p][q];
+        if (off < 1e-18) break;
+        for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) {
+          if (Math.abs(A[p][q]) < 1e-15) continue;
+          const th = 0.5 * Math.atan2(2 * A[p][q], A[q][q] - A[p][p]), c = Math.cos(th), s = Math.sin(th);
+          for (let k = 0; k < 3; k++) { const akp = A[k][p], akq = A[k][q]; A[k][p] = c * akp - s * akq; A[k][q] = s * akp + c * akq; }
+          for (let k = 0; k < 3; k++) { const apk = A[p][k], aqk = A[q][k]; A[p][k] = c * apk - s * aqk; A[q][k] = s * apk + c * aqk; }
+          for (let k = 0; k < 3; k++) { const vkp = V[k][p], vkq = V[k][q]; V[k][p] = c * vkp - s * vkq; V[k][q] = s * vkp + c * vkq; }
+        }
+      }
+      const idx = [0, 1, 2].sort((i, j) => A[j][j] - A[i][i]);
+      return [idx.map(i => A[i][i]), idx.map(i => [V[0][i], V[1][i], V[2][i]])];
+    };
+    let raw = [];
+    const roll = () => { const r = mkRng(seed); raw = []; for (let i = 0; i < N; i++) raw.push([r.g(), r.g(), r.g()]); };
+    const draw = () => {
+      const k = +$('#pca-k').value, thick = +$('#pca-thick').value, ratio = +$('#pca-ratio').value;
+      $('#pca-k-out').textContent = k; $('#pca-thick-out').textContent = de(thick, 2); $('#pca-ratio-out').textContent = de(ratio, 2);
+      const X = raw.map(([a, b, c]) => rot([a, ratio * b, thick * c]));
+      const mu = [0, 1, 2].map(j => X.reduce((s, x) => s + x[j], 0) / N);
+      const Xc = X.map(x => x.map((v, j) => v - mu[j]));
+      const C = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      Xc.forEach(x => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i][j] += x[i] * x[j] / N; });
+      const [lam, U] = eig3(C);
+      const total = lam[0] + lam[1] + lam[2], kept = lam.slice(0, k).reduce((s, v) => s + v, 0), err = total - kept;
+      const proj = Xc.map(x => U.map(u => u[0] * x[0] + u[1] * x[1] + u[2] * x[2]));   // coordinates in the principal basis
+      svg.replaceChildren();
+      /* left: scatter in the PC1-PC2 plane, reconstructions as hollow circles on the kept subspace */
+      const L = 36, R0 = 390, T = 18, B = 34, YM = 3.2;
+      const sx = v => L + (R0 - L) * (v + YM) / (2 * YM), sy = v => T + (H - T - B) * (1 - (v + YM) / (2 * YM));
+      svg.append(el('rect', { x: L, y: T, width: R0 - L, height: H - T - B, class: 's-box' }));
+      svg.append(el('line', { x1: L, x2: R0, y1: sy(0), y2: sy(0), class: 'axis' }), el('line', { x1: sx(0), x2: sx(0), y1: T, y2: H - B, class: 'axis' }));
+      svg.append(el('text', { x: R0 - 4, y: sy(0) - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Hauptrichtung 1'), el('text', { x: sx(0) + 4, y: T + 12, class: 't-sm s-muted' }, 'Hauptrichtung 2'));
+      proj.forEach(p => {
+        const rx = sx(p[0]), ry = sy(p[1]);
+        if (k === 1) svg.append(el('line', { x1: rx, y1: ry, x2: rx, y2: sy(0), stroke: 'var(--fail)', 'stroke-width': 0.8, opacity: 0.6 }), el('circle', { cx: rx, cy: sy(0), r: 2, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1 }));
+        svg.append(el('circle', { cx: rx, cy: ry, r: 2.4, fill: 'var(--accent)', opacity: 0.75 }));
+      });
+      svg.append(el('text', { x: L + 4, y: H - B - 6, class: 't-sm s-muted' }, k === 1 ? 'rot: Rekonstruktionsfehler in der Ebene' : 'Fehler liegt quer zur Ebene, hier unsichtbar'));
+      svg.append(el('text', { x: (L + R0) / 2, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Daten in der Ebene der ersten zwei Hauptrichtungen'));
+      /* right: variance per principal direction */
+      const RX = R0 + 40, RW = W - RX - 10, mx = Math.max(lam[0], 1e-9), bw = RW / 3;
+      const by = v => T + 36 + (H - T - 36 - B) * (1 - v / mx);
+      svg.append(el('line', { x1: RX, x2: W - 10, y1: H - B, y2: H - B, class: 'axis' }));
+      lam.forEach((v, i) => {
+        const keep = i < k;
+        svg.append(el('rect', { x: RX + i * bw + 8, y: by(v), width: bw - 16, height: H - B - by(v), fill: keep ? 'var(--accent)' : 'var(--fail-soft)', stroke: keep ? 'var(--accent)' : 'var(--fail)', 'stroke-width': 1.2, opacity: keep ? 0.85 : 1 }));
+        svg.append(el('text', { x: RX + i * bw + bw / 2, y: by(v) - 5, 'text-anchor': 'middle', class: 't-sm' }, de(v, 2)));
+        svg.append(el('text', { x: RX + i * bw + bw / 2, y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, (keep ? 'behalten ' : 'weg ') + (i + 1)));
+      });
+      svg.append(el('text', { x: RX, y: T + 12, class: 't-sm s-muted' }, 'Varianz je Hauptrichtung'));
+      $('#pca-err').textContent = de(err, 3); $('#pca-kept').textContent = Math.round(100 * kept / total) + ' %';
+      $('#pca-eig').textContent = lam.map(v => de(v, 2)).join(' · ');
+      const noiseFirst = thick > ratio && k === 1;
+      $('#pca-msg').textContent = k === 3 ? 'k = 3 bei drei Eingabedimensionen: kein Flaschenhals, Fehler null, der Autoencoder kopiert. Der Code trägt alles und sagt deshalb nichts über die Struktur.'
+        : noiseFirst ? 'Die Dicke quer zur Ebene ist jetzt größer als die zweite Richtung in der Ebene: Der Flaschenhals behält die Richtung mit der meisten Varianz, egal ob sie Struktur oder Rauschen ist.'
+          : k === 1 ? 'Der eindimensionale Code behält nur Hauptrichtung 1; der Fehler ' + de(err, 3) + ' ist die Summe der zwei weggeworfenen Varianzen. Erhöhe die Streckung, und die zweite Richtung wird teuer.'
+            : 'Mit k = 2 bleibt als Fehler nur die Dicke quer zur Ebene (' + de(lam[2], 3) + '). Bei Dicke 0 liegt alles in der Ebene, und der Flaschenhals kostet nichts.';
+    };
+    roll();
+    ['k', 'thick', 'ratio'].forEach(i => $('#pca-' + i).addEventListener('input', draw));
+    $('#pca-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: vector field of the optimal denoising reconstruction E[x | x̃] − x̃ under Gaussian corruption --- */
+  const dae = $('#dae');
+  if (dae) {
+    const svg = $('#dae-svg'), W = 640, H = 300, XM = 2.2, YM = 1.05, M = 200;
+    const sx = v => W / 2 + v * (W / (2 * XM)), sy = v => H / 2 - v * (H / (2 * YM));
+    const NAMES = ['Bogen', 'Spirale', 'zwei Inseln'];
+    const shapes = [
+      t => { const a = -2.4 + 4.8 * t; return [a, 0.55 * Math.sin(1.3 * a + 0.4)]; },
+      t => { const a = 0.4 + 2.9 * t; return [0.55 * a * Math.cos(a * 1.6) * 0.9, 0.55 * a * Math.sin(a * 1.6) * 0.55]; },
+      t => { const u = t < 0.5 ? t * 2 : (t - 0.5) * 2, c = t < 0.5 ? [-1.1, 0.2] : [1.1, -0.3]; const a = u * 2 * Math.PI; return [c[0] + 0.5 * Math.cos(a), c[1] + 0.35 * Math.sin(a)]; }
+    ];
+    const draw = () => {
+      const sigma = +$('#dae-sigma').value, n = +$('#dae-grid').value, shape = +$('#dae-shape').value;
+      $('#dae-sigma-out').textContent = de(sigma, 2); $('#dae-grid-out').textContent = n; $('#dae-shape-out').textContent = NAMES[shape];
+      const pts = []; for (let i = 0; i < M; i++) pts.push(shapes[shape]((i + 0.5) / M));
+      const field = [], nx = n, ny = Math.max(4, Math.round(n * YM / XM));
+      let sum = 0, mx = 0, nearSum = 0, nearN = 0;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+        const x = -XM + (i + 0.5) * 2 * XM / nx, y = -YM + (j + 0.5) * 2 * YM / ny;
+        /* E[x_clean | x̃] = Σ w_i x_i / Σ w_i with w_i ∝ exp(−‖x̃ − x_i‖² / 2σ²), computed with the log-sum-exp shift */
+        let dmin = Infinity; const d2 = pts.map(p => { const d = (p[0] - x) ** 2 + (p[1] - y) ** 2; if (d < dmin) dmin = d; return d; });
+        let ws = 0, rx = 0, ry = 0;
+        d2.forEach((d, k) => { const w = Math.exp(-(d - dmin) / (2 * sigma * sigma)); ws += w; rx += w * pts[k][0]; ry += w * pts[k][1]; });
+        const vx = rx / ws - x, vy = ry / ws - y, len = Math.hypot(vx, vy);
+        field.push({ x, y, vx, vy, len }); sum += len; if (len > mx) mx = len;
+        if (Math.sqrt(dmin) < sigma) { nearSum += len; nearN++; }
+      }
+      svg.replaceChildren();
+      const defs = el('defs', {}); const mk = el('marker', { id: 'dae-ah', viewBox: '0 0 10 10', refX: '8', refY: '5', markerWidth: '5', markerHeight: '5', orient: 'auto' }); mk.append(el('path', { d: 'M0 0L10 5L0 10z', fill: 'var(--accent)' })); defs.append(mk); svg.append(defs);
+      svg.append(el('rect', { x: 0.5, y: 0.5, width: W - 1, height: H - 1, class: 's-box' }));
+      const cell = Math.min(W / nx, H / ny), scale = mx > 1e-9 ? 1.1 * cell / mx : 0;
+      field.forEach(f => {
+        if (f.len < 1e-6) return;
+        const x1 = sx(f.x), y1 = sy(f.y), x2 = x1 + f.vx * scale * (W / (2 * XM)) / (W / (2 * XM)), y2 = y1 - f.vy * scale;
+        svg.append(el('line', { x1, y1, x2: x1 + f.vx * scale, y2, stroke: 'var(--accent)', 'stroke-width': 1.1, 'marker-end': 'url(#dae-ah)', opacity: 0.85 }));
+      });
+      pts.forEach(p => svg.append(el('circle', { cx: sx(p[0]), cy: sy(p[1]), r: 2.6, fill: 'var(--warn)', stroke: 'var(--ink)', 'stroke-width': 0.5 })));
+      svg.append(el('text', { x: 8, y: 16, class: 't-sm s-muted' }, 'Pfeile: E[x | x̃] − x̃, Länge relativ zum längsten Pfeil'));
+      const mean = sum / field.length, near = nearN ? nearSum / nearN : 0;
+      $('#dae-mean').textContent = de(mean, 3); $('#dae-max').textContent = de(mx, 3); $('#dae-near').textContent = de(near, 3);
+      $('#dae-msg').textContent = sigma <= 0.1 ? 'Kleines σ: Nahe der Daten sind die Pfeile winzig (' + de(near, 3) + '), weit weg zeigen sie zum nächsten Punkt, dazwischen ist das Feld fast still. Das Feld ist scharf, aber nur dort verlässlich, wo Daten sind.'
+        : sigma >= 0.6 ? 'Großes σ: Die Pfeile zeigen von überall auf den Schwerpunkt der Daten, Bögen und Arme verschmelzen. Das ist die verschmierte Dichte, die das Buch bei festem Rauschen beschreibt.'
+          : 'Mittleres σ: Pfeile zeigen zur Mannigfaltigkeit, schrumpfen auf ihr (mittlere Länge nahe der Daten ' + de(near, 3) + ' gegen ' + de(mean, 3) + ' insgesamt) und haben Nullstellen zwischen zwei Teilen der Mannigfaltigkeit.';
+    };
+    ['sigma', 'grid', 'shape'].forEach(i => $('#dae-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 3: 1-D contractive autoencoder, trained in the browser (sigmoid encoder, tied linear decoder, Adam) --- */
+  const cae = $('#cae');
+  if (cae) {
+    const svg = $('#cae-svg'), W = 640, H = 300, DATA = [0.25, 0.5, 0.75];
+    let seed = 3;
+    const train = (m, lam, steps) => {
+      const r = mkRng(seed);
+      const w = [], b = []; for (let j = 0; j < m; j++) { w.push(3 * r.g()); b.push(-0.5 * w[j] + 0.5 * r.g()); }   // centred around the data
+      let c = 0.5;
+      const th = [...w, ...b, c], mom = th.map(() => 0), vel = th.map(() => 0), lr = 0.03, b1 = 0.9, b2 = 0.999;
+      const unpack = () => ({ w: th.slice(0, m), b: th.slice(m, 2 * m), c: th[2 * m] });
+      for (let t = 1; t <= steps; t++) {
+        const g = th.map(() => 0); const p = unpack();
+        DATA.forEach(x => {
+          const h = p.w.map((wj, j) => sig(wj * x + p.b[j])), s = h.map(hj => hj * (1 - hj));
+          const rr = h.reduce((acc, hj, j) => acc + p.w[j] * hj, 0) + p.c, e = 2 * (rr - x);
+          for (let j = 0; j < m; j++) {
+            const wj = p.w[j], sj = s[j], hj = h[j];
+            g[j] += e * (hj + wj * sj * x) + lam * (2 * wj * sj * sj + 2 * wj * wj * sj * sj * (1 - 2 * hj) * x);
+            g[m + j] += e * (wj * sj) + lam * (2 * wj * wj * sj * sj * (1 - 2 * hj));
+          }
+          g[2 * m] += e;
+        });
+        for (let i = 0; i < th.length; i++) {
+          mom[i] = b1 * mom[i] + (1 - b1) * g[i]; vel[i] = b2 * vel[i] + (1 - b2) * g[i] * g[i];
+          th[i] -= lr * (mom[i] / (1 - b1 ** t)) / (Math.sqrt(vel[i] / (1 - b2 ** t)) + 1e-8);
+        }
+      }
+      return unpack();
+    };
+    const draw = () => {
+      const lam = +$('#cae-lam').value, m = +$('#cae-hid').value, steps = +$('#cae-steps').value;
+      $('#cae-lam-out').textContent = de(lam, 2); $('#cae-hid-out').textContent = m; $('#cae-steps-out').textContent = steps;
+      const p = train(m, lam, steps);
+      const rec = x => p.w.reduce((acc, wj, j) => acc + wj * sig(wj * x + p.b[j]), 0) + p.c;
+      const jac = x => p.w.reduce((acc, wj, j) => { const h = sig(wj * x + p.b[j]); return acc + (wj * h * (1 - h)) ** 2; }, 0);
+      const xs = []; for (let i = 0; i <= 120; i++) xs.push(i / 120);
+      const rv = xs.map(rec), jv = xs.map(jac);
+      const recErr = DATA.reduce((acc, x) => acc + (rec(x) - x) ** 2, 0), jacData = DATA.reduce((acc, x) => acc + jac(x), 0) / 3;
+      const slope = (Math.abs(rec(0.5) - rec(0.25)) / 0.25 + Math.abs(rec(0.75) - rec(0.5)) / 0.25) / 2;
+      svg.replaceChildren();
+      /* left: r(x) and identity */
+      const L = 40, R0 = 330, T = 18, B = 34, lo = -0.1, hi = 1.1;
+      const sx = v => L + (R0 - L) * v, sy = v => T + (H - T - B) * (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo));
+      svg.append(el('rect', { x: L, y: T, width: R0 - L, height: H - T - B, class: 's-box' }));
+      [0, 0.5, 1].forEach(v => svg.append(el('line', { x1: L, x2: R0, y1: sy(v), y2: sy(v), class: 'axis' }), el('text', { x: L - 5, y: sy(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 1))));
+      svg.append(el('line', { x1: sx(0), y1: sy(0), x2: sx(1), y2: sy(1), stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 1.2 }));
+      svg.append(el('polyline', { points: xs.map((x, i) => sx(x).toFixed(1) + ',' + sy(rv[i]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2.2 }));
+      DATA.forEach(x => { svg.append(el('line', { x1: sx(x), x2: sx(x), y1: T, y2: H - B, stroke: 'var(--line)', 'stroke-dasharray': '3 3' }), el('circle', { cx: sx(x), cy: sy(x), r: 4.5, fill: 'var(--fail)' }), el('circle', { cx: sx(x), cy: sy(rec(x)), r: 4, fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2 })); });
+      svg.append(el('text', { x: L + 6, y: T + 14, class: 't-sm', fill: 'var(--safe)' }, 'r(x) gelernt'), el('text', { x: L + 6, y: T + 28, class: 't-sm s-muted' }, 'gestrichelt: Identität, rot: Datenpunkte'));
+      svg.append(el('text', { x: (L + R0) / 2, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'x'));
+      /* right: squared Frobenius norm of the encoder Jacobian over x */
+      const RX = 380, RR = W - 12, jmax = Math.max(1e-6, ...jv);
+      const jx = v => RX + (RR - RX) * v, jy = v => T + (H - T - B) * (1 - v / (jmax * 1.08));
+      svg.append(el('rect', { x: RX, y: T, width: RR - RX, height: H - T - B, class: 's-box' }));
+      svg.append(el('polyline', { points: xs.map((x, i) => jx(x).toFixed(1) + ',' + jy(jv[i]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      DATA.forEach(x => svg.append(el('line', { x1: jx(x), x2: jx(x), y1: T, y2: H - B, stroke: 'var(--line)', 'stroke-dasharray': '3 3' }), el('circle', { cx: jx(x), cy: jy(jac(x)), r: 4, fill: 'var(--accent)' })));
+      svg.append(el('text', { x: RX + 6, y: T + 14, class: 't-sm', fill: 'var(--accent)' }, '‖∂f/∂x‖²  über x'), el('text', { x: RR - 4, y: T + 14, 'text-anchor': 'end', class: 't-sm s-muted' }, 'max ' + de(jmax, 2)));
+      svg.append(el('text', { x: (RX + RR) / 2, y: H - 10, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'x'));
+      $('#cae-rec').textContent = de(recErr, 4); $('#cae-jac').textContent = de(jacData, 3); $('#cae-slope').textContent = de(slope, 2);
+      const between = (jac(0.375) + jac(0.625)) / 2;
+      $('#cae-msg').textContent = lam === 0 ? 'λ = 0: nur Rekonstruktion. r folgt der Identität, so gut es die ' + m + ' Einheiten in ' + steps + ' Schritten schaffen; die Jacobi-Norm darf überall groß sein.'
+        : recErr > 0.05 ? 'λ = ' + de(lam, 2) + ' ist so groß, dass die Strafe gewinnt: Die Rekonstruktion verfehlt die Punkte (Fehler ' + de(recErr, 3) + '), der Code wird flach und r rutscht Richtung Mittelwert.'
+          : between > 1.5 * jacData ? 'Kompromiss: An den Datenpunkten ist ‖J‖² klein (' + de(jacData, 3) + '), zwischen ihnen größer (' + de(between, 3) + '). Die Strafe wirkt nur dort, wo Daten liegen.'
+            : 'Die Strafe drückt die Jacobi-Norm an den Datenpunkten auf ' + de(jacData, 3) + ', r trifft die Punkte noch (Fehler ' + de(recErr, 4) + '). Erhöhe λ, und r wird flacher, der Fehler wächst.';
+    };
+    ['lam', 'hid', 'steps'].forEach(i => $('#cae-' + i).addEventListener('input', draw));
+    $('#cae-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

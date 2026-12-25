@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 8 · Optimierung für das Training</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="8">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-07.html">← Kapitel 7</a> · <span class="eyebrow">Kapitel 8 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Optimierung für das Training</h1>
+    <p class="lead">Ein tiefes Netz zu trainieren heißt, Millionen Zahlen so zu drehen, dass eine Kostenfunktion sinkt, und zwar mit einem Kompass, der nur die Richtung bergab am aktuellen Punkt kennt. Dieses Kapitel erklärt, warum das schwieriger ist als gewöhnliche Optimierung (Minibatch-Rauschen, Sattelpunkte, Klippen, schlechte Konditionierung) und welche Werkzeuge sich trotzdem bewährt haben: SGD mit Momentum, eine kluge Initialisierung, Adam und Batch-Normalisierung.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Lernen ist <b>keine reine Optimierung</b>: Wir senken eine <b>Ersatz-Kostenfunktion</b> <span class="en">(surrogate loss)</span> auf dem Trainingssatz, wollen aber einen Fehler auf ungesehenen Daten klein haben. Deshalb hält <b>Early Stopping</b> das Training an, lange bevor der Gradient null ist.</span></li>
+      <li><span class="n">2</span><span>Der Gradient wird aus einem <b>Minibatch</b> geschätzt. Der Standardfehler sinkt nur mit <span class="m">1/√n</span>: 100-mal mehr Beispiele bringen nur 10-mal mehr Genauigkeit. Kleine, zufällig gemischte Batches sind darum fast immer das bessere Geschäft.</span></li>
+      <li><span class="n">3</span><span>Die Kostenlandschaft ist nicht konvex. Die wahren Hindernisse sind aber selten lokale Minima, sondern <b>schlechte Konditionierung</b>, <b>Sattelpunkte</b> <span class="en">(saddle points)</span>, <b>Klippen</b> und eine globale Struktur, die lokal bergab nicht zum Ziel führt.</span></li>
+      <li><span class="n">4</span><span>Die Basiswerkzeuge sind <b>SGD</b> mit sinkender Lernrate, <b>Momentum</b> (eine Kugel mit Trägheit und Reibung) und <b>Nesterov-Momentum</b>; dazu Verfahren mit <b>adaptiver Lernrate</b> pro Parameter: AdaGrad, RMSProp und <b>Adam</b>.</span></li>
+      <li><span class="n">5</span><span>Viele Fortschritte kamen nicht vom Optimierer, sondern vom <b>Modellentwurf</b>: zufällige Initialisierung mit der richtigen Skala, <b>Batch-Normalisierung</b> <span class="en">(batch normalization)</span>, Skip-Verbindungen, ReLU statt Sigmoid, dazu Vorbereitungsstrategien wie <b>Vortraining</b> und <b>Curriculum-Lernen</b>.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: links das Ziel Generalisierungsfehler über Ersatzkosten und Minibatch, in der Mitte die vier Hindernisse der Kostenlandschaft, rechts die Werkzeuge Optimierer, Initialisierung und Modellentwurf">
+        <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <text x="110" y="20" text-anchor="middle" class="t-b">Was wir wollen</text>
+        <rect x="10" y="30" width="200" height="54" rx="8" class="s-box"/><text x="110" y="52" text-anchor="middle" class="t-b">Generalisierungsfehler</text><text x="110" y="70" text-anchor="middle" class="t-sm s-muted">Risiko J* auf p_data, unerreichbar</text>
+        <rect x="10" y="98" width="200" height="54" rx="8" class="s-acc"/><text x="110" y="120" text-anchor="middle" class="t-b">Ersatzkosten J(θ)</text><text x="110" y="138" text-anchor="middle" class="t-sm">Log-Likelihood auf dem Trainingssatz</text>
+        <rect x="10" y="166" width="200" height="54" rx="8" class="s-acc"/><text x="110" y="188" text-anchor="middle" class="t-b">Minibatch-Gradient ĝ</text><text x="110" y="206" text-anchor="middle" class="t-sm">verrauscht, Fehler ~ 1/√m</text>
+        <path d="M110 84 L110 96" class="s-line" marker-end="url(#a8)"/><path d="M110 152 L110 164" class="s-line" marker-end="url(#a8)"/>
+
+        <text x="400" y="20" text-anchor="middle" class="t-b">Was im Weg steht (8.2)</text>
+        <rect x="290" y="30" width="105" height="40" rx="8" class="s-box"/><text x="342" y="48" text-anchor="middle" class="t-sm t-b">Konditionierung</text><text x="342" y="62" text-anchor="middle" class="t-sm s-muted">enges Tal</text>
+        <rect x="405" y="30" width="105" height="40" rx="8" class="s-box"/><text x="457" y="48" text-anchor="middle" class="t-sm t-b">Sattelpunkte</text><text x="457" y="62" text-anchor="middle" class="t-sm s-muted">statt Minima</text>
+        <rect x="290" y="80" width="105" height="40" rx="8" class="s-box"/><text x="342" y="98" text-anchor="middle" class="t-sm t-b">Klippen</text><text x="342" y="112" text-anchor="middle" class="t-sm s-muted">Produkte vieler W</text>
+        <rect x="405" y="80" width="105" height="40" rx="8" class="s-box"/><text x="457" y="98" text-anchor="middle" class="t-sm t-b">Globale Struktur</text><text x="457" y="112" text-anchor="middle" class="t-sm s-muted">falsche Bergseite</text>
+        <rect x="290" y="130" width="220" height="40" rx="8" class="s-box"/><text x="400" y="148" text-anchor="middle" class="t-sm t-b">Minibatch-Rauschen, inexakte Gradienten</text><text x="400" y="162" text-anchor="middle" class="t-sm s-muted">Lernrate muss sinken (8.3.1)</text>
+        <path d="M210 125 L288 100" class="s-line" marker-end="url(#a8)"/>
+        <text x="400" y="200" text-anchor="middle" class="t-sm s-muted">Fast kein Training endet an einem kritischen Punkt (Abbildung 8.1)</text>
+
+        <text x="665" y="20" text-anchor="middle" class="t-b">Was hilft (8.3 bis 8.7)</text>
+        <rect x="560" y="30" width="230" height="40" rx="8" class="s-safe"/><text x="675" y="48" text-anchor="middle" class="t-sm t-b">Optimierer</text><text x="675" y="62" text-anchor="middle" class="t-sm">SGD, Momentum, Nesterov, Adam</text>
+        <rect x="560" y="80" width="230" height="40" rx="8" class="s-safe"/><text x="675" y="98" text-anchor="middle" class="t-sm t-b">Startpunkt</text><text x="675" y="112" text-anchor="middle" class="t-sm">Symmetrie brechen, Skala, Vortraining</text>
+        <rect x="560" y="130" width="230" height="40" rx="8" class="s-safe"/><text x="675" y="148" text-anchor="middle" class="t-sm t-b">Modellentwurf</text><text x="675" y="162" text-anchor="middle" class="t-sm">Batch-Norm, ReLU, Skip-Verbindungen</text>
+        <rect x="560" y="180" width="230" height="40" rx="8" class="s-rob"/><text x="675" y="198" text-anchor="middle" class="t-sm t-b">Zweite Ordnung</text><text x="675" y="212" text-anchor="middle" class="t-sm">Newton, CG, L-BFGS: selten in der Praxis</text>
+        <path d="M510 100 L558 100" class="s-line" marker-end="url(#a8)"/>
+      </svg>
+      </div>
+      <figcaption>Links die Kette vom Wunsch (kleiner Fehler auf neuen Daten) zur Größe, die der Algorithmus wirklich sieht (ein verrauschter Minibatch-Gradient); in der Mitte die Hindernisse der Landschaft; rechts die drei Familien von Antworten. Verfahren zweiter Ordnung stehen abseits, weil sie an Sattelpunkten und am Speicher scheitern.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p><b>Die Vorlesung:</b> Ian Goodfellow trägt in der Lesegruppe in San Francisco den Schluss von Kapitel 8 vor, danach Kapitel 9: <a href="https://www.youtube.com/watch?v=Xogn6veSyxA"><b>Vorlesung zu Kapitel 8 und 9 auf YouTube</b></a>.</p>
+    <p><b>Zu Kapitel 8 gehören</b> die ersten 40 Minuten: Batch-Normalisierung, die Fragerunde dazu und ein Nachschlag zur Krümmung der Kostenfunktion. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="Xogn6veSyxA"></div>
+    <details class="overview">
+      <summary><span class="ttl">Die Vorlesung im Überblick (Minute 3 bis 40)<span class="oneline">16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=225s" data-t="225"><span class="t">3:45</span></a><span><b>Batch-Norm ist kein Optimierer.</b> Es ist eine Art, das Netz zu bauen, damit es leichter zu optimieren ist. Ungewöhnlich: Der ganze Minibatch fließt in die Verarbeitung jedes einzelnen Beispiels ein.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=287s" data-t="287"><span class="t">4:47</span></a><span><b>Zwei Schritte.</b> Pro Merkmal den Mittelwert über den Minibatch abziehen, dann durch die Standardabweichung teilen. Danach hat jedes Merkmal Mittel 0 und Streuung 1.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=324s" data-t="324"><span class="t">5:24</span></a><span><b><span class="m">γ</span> und <span class="m">β</span> als Kontrollpunkte.</b> Anschließend wird mit <span class="m">γ</span> skaliert und <span class="m">β</span> addiert. Klingt sinnlos, ist es nicht: Vor jeder ReLU gibt es jetzt eine Stelle, an der Mittel und Streuung bekannt sind, egal was die Gewichte früherer Schichten tun.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=452s" data-t="452"><span class="t">7:32</span></a><span><b>Das Whiteboard-Netz.</b> Fünf Zahlen <span class="m">a·b·c·d·e</span> multipliziert: das einfachste tiefe Netz. Der Gradient nach <span class="m">a</span> ist <span class="m">b·c·d·e</span>, also winzig oder riesig, je nachdem, was die anderen Parameter gerade tun.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=532s" data-t="532"><span class="t">8:52</span></a><span><b>Warum zweite Ordnung nicht reicht.</b> Die Hesse-Matrix fängt nur paarweise Wechselwirkungen, hier gibt es aber Wechselwirkungen fünfter Ordnung. Dafür gäbe es nicht einmal einen Gleichungslöser.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=614s" data-t="614"><span class="t">10:14</span></a><span><b>Was Batch-Norm abschaltet.</b> Mittel und Streuung einer späten Schicht hängen nur noch von deren <span class="m">γ</span> und <span class="m">β</span> ab. SGD kann auf den früheren Schichten große Schritte machen, ohne die Statistik oben zu zerstören.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=664s" data-t="664"><span class="t">11:04</span></a><span><b>Lernkurven von Inception.</b> Mit Batch-Norm erreicht das Netz in viel weniger Schritten eine höhere Genauigkeit, weil eine deutlich größere Lernrate stabil bleibt. Sogar ein Sigmoid-Netz wird trainierbar.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=712s" data-t="712"><span class="t">11:52</span></a><span><b>Das Ende der Vortrainings-Ära.</b> Jahrelang galten Sigmoid-Netze als untrainierbar, man baute Autoencoder und Boltzmann-Maschinen zur Initialisierung. Batch-Norm machte das überflüssig und ist heute überall, von ResNets bis zu generativen Modellen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=798s" data-t="798"><span class="t">13:18</span></a><span><b>Frage: Batch-Norm und Dropout?</b> Die Batch-Statistik wechselt mit jedem Minibatch, also wirkt Batch-Norm wie additives und multiplikatives Rauschen, fast wie Dropout. Nebenwirkung: ein bisschen Regularisierung, aber schwächer als Dropout.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=990s" data-t="990"><span class="t">16:30</span></a><span><b>„Funktioniert nicht bei RNNs“ war Überanpassung.</b> Frühe Papiere maßen Testfehler auf kleinen Datensätzen: Die Optimierung war zu gut und das Modell passte sich an. Abhilfe: Dropout dazu nehmen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=1029s" data-t="1029"><span class="t">17:09</span></a><span><b>Gleitender Mittelwert nur zur Testzeit.</b> Im Training muss durch die Batch-Statistik rückwärts gerechnet werden, sonst schlägt der Gradient ständig Änderungen vor, die die Normalisierung sofort wieder aufhebt. Zur Testzeit darf man einfrieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=1131s" data-t="1131"><span class="t">18:51</span></a><span><b>Layer-Normalisierung für rekurrente Netze.</b> Dort wird dieselbe Matrix immer wieder angewendet; normalisieren über die Einheiten statt über die Beispiele ist dafür das Wirksamste.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=1197s" data-t="1197"><span class="t">19:57</span></a><span><b>Warum nicht gleich ein gleitender Mittelwert im Training?</b> Weil der eine Konstante wäre. Erst die Abhängigkeit von den anderen Beispielen im Batch sorgt dafür, dass der Gradient auf <span class="m">Z</span> Mittel null hat und keine Zeit mit dem Verschieben aller Aktivierungen verschwendet.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=1339s" data-t="1339"><span class="t">22:19</span></a><span><b><span class="m">γ</span> und <span class="m">β</span> pro Schicht.</b> Sie werden gelernt, Start bei <span class="m">β = 0</span> und <span class="m">γ = 1</span>. Das Netz kann damit alles darstellen, was ein Netz ohne Batch-Norm darstellen kann; nur die Lerndynamik ist anders.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=1822s" data-t="1822"><span class="t">30:22</span></a><span><b>Taylor-Reihe und Krümmung.</b> Ein Gradientenschritt senkt die Kosten um <span class="m">ε gᵀg</span>, addiert aber ½ <span class="m">ε² gᵀ</span>Hg zurück. Zeigt der Gradient in eine Richtung mit starker Aufwärtskrümmung, gewinnt der zweite Term, und man läuft bergauf, obwohl man bergab wollte.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2002s" data-t="2002"><span class="t">33:22</span></a><span><b>Das Verhältnis, das zählt.</b> Man beobachtet <span class="m">gᵀg</span> gegen <span class="m">gᵀ</span>Hg. Zu Beginn ist der Krümmungsterm klein; im Lauf des Trainings wird er gigantisch. Momentum hilft, wenn die Krümmung in allen Richtungen ähnlich ist, Nesterov etwas mehr bei ungleicher Krümmung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2080s" data-t="2080"><span class="t">34:40</span></a><span><b>Andere Normalisierungen.</b> Gewichtsnormalisierung, Nur-Mittelwert-Batch-Norm und, für GANs, die „virtuelle“ Batch-Norm mit einem festen Referenzbatch, damit jedes Beispiel immer dieselbe Funktion sieht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2237s" data-t="2237"><span class="t">37:17</span></a><span><b>Frage zu Curriculum-Lernen.</b> Stammt aus der Tierdressur („Shaping“), wichtig im Verstärkungslernen. Die Kritik an einem Curriculum-Papier: zu schwache Baselines. Wer SGD ohne gute Initialisierung testet, „wirft das Auto in den Ozean und folgert, das Auto sei kaputt“.</span></li>
+      </ul></div>
+    </details>
+    <p class="en"><b>Buch:</b> Kapitel 8, Seiten 271 bis 325. Der Kapitel-8-Teil der Vorlesung behandelt nur Abschnitt 8.7.1 (Batch-Normalisierung) und streift Konditionierung (8.2.1) und Curriculum-Lernen (8.7.6).</p>
+    <p class="en"><b>Nicht im Video:</b> Minibatch-Algorithmen, Momentum, Initialisierung, AdaGrad/RMSProp/Adam und die Verfahren zweiter Ordnung. Ab Minute 40 beginnt Kapitel 9.</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p><b>Drei Vorträge</b> von Ian Goodfellow zu Kapitel 8 stehen auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org</a>; ausgewählte Folien stehen unten in den Inhaltsboxen, hier der Einstieg.</p>
+    <ul>
+    <li><b>Gradient Descent and the Structure of Neural Network Cost Functions:</b> CIFAR-Sommerschule 2015, 38 Folien.</li>
+    <li><b>Tutorial on Optimization for Deep Networks:</b> Re-Work 2016, 16 Folien.</li>
+    <li><b>Batch Normalization:</b> Lesegruppe 2016, 4 Folien.</li>
+    </ul>
+    <figure class="slide"><img src="bilder/folien/kapitel-08/dls-2016-002.webp" alt="Folie Approximate minimization: eine wellige Kostenkurve f(x) mit drei markierten Punkten: das globale Minimum, ein lokales Minimum, das fast so gut ist und als Haltepunkt reicht, und ein schlechtes lokales Minimum, das zu vermeiden ist" loading="lazy"><figcaption><b>Folie 2</b> des Tutorials: die Haltung des ganzen Kapitels. Das globale Minimum wäre schön, ist aber meist unerreichbar; ein lokales Minimum mit fast gleichen Kosten ist ein akzeptabler Haltepunkt, nur die wirklich schlechten gilt es zu meiden. <span class="src">Quelle: Goodfellow, „Tutorial on Optimization for Deep Networks“ (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-08/sgd-and-cost-structure-008.webp" alt="Folie Critical points: drei 3-D-Flächen mit Nullgradient: Minimum (alle Eigenwerte positiv), Maximum (alle negativ), Sattelpunkt (gemischt)" loading="lazy"><figcaption><b>Folie 8</b> von „Gradient Descent and the Structure of Neural Network Cost Functions“: die drei Arten kritischer Punkte. Die Hesse-Matrix entscheidet: alle Eigenwerte positiv ergibt ein Minimum, alle negativ ein Maximum, gemischt einen Sattelpunkt. In hohen Dimensionen sind Sattelpunkte die Regel. <span class="src">Quelle: Goodfellow, Folien „Gradient Descent and the Structure of Neural Network Cost Functions“ (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Lernen ist keine reine Optimierung<span class="oneline">Ersatzkosten, Early Stopping, Minibatches und warum 100-mal mehr Daten pro Schritt nur 10-mal mehr Genauigkeit bringen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das eigentliche Ziel:</b> Ein Optimierer bekommt eine Funktion und sucht ihr Minimum. Beim Lernen ist die Funktion, die wir wirklich klein haben wollen, gar nicht verfügbar: der Fehler auf der <b>Datenverteilung</b> <span class="m">p</span><sub>data</sub>, das <b>Risiko</b> <span class="en">(risk)</span>.</p>
+        <p><b>Nur Stichproben:</b> Also minimieren wir etwas anderes und hoffen, dass das Risiko mitsinkt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Empirisches Risiko</h4><p>Der mittlere Verlust auf dem Trainingssatz. Ihn direkt zu minimieren heißt <b>empirische Risikominimierung</b> <span class="en">(empirical risk minimization)</span>. Sie neigt zur Überanpassung, und der 0-1-Verlust hat keinen brauchbaren Gradienten.</p></div>
+          <div class="tile"><h4>Ersatzkosten</h4><p>Statt des Klassifikationsfehlers die negative Log-Likelihood der richtigen Klasse. Sie ist differenzierbar und lernt oft <i>mehr</i>: Der Testfehler sinkt weiter, nachdem der Trainingsfehler schon null ist, weil die Klassen weiter auseinandergeschoben werden.</p></div>
+          <div class="tile"><h4>Early Stopping</h4><p>Das Training hält, wenn der echte Fehler auf einem Validierungssatz wieder steigt (Kapitel 7.8), nicht wenn der Gradient klein ist. Es endet also mit großem Gradienten, was in reiner Optimierung „nicht konvergiert“ hieße.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die drei Kostenfunktionen des Kapitels</b>
+          <span class="eq">J*(θ) = E<sub>(x,y)∼p_data</sub> L(f(x; θ), y)</span>
+          <span class="eq">J(θ) = E<sub>(x,y)∼p̂_data</sub> L(f(x; θ), y) = (1/m) Σ<sub>i=1..m</sub> L(f(x<sup>(i)</sup>; θ), y<sup>(i)</sup>)</span>
+          <span class="eq">ĝ = (1/m′) ∇<sub>θ</sub> Σ<sub>i ∈ Minibatch</sub> L(f(x<sup>(i)</sup>; θ), y<sup>(i)</sup>)</span>
+          <p>Oben das Risiko (unbekannte Verteilung), in der Mitte das empirische Risiko über alle m Trainingsbeispiele, unten der Gradient, den der Algorithmus wirklich sieht: ein Mittel über einen Minibatch von <span class="m">m′</span> Beispielen.</p>
+        </div>
+        <details>
+          <summary><span class="ttl">Batch, Minibatch, online: wie groß soll der Batch sein?<span class="oneline">Der Standardfehler des Mittels sinkt nur mit 1/√n, dazu Hardware, Speicher und ein Regularisierungseffekt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der Gradient ist ein Erwartungswert über den Trainingssatz. Ihn exakt auszurechnen heißt, das ganze Modell auf jedem Beispiel auszuwerten. Stattdessen schätzt man ihn aus <span class="m">n</span> zufälligen Beispielen. Der Standardfehler des Mittels (Gleichung 5.46) ist</p>
+            <span class="eq">SE = σ / √n</span>
+            <ul>
+              <li>100 Beispiele: Fehler <span class="m">σ/10</span></li>
+              <li>10 000 Beispiele: Fehler <span class="m">σ/100</span>, bei 100-fachem Rechenaufwand</li>
+            </ul>
+            <p>Weniger als lineare Rendite: Fast alle Optimierer kommen (in Rechenzeit, nicht in Schrittzahl) schneller ans Ziel, wenn sie viele grobe statt wenige exakte Gradienten bekommen. Dazu kommt Redundanz: Wären alle Beispiele Kopien, reichte eines.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Name</th><th>Beispiele pro Schritt</th><th>Bemerkung</th></tr></thead>
+              <tbody>
+                <tr><td><b>Batch</b>, deterministisch</td><td>alle m</td><td>exakter Gradient, kann feste Lernrate nutzen; „Batch“ meint hier den ganzen Trainingssatz</td></tr>
+                <tr><td><b>Stochastisch</b>, online</td><td>1</td><td>„online“ meint eigentlich einen Datenstrom ohne Wiederholung</td></tr>
+                <tr><td><b>Minibatch</b></td><td>mehr als 1, weniger als alle</td><td>heute einfach „stochastische Verfahren“ genannt; Batchgröße meist 32 bis 256</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Was die Größe bestimmt:</b></p>
+            <ul>
+            <li><b>Genauigkeit:</b> größere Batches schätzen genauer, aber unterlinear.</li>
+            <li><b>Hardware:</b> sehr kleine Batches lasten Mehrkernhardware nicht aus, der Speicher wächst linear mit der Batchgröße, GPUs mögen Zweierpotenzen.</li>
+            <li><b>Regularisierung:</b> kleine Batches bringen Rauschen in den Lernprozess; der Generalisierungsfehler ist oft bei Batchgröße 1 am besten, dafür braucht man eine kleine Lernrate und sehr viele Schritte.</li>
+            <li><b>Ordnung des Verfahrens:</b> Verfahren mit dem Gradienten <span class="m">g</span> allein kommen mit etwa 100 Beispielen aus; Verfahren zweiter Ordnung mit <span class="m">H</span><sup>−1</sup><span class="m">g</span> brauchen eher 10 000, weil die Multiplikation mit einer schlecht konditionierten Matrix Schätzfehler verstärkt.</li>
+            </ul>
+            <div class="note def"><b class="h">Mischen ist Pflicht</b><p>Die Schätzung ist nur dann unverzerrt, wenn die Beispiele unabhängig gezogen werden. Ein Datensatz mit fünf Blutproben pro Patient hintereinander ergäbe Minibatches, die je einen Patienten abbilden. Einmal mischen und dann der Reihe nach durchlaufen reicht in der Praxis; nie zu mischen kann das Verfahren ernsthaft schwächen.</p></div>
+            <div class="note def"><b class="h">Warum SGD den Generalisierungsfehler minimiert</b><p><b>Erste Epoche:</b> Solange kein Beispiel wiederholt wird, ist der Minibatch-Gradient ein unverzerrter Schätzer des Gradienten von <span class="m">J*</span>, also des echten Generalisierungsfehlers. Jeder Minibatch ist eine frische Stichprobe aus <span class="m">p</span><sub>data</sub>.</p><p><b>Ab der zweiten Epoche</b> gilt das nicht mehr, aber der Nutzen des weiter sinkenden Trainingsfehlers überwiegt meist den Schaden. Bei riesigen Datensätzen sieht man jedes Beispiel ohnehin nur einmal; dann sind Unteranpassung und Rechenzeit das Thema, nicht Überanpassung.</p></div>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Demonstrationsdaten sind fast immer geordnet (eine Episode nach der anderen, ein Bediener nach dem anderen). Wer Minibatches aus aufeinanderfolgenden Zeitschritten zieht, trainiert auf einem Patienten (eigene Einordnung).</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Konditionierung, lokale Minima, Sattelpunkte<span class="oneline">Warum ein starker Gradient trotzdem langsames Lernen bedeutet, und warum lokale Minima nicht der Feind sind.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Klassisches maschinelles Lernen entwarf Zielfunktionen so, dass sie konvex sind. Neuronale Netze sind es nicht. Aber schon konvexe Probleme haben ein Hindernis, das beim Training tiefer Netze allgegenwärtig ist: die <b>schlechte Konditionierung</b> <span class="en">(ill-conditioning)</span> der Hesse-Matrix (Kapitel 4.3.1).</p>
+        <div class="note def"><b class="h">Was ein Gradientenschritt mit den Kosten macht</b>
+          <p>Die Taylor-Entwicklung zweiter Ordnung sagt für einen Schritt −<span class="m">εg</span> voraus, dass sich die Kosten ändern um</p>
+          <span class="eq">ΔJ ≈ ½ ε² gᵀHg − ε gᵀg</span>
+          <p>Der zweite Term ist der Gewinn aus der Steigung, der erste der Verlust aus der Krümmung in Schrittrichtung. Konditionierung wird zum Problem, sobald ½ <span class="m">ε² gᵀ</span>Hg den Term <span class="m">ε gᵀg</span> übersteigt: Dann erhöht selbst ein kleiner Schritt die Kosten, und die Lernrate muss schrumpfen. Der optimale Schritt im quadratischen Modell ist <span class="m">ε* = gᵀg / gᵀ</span>Hg.</p>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-08/sgd-and-cost-structure-007.webp" alt="Folie How much does a gradient step reduce the cost: Taylor-Vorhersage J(θ−εg) ≈ J(θ) − ε gᵀg + ½ ε² gᵀHg, Verbesserung im schlechtesten Fall (ε − ½ ε² λ_max) gᵀg, optimale Schrittweite ε* = gᵀg / gᵀHg" loading="lazy"><figcaption><b>Folie 7</b> aus „Gradient Descent and the Structure of Neural Network Cost Functions“: dieselbe Rechnung, dazu der schlimmste Fall, wenn der Gradient entlang des größten Eigenwerts <span class="m">λ</span><sub><span class="m">max</span></sub> zeigt. Ist <span class="m">gᵀ</span>Hg ≤ 0, verbessert jede Schrittweite. <span class="src">Quelle: Goodfellow, Folien „Gradient Descent and the Structure of Neural Network Cost Functions“ (nur privat).</span></figcaption></figure>
+        <p>Ob Konditionierung das Training bremst, lässt sich messen: <span class="m">gᵀg</span> und <span class="m">gᵀ</span>Hg mitschreiben. Oft schrumpft die Gradientennorm im Lauf des Lernens gar nicht, während der Krümmungsterm um mehr als eine Größenordnung wächst. Das Lernen wird langsam, obwohl der Gradient stark ist.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-1.png" alt="Links die Gradientennorm eines Faltungsnetzes über 250 Epochen: Streupunkte und ein laufender Mittelwert, der von 0 auf etwa 11 steigt; rechts der Klassifikationsfehler, der von 0,9 auf etwa 0,13 fällt" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 8.1</b> aus dem Buch: Das Training eines Faltungsnetzes zur Objekterkennung endet an keinem kritischen Punkt. Links wächst die Gradientennorm über die ganze Trainingszeit (ein Punkt pro Epoche, durchgezogen der laufende Mittelwert), rechts fällt der Validierungsfehler trotzdem auf ein niedriges Niveau. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Lokale Minima: viele, aber meist harmlos<span class="oneline">Gewichtsraum-Symmetrie, Nichtidentifizierbarkeit und ein Test, der lokale Minima als Ursache ausschließt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein konvexes Problem lässt sich auf „finde irgendeinen kritischen Punkt“ reduzieren. Bei Netzen gibt es dagegen unzählige lokale Minima, allein schon aus Symmetrie:</p>
+            <ul>
+              <li><b>Gewichtsraum-Symmetrie</b> <span class="en">(weight space symmetry)</span>: Vertauscht man in einer Schicht die eingehenden und ausgehenden Gewichte zweier Einheiten, ändert sich die Funktion nicht. Bei m Schichten mit je <span class="m">n</span> Einheiten gibt es <span class="m">n</span>!<sup>m</sup> gleichwertige Anordnungen.</li>
+              <li><b>Skalierung</b>: In ReLU- und Maxout-Netzen kann man die eingehenden Gewichte einer Einheit mit <span class="m">α</span> und die ausgehenden mit <span class="m">1/α</span> multiplizieren. Ohne Weight Decay liegt jedes lokale Minimum auf einer ganzen Hyperbel gleichwertiger Minima.</li>
+            </ul>
+            <p><b>Kein Problem:</b> Diese Minima haben alle denselben Kostenwert. Gefährlich wären lokale Minima mit deutlich <i>höheren</i> Kosten als das globale; man kann winzige Netze konstruieren, die solche haben.</p>
+            <p><b>Offene Frage:</b> Ob Netze von praktischer Größe viele davon besitzen und ob Optimierer sie treffen, weiß niemand. Die Fachwelt vermutet heute, dass bei ausreichend großen Netzen fast alle lokalen Minima niedrige Kosten haben und das globale Minimum gar nicht gesucht werden muss.</p>
+            <div class="note def"><b class="h">Der Test, bevor man den lokalen Minima die Schuld gibt</b><p>Die Gradientennorm über die Zeit aufzeichnen. Schrumpft sie nicht auf einen unbedeutenden Wert, ist das Problem weder ein lokales Minimum noch irgendein anderer kritischer Punkt. Umgekehrt gilt nicht viel: Viele andere Strukturen haben ebenfalls kleine Gradienten, und in hohen Dimensionen ist ein lokales Minimum schwer nachzuweisen.</p></div>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Sattelpunkte: die Regel in hohen Dimensionen<span class="oneline">Das Münzwurf-Argument, was es für Gradientenabstieg und für Newton bedeutet, und die Visualisierungen von 2015.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Sattelpunkt:</b> Gradient null, und die Hesse-Matrix hat positive <i>und</i> negative Eigenwerte: Entlang der einen Eigenrichtung ein Minimum, entlang der anderen ein Maximum (Abbildung 4.5).</p>
+            <p><b>Hohe Dimension:</b> Für viele Klassen zufälliger Funktionen sind lokale Minima in niedrigen Dimensionen häufig, in hohen Dimensionen selten und Sattelpunkte häufig; das Verhältnis wächst exponentiell mit <span class="m">n</span>.</p>
+            <div class="note def"><b class="h">Das Münzwurf-Argument</b><ul><li><b>Eine Münze pro Eigenwert:</b> Stell dir vor, das Vorzeichen jedes Eigenwerts wird per Münze bestimmt. In einer Dimension ist ein Minimum ein einziger Kopf-Wurf, leicht zu bekommen.</li><li><b>In <span class="m">n</span> Dimensionen</b> braucht man n-mal Kopf, exponentiell unwahrscheinlich.</li><li><b>Die Münze ist gezinkt:</b> Je niedriger die Kosten an einem kritischen Punkt, desto eher sind die Eigenwerte positiv.</li><li><b>Folge:</b> Kritische Punkte mit hohen Kosten sind meist Sattelpunkte, die mit extrem hohen Kosten eher Maxima, und lokale Minima haben meist niedrige Kosten.</li></ul></div>
+            <p><b>Für Netze belegt:</b></p>
+            <ul>
+            <li><b>Baldi und Hornik (1989):</b> flache lineare Autoencoder haben nur globale Minima und Sattelpunkte.</li>
+            <li><b>Saxe et al. (2013):</b> lösten die Lerndynamik tiefer linearer Netze exakt.</li>
+            <li><b>Dauphin et al. (2014):</b> fanden experimentell sehr viele Sattelpunkte hoher Kosten in echten Netzen.</li>
+            <li><b>Choromanska et al. (2014):</b> weitere theoretische Argumente.</li>
+            </ul>
+            <div class="cols">
+              <div class="tile"><h4>Für Gradientenabstieg</h4><p>Nahe am Sattel wird der Gradient klein, aber empirisch entkommt SGD meist schnell. Für Gradientenfluss in stetiger Zeit lässt sich sogar zeigen, dass ein Sattel abstößt statt anzieht.</p></div>
+              <div class="tile"><h4>Für Newton</h4><p>Newtons Verfahren sucht explizit einen Punkt mit Gradient null und springt deshalb gern <i>auf</i> einen Sattelpunkt. Das erklärt, warum Verfahren zweiter Ordnung den Gradientenabstieg nie abgelöst haben. Dauphins „saddle-free Newton“ ist eine Reparatur, die noch nicht skaliert.</p></div>
+            </div>
+            <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-2.png" alt="3-D-Fläche der Kosten J(θ) über zwei Projektionen des Parameterraums: ein breites, flaches Tal mit einer hohen Wand rechts, darauf ein blauer SGD-Pfad, der in einem Bogen um den Berg herum ins Tal läuft" loading="lazy" style="max-width:295px"><figcaption><b>Abbildung 8.2</b> aus dem Buch: die Kostenfunktion eines echten Netzes, auf zwei Richtungen projiziert. Solche Bilder sehen für Vorwärts-, Faltungs- und rekurrente Netze ähnlich aus und zeigen erstaunlich wenige Hindernisse. Das einzige deutliche ist ein Sattelpunkt hoher Kosten nahe der Initialisierung (alle Gewichte null), den der blaue SGD-Pfad schnell verlässt. Die meiste Zeit verbringt das Training im flachen Tal, in einem Bogen um den „Berg“ herum. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/sgd-and-cost-structure-027.webp" alt="Folie A Special 1-D Subspace: 3-D-Plot einer SGD-Trajektorie über Parameter 0 und 1 mit Kosten, daneben ein Interpolationsplot der Kosten auf der Geraden vom Start- zum Endpunkt (monoton fallend) und die echte Lernkurve" loading="lazy"><figcaption><b>Folie 27</b> aus „Gradient Descent and the Structure of Neural Network Cost Functions“: der Trick aus Goodfellow et al. (2015). Man wertet die Kosten auf der geraden Linie vom Startpunkt zum gefundenen Endpunkt aus. Für die meisten Probleme fallen sie darauf monoton: Auf dieser Linie gibt es weder Sattel noch Minimum, nur bergab. Dass SGD trotzdem lange braucht, liegt am Rauschen und an der Konditionierung, nicht an Hindernissen. <span class="src">Quelle: Goodfellow, Folien „Gradient Descent and the Structure of Neural Network Cost Functions“ (nur privat).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: Eigenwerte, Krümmung in einer Richtung, Newton am Sattel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit der Eigenzerlegung <span class="m">H = QΛQᵀ</span> ist die zweite Ableitung in Richtung eines Einheitsvektors <span class="m">d</span></p>
+                <span class="eq">dᵀHd = Σ<sub>i</sub> λ<sub>i</sub> cos²∠(v<sub>i</sub>, d)</span>
+                <p>Also eine mit dem Winkel gewichtete Mischung der Eigenwerte. Newtons Schritt löst die lineare Näherung des Gradienten:</p>
+                <span class="eq">g + H(θ − θ<sub>0</sub>) = 0 ⇒ θ = θ<sub>0</sub> − H<sup>−1</sup>g</span>
+                <p>Für <span class="m">λ</span><sub><span class="m">min</span></sub> &gt; 0 ist jeder kritische Punkt ein Minimum, und der Schritt ist richtig. Treten beide Vorzeichen auf, kann derselbe Schritt in ein Minimum, ein Maximum oder einen Sattel führen: Entlang negativer Eigenwerte kehrt <span class="m">H</span><sup>−1</sup> die Richtung um und läuft bergauf.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Klippen, lange Abhängigkeiten, globale Struktur<span class="oneline">Warum der Gradient manchmal katapultiert, warum tiefe Graphen verschwinden oder explodieren lassen, und was lokal bergab nicht sieht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Netze mit vielen Schichten haben Stellen, an denen die Kosten fast senkrecht abfallen: <b>Klippen</b> <span class="en">(cliffs)</span>. Sie entstehen, wenn mehrere große Gewichte multipliziert werden. Am Rand einer Klippe ist der Gradient riesig, und ein Schritt wirft die Parameter weit weg, oft über die Klippe hinaus, und der bisherige Fortschritt ist verloren.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-3.png" alt="3-D-Fläche J(w, b) mit einer steilen Klippe: ein Pfad aus schwarzen Punkten nähert sich dem Rand, dann katapultiert ein einzelner Schritt die Parameter als lange Linie weit in die Ferne" loading="lazy" style="max-width:325px"><figcaption><b>Abbildung 8.3</b> aus dem Buch (nach Pascanu et al., 2013): Die Zielfunktion stark nichtlinearer tiefer oder rekurrenter Netze hat scharfe Kanten im Parameterraum. Nahe der Klippe schießt ein Gradientenschritt die Parameter weit hinaus. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Gradient Clipping</b><p>Der Gradient nennt nicht die beste Schrittweite, nur die beste Richtung in einer winzigen Umgebung. Schlägt der Gradientenabstieg einen sehr großen Schritt vor, kappt die Heuristik <b>Gradient Clipping</b> (Kapitel 10.11.1) die Schrittweite. Klippen sind bei rekurrenten Netzen am häufigsten, weil dort pro Zeitschritt ein Faktor dazukommt.</p></div>
+        <details>
+          <summary><span class="ttl">Lange Abhängigkeiten: W hoch t<span class="oneline">Eigenwerte ungleich 1 explodieren oder verschwinden; warum Vorwärtsnetze davonkommen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein sehr tiefer Rechengraph entsteht in Vorwärtsnetzen mit vielen Schichten und in rekurrenten Netzen, die dieselbe Operation an jedem Zeitschritt wiederholen. Die Wiederholung derselben Parameter ist der schwierige Fall. Enthält der Graph einen Pfad, der t-mal mit derselben Matrix <span class="m">W</span> multipliziert, dann gilt mit der Eigenzerlegung</p>
+            <span class="eq">W<sup>t</sup> = (V diag(λ) V<sup>−1</sup>)<sup>t</sup> = V diag(λ)<sup>t</sup> V<sup>−1</sup></span>
+            <ul>
+              <li>|<span class="m">λ</span><sub><span class="m">i</span></sub>| &gt; 1: die Komponente explodiert, zum Beispiel 1,1<sup>50</sup> ≈ 117</li>
+              <li>|<span class="m">λ</span><sub><span class="m">i</span></sub>| &lt; 1: sie verschwindet, zum Beispiel 0,9<sup>50</sup> ≈ 0,005</li>
+            </ul>
+            <p><b>Verschwindende und explodierende Gradienten</b> <span class="en">(vanishing and exploding gradient problem)</span>: Gradienten durch so einen Graphen werden mit diag<span class="m">(λ)</span><sup><span class="m">t</span></sup> skaliert. Verschwindende Gradienten verraten die Richtung nicht mehr, explodierende machen das Lernen instabil; die Klippen oben sind ein Fall davon.</p>
+            <p><b>Wie die Potenzmethode:</b> <span class="m">xᵀW</span><sup><span class="m">t</span></sup> behält am Ende nur die Komponente entlang des größten Eigenvektors.</p>
+            <p>Vorwärtsnetze benutzen in jeder Schicht eine <i>andere</i> Matrix, deshalb entgehen sie dem Problem weitgehend (Sussillo, 2014; mehr in Abschnitt 5 zur Initialisierung). Für rekurrente Netze vertagt das Buch die Diskussion auf Kapitel 10.7.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Inexakte Gradienten und die falsche Seite des Berges<span class="oneline">Rauschen, unberechenbare Ziele, und warum alles an einem Punkt stimmen kann und das Training trotzdem scheitert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Inexakte Gradienten:</b> Fast jeder Optimierer nimmt an, Gradient oder Hesse-Matrix seien exakt. Tatsächlich sind sie verrauscht (Minibatch) oder sogar verzerrt, etwa wenn die Zielfunktion selbst nur approximiert werden kann (Teil III, zum Beispiel Contrastive Divergence für Boltzmann-Maschinen).</p>
+            <p><b>Ausweg:</b> einen Optimierer wählen, der Rauschen verträgt, oder eine Ersatzkostenfunktion, die sich leichter annähern lässt.</p>
+            <p><b>Lokal gegen global:</b> Konditionierung, Klippen und Sattelpunkte sind Eigenschaften eines einzelnen Punkts. Man kann sie alle überwinden und trotzdem scheitern, wenn die lokal beste Richtung nicht zu fernen Regionen mit viel niedrigeren Kosten zeigt.</p>
+            <p><b>Länge der Trajektorie:</b> Goodfellow et al. (2015) führen einen großen Teil der Trainingszeit auf die schiere Länge des Pfads zurück: den Bogen um den Berg in Abbildung 8.2.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-4.png" alt="Eindimensionale Kostenkurve J(θ): links ein flaches Plateau, dann ein Berg, rechts dahinter fällt die Kurve zu sehr niedrigen Werten; ein gestrichelter grüner Pfad startet links und läuft bergab nach links, weg vom Ziel" loading="lazy" style="max-width:330px"><figcaption><b>Abbildung 8.4</b> aus dem Buch: Lokales Bergab kann scheitern, ohne dass es ein Minimum oder einen Sattel gibt. Diese Kostenfunktion hat nur Asymptoten zu niedrigen Werten, aber die Initialisierung liegt auf der falschen Seite des Berges. In hohen Dimensionen lässt sich so ein Berg oft umgehen, auf Kosten einer langen Trajektorie. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/sgd-and-cost-structure-030.webp" alt="Folie Convolutional network: zwei Interpolationsplots der Kosten eines Faltungs-Maxout-Netzes auf CIFAR; links steigen die Kosten auf der Linie vom Start zum Ende erst leicht an, bevor sie fallen; rechts der vergrößerte Anfang, Beschriftung The wrong side of the mountain effect" loading="lazy"><figcaption><b>Folie 30</b> aus „Gradient Descent and the Structure of Neural Network Cost Functions“: der Effekt der falschen Bergseite in einem echten Faltungsnetz. Die Interpolation vom Startpunkt zur Lösung steigt zunächst leicht an; SGD musste den Buckel umgehen. <span class="src">Quelle: Goodfellow, Folien „Gradient Descent and the Structure of Neural Network Cost Functions“ (nur privat).</span></figcaption></figure>
+            <p><b>Kritische Punkte müssen nicht existieren:</b> Die negative Log-Likelihood eines Softmax-Klassifikators kann beliebig nahe an null kommen, aber null nie erreichen; bei einem Gauß-Modell mit lernbarer Präzision <span class="m">β</span> läuft sie gegen minus unendlich.</p>
+            <p><b>Vier Arten des Scheiterns</b> zählt das Buch auf:</p>
+            <ul>
+            <li><b>Ungenaue Richtung:</b> Die Richtung ist nur ungenau berechenbar.</li>
+            <li><b>Winziger Gültigkeitsbereich:</b> Der Gradient beschreibt die Funktion nur in einer kleinen Umgebung, der Pfad besteht aus sehr vielen Schritten.</li>
+            <li><b>Lokale Information sagt nichts:</b> flache Region, oder exakt auf einem kritischen Punkt.</li>
+            <li><b>Zu gierig:</b> Lokale Schritte führen bergab, aber weg von jeder Lösung.</li>
+            </ul>
+            <p><b>Praktische Folgerung:</b> Welche Art beim Training tiefer Netze dominiert, ist offen. Man sucht einen <b>Startpunkt</b>, der durch einen kurzen, gut verhaltenen Pfad mit einer Lösung verbunden ist; darum geht es in Abschnitt 5 und in den Fortsetzungsmethoden in Abschnitt 8.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/sgd-and-cost-structure-037.webp" alt="Folie 3-D plot of adversarial maxout: zwei 3-D-Kostenflächen mit blauer SGD-Trajektorie; links SGD naturally exploits negative curvature, rechts ein enger Kanal mit Beschriftung Obstacles" loading="lazy"><figcaption><b>Folie 37</b> aus „Gradient Descent and the Structure of Neural Network Cost Functions“: ein adversarial trainiertes Maxout-Netz. Links nutzt SGD negative Krümmung von selbst aus, rechts sieht man echte Hindernisse: einen engen, gewundenen Kanal, den die Trajektorie entlangtastet. <span class="src">Quelle: Goodfellow, Folien „Gradient Descent and the Structure of Neural Network Cost Functions“ (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Theoretische Grenzen (8.2.8)</b><p><b>Die Beweise:</b> Kein Optimierer löst bestimmte Netzprobleme effizient (Blum und Rivest 1992, Judd 1989, „No free lunch“ von Wolpert und Macready 1997).</p><p><b>Für die Praxis</b> bedeuten sie wenig: Sie gelten oft nur für diskrete Ausgaben, oder sie zeigen, dass ein Netz <i>gegebener Größe</i> schwer zu lösen ist, während ein größeres Netz viele akzeptable Lösungen hat. Und wir suchen ohnehin kein exaktes Minimum, nur gute Generalisierung.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · SGD, Momentum und Nesterov<span class="oneline">Die Lernrate muss sinken, eine Kugel mit Trägheit durchquert das enge Tal, und ein Blick nach vorn korrigiert den Schwung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Stochastischer Gradientenabstieg</b> <span class="en">(stochastic gradient descent, SGD)</span> zieht einen Minibatch, mittelt den Gradienten und geht einen Schritt bergab (Algorithmus 8.1). Der entscheidende Regler ist die Lernrate <span class="m">ε</span>.</p>
+        <p><b>Die Lernrate muss sinken:</b> Anders als beim Batch-Verfahren verschwindet das Rauschen aus der Stichprobe nicht, auch nicht am Minimum. Der wahre Gradient geht dort gegen null, der geschätzte nicht.</p>
+        <div class="note def"><b class="h">Lernratenplan</b>
+          <p>Hinreichend für Konvergenz ist</p>
+          <span class="eq">Σ<sub>k</sub> ε<sub>k</sub> = ∞ und Σ<sub>k</sub> ε<sub>k</sub>² &lt; ∞</span>
+          <p>Üblich ist ein lineares Absinken bis zur Iteration <span class="m">τ</span>, danach konstant:</p>
+          <span class="eq">ε<sub>k</sub> = (1 − α) ε<sub>0</sub> + α ε<sub>τ</sub>, mit α = k/τ</span>
+          <ul>
+            <li><span class="m">τ</span>: so viele Iterationen wie ein paar hundert Durchläufe durch den Trainingssatz</li>
+            <li><span class="m">ε</span><sub><span class="m">τ</span></sub>: etwa 1 % von <span class="m">ε</span><sub>0</sub></li>
+            <li><span class="m">ε</span><sub>0</sub>: die eigentliche Kunst. Zu groß: heftige Oszillationen, die Kosten steigen. Zu klein: langsam, oder das Training bleibt bei hohen Kosten hängen. Sanfte Oszillationen sind in Ordnung, erst recht mit Dropout.</li>
+          </ul>
+          <p>Der beste Anfangswert (für Gesamtzeit und Endkosten) ist typischerweise <i>höher</i> als der, der nach den ersten 100 Iterationen am besten aussieht. Also die ersten Iterationen beobachten und dann etwas mehr nehmen, ohne Instabilität auszulösen. Das Buch nennt das offen mehr Kunst als Wissenschaft.</p>
+        </div>
+        <p><b>Die wichtigste Eigenschaft von SGD:</b> Die Rechenzeit pro Schritt wächst nicht mit der Größe des Trainingssatzes. Bei genug Daten kann SGD konvergieren, bevor es den Trainingssatz einmal ganz gesehen hat.</p>
+        <ul>
+        <li><b>Asymptotik:</b> Der <b>Überschussfehler</b> <span class="m">J(θ) − min J</span> sinkt bei konvexen Problemen wie <span class="m">O(1/√k)</span>, bei stark konvexen wie <span class="m">O(1/k)</span>; Batch-Verfahren sind asymptotisch schneller.</li>
+        <li><b>Cramér-Rao-Schranke:</b> Der Generalisierungsfehler kann ohnehin nicht schneller als <span class="m">O(1/k)</span> fallen (Bottou und Bousquet, 2008). Ein schnellerer Optimierer würde nur überanpassen.</li>
+        <li><b>Was also zählt:</b> Die Vorteile der folgenden Verfahren liegen in den Konstanten, die die Asymptotik verschluckt.</li>
+        </ul>
+
+        <details>
+          <summary><span class="ttl">Momentum: eine Kugel mit Trägheit und Reibung<span class="oneline">Geschwindigkeit als gleitendes Mittel der Gradienten; Endgeschwindigkeit ε‖g‖/(1−α); warum viskose Reibung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Momentum</b> (Polyak, 1964) beschleunigt das Lernen bei hoher Krümmung, kleinen aber beständigen Gradienten und verrauschten Gradienten. Es führt eine Geschwindigkeit <span class="m">v</span> ein, ein exponentiell abklingendes Mittel der negativen Gradienten, und bewegt die Parameter in ihre Richtung:</p>
+            <span class="eq">v ← αv − ε ∇<sub>θ</sub> J(θ)</span>
+            <span class="eq">θ ← θ + v</span>
+            <p>Der Hyperparameter <span class="m">α</span> ∈ [0, 1) sagt, wie schnell alte Gradienten verblassen. Sieht der Algorithmus immer denselben Gradienten <span class="m">g</span>, beschleunigt er bis zur Endgeschwindigkeit</p>
+            <span class="eq">‖v‖<sub>∞</sub> = ε ‖g‖ / (1 − α)</span>
+            <ul>
+              <li><span class="m">α = 0,5</span>: höchstens doppelter SGD-Schritt</li>
+              <li><span class="m">α = 0,9</span>: zehnfacher SGD-Schritt</li>
+              <li><span class="m">α = 0,99</span>: hundertfacher SGD-Schritt</li>
+            </ul>
+            <p>Üblich sind 0,5, 0,9 und 0,99; man beginnt oft klein und erhöht später, aber das ist weniger wichtig als das Senken von <span class="m">ε</span>.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-5.png" alt="Höhenlinien einer schlecht konditionierten quadratischen Kostenfunktion, lang gestreckte Ellipsen; ein roter Momentum-Pfad läuft mit wenigen Zickzacks längs des Tals zum Minimum; an jedem Punkt zeigt ein schwarzer Pfeil den Schritt, den reiner Gradientenabstieg machen würde, quer zum Tal" loading="lazy" style="max-width:198px"><figcaption><b>Abbildung 8.5</b> aus dem Buch: Momentum gegen schlechte Konditionierung. Die Höhenlinien bilden ein langes, enges Tal. Der rote Pfad ist die Momentum-Regel; die Pfeile zeigen, wohin der reine Gradientenschritt wollte: quer über das Tal. Momentum mittelt diese Querbewegungen weg und durchquert das Tal der Länge nach (vergleiche Abbildung 4.6 ohne Momentum). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Die physikalische Lesart</b><p><b>Kraft und Masse:</b> Der negative Gradient ist eine Kraft, die ein Teilchen der Masse 1 durch den Parameterraum schiebt; Momentum ist Eulers Verfahren für Newtons Bewegungsgleichung. Ein Hockeypuck auf Eis würde aber ewig durch das Tal pendeln.</p><p><b>Viskose Reibung:</b> Darum kommt eine zweite Kraft dazu, proportional zu −<span class="m">v</span>, als müsste das Teilchen durch Sirup. Warum genau diese?</p><ul><li><b>Turbulente Reibung</b> (∝ <span class="m">v²</span>) wird bei kleiner Geschwindigkeit zu schwach und bremst das Teilchen nie ganz.</li><li><b>Trockene Reibung</b> (konstante Kraft) ist zu stark und hält das Teilchen an, bevor ein kleiner, aber vorhandener Gradient es ins Minimum ziehen kann.</li><li><b>Viskose Reibung</b> liegt genau dazwischen.</li></ul></div>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Dieselbe Mechanik, die Momentum erklärt (Masse, Dämpfung, Kraft), ist die Mechanik des Roboters selbst. Wer gelernte Regler mit Momentum trainiert, trainiert ein gedämpftes System mit einem gedämpften System (eigene Einordnung).</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Nesterov-Momentum: erst springen, dann schauen<span class="oneline">Der Gradient wird am vorausgesagten Punkt θ + αv ausgewertet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sutskever et al. (2013) übertrugen Nesterovs beschleunigten Gradienten (1983) auf das Netztraining. Der einzige Unterschied zum gewöhnlichen Momentum: Der Gradient wird <i>nach</i> dem Trägheitsschritt ausgewertet, an der Zwischenstelle <span class="m">θ̃ = θ + αv</span>:</p>
+            <span class="eq">v ← αv − ε ∇<sub>θ</sub> J(θ + αv)</span>
+            <span class="eq">θ ← θ + v</span>
+            <p>Man kann das als Korrekturterm zum Standard-Momentum lesen: Wer schon weiß, wohin der Schwung ihn trägt, misst den Hang dort und nicht hier. Im konvexen Batch-Fall verbessert das die Konvergenzrate des Überschussfehlers von <span class="m">O(1/k)</span> auf <span class="m">O(1/k²)</span>. Im stochastischen Fall verbessert es die Rate nicht.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: vier Optimierer auf einer Fläche mit Sattelpunkt<span class="oneline">SGD, Momentum, Nesterov und Adam starten am selben Punkt. Dreh an Lernrate, Trägheit, Konditionierung und Rauschen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="opt">
+              <div class="controls">
+                <label for="opt-lr">Lernrate <span class="m">ε</span> = <output id="opt-lr-out">0,05</output><input id="opt-lr" type="range" min="0.005" max="0.3" step="0.005" value="0.05"></label>
+                <label for="opt-a">Trägheit <span class="m">α</span> = <output id="opt-a-out">0,90</output><input id="opt-a" type="range" min="0" max="0.98" step="0.02" value="0.9"></label>
+                <label for="opt-k">Krümmung quer <span class="m">κ</span> = <output id="opt-k-out">8</output><input id="opt-k" type="range" min="1" max="30" step="1" value="8"></label>
+                <label for="opt-s">Gradientenrauschen <span class="m">σ</span> = <output id="opt-s-out">0,10</output><input id="opt-s" type="range" min="0" max="1" step="0.05" value="0.1"></label>
+              </div>
+              <div class="fig"><svg id="opt-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Kostenlandschaft mit Sattelpunkt in der Mitte und zwei Tälern links und rechts; vier Pfade von SGD, Momentum, Nesterov und Adam vom selben Startpunkt"></svg></div>
+              <div class="readout">
+                <div><b id="opt-sgd">–</b><span>SGD: Schritte bis <span class="m">J &lt; 0,01</span></span></div>
+                <div><b id="opt-mom">–</b><span>Momentum</span></div>
+                <div><b id="opt-nes">–</b><span>Nesterov</span></div>
+                <div><b id="opt-adam">–</b><span>Adam</span></div>
+              </div>
+              <div class="row"><button type="button" id="opt-again">Neu würfeln</button></div>
+              <p id="opt-msg" class="en"></p>
+            </div>
+            <p><b>Die Fläche:</b> <span class="m m-wrap">J(x, y) = (x² − 1)²/4 + κ y²/2</span>, in x-Richtung ein Doppeltal mit einem Sattelpunkt bei (0, 0), in y-Richtung eine Rinne, deren Krümmung <span class="m">κ</span> die Konditionierung bestimmt. Alle vier starten knapp neben dem Sattel.</p>
+            <ul>
+            <li><b>SGD</b> kriecht am Sattel, weil der Gradient fast null ist; bei großem <span class="m">ε·κ</span> springt es quer über die Rinne und divergiert ab <span class="m">ε κ &gt; 2</span>.</li>
+            <li><b>Momentum</b> sammelt Schwung und entkommt; <b>Nesterov</b> tut dasselbe mit weniger Überschwingen.</li>
+            <li><b>Adam</b> skaliert jede Richtung einzeln und entkommt sofort, egal wie groß <span class="m">κ</span> ist; es bleibt stabil, weil seine Schrittweite nicht vom Gradientenbetrag abhängt.</li>
+            <li><b>Rauschen und Fläche:</b> Das Rauschen steht für den Minibatch. Die Fläche ist eine Erfindung fürs Labor, die Update-Regeln sind die aus Algorithmus 8.1, 8.2, 8.3 und 8.7.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: SGD mit Nesterov-Momentum in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def sgd_nesterov(grad, theta, steps, eps=0.05, alpha=0.9):
+    """Algorithm 8.3: evaluate the gradient at the look-ahead point."""
+    v = np.zeros_like(theta)
+    for k in range(steps):
+        eps_k = eps * max(0.01, 1 - k / steps)      # linear decay to 1 % (eq. 8.14)
+        g = grad(theta + alpha * v)                 # interim point, not theta
+        v = alpha * v - eps_k * g
+        theta = theta + v
+    return theta
+
+def grad(t):                                        # J = (x² − 1)²/4 + κ y²/2
+    x, y = t
+    return np.array([x * (x * x - 1), 8.0 * y])
+
+print(sgd_nesterov(grad, np.array([0.05, 1.5]), 200))   # approaches (1, 0)</code></pre>
+                <p>Für gewöhnliches Momentum ersetzt man <code>grad(theta + alpha * v)</code> durch <code>grad(theta)</code>. In PyTorch ist das <code>torch.optim.SGD(params, lr, momentum=0.9, nesterov=True)</code>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Lernratenplan gegen Minibatch-Rauschen<span class="oneline">Konstante Lernrate gegen lineares Absinken auf einem verrauschten quadratischen Ziel.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="lr">
+              <div class="controls">
+                <label for="lr-e0">Anfangslernrate <span class="m">ε₀</span> = <output id="lr-e0-out">0,30</output><input id="lr-e0" type="range" min="0.02" max="1.2" step="0.02" value="0.3"></label>
+                <label for="lr-r">Endwert <span class="m">ε</span><sub><span class="m">τ</span></sub> = <output id="lr-r-out">1</output> % von <span class="m">ε₀</span><input id="lr-r" type="range" min="1" max="100" step="1" value="1"></label>
+                <label for="lr-tau">Absinken bis <span class="m">τ</span> = <output id="lr-tau-out">300</output> Schritte<input id="lr-tau" type="range" min="20" max="500" step="10" value="300"></label>
+                <label for="lr-s">Gradientenrauschen <span class="m">σ</span> = <output id="lr-s-out">1,0</output><input id="lr-s" type="range" min="0" max="3" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="lr-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Lernkurve der Kosten über 500 Schritte, logarithmisch, für konstante und für linear sinkende Lernrate, darunter der Lernratenplan"></svg></div>
+              <div class="readout">
+                <div><b id="lr-const">0</b><span>Kosten am Ende, konstante Lernrate (Mittel der letzten 50)</span></div>
+                <div><b id="lr-dec">0</b><span>Kosten am Ende, mit Plan</span></div>
+                <div><b id="lr-cross">–</b><span>ab Schritt … liegt der Plan vorn</span></div>
+              </div>
+              <p id="lr-msg" class="en"></p>
+            </div>
+            <p><b>Das Ziel:</b> <span class="m">J(θ)</span> = ½ ‖<span class="m">θ</span>‖² in zwei Dimensionen; der Gradient bekommt bei jedem Schritt Gauß-Rauschen mit Streuung <span class="m">σ</span>, wie ein Minibatch.</p>
+            <ul>
+            <li><b>Konstante Lernrate:</b> Die Kosten fallen schnell und bleiben dann auf einem Rauschsockel, der ungefähr mit <span class="m">ε σ²</span> wächst. Der Optimierer springt um das Minimum herum.</li>
+            <li><b>Linearer Plan</b> (Gleichung 8.14): Die Kosten sinken weiter, sobald die Lernrate klein wird.</li>
+            <li><b>Grenzen:</b> Ist <span class="m">ε₀</span> zu groß (über 2 für diese Krümmung), divergiert beides; ist <span class="m">τ</span> zu kurz, friert der Plan ein, bevor das Minimum erreicht ist.</li>
+            <li><b>Der Zielkonflikt</b> aus Abschnitt 8.3.1: schnell am Anfang, leise am Ende.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Der Startpunkt: Parameter initialisieren<span class="oneline">Symmetrie brechen, die Skala der Gewichte, Glorot und orthogonale Matrizen, und was mit den Biases passiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Der Startpunkt entscheidet:</b> Training tiefer Netze ist iterativ und hängt stark davon ab, wo es beginnt: ob das Verfahren überhaupt konvergiert (manche Startpunkte sind numerisch instabil), wie schnell, zu welchen Kosten und, schlecht verstanden, mit welchem Generalisierungsfehler.</p>
+        <p><b>Heuristisch:</b> Moderne Strategien sind einfach, weil niemand genau weiß, welche Eigenschaften des Starts das Lernen bewahrt.</p>
+        <div class="cols">
+          <div class="tile"><h4>Symmetrie brechen</h4><p>Die einzige sichere Regel: Zwei Einheiten mit denselben Eingängen und derselben Aktivierung brauchen verschiedene Startwerte, sonst bleiben sie bei deterministischem Training für immer identisch. Daher <b>zufällige</b> Gewichte aus einer Verteilung hoher Entropie. Gram-Schmidt wäre eine Alternative, aber teurer.</p></div>
+          <div class="tile"><h4>Die Skala</h4><p>Gauß oder gleichverteilt scheint egal zu sein; die <b>Streuung</b> nicht. Größere Gewichte brechen die Symmetrie stärker und verlieren weniger Signal durch die linearen Teile, können aber vorwärts oder rückwärts explodieren, in RNNs Chaos auslösen und Aktivierungen sättigen.</p></div>
+          <div class="tile"><h4>Als Prior gelesen</h4><p>SGD mit Early Stopping bleibt nahe am Start, ähnlich einem Gauß-Prior um <span class="m">θ₀</span> (Kapitel 7.8). Ein Start nahe null sagt: Einheiten wechselwirken nur, wenn die Daten es verlangen. Große Startwerte wären ein Prior darüber, <i>welche</i> Einheiten wie zusammenspielen.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Heuristiken für die Skala der Gewichte<span class="oneline">1/√m, die normalisierte Initialisierung von Glorot, orthogonale Matrizen mit Gain, Sparse Init, und wie man die Skala am Minibatch einstellt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für eine voll verbundene Schicht mit m Eingängen und <span class="m">n</span> Ausgängen:</p>
+            <span class="eq">W<sub>i,j</sub> ∼ U(−1/√m, 1/√m)</span>
+            <span class="eq">W<sub>i,j</sub> ∼ U(−√(6/(m + n)), √(6/(m + n)))   (Glorot und Bengio, 2010)</span>
+            <p>Die zweite, die <b>normalisierte Initialisierung</b>, ist ein Kompromiss zwischen gleicher Aktivierungsvarianz und gleicher Gradientenvarianz über alle Schichten. Hergeleitet für eine reine Kette von Matrixmultiplikationen ohne Nichtlinearität, funktioniert sie an echten Netzen trotzdem ordentlich.</p>
+            <ul>
+              <li><span class="m">m = n = 256</span>: Glorot-Grenze <span class="m">√(6/512) ≈ 0,108</span>, einfache Regel 1/16 = 0,0625</li>
+              <li><span class="m">m = 784</span>, <span class="m">n = 100</span>: Glorot-Grenze <span class="m">√(6/884) ≈ 0,082</span></li>
+            </ul>
+            <div class="cols">
+              <div class="tile"><h4>Orthogonal mit Gain</h4><p><b>Saxe et al. (2013):</b> zufällige orthogonale Matrizen, skaliert mit einem <b>Gain</b> <span class="m">g</span>, der zur Nichtlinearität passt. Im linearen Modell wird die Zahl der nötigen Iterationen dann unabhängig von der Tiefe.</p><p><b>Sussillo (2014):</b> Der richtige Gain allein reicht, um 1000 Schichten zu trainieren. Aktivierungen und Gradienten machen pro Schicht einen Zufallsschritt, und der Gain hält die Norm.</p></div>
+              <div class="tile"><h4>Sparse Initialization</h4><p>Martens (2010): jede Einheit bekommt genau <span class="m">k</span> Gewichte ungleich null. Der Gesamteingang hängt nicht von m ab, ohne dass einzelne Gewichte winzig werden. Mehr Vielfalt, aber ein starker Prior: Große falsche Werte baut SGD nur langsam ab, was Maxout-Einheiten mit koordinierten Filtern stört.</p></div>
+            </div>
+            <p><b>Warum „optimale“ Kriterien oft nicht optimal sind:</b> Vielleicht ist Normerhalt gar nicht das richtige Ziel; die Eigenschaft überlebt den Beginn des Lernens nicht; oder sie beschleunigt die Optimierung und verschlechtert die Generalisierung.</p>
+            <p><b>In der Praxis</b> ist die Skala pro Schicht ein Hyperparameter, dessen Optimum <i>nahe</i> der Theorie liegt. Wer suchen kann, sucht (Kapitel 11.4.2, Zufallssuche).</p>
+            <div class="note def"><b class="h">Die Faustregel am Minibatch</b><ul><li><b>Anschauen:</b> die Spannweite oder Streuung der Aktivierungen auf einem einzigen Minibatch. Sind die Gewichte zu klein, schrumpft die Streuung von Schicht zu Schicht.</li><li><b>Korrigieren:</b> die erste Schicht mit unakzeptabel kleinen Aktivierungen finden, ihre Gewichte vergrößern, wiederholen. Danach dasselbe für die Gradienten.</li><li><b>Billig:</b> Es braucht nur den Anfangszustand auf einem Batch, keine Hyperparametersuche über Validierungsfehler (formalisiert von Mishkin und Matas, 2015).</li><li><b>Im Labor:</b> Das Batch-Norm-Labor in Abschnitt 8 zeigt genau dieses Schrumpfen und Explodieren.</li></ul></div>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Biases, Präzision und Initialisierung durch Lernen<span class="oneline">Null ist meist richtig; drei Ausnahmen, dazu Varianzparameter und Vortraining als Start.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Biases auf null zu setzen passt zu fast allen Gewichtsschemata. Drei Fälle, in denen man abweicht:</p>
+            <ul>
+              <li><b>Ausgabe-Bias:</b> die Randstatistik der Ausgabe treffen. Sind die Klassen schief verteilt mit Anteilen <span class="m">c</span>, löst man softmax(b) = <span class="m">c</span>. Gilt auch für Autoencoder und Boltzmann-Maschinen, deren Ausgabe den Eingaben ähneln soll.</li>
+              <li><b>Sättigung vermeiden:</b> den Bias einer ReLU-Einheit auf 0,1 statt 0 setzen, damit sie zu Beginn nicht tot ist. Verträgt sich nicht mit Schemata, die keinen starken Bias-Eingang erwarten, etwa Random-Walk-Initialisierung.</li>
+              <li><b>Tore:</b> Wird eine Einheit <span class="m">u</span> mit einem Tor <span class="m">h ∈ [0, 1]</span> multipliziert, soll <span class="m">h ≈ 1</span> starten, sonst kann <span class="m">u</span> nie lernen. Jozefowicz et al. (2015): Bias 1 für das Vergessens-Tor des LSTM (Kapitel 10.10).</li>
+            </ul>
+            <p>Varianz- oder Präzisionsparameter, etwa <span class="m">β</span> in <span class="m m-wrap">p(y | x) = N(y | wᵀx + b, 1/β)</span>, setzt man meist gefahrlos auf 1 oder auf die Randvarianz der Ausgabe im Trainingssatz.</p>
+            <p><b>Durch Lernen initialisieren:</b> mit einem unüberwachten Modell auf denselben Eingaben (Teil III), mit überwachtem Training auf einer verwandten Aufgabe, manchmal sogar auf einer unverwandten.</p>
+            <p><b>Warum es hilft:</b> entweder, weil die Startwerte Wissen über die Verteilung tragen, oder einfach, weil sie die richtige Skala haben und die Einheiten verschieden sind.</p>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Ein VLA-Modell startet aus einem vortrainierten Vision-Sprach-Rückgrat, nur der Aktionskopf ist zufällig. Dessen Ausgabe-Bias auf den Mittelwert der Demonstrationsaktionen zu setzen ist genau der Ausgabe-Bias-Trick von oben (eigene Einordnung).</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Adaptive Lernraten: AdaGrad, RMSProp, Adam<span class="oneline">Eine Lernrate pro Parameter, skaliert mit der Geschichte der quadrierten Gradienten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Der schwerste Hyperparameter:</b> die Lernrate, weil die Kosten in manchen Richtungen des Parameterraums hochempfindlich sind und in anderen fast flach. Momentum lindert das um den Preis eines weiteren Hyperparameters.</p>
+        <p><b>Eine Lernrate pro Parameter:</b> Liegen die empfindlichen Richtungen ungefähr entlang der Achsen, liegt es nahe, jeder Koordinate eine eigene Lernrate zu geben, die sich während des Trainings anpasst.</p>
+        <p><b>Der Urahn Delta-Bar-Delta</b> (Jacobs, 1988): Behält die partielle Ableitung ihr Vorzeichen, Lernrate rauf; wechselt sie, runter. Das geht nur mit vollem Batch. Die Minibatch-Nachfolger:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Verfahren</th><th>Akkumulator</th><th>Update</th><th>Eigenschaft</th></tr></thead>
+          <tbody>
+            <tr><td><b>AdaGrad</b> (Duchi et al., 2011)</td><td><span class="m">r</span> ← <span class="m">r + g</span> ⊙ <span class="m">g</span></td><td><span class="m">Δθ = −ε g / (δ + √r)</span></td><td>Parameter mit großen Ableitungen bremsen schnell, flache Richtungen kommen voran. Gute Theorie im konvexen Fall; bei tiefen Netzen schrumpft die Lernrate oft zu früh und zu stark, weil die ganze Geschichte zählt.</td></tr>
+            <tr><td><b>RMSProp</b> (Hinton, 2012)</td><td><span class="m">r</span> ← <span class="m">ρ r + (1 − ρ) g</span> ⊙ <span class="m">g</span></td><td><span class="m">Δθ = −ε g / √(δ + r)</span></td><td>Exponentiell gewichtetes Mittel statt Summe: Die ferne Vergangenheit wird vergessen. Trifft die Trajektorie nach vielen Strukturen auf eine konvexe Schale, verhält sich RMSProp wie ein AdaGrad, das dort frisch gestartet wurde. Neuer Hyperparameter <span class="m">ρ</span>. Eines der Standardverfahren; auch mit Nesterov-Momentum kombinierbar (Algorithmus 8.6).</td></tr>
+            <tr><td><b>Adam</b> (Kingma und Ba, 2014)</td><td><span class="m">s</span> ← <span class="m">ρ₁ s + (1 − ρ₁) g</span>, <span class="m">r</span> ← <span class="m">ρ₂ r + (1 − ρ₂) g</span> ⊙ <span class="m">g</span></td><td><span class="m">Δθ = −ε</span> ŝ / <span class="m">(√r̂ + δ)</span></td><td>„Adaptive Momente“: RMSProp plus Momentum als Schätzung des ersten Moments, dazu <b>Bias-Korrektur</b> beider Momente, weil sie bei null starten. Ziemlich robust gegen die Hyperparameterwahl; die Lernrate muss manchmal vom Standard abweichen.</td></tr>
+          </tbody>
+        </table></div>
+        <p><span class="m">δ</span> ist eine kleine Konstante gegen Division durch null (10<sup>−7</sup> bei AdaGrad, 10<sup>−6</sup> bei RMSProp, 10<sup>−8</sup> bei Adam). Alle Operationen sind elementweise.</p>
+        <div class="note def"><b class="h">Welches Verfahren? (8.5.4)</b><p><b>Kein Konsens:</b> Schaul et al. (2014) verglichen viele Verfahren auf vielen Aufgaben. Die adaptive Familie (RMSProp, AdaDelta) war robust, aber kein Sieger stach heraus.</p><p><b>Verbreitet</b> sind SGD, SGD mit Momentum, RMSProp, RMSProp mit Momentum, AdaDelta und Adam. Die Wahl hängt vor allem davon ab, womit die Nutzerin vertraut ist und wie leicht sie die Hyperparameter einstellen kann.</p></div>
+        <details>
+          <summary><span class="ttl">Adam Schritt für Schritt mit Zahlen<span class="oneline">Warum die Bias-Korrektur nötig ist, und was im ersten Schritt passiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Mit den Standardwerten <span class="m">ε = 0,001</span>, <span class="m">ρ₁ = 0,9</span>, <span class="m">ρ₂ = 0,999</span> und einem Gradienten <span class="m">g = 2</span> auf einem Parameter im ersten Schritt <span class="m">(t = 1)</span>:</p>
+            <span class="eq">s = 0,9 · 0 + 0,1 · 2 = 0,2,  r = 0,999 · 0 + 0,001 · 4 = 0,004</span>
+            <span class="eq">ŝ = s / (1 − 0,9¹) = 2,  r̂ = r / (1 − 0,999¹) = 4</span>
+            <span class="eq">Δθ = −0,001 · 2 / (√4 + 10<sup>−8</sup>) ≈ −0,001</span>
+            <p><b>Ohne Korrektur</b> wäre <span class="m">s/√r = 0,2/0,063 ≈ 3,2</span>, der erste Schritt also dreimal zu groß, und bei konstantem Gradienten käme <span class="m">r</span> erst nach Tausenden Schritten in die Nähe von <span class="m">g²</span>.</p>
+            <p><b>Mit Korrektur</b> ist der Schritt von Anfang an etwa <span class="m">ε · sign(g)</span>: Adam macht pro Parameter Schritte der Größenordnung der Lernrate, unabhängig vom Gradientenbetrag. Genau das macht ihn im Labor oben gegen die Konditionierung <span class="m">κ</span> unempfindlich.</p>
+            <p><b>RMSProp</b> hat die Korrektur nicht; sein zweites Moment ist früh im Training verzerrt.</p>
+            <details>
+              <summary><span class="ttl">Code: Adam in zwölf Zeilen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def adam(grad, theta, steps, eps=1e-3, rho1=0.9, rho2=0.999, delta=1e-8):
+    """Algorithm 8.7: biased moment estimates, then bias correction."""
+    s = np.zeros_like(theta); r = np.zeros_like(theta)
+    for t in range(1, steps + 1):
+        g = grad(theta)
+        s = rho1 * s + (1 - rho1) * g            # first moment (momentum)
+        r = rho2 * r + (1 - rho2) * g * g        # second moment (uncentered)
+        s_hat = s / (1 - rho1 ** t)              # correct the start at zero
+        r_hat = r / (1 - rho2 ** t)
+        theta = theta - eps * s_hat / (np.sqrt(r_hat) + delta)
+    return theta</code></pre>
+                <p>In PyTorch: <code>torch.optim.Adam(params, lr=1e-3, betas=(0.9, 0.999), eps=1e-8)</code>. Die Variante <code>AdamW</code> (Loshchilov und Hutter, 2017) entkoppelt den Weight Decay vom adaptiven Schritt; sie ist heute der Standard für Transformer und steht nicht im Buch.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Näherungsweise zweite Ordnung: Newton, CG, BFGS<span class="oneline">Die Hesse-Matrix verspricht einen Sprung ins Minimum, kostet aber k² Speicher und k³ Zeit, und mag Sattelpunkte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Newtons Verfahren</b> nähert die Kosten um <span class="m">θ₀</span> durch eine Taylor-Entwicklung zweiter Ordnung und springt zu deren kritischem Punkt:</p>
+        <span class="eq">J(θ) ≈ J(θ<sub>0</sub>) + (θ − θ<sub>0</sub>)ᵀ ∇<sub>θ</sub>J(θ<sub>0</sub>) + ½ (θ − θ<sub>0</sub>)ᵀ H (θ − θ<sub>0</sub>)</span>
+        <span class="eq">θ* = θ<sub>0</sub> − H<sup>−1</sup> ∇<sub>θ</sub>J(θ<sub>0</sub>)</span>
+        <p>Für eine quadratische Funktion mit positiv definitem <span class="m">H</span> ist das ein einziger Sprung ins Minimum; sonst iteriert man (Algorithmus 8.8). Drei Probleme beim Netztraining:</p>
+        <div class="cols">
+          <div class="tile"><h4>Sattelpunkte</h4><p>Sind nicht alle Eigenwerte positiv, zeigt der Schritt in die falsche Richtung. Abhilfe ist Regularisierung, <span class="m">[H + αI]</span><sup>−1</sup> (Levenberg-Marquardt). Bei stark negativer Krümmung muss <span class="m">α</span> so groß werden, dass Newton kleinere Schritte macht als Gradientenabstieg.</p></div>
+          <div class="tile"><h4>Rechenlast</h4><p><span class="m">H</span> hat <span class="m">k²</span> Einträge bei <span class="m">k</span> Parametern (oft Millionen), die Inversion kostet <span class="m">O(k³)</span>, und zwar in jeder Iteration neu. Praktisch nur für sehr kleine Netze.</p></div>
+          <div class="tile"><h4>Rauschen</h4><p><span class="m">H</span><sup>−1</sup><span class="m">g</span> verstärkt Schätzfehler in <span class="m">g</span>, darum brauchen Verfahren zweiter Ordnung Batches um 10 000 (Abschnitt 1).</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Konjugierte Gradienten: nie den letzten Fortschritt rückgängig machen<span class="oneline">Warum steilster Abstieg zickzackt, und wie β_t die alte Richtung beimischt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der <b>steilste Abstieg</b> mit Liniensuche springt entlang des Gradienten zum tiefsten Punkt auf dieser Linie. Dort ist die Richtungsableitung null, also steht der neue Gradient <i>senkrecht</i> auf der alten Suchrichtung. Die Folge ist ein Zickzack: Jeder Schritt minimiert entlang der neuen Richtung und verdirbt dabei das Minimum entlang der alten.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-6.png" alt="Höhenlinien einer quadratischen Kostenfläche, ein roter Zickzack-Pfad des steilsten Abstiegs mit Liniensuche; jede Richtung steht senkrecht auf der vorigen" loading="lazy" style="max-width:196px"><figcaption><b>Abbildung 8.6</b> aus dem Buch: steilster Abstieg mit optimaler Schrittweite auf einer quadratischen Fläche. Besser als die feste Lernrate aus Abbildung 4.6, aber immer noch hin und her: Am Ende jeder Liniensuche ist der Gradient orthogonal zur Suchrichtung. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Konjugierte Gradienten</b> <span class="en">(conjugate gradients)</span> wählen die nächste Richtung so, dass sie den Fortschritt entlang der vorigen nicht zerstört:</p>
+            <span class="eq">d<sub>t</sub> = ∇<sub>θ</sub>J(θ) + β<sub>t</sub> d<sub>t−1</sub>,  konjugiert heißt d<sub>t</sub>ᵀ H d<sub>t−1</sub> = 0</span>
+            <span class="eq">Fletcher-Reeves: β<sub>t</sub> = (∇J(θ<sub>t</sub>)ᵀ ∇J(θ<sub>t</sub>)) / (∇J(θ<sub>t−1</sub>)ᵀ ∇J(θ<sub>t−1</sub>))</span>
+            <span class="eq">Polak-Ribière: β<sub>t</sub> = ((∇J(θ<sub>t</sub>) − ∇J(θ<sub>t−1</sub>))ᵀ ∇J(θ<sub>t</sub>)) / (∇J(θ<sub>t−1</sub>)ᵀ ∇J(θ<sub>t−1</sub>))</span>
+            <p><b>Ohne Eigenvektoren:</b> Beide Formeln vermeiden die Eigenvektoren von H. Auf einer quadratischen Fläche in <span class="m">k</span> Dimensionen braucht das Verfahren höchstens <span class="m">k</span> Liniensuchen.</p>
+            <p><b>Nichtlineare konjugierte Gradienten:</b> Für Netze ist die Fläche nicht quadratisch, darum setzt man <span class="m">β</span><sub><span class="m">t</span></sub> gelegentlich auf null (etwa alle 5 Schritte) und startet entlang des reinen Gradienten neu. Praktiker berichten brauchbare Ergebnisse, oft nach ein paar SGD-Schritten zum Aufwärmen, auch mit Minibatches (Le et al., 2011).</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">BFGS und L-BFGS: die Inverse nachbauen<span class="oneline">Quasi-Newton mit Rang-niedrigen Updates; O(n²) Speicher, deshalb die Variante mit begrenztem Gedächtnis.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>BFGS</b> (Broyden, Fletcher, Goldfarb, Shanno) nähert <span class="m">H</span><sup>−1</sup> direkt durch eine Matrix <span class="m">M</span><sub><span class="m">t</span></sub>, die mit Updates niedrigen Rangs verfeinert wird.</p>
+            <p><b>Ein Schritt:</b> Abstiegsrichtung <span class="m">ρ</span><sub><span class="m">t</span></sub> = <span class="m">M</span><sub><span class="m">t</span></sub> <span class="m">g</span><sub><span class="m">t</span></sub>, eine Liniensuche liefert <span class="m">ε*</span>, dann <span class="m">θ</span><sub><span class="m">t+1</span></sub> = <span class="m">θ</span><sub><span class="m">t</span></sub> + <span class="m">ε* ρ</span><sub><span class="m">t</span></sub>.</p>
+            <p><b>Stärke und Preis:</b> Anders als konjugierte Gradienten hängt der Erfolg nicht davon ab, dass die Liniensuche das Minimum genau trifft; dafür braucht die Matrix <span class="m">M</span> Speicher der Größe <span class="m">O(n²)</span>, bei Millionen Parametern unbezahlbar.</p>
+            <p><b>L-BFGS</b> <span class="en">(limited memory BFGS)</span> speichert <span class="m">M</span> nicht, sondern beginnt jeden Schritt mit der Einheitsmatrix und wendet nur die letzten paar Update-Vektoren an (O(n) pro Schritt). Mit exakter Liniensuche sind die Richtungen konjugiert; anders als bei konjugierten Gradienten bleibt das Verfahren aber gutartig, wenn die Liniensuche ungenau ist.</p>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Verfahren zweiter Ordnung leben in der Robotik weiter, nur nicht beim Netztraining: Gauß-Newton und Levenberg-Marquardt lösen die inverse Kinematik und die Trajektorienoptimierung, wo die Parameterzahl klein und die Hesse-Matrix billig ist (eigene Einordnung).</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Strategien und Meta-Algorithmen<span class="oneline">Batch-Normalisierung, Koordinatenabstieg, Polyak-Mittelung, Vortraining, Modellentwurf, Fortsetzungsmethoden und Curriculum.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Viele Techniken sind keine Optimierer, sondern Schablonen, die man mit jedem Optimierer kombiniert. Die wichtigste ist die <b>Batch-Normalisierung</b> (Ioffe und Szegedy, 2015): eine adaptive <b>Reparametrisierung</b>, die das Koordinationsproblem sehr tiefer Netze entschärft.</p>
+        <div class="note def"><b class="h">Das Problem: alle Schichten ändern sich gleichzeitig</b>
+          <p>Der Gradient sagt, wie jede Schicht sich ändern soll, <i>unter der Annahme, dass die anderen gleich bleiben</i>. Wir ändern aber alle zugleich. Im einfachsten tiefen Netz, eine Einheit pro Schicht, keine Aktivierung:</p>
+          <span class="eq">ŷ = x w<sub>1</sub> w<sub>2</sub> … w<sub>l</sub></span>
+          <p>Soll ŷ um 0,1 sinken, schlägt die erste Ordnung <span class="m">ε = 0,1 / gᵀg</span> vor. Der tatsächliche neue Wert ist aber</p>
+          <span class="eq">ŷ′ = x (w<sub>1</sub> − ε g<sub>1</sub>)(w<sub>2</sub> − ε g<sub>2</sub>) … (w<sub>l</sub> − ε g<sub>l</sub>)</span>
+          <p>mit Termen bis zur Ordnung <span class="m">l</span>, etwa <span class="m">ε² g₁ g₂ Π</span><sub><span class="m">i≥3</span></sub> <span class="m">w</span><sub><span class="m">i</span></sub>: vernachlässigbar, wenn die anderen Gewichte klein sind, exponentiell groß, wenn sie über 1 liegen. Die Wirkung eines Updates auf eine Schicht hängt von allen anderen ab; selbst Verfahren zweiter Ordnung sehen nur Paare. Einen Optimierer n-ter Ordnung für <span class="m">n &gt; 2</span> zu bauen ist hoffnungslos.</p>
+        </div>
+        <p><b>Die Lösung:</b> Sei <span class="m">H</span> der Minibatch der Aktivierungen einer Schicht, ein Beispiel pro Zeile. Ersetze ihn durch</p>
+        <span class="eq">H′ = (H − μ) / σ,  μ = (1/m) Σ<sub>i</sub> H<sub>i,:</sub>,  σ = √(δ + (1/m) Σ<sub>i</sub> (H − μ)<sub>i</sub>²)</span>
+        <p><b>Lesart:</b> Vektoren <span class="m">μ</span> und <span class="m">σ</span> werden auf jede Zeile ausgedehnt (Broadcasting), <span class="m">δ ≈ 10⁻⁸</span> schützt die Wurzel bei null.</p>
+        <ul>
+        <li><b>Rückwärts durch die Statistik:</b> Man rechnet den Gradienten durch Mittelwert und Standardabweichung. Er kann dann nie vorschlagen, einfach Mittel oder Streuung von <span class="m">h</span><sub><span class="m">i</span></sub> zu erhöhen; die Normalisierung löscht diese Komponente.</li>
+        <li><b>Frühere Ansätze</b> (Strafterme für normalisierte Statistik, Renormalisieren nach jedem Schritt) scheiterten genau daran: unvollständig oder ein ewiges Hin und Her.</li>
+        <li><b>Zur Testzeit</b> ersetzt man <span class="m">μ</span> und <span class="m">σ</span> durch gleitende Mittel aus dem Training, damit ein einzelnes Beispiel ausgewertet werden kann.</li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-08/batch-norm-003.webp" alt="Folie Before SGD step und After SGD step: je drei Streudiagramme der Aktivierungen (Eingabe, verborgene Schicht 1, verborgene Schicht 4) für zwei Netze; im unteren Netz liegen die Punkte der Schicht 4 nach dem Schritt auf einer Geraden, die Verteilung ist gekippt" loading="lazy"><figcaption><b>Folie 3</b> des Batch-Norm-Vortrags: die Aktivierungen dreier Schichten vor und nach einem einzigen SGD-Schritt. Ohne Normalisierung kann ein Schritt die Verteilung in Schicht 4 völlig umkrempeln, obwohl er für Schicht 1 berechnet wurde. <span class="src">Quelle: Goodfellow, Folien „Batch Normalization“ (nur privat).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">γ und β, wo man normalisiert, und das Beispiel mit dem linearen Netz<span class="oneline">Die Ausdruckskraft bleibt, die Lerndynamik ändert sich; XW statt X; Faltungsnetze teilen μ und σ über Positionen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Lineares Beispiel:</b> In ŷ = <span class="m">x w₁ … w</span><sub><span class="m">l</span></sub> normalisiert man <span class="m">h</span><sub><span class="m">l−1</span></sub>. Ist <span class="m">x</span> standardnormal, ist <span class="m">h</span><sub><span class="m">l−1</span></sub> gaußsch, aber mit irgendeinem Mittel und irgendeiner Varianz.</p>
+            <ul>
+            <li><b>Nach Batch-Norm</b> ist ĥ<sub><span class="m">l−1</span></sub> wieder standardnormal, <i>für fast jedes Update der unteren Schichten</i>. Die Ausgabe ŷ = <span class="m">w</span><sub><span class="m">l</span></sub> ĥ<sub><span class="m">l−1</span></sub> ist dann eine einfache lineare Funktion, leicht zu lernen.</li>
+            <li><b>Der Preis:</b> Die unteren Schichten sind nutzlos geworden, denn ein lineares Netz kann nur erste und zweite Momente beeinflussen, und die wurden wegnormalisiert.</li>
+            <li><b>Im nichtlinearen Netz</b> bleiben die unteren Schichten nützlich: Batch-Norm fixiert nur Mittel und Varianz jeder Einheit, nicht die Beziehungen zwischen Einheiten oder die nichtlineare Statistik.</li>
+            </ul>
+            <div class="note def"><b class="h">Warum erst normalisieren und dann <span class="m">γ</span> und <span class="m">β</span> einführen?</b><p><b>Das Paradox:</b> Normalisieren senkt die Ausdruckskraft, deshalb ersetzt man <span class="m">H</span> in der Praxis durch <span class="m">γH′ + β</span> mit gelernten <span class="m">γ</span> und <span class="m">β</span>. Mittel auf null setzen und dann einen Parameter einführen, der es wieder beliebig macht?</p><p><b>Die Lerndynamik:</b> Vorher hing das Mittel von <span class="m">H</span> von einer komplizierten Wechselwirkung aller tieferen Schichten ab; jetzt hängt es allein von <span class="m">β</span>. Dieselbe Funktionsfamilie, viel leichter mit Gradientenabstieg zu lernen.</p></div>
+            <ul>
+              <li><b>Wo?</b> Eine Schicht ist <span class="m">φ</span>(XW + <span class="m">b</span>). Ioffe und Szegedy normalisieren XW, nicht <span class="m">X</span>: Der Eingang ist meist die Ausgabe einer ReLU und darum sehr nicht-gaußsch. Der Bias <span class="m">b</span> entfällt, weil <span class="m">β</span> ihn ersetzt.</li>
+              <li><b>Faltungsnetze:</b> dieselben <span class="m">μ</span> und <span class="m">σ</span> an jeder räumlichen Position einer Merkmalskarte, damit die Statistik ortsunabhängig bleibt (Kapitel 9).</li>
+              <li><b>Verwandte:</b> Desjardins et al. (2015), die Inspiration, entfernen <i>alle</i> linearen Beziehungen zwischen Einheiten; das ist viel teurer, darum bleibt Batch-Norm die praktikable Wahl. In der Vorlesung nennt Goodfellow außerdem Layer-Normalisierung für RNNs und Gewichtsnormalisierung.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/batch-norm-004.webp" alt="Folie mit Lernkurven auf ImageNet: Validierungsgenauigkeit über Trainingsschritte bis 30 Millionen; Inception-Baseline gestrichelt erreicht 0,72 nach 30 M Schritten, BN-Baseline und BN-x5 sind schneller, BN-x30 erreicht 0,74 nach wenigen Millionen, BN-x5-Sigmoid erreicht etwa 0,69" loading="lazy"><figcaption><b>Folie 4</b> des Batch-Norm-Vortrags (aus Ioffe und Szegedy, 2015): Mit Batch-Norm und 5- bis 30-fach höherer Lernrate erreicht Inception die Genauigkeit der Baseline in einem Bruchteil der Schritte und übertrifft sie dann; sogar die Sigmoid-Variante wird trainierbar. <span class="src">Quelle: Goodfellow, Folien „Batch Normalization“ (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Batch-Normalisierung an den Aktivierungsverteilungen<span class="oneline">Zehn Schichten tief: wie die Streuung ohne Normalisierung schrumpft oder explodiert, und was γ danach tut.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="bn">
+              <div class="controls">
+                <label for="bn-w">Streuung der Gewichte = <output id="bn-w-out">1,30</output> · <span class="m">1/√m</span><input id="bn-w" type="range" min="0.3" max="2.5" step="0.05" value="1.3"></label>
+                <label for="bn-d">Tiefe <span class="m">l</span> = <output id="bn-d-out">10</output> Schichten<input id="bn-d" type="range" min="2" max="16" step="1" value="10"></label>
+                <label for="bn-g"><span class="m">γ</span> nach der Normalisierung = <output id="bn-g-out">1,0</output><input id="bn-g" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+                <label class="toggle" for="bn-relu"><input type="checkbox" id="bn-relu" checked> ReLU nach jeder Schicht</label>
+              </div>
+              <div class="fig"><svg id="bn-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Balken pro Schicht: Standardabweichung der Aktivierungen eines Minibatches, logarithmisch, einmal ohne und einmal mit Batch-Normalisierung"></svg></div>
+              <div class="readout">
+                <div><b id="bn-last">0</b><span>Streuung in der letzten Schicht ohne Batch-Norm</span></div>
+                <div><b id="bn-lastbn">0</b><span>mit Batch-Norm <span class="m">(= γ)</span></span></div>
+                <div><b id="bn-dead">0 %</b><span>tote ReLU-Einheiten in der letzten Schicht, ohne</span></div>
+              </div>
+              <div class="row"><button type="button" id="bn-again">Neu würfeln</button></div>
+              <p id="bn-msg" class="en"></p>
+            </div>
+            <p><b>Der Aufbau:</b> Ein Minibatch von 64 Beispielen mit 32 Merkmalen läuft durch <span class="m">l</span> Schichten mit zufälligen Gewichten, Streuung „Faktor mal <span class="m">1/√m</span>“. Die Gewichte sind zufällig, nicht trainiert; das Labor zeigt den Anfangszustand.</p>
+            <ul>
+            <li><b>Ohne Normalisierung</b> multipliziert sich die Streuung von Schicht zu Schicht: Beim Faktor 1 bleibt sie im linearen Netz ungefähr konstant, mit ReLU halbiert sich die Varianz pro Schicht (darum verlangt He-Initialisierung den Faktor <span class="m">√2</span>); bei größeren Faktoren explodiert sie.</li>
+            <li><b>Mit Batch-Norm</b> steht nach jeder Schicht wieder die Streuung <span class="m">γ</span>, unabhängig von Tiefe und Gewichten.</li>
+            <li><b>Was das zeigt:</b> die Faustregel aus Abschnitt 5 („erste Schicht mit zu kleinen Aktivierungen finden“) und den Grund, warum Batch-Norm große Lernraten verträgt.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Batch-Norm vorwärts, ohne Bibliothek</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def batch_norm_forward(H, gamma, beta, delta=1e-8):
+    """H: minibatch (m examples × n units). Normalise every unit over the batch (eq. 8.35 to 8.37)."""
+    mu = H.mean(axis=0)                           # one mean per unit
+    sigma = np.sqrt(delta + ((H - mu) ** 2).mean(axis=0))
+    H_norm = (H - mu) / sigma                     # broadcasting over rows
+    return gamma * H_norm + beta                  # learned scale and shift
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(64, 32))
+for layer in range(10):
+    W = rng.normal(scale=1.5 / np.sqrt(32), size=(32, 32))
+    X = np.maximum(0, batch_norm_forward(X @ W, gamma=1.0, beta=0.0))
+    print(layer, round(X.std(), 3))               # stays near 0.58 instead of growing</code></pre>
+                <p>Im Training leitet man durch <code>mu</code> und <code>sigma</code> ab (Autodiff erledigt das). In PyTorch: <code>nn.BatchNorm1d(32)</code> vor der Aktivierung, und <code>model.eval()</code> schaltet auf die gleitenden Mittel um.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Koordinatenabstieg und Polyak-Mittelung<span class="oneline">Eine Variable nach der anderen, wenn sie sich trennen lassen; und der Mittelwert der Trajektorie als Antwort.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Koordinatenabstieg</b> <span class="en">(coordinate descent)</span> minimiert nach einer Variablen, dann nach der nächsten, und erreicht so garantiert ein lokales Minimum; <b>Block-Koordinatenabstieg</b> nimmt Gruppen von Variablen.</p>
+            <p><b>Wann sinnvoll:</b> wenn die Variablen klar getrennte Rollen spielen oder eine Gruppe viel leichter zu optimieren ist als alle zusammen. Beispiel Sparse Coding:</p>
+            <span class="eq">J(H, W) = Σ<sub>i,j</sub> |H<sub>i,j</sub>| + Σ<sub>i,j</sub> (X − WᵀH)<sub>i,j</sub>²</span>
+            <p><span class="m">J</span> ist nicht konvex, aber konvex in <span class="m">W</span> bei festem <span class="m">H</span> und konvex in <span class="m">H</span> bei festem <span class="m">W</span>: Abwechselnd lösen, jedes Mal mit einem effizienten konvexen Verfahren. Schlecht ist Koordinatenabstieg, wenn eine Variable die beste Wahl der anderen stark bestimmt:</p>
+            <span class="eq">f(x) = (x<sub>1</sub> − x<sub>2</sub>)² + α (x<sub>1</sub>² + x<sub>2</sub>²)</span>
+            <p>Die Lösung ist (0, 0), Newton findet sie in einem Schritt. Für kleines <span class="m">α</span> kriecht Koordinatenabstieg, weil der erste Term keiner Variablen erlaubt, sich weit von der anderen zu entfernen.</p>
+            <p><b>Polyak-Mittelung</b> (Polyak und Juditsky, 1992) gibt statt des letzten Punkts den Mittelwert der besuchten Punkte zurück, <span class="m">θ̂</span><sup>(t)</sup> = <span class="m">(1/t) Σ</span><sub><span class="m">i</span></sub> <span class="m">θ</span><sup>(i)</sup>.</p>
+            <p><b>Warum es hilft:</b> Springt der Optimierer immer wieder über ein Tal, ohne je den Boden zu treffen, liegt das Mittel der beiden Seiten nahe am Boden. Für konvexe Probleme gibt es starke Garantien, bei Netzen ist es heuristisch, funktioniert aber.</p>
+            <p><b>Nichtkonvex:</b> Weil ferne Punkte hinter Barrieren liegen können, nimmt man ein exponentiell abklingendes Mittel:</p>
+            <span class="eq">θ̂<sup>(t)</sup> = α θ̂<sup>(t−1)</sup> + (1 − α) θ<sup>(t)</sup></span>
+            <p>Das ist die Idee hinter „EMA der Gewichte“, die heute in Bild- und Diffusionsmodellen üblich ist (Szegedy et al., 2015, als frühes Beispiel).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Vortraining, Modellentwurf, Fortsetzung und Curriculum<span class="oneline">Erst ein einfaches Modell oder eine einfache Aufgabe; Netze so bauen, dass sie leicht zu optimieren sind; eine Folge immer schwererer Kostenfunktionen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Überwachtes Vortraining:</b> Ist das Modell zu komplex oder die Aufgabe zu schwer, hilft es, erst ein einfacheres Modell oder eine einfachere Aufgabe zu trainieren.</p>
+            <p><b>Gierige Algorithmen</b> zerlegen ein Problem in Teile und lösen jedes allein; die Kombination ist nicht optimal, aber billig und oft gut genug. Eine gemeinsame <b>Feinabstimmung</b> <span class="en">(fine-tuning)</span> danach startet von einem viel besseren Punkt.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-08/fig-8-7.png" alt="Vier Netzdiagramme: (a) x, h1, y als flaches Netz; (b) dasselbe anders gezeichnet; (c) die Ausgabe y wird verworfen, h1 füttert ein zweites flaches Netz mit h2 und neuem y; (d) das Ergebnis als Vorwärtsnetz x, h1, h2, y" loading="lazy" style="max-width:272px"><figcaption><b>Abbildung 8.7</b> aus dem Buch: gieriges überwachtes Vortraining (Bengio et al., 2007). (a) Ein flaches Netz trainieren. (c) Die Ausgabeschicht wegwerfen, die verborgene Schicht als Eingang eines neuen flachen Netzes mit demselben Ziel benutzen. (d) Das Ergebnis ist ein tieferes Netz, das man am Ende gemeinsam feinabstimmt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <ul>
+              <li>Simonyan und Zisserman (2015) trainieren ein Faltungsnetz mit 11 Gewichtsschichten und initialisieren damit die ersten vier und letzten drei Schichten eines Netzes mit bis zu 19 Schichten; die Mitte bleibt zufällig.</li>
+              <li>Yosinski et al. (2014): Transferlernen, acht Schichten auf einer Teilmenge der ImageNet-Klassen, die ersten <span class="m">k</span> Schichten übernehmen, auf anderen Klassen mit weniger Daten weitertrainieren (Kapitel 15.2).</li>
+              <li><b>FitNets</b> (Romero et al., 2015): ein flaches, breites Lehrernetz; ein tiefes, dünnes Schülernetz (11 bis 19 Schichten) lernt zusätzlich, die mittlere Schicht des Lehrers vorherzusagen. Ohne diese <b>Hinweise</b> <span class="en">(hints)</span> scheitert der Schüler auf Trainings- und Testdaten.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-08/dls-2016-014.webp" alt="Folie Net2Net: ein Originalmodell wird um Schichten erweitert, die als Identität initialisiert sind; darunter Lernkurven auf ImageNet, Net2DeeperNet erreicht die Lehrergenauigkeit viel schneller als Training von zufälliger Initialisierung" loading="lazy"><figcaption><b>Folie 14</b> des Tutorials (Chen, Goodfellow und Shlens, 2016): Net2Net als Fortsetzung der Vortrainings-Idee. Neue Schichten werden als Identitätsabbildung eingefügt, das tiefere Netz startet mit exakt der Funktion des flacheren und erreicht dessen Genauigkeit in einem Bruchteil der Minibatches. <span class="src">Quelle: Goodfellow, „Tutorial on Optimization for Deep Networks“ (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Modelle entwerfen, die sich leicht optimieren lassen (8.7.5)</b><p><b>Leichteres Modell statt besserer Optimierer:</b> Die meisten Fortschritte der letzten dreißig Jahre kamen vom Modellwechsel; SGD mit Momentum aus den 1980ern wird noch immer benutzt.</p><ul><li><b>Lineare Bausteine:</b> fast überall differenzierbare Aktivierungen mit großer Steigung (LSTM, ReLU, Maxout statt Sigmoid). Der Gradient fließt durch viele Schichten, solange die Jacobi-Matrix vernünftige Singulärwerte hat, und eine lineare Funktion zeigt selbst weit von der Lösung noch die Richtung.</li><li><b>Skip-Verbindungen</b> verkürzen den kürzesten Pfad von unteren Parametern zur Ausgabe (Srivastava et al., 2015).</li><li><b>Hilfsköpfe</b> an Zwischenschichten (GoogLeNet, Deeply Supervised Nets) liefern unteren Schichten einen großen Gradienten und entfallen nach dem Training.</li></ul></div>
+            <p><b>Fortsetzungsmethoden</b> <span class="en">(continuation methods)</span> bauen eine Folge von Kostenfunktionen <span class="m">J</span><sup>(0)</sup>, …, <span class="m">J</span><sup>(n)</sup> = <span class="m">J</span>, von leicht bis schwer, sodass die Lösung der einen ein guter Start für die nächste ist. „Leichter“ heißt: auf einem größeren Teil des Parameterraums gutartig. Klassisch glättet man die Kostenfunktion durch Verwischen:</p>
+            <span class="eq">J<sup>(i)</sup>(θ) = E<sub>θ′ ∼ N(θ′; θ, σ<sup>(i)2</sup>)</sub> J(θ′)</span>
+            <p><b>Die Idee:</b> Manche nichtkonvexen Funktionen werden verwischt näherungsweise konvex, und das Minimum lässt sich zur schärferen Fassung verfolgen.</p>
+            <ul>
+            <li><b>Drei Arten des Scheiterns:</b> zu viele Zwischenstufen (NP-schwer bleibt NP-schwer); die Funktion wird nie konvex (etwa <span class="m">J(θ) = −θᵀθ</span>); oder das verwischte Minimum führt zu einem lokalen statt zum globalen.</li>
+            <li><b>Was heute zählt:</b> Da lokale Minima nicht mehr als Hauptproblem gelten, wirken die leichteren Ziele anders: Sie beseitigen flache Regionen, senken die Varianz der Gradienten und verbessern die Konditionierung.</li>
+            </ul>
+            <p><b>Curriculum-Lernen</b> (Bengio et al., 2009) ist eine Fortsetzungsmethode: erst einfache Beispiele, dann schwierigere, indem einfache Beispiele stärker gewichtet oder häufiger gezogen werden.</p>
+            <ul>
+            <li><b>Herkunft:</b> aus der Tierdressur als <i>Shaping</i> bekannt (Skinner, 1958), erfolgreich in Sprache und Bildverarbeitung; so unterrichten auch Menschen: erst prototypische Fälle, dann die Grenzfälle.</li>
+            <li><b>Stochastisches Curriculum:</b> Für lange Abhängigkeiten in RNNs fanden Zaremba und Sutskever (2014), dass nur eine zufällige Mischung leichter und schwerer Beispiele mit wachsendem Anteil der schweren hilft; ein deterministisches Curriculum brachte nichts.</li>
+            </ul>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Curriculum ist in der Robotik Alltag: erst stehen, dann gehen, dann auf unebenem Boden; Domain-Randomisierung in der Simulation wird schrittweise erhöht. Dass nur das stochastische Curriculum half, ist ein Hinweis, die leichten Fälle nie ganz aus dem Batch zu nehmen (eigene Einordnung).</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch, Vorlesung und Folien; das Kapitel selbst nennt viele dieser Lücken ausdrücklich.</p>
+    <div class="note limit"><b class="h">Die Theorie beschreibt das falsche Regime</b><p>Konvergenzraten wie <span class="m">O(1/k)</span> gelten für konvexe Probleme und asymptotisch. Die Vorteile von Momentum, RMSProp und Adam liegen in den Konstanten und in den ersten paar tausend Schritten, genau dort, wo die Analyse nichts sagt. Das Buch gibt zu: „Es gibt keinen Konsens, welches Verfahren man wählen soll.“</p></div>
+    <div class="note limit"><b class="h">Die Lernrate bleibt Kunst</b><p>„Mehr Kunst als Wissenschaft, die meisten Ratschläge mit Skepsis zu betrachten“, schreibt das Buch über <span class="m">ε₀</span>. Der beste Anfangswert ist höher als der, der nach 100 Iterationen am besten aussieht; wie viel höher, sagt niemand. Lernratenpläne (linear, Kosinus, Warmup) sind bis heute empirisch.</p></div>
+    <div class="note limit"><b class="h">Initialisierung: Optimierung gegen Generalisierung</b><p>Die normerhaltenden Kriterien (Glorot, orthogonal, Gain) sind für lineare Ketten hergeleitet, überleben den Trainingsbeginn vielleicht nicht und können die Optimierung beschleunigen, aber die Generalisierung verschlechtern. Wie der Startpunkt den Generalisierungsfehler beeinflusst, nennt das Buch „besonders primitiv“ verstanden.</p></div>
+    <div class="note limit"><b class="h">Batch-Norm koppelt Beispiele aneinander</b><p><b>Das Problem:</b> Die Ausgabe für ein Beispiel hängt davon ab, welche anderen im Batch sind: ein Rauschen, das regularisiert, aber bei Batchgröße 1, in rekurrenten Netzen und bei Online-Inferenz auf dem Roboter stört.</p><p><b>Auswege:</b> Die Vorlesung nennt Layer-Norm, Gewichtsnormalisierung und virtuelle Batch-Norm; eine saubere Theorie, <i>warum</i> Batch-Norm hilft, fehlt im Buch wie in der Vorlesung.</p></div>
+    <div class="note limit"><b class="h">Das Sattelpunkt-Argument gilt für Zufallsfunktionen</b><p><b>Empirisch, nicht bewiesen:</b> Das Münzwurf-Bild und die Random-Matrix-Theorie beschreiben Klassen zufälliger Funktionen; dass echte Netze sich so verhalten, ist gestützt (Dauphin, Goodfellow), aber nicht bewiesen.</p><p><b>Offen:</b> Welches der vielen Hindernisse (Konditionierung, Rauschen, Trajektorienlänge, Klippen) das Training wirklich bremst, nennt das Buch eine offene Forschungsfrage.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><ul><li><b>Optimierer:</b> Adam ist zum Standard geworden, meist als AdamW mit entkoppeltem Weight Decay; dazu Warmup und Kosinus-Abfall statt des linearen Plans.</li><li><b>Zweite Ordnung</b> spielt weiter keine Rolle; Varianten wie Shampoo oder Muon tauchen seit 2024 in Rennen um Trainingsrekorde auf.</li><li><b>Normalisierung:</b> Transformer nutzen Layer-Norm oder RMSNorm, nicht Batch-Norm; Batch-Norm lebt in Faltungsnetzen weiter.</li><li><b>Skalierungsgesetze</b> (Kaplan 2020, Chinchilla 2022) ergänzen die Frage „welches <span class="m">ε₀</span>?“ um „wie viele Daten pro Parameter?“; Hyperparameter werden an kleinen Modellen eingestellt und übertragen (<code>μP</code>).</li><li><b>Große Batches:</b> Mit Lernratenskalierung und LAMB/LARS trainiert man heute mit Zehntausenden Beispielen pro Schritt, anders als im Buch (32 bis 256). Dass sehr kleine Batches besser generalisieren, gilt als Effekt der Schrittzahl, nicht der Größe.</li><li><b>Diffusionsmodelle</b> trainieren fast ausnahmslos mit EMA der Gewichte, also Polyak-Mittelung.</li><li><b>Vortraining</b> ist zurück, aber als selbstüberwachtes Vortraining riesiger Grundmodelle, nicht als gieriges Schichtweise-Training.</li><li><b>Unverändert gültig:</b> die Diagnosen des Kapitels (Gradientennorm beobachten, Konditionierung messen, Klippen clippen).</li></ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Die Frage:</b> Was bedeutet dieses Kapitel für gelernte Policies eines Humanoiden, also für Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle und Sim-to-Real?</p>
+    <p><b>Eigene Einordnung:</b> Die Zuordnungen stammen nicht aus dem Buch; Zahlen sind Größenordnungen aus eigener Erfahrung, keine Messungen. Ob eine so trainierte Policy sicher ist, prüft der Schwesterkurs <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ersatzkosten statt Ziel</b></td><td>Die Policy minimiert einen Aktionsfehler (MSE, Diffusionsverlust); gewollt ist eine Erfolgsrate beim Greifen. Early Stopping müsste nach Erfolgsrate in der Simulation anhalten, nicht nach Validierungsverlust</td><td>Die Erfolgsrate kostet Rollouts; der Validierungsverlust korreliert nur lose mit ihr, besonders bei multimodalen Demonstrationen</td></tr>
+        <tr><td><b>Minibatch und Mischen</b></td><td>Episoden werden in Zeitfenster geschnitten und über alle Episoden gemischt; Batchgrößen 64 bis 256 wie im Buch</td><td>Wenige Demonstrationen (50 bis 500) heißt: Schon nach einer Epoche sind alle Beispiele gesehen, der unverzerrte Schätzer gilt nur im ersten Durchlauf</td></tr>
+        <tr><td><b>Klippen und Clipping</b></td><td>Rekurrente oder autoregressive Policies, Weltmodelle über lange Horizonte: Gradient Clipping bei Norm 1 ist Standardeinstellung</td><td>Clipping versteckt Instabilität statt sie zu beheben; eine Klippe in der Kostenlandschaft kann eine Klippe im Verhalten sein (plötzlich ruckende Aktionen)</td></tr>
+        <tr><td><b>AdamW und Lernratenplan</b></td><td>Fast alle Policy-Trainings nutzen AdamW mit Warmup und Kosinus-Abfall, <span class="m">ε</span> um 10<sup>−4</sup>; die Bias-Korrektur ist bei kurzen Feinabstimmungen entscheidend</td><td>Beim Feinabstimmen eines VLA-Rückgrats zerstört eine zu hohe Lernrate vortrainiertes Wissen schneller, als der Aktionskopf lernt</td></tr>
+        <tr><td><b>Initialisierung und Ausgabe-Bias</b></td><td>Aktionskopf mit kleinen Gewichten, Bias auf den Mittelwert der Demonstrationen, Aktionen normalisiert; letzte Schicht eines Residualblocks auf null</td><td>Die Skala der Aktionen (Gelenkwinkel in rad gegen Greiferkraft in <span class="m">N</span>) muss vorher normalisiert sein, sonst dominiert eine Dimension den Gradienten</td></tr>
+        <tr><td><b>Batch-Norm gegen Layer-Norm</b></td><td>Bildencoder mit Batch-Norm, Transformer-Policy mit Layer-Norm; auf dem Roboter läuft Inferenz mit Batchgröße 1 und gleitenden Mitteln</td><td>Gleitende Mittel aus der Simulation passen nicht zur Statistik echter Kamerabilder: Sim-to-Real bricht zuerst in den Normalisierungsschichten</td></tr>
+        <tr><td><b>Curriculum</b></td><td>Erst stehen, dann gehen, dann Störungen; Domain-Randomisierung schrittweise erhöhen; schwere Demonstrationen häufiger ziehen</td><td>Nur das stochastische Curriculum half im Buch; ein deterministisches „erst leicht, dann schwer“ lässt die Policy das Leichte vergessen</td></tr>
+        <tr><td><b>Polyak-Mittelung</b></td><td>EMA der Gewichte in Diffusion-Policies; die EMA-Policy wird deployt, nicht die zuletzt trainierte</td><td>Die EMA hinkt hinterher; bei kurzen Trainings mit wenigen tausend Schritten ist sie schlechter als das rohe Modell</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Was Policy-Training anders macht als Bildklassifikation</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Das Rauschen kommt nicht nur aus dem Minibatch</b><p><b>Verrauschte Ziele:</b> Bei Imitationslernen sind die Zielaktionen selbst verrauscht: Zwei Bediener greifen dieselbe Tasse verschieden. Der Minibatch-Gradient hat darum eine Varianz, die kein größerer Batch beseitigt.</p><p><b>Folge:</b> Das Argument des Buchs für kleine Batches und sinkende Lernrate gilt hier stärker. Diffusion-Policies umgehen das, indem sie die Multimodalität modellieren, statt sie wegzumitteln.</p></div>
+        <div class="note robot"><b class="h">Die falsche Seite des Berges heißt hier: falsche Initialisierung des Rückgrats</b><p><b>Start aus dem VLM:</b> Ein VLA-Modell startet aus einem Vision-Sprach-Modell. Abbildung 8.4 beschreibt genau, warum man nicht von zufälligen Gewichten startet: Der Pfad von dort ist nicht blockiert, nur sehr lang.</p><p><b>Vortraining</b> ist die Fortsetzungsmethode der Robotik, und die Frage „welche Schichten einfrieren?“ ist die Frage nach Simonyans vier plus drei Schichten.</p></div>
+        <div class="note robot"><b class="h">Gradientennorm als Wächter</b><p>Der Test aus Abschnitt 2 (Norm aufzeichnen) ist auf dem Roboter doppelt nützlich: Steigt die Norm sprunghaft, hat sich meist die Datenverteilung geändert (neue Demonstrationen, neuer Bediener), nicht die Landschaft. Der Schwesterkurs behandelt, wie man solche Verschiebungen systematisch findet.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Sim-to-Real durch die Brille der Optimierung</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Domain-Randomisierung ist ein Continuation-Verfahren</b><p><b>Zwei Arten zu verwischen:</b> Gleichung 8.40 verwischt die Kostenfunktion durch Rauschen auf den Parametern; Domain-Randomisierung durch Rauschen auf der Physik (Reibung, Massen, Latenz). Beides macht die Landschaft gutartiger und das Minimum breiter.</p><p><b>Derselbe Preis:</b> Ein zu stark verwischtes Problem hat ein anderes Minimum als das echte, die Policy wird vorsichtig und langsam.</p></div>
+        <div class="note robot"><b class="h">Normalisierungsschichten tragen die Simulation in sich</b><p><b>Statistik der Simulation:</b> Gleitende Mittel <span class="m">μ</span> und <span class="m">σ</span> aus dem Training stammen von Simulationsbildern. Auf dem echten Roboter sind Belichtung, Farben und Rauschen anders; die Aktivierungen verschieben sich, und das Netz sieht Werte, die es nie gesehen hat.</p><p><b>Praktisch:</b> Batch-Norm-Statistiken auf echten Bildern neu schätzen, bevor man die Policy deployt, oder Normalisierungen wählen, die pro Beispiel rechnen (Layer-Norm, Gruppen-Norm).</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Konditionierung der Policy-Landschaft messen</b><p><b>Lücke:</b> Das Buch empfiehlt, <span class="m">gᵀg</span> und <span class="m">gᵀ</span>Hg mitzuschreiben; für Policies auf Roboterdaten hat das niemand systematisch getan.</p><p><b>Hypothese:</b> Die Konditionierung wird von den Aktionsdimensionen mit der kleinsten Varianz in den Demonstrationen dominiert (Handgelenksrotation gegen Armposition).</p><p><b>Messbar</b> mit Hessian-Vektor-Produkten auf einer Diffusion-Policy; als Nebenprodukt eine Vorschrift, wie Aktionen vor dem Training zu normalisieren sind.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Klippen im Parameterraum sind Klippen im Verhalten</b><p><b>Die Frage:</b> Abbildung 8.3 zeigt eine Klippe in den Kosten. Gibt es die entsprechende Klippe im Verhalten, also Parameterbereiche, in denen eine winzige Änderung der Gewichte die Policy von „greift“ zu „schlägt“ kippen lässt?</p><p><b>Das Werkzeug:</b> Eine Suche, die solche Bereiche vor dem Deployment findet, verbindet dieses Kapitel mit der Fehlersuche durch Optimierung aus dem Validierungskurs (dort Kapitel 4): Die Störung läuft dann nicht auf den Zustand, sondern auf <span class="m">θ</span>.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Stochastisches Curriculum gegen Domain-Randomisierung</b><p><b>Der Befund:</b> Zaremba und Sutskever fanden, dass nur das stochastische Curriculum hilft. Für Sim-to-Real ist die analoge Frage offen: Soll die Randomisierungsstärke deterministisch wachsen oder als Mischung mit wachsendem Anteil schwerer Szenen?</p><p><b>Das Experiment:</b> eine Greifaufgabe mit festem Rechenbudget, gemessen in Erfolgsrate auf dem echten Roboter. Ein klarer, publizierbarer Befund, der die Continuation-Lesart von Abschnitt 8.7.6 testet.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus dem Training und fünf Was-wäre-wenn-Fragen; jede Antwort erklärt das Denkmuster dahinter.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Taylor, Momentum und Adam von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+        <li><b>(a) Ein Gradientenschritt</b> mit <span class="m">ε = 0,1</span>, <span class="m">gᵀg = 4</span> und <span class="m">gᵀ</span>Hg = 100: Um wie viel ändern sich die Kosten laut Gleichung 8.10, und welches <span class="m">ε</span> wäre optimal?</li>
+        <li><b>(b) Momentum</b> mit <span class="m">α = 0,9</span> sieht fünfmal hintereinander den Gradienten <span class="m">g = 1</span> bei <span class="m">ε = 0,1</span>. Berechne <span class="m">v</span> nach jedem Schritt und die Endgeschwindigkeit.</li>
+        <li><b>(c) Adam,</b> zweiter Schritt <span class="m">(t = 2)</span> mit <span class="m">g = 2</span> und dann <span class="m">g = −2</span>: Wie groß ist ŝ, wie groß <span class="m">r̂</span>, in welche Richtung geht der Schritt?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(a)</b> <span class="m">ΔJ</span> = ½ · 0,01 · 100 − 0,1 · 4 = 0,5 − 0,4 = +0,1: Die Kosten steigen. Optimal wäre <span class="m">ε* = 4/100 = 0,04</span>, dann <span class="m">ΔJ = 0,08 − 0,16 = −0,08</span>.</li><li><b>(b)</b> <span class="m">v = −0,1</span>; −0,19; −0,271; −0,344; −0,410, Grenzwert −0,1/(1 − 0,9) = −1: zehnfacher SGD-Schritt.</li><li><b>(c)</b> <span class="m m-wrap">s = 0,9 · 0,2 + 0,1 · (−2) = −0,02</span>, ŝ = −0,02/(1 − 0,81) ≈ −0,105; <span class="m m-wrap">r = 0,999 · 0,004 + 0,001 · 4 ≈ 0,008</span>, <span class="m">r̂ ≈ 0,008/0,002 = 4</span>.</li><li><b>Richtung:</b> Schritt −<span class="m">ε · (−0,105)/2 ≈ +0,05 ε</span>, also entgegen dem letzten Gradienten, aber gebremst: Das erste Moment mittelt widersprüchliche Gradienten weg.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Optimierer-Rennen auf einem kleinen MLP (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Trainiere ein MLP (784–256–256–10, ReLU) auf MNIST oder Fashion-MNIST mit vier Optimierern bei gleichem Budget von 3 Epochen: SGD <span class="m">(ε = 0,1)</span>, SGD mit Nesterov-Momentum <span class="m">(α = 0,9)</span>, RMSProp und Adam <span class="m">(ε = 0,001)</span>.</p>
+        <ul>
+        <li><b>(1) Kurven:</b> Zeichne Trainings- und Validierungsverlust über die Schritte, dazu die Gradientennorm.</li>
+        <li><b>(2) Plan und Batchgröße:</b> Wiederhole SGD mit linearem Lernratenplan auf 1 % und mit Batchgröße 1 gegen 256 bei angepasster Lernrate.</li>
+        <li><b>(3) Batch-Norm:</b> Füge <code>nn.BatchNorm1d</code> vor jede ReLU ein und erhöhe die Lernrate um den Faktor 5. Welche Konfiguration verliert zuerst die Stabilität?</li>
+        <li><b>(4) Skala:</b> Initialisiere alle Gewichte mit Streuung 0,5 statt Glorot und beobachte die Aktivierungsstreuung pro Schicht auf einem Minibatch, vor dem ersten Schritt.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Adam und RMSProp führen in den ersten paar hundert Schritten deutlich; nach 3 Epochen liegen SGD mit Momentum und Adam meist gleichauf, SGD ohne Momentum zurück. Die Gradientennorm sinkt bei keinem auf null (Abbildung 8.1).</li><li><b>(2)</b> Batchgröße 1 generalisiert oft am besten, braucht aber ein Vielfaches an Zeit.</li><li><b>(3)</b> Mit Batch-Norm bleibt <span class="m">ε = 0,5</span> für SGD stabil, ohne divergiert es.</li><li><b>(4)</b> Mit Streuung 0,5 explodieren die Aktivierungen schon in Schicht 2 (Faktor ≈ <span class="m">0,5·√256 ≈ 8</span> pro Schicht), was das Batch-Norm-Labor vorhersagt.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Trainingsrezept für eine Greif-Policy (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Ausgangslage:</b> 300 Demonstrationen (je 200 Zeitschritte, Kamerabild plus 7 Gelenkwinkel plus Greiferkraft in Newton); eine Policy per Verhaltensklonen, die später mit Batchgröße 1 bei 30 Hz auf dem Humanoiden läuft.</p>
+        <ul>
+        <li><b>(1) Daten:</b> Lege Minibatch-Bildung, Mischen und Normalisierung der Aktionen fest und begründe jede Wahl mit einem Abschnitt des Kapitels.</li>
+        <li><b>(2) Optimierer:</b> Wähle Optimierer, Lernratenplan und Clipping; nenne die Zahlen.</li>
+        <li><b>(3) Normalisierung:</b> Entscheide zwischen Batch-Norm, Layer-Norm und keiner im Bildencoder und erkläre, was bei Inferenz mit Batchgröße 1 und auf echten statt simulierten Bildern passiert.</li>
+        <li><b>(4) Diagnose:</b> Welche drei Größen zeichnest du während des Trainings auf, um die Hindernisse aus Abschnitt 8.2 zu erkennen, und welches Abbruchkriterium wählst du statt des Validierungsverlusts?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Zeitfenster aus allen Episoden mischen (8.1.3, Blutproben-Beispiel); Aktionen pro Dimension auf Mittel 0 und Streuung 1 skalieren, sonst dominiert die Kraft in Newton den Gradienten; Ausgabe-Bias auf den Aktionsmittelwert (8.4).</li><li><b>(2)</b> AdamW, <span class="m">ε = 3·10⁻⁴</span> mit Warmup und Kosinus-Abfall auf 1 %, Clipping bei Norm 1 (8.2.4, 8.5.3).</li><li><b>(3)</b> Layer- oder Gruppen-Norm: Batch-Norm bräuchte gleitende Mittel, die bei Batchgröße 1 die Simulationsstatistik einfrieren und auf echten Bildern nicht passen (8.7.1, Robotik-Brücke).</li><li><b>(4)</b> Gradientennorm (schließt kritische Punkte aus), Aktivierungsstreuung pro Schicht (Skala), Verlust pro Aktionsdimension (Konditionierung); Abbruch nach Erfolgsrate in der Simulation, weil der Validierungsverlust ein Ersatz ist (8.1.2).</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Risiko</td><td>risk</td><td>erwarteter Verlust auf der wahren Datenverteilung; unbekannt, weil nur Stichproben vorliegen</td></tr>
+        <tr><td>die empirische Risikominimierung</td><td>empirical risk minimization</td><td>den mittleren Verlust auf dem Trainingssatz minimieren</td></tr>
+        <tr><td>die Ersatz-Kostenfunktion</td><td>surrogate loss function</td><td>differenzierbarer Stellvertreter des eigentlichen Verlusts, etwa Log-Likelihood statt 0-1-Fehler</td></tr>
+        <tr><td>der Minibatch</td><td>minibatch</td><td>kleine Zufallsstichprobe, aus der der Gradient geschätzt wird; Standardfehler <span class="m">σ/√n</span></td></tr>
+        <tr><td>die schlechte Konditionierung</td><td>ill-conditioning</td><td>Krümmung in manchen Richtungen viel größer als in anderen; der Krümmungsterm frisst den Gewinn des Schritts</td></tr>
+        <tr><td>der Sattelpunkt</td><td>saddle point</td><td>Gradient null, Hesse-Matrix mit positiven und negativen Eigenwerten; in hohen Dimensionen häufiger als Minima</td></tr>
+        <tr><td>die Klippe</td><td>cliff</td><td>extrem steile Region durch Produkte großer Gewichte; ein Schritt katapultiert die Parameter</td></tr>
+        <tr><td>das Gradient Clipping</td><td>gradient clipping</td><td>Schrittlänge begrenzen, wenn der Gradient einen zu großen Schritt vorschlägt</td></tr>
+        <tr><td>die verschwindenden und explodierenden Gradienten</td><td>vanishing and exploding gradients</td><td>Skalierung mit diag<span class="m">(λ)</span><sup><span class="m">t</span></sup> bei wiederholter Multiplikation mit derselben Matrix</td></tr>
+        <tr><td>der Lernratenplan</td><td>learning rate schedule</td><td>Folge <span class="m">ε</span><sub><span class="m">k</span></sub>, meist linear sinkend bis <span class="m">τ</span>, dann konstant</td></tr>
+        <tr><td>das Momentum</td><td>momentum</td><td>Geschwindigkeit als abklingendes Mittel der Gradienten; Endgeschwindigkeit <span class="m">ε</span>‖<span class="m">g</span>‖/<span class="m">(1 − α)</span></td></tr>
+        <tr><td>das Nesterov-Momentum</td><td>Nesterov momentum</td><td>Gradient am vorausgesagten Punkt <span class="m">θ + αv</span> auswerten</td></tr>
+        <tr><td>die Symmetriebrechung</td><td>symmetry breaking</td><td>Einheiten mit gleichen Eingängen brauchen verschiedene Startwerte, daher zufällige Initialisierung</td></tr>
+        <tr><td>die normalisierte Initialisierung</td><td>normalized (Glorot) initialization</td><td>gleichverteilt in ±<span class="m">√(6/(m + n))</span>, Kompromiss aus Aktivierungs- und Gradientenvarianz</td></tr>
+        <tr><td>die adaptive Lernrate</td><td>adaptive learning rate</td><td>eigene Lernrate pro Parameter, skaliert mit akkumulierten quadrierten Gradienten (AdaGrad, RMSProp, Adam)</td></tr>
+        <tr><td>die Bias-Korrektur</td><td>bias correction</td><td>Division durch <span class="m">1 − ρ</span><sup><span class="m">t</span></sup>, weil Adams Momente bei null starten</td></tr>
+        <tr><td>die konjugierten Gradienten</td><td>conjugate gradients</td><td>Suchrichtungen mit <span class="m">d</span><sub><span class="m">t</span></sub><span class="m">ᵀ H d</span><sub><span class="m">t−1</span></sub> = 0, kein Zickzack, keine Hesse-Inverse</td></tr>
+        <tr><td>die Batch-Normalisierung</td><td>batch normalization</td><td>Aktivierungen pro Einheit über den Minibatch auf Mittel 0 und Streuung 1 bringen, dann <span class="m">γ</span>, <span class="m">β</span>; rückwärts durch die Statistik</td></tr>
+        <tr><td>der Koordinatenabstieg</td><td>coordinate descent</td><td>nach einer Variablen (oder einem Block) nach der anderen minimieren</td></tr>
+        <tr><td>die Polyak-Mittelung</td><td>Polyak averaging</td><td>Mittelwert der besuchten Parameter als Ergebnis; heute EMA der Gewichte</td></tr>
+        <tr><td>das gierige überwachte Vortraining</td><td>greedy supervised pretraining</td><td>Schicht für Schicht als flaches Netz trainieren, dann gemeinsam feinabstimmen</td></tr>
+        <tr><td>die Fortsetzungsmethode</td><td>continuation method</td><td>Folge immer schwererer Kostenfunktionen, jede Lösung startet die nächste</td></tr>
+        <tr><td>das Curriculum-Lernen</td><td>curriculum learning</td><td>erst einfache, dann schwere Beispiele; wirksam als stochastische Mischung</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-09.html">Kapitel 9 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 8, Seiten 271 bis 325, Online-Fassung · Folien von Ian Goodfellow zu Kapitel 8: „Gradient Descent and the Structure of Neural Network Cost Functions“ (2015), „Tutorial on Optimization for Deep Networks“ (2016), „Batch Normalization“ (2016) · Vorlesungsvideo Xogn6veSyxA, Minute 3 bis 40 (Transkript gelesen). Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege trainiert ein Faltungsnetz und meldet nach 200 Epochen: „Die Gradientennorm ist von 2 auf 11 gestiegen, die Optimierung ist kaputt.“ Der Validierungsfehler liegt bei 13 %. Was folgt?', opts: ['Sofort stoppen und die Lernrate um den Faktor 100 senken, bis die Norm fällt', 'Lokale Minima blockieren den Abstieg; Neustart mit anderer Initialisierung', 'Nichts ist kaputt: Training endet selten an einem kritischen Punkt', 'Der Gradient wurde falsch berechnet, denn die Norm muss gegen null gehen'], a: 2, why: 'Denkmuster: Lernen ist keine reine Optimierung. Early Stopping hält beim besten Validierungsfehler, nicht bei Gradient null; Abbildung 8.1 zeigt genau diesen Verlauf bei erfolgreichem Training. Eine wachsende Norm schließt lokale Minima als Problem sogar aus.' },
+  { q: 'Du schätzt den Gradienten aus 100 Beispielen. Ein Kollege schlägt 10 000 vor, „damit der Schätzer 100-mal genauer wird“. Was ist der Fehler?', opts: ['Der Standardfehler sinkt mit 1/√n: 100-mal mehr Rechnung, nur 10-mal genauer', 'Große Batches sind immer schlechter, weil sie die Regularisierung durch Rauschen verlieren', 'Der Schätzer wird gar nicht genauer, weil der Minibatch-Gradient grundsätzlich verzerrt ist', 'Mit 10 000 Beispielen passt der Batch in keinen Grafikspeicher, egal wie klein das Modell ist'], a: 0, why: 'Denkmuster: unterlineare Rendite der Batchgröße. SE = σ/√n, also Faktor 10 statt 100. Viele Schritte mit groben Gradienten gewinnen in Rechenzeit meist gegen wenige exakte.' },
+  { q: 'Demonstrationsdaten liegen episodenweise sortiert vor. Die Pipeline zieht Minibatches aus je 64 aufeinanderfolgenden Zeitschritten. Das Training stagniert. Was folgt?', opts: ['Die Lernrate ist zu klein und muss um den Faktor 10 steigen', 'Das Modell hat zu wenig Kapazität für 64 Zeitschritte pro Batch', 'Die Batchgröße 64 ist zu klein; 256 würde das Rauschen beseitigen', 'Verzerrte Batches, weil nie gemischt wurde: ein „Patient“ pro Batch'], a: 3, why: 'Denkmuster: Eine unverzerrte Gradientenschätzung braucht unabhängige Stichproben. Aufeinanderfolgende Beispiele sind hoch korreliert (das Blutproben-Beispiel des Buchs); einmal mischen genügt, nie mischen schadet ernsthaft.' },
+  { q: 'Die Lernkurve kriecht: Der Gradient ist stark (gᵀg groß), die Kosten sinken kaum, und gᵀHg ist seit Trainingsbeginn um eine Größenordnung gewachsen. Was folgt?', opts: ['Ein Sattelpunkt hält das Training fest; Newtons Verfahren würde ihn verlassen', 'Schlechte Konditionierung: Der Krümmungsterm frisst den Gewinn aus der Steigung', 'Der Gradient ist inexakt; der Batch muss auf 10 000 Beispiele wachsen', 'Ein lokales Minimum mit hohen Kosten; nur ein Neustart mit anderem Seed hilft'], a: 1, why: 'Denkmuster: ΔJ ≈ ½ε²gᵀHg − εgᵀg. Wächst der Krümmungsterm, muss ε schrumpfen, und das Lernen wird trotz starkem Gradienten langsam. Momentum oder adaptive Lernraten sind die Antwort; Newton scheitert an Sattelpunkten und am Speicher.' },
+  { q: 'Ein Kollege rechnet vor: „Unser Netz hat n!^m gleichwertige Anordnungen der verborgenen Einheiten, also Milliarden lokaler Minima; wir brauchen Simulated Annealing.“ Was ist der Fehler?', opts: ['Die Zahl stimmt nicht: Mit Weight Decay gibt es nur noch ein einziges Minimum', 'Simulated Annealing ist bei Netzen ungeeignet, weil es den Gradienten ignoriert', 'Diese Minima haben alle dieselben Kosten; nur teure Minima wären ein Problem', 'Lokale Minima gibt es in hohen Dimensionen nicht, nur Sattelpunkte und Maxima'], a: 2, why: 'Denkmuster: Nichtidentifizierbarkeit erzeugt äquivalente Minima (Gewichtsraum-Symmetrie, Skalierung), die denselben Kostenwert teilen. Problematisch wären nur Minima mit deutlich höheren Kosten, und die gelten bei großen Netzen als selten.' },
+  { q: 'Beim Training eines rekurrenten Netzes springen die Kosten alle paar hundert Schritte von 0,8 auf 40, und der Fortschritt ist weg. Was folgt?', opts: ['Klippen durch Produkte vieler Gewichte; Gradient Clipping begrenzt den Schritt', 'Der Lernratenplan ist zu konservativ; ε muss am Anfang deutlich höher liegen', 'Ein Sattelpunkt, den Momentum mit α = 0,99 schneller verlassen würde', 'Verschwindende Gradienten; die Initialisierung muss kleiner werden'], a: 0, why: 'Denkmuster: Der Gradient liefert nur die Richtung in einer winzigen Umgebung, nicht die Schrittweite. An einer Klippe (Abbildung 8.3) katapultiert ein Schritt die Parameter; Clipping kappt die Schrittlänge. RNNs sind anfällig, weil pro Zeitschritt ein Faktor dazukommt.' },
+  { q: 'Mit konstanter Lernrate 0,1 fallen die Kosten auf 0,3 und bleiben dort unruhig stehen. Ein Kollege will die Lernrate lassen und einfach länger trainieren. Was folgt?', opts: ['Richtig: Mit genug Schritten konvergiert SGD auch bei fester Lernrate', 'Die Batchgröße halbieren, dann verschwindet das Rauschen am Minimum von selbst', 'Auf Batch-Gradientenabstieg wechseln, denn der braucht keinen Lernratenplan', 'Die Lernrate muss sinken: Das Minibatch-Rauschen verschwindet am Minimum nicht'], a: 3, why: 'Denkmuster: Σε_k = ∞ und Σε_k² < ∞. Der wahre Gradient geht am Minimum gegen null, der geschätzte nicht; bei fester Lernrate springt SGD auf einem Rauschsockel. Linearer Abfall auf etwa 1 % von ε₀ bis Iteration τ ist der Standard.' },
+  { q: 'Zwei Einheiten einer Schicht wurden mit identischen Gewichten 0,01 initialisiert, „um nahe null zu bleiben“. Nach dem Training sind sie immer noch identisch. Was ist der Fehler?', opts: ['Die Gewichte waren zu klein; mit 0,1 hätten sich die Einheiten getrennt', 'Die Symmetrie wurde nicht gebrochen: Gleiche Startwerte bleiben gleich', 'Die Lernrate war zu klein, deshalb hat sich an den Einheiten nichts bewegt', 'Ohne Batch-Norm können Einheiten einer Schicht sich nie unterscheiden'], a: 1, why: 'Denkmuster: Ein deterministischer Algorithmus auf einem deterministischen Modell aktualisiert identische Einheiten identisch, für immer. Darum zufällige Initialisierung; die Skala ist eine zweite, eigene Frage.' },
+  { q: 'Ein Kollege ersetzt im Training die Batch-Statistik durch einen gleitenden Mittelwert aus früheren Batches, „damit jedes Beispiel immer dieselbe Funktion sieht“. Das Training wird langsam. Was folgt?', opts: ['Der gleitende Mittelwert braucht ein längeres Zeitfenster, dann klappt es', 'Batch-Norm muss hinter der ReLU statt vor ihr stehen, dann passt die Statistik', 'Eine Konstante normalisiert nichts: Der Gradient schiebt Mittel und Streuung weg', 'Die Beispiele sind zu ähnlich; ein kleinerer Batch bringt die nötige Varianz'], a: 2, why: 'Denkmuster: Batch-Norm wirkt, weil rückwärts durch μ und σ gerechnet wird. Eine Konstante lässt dem Gradienten die Freiheit, alle Aktivierungen zu verschieben, und die Normalisierung macht es sofort rückgängig. Gleitende Mittel gehören in die Testzeit.' },
+  { q: 'Eine Diplomandin will Newtons Verfahren auf ein Netz mit zwei Millionen Parametern anwenden, „weil es in einem Schritt zum Minimum springt“. Was ist der Fehler?', opts: ['H hat 4 Billionen Einträge, die Inversion ist O(k³), und Sattelpunkte ziehen Newton an', 'Newton funktioniert nur mit Batchgröße 1 und ist deshalb viel zu langsam für große Netze', 'Newton braucht eine konvexe Kostenfunktion, sonst ist der Gradient gar nicht definiert', 'Der Sprung ins Minimum gilt nur in einer Dimension, nicht in zwei Millionen Dimensionen'], a: 0, why: 'Denkmuster: Verfahren zweiter Ordnung kosten k² Speicher und k³ Zeit pro Iteration und springen ohne Regularisierung auf Sattelpunkte. L-BFGS und konjugierte Gradienten holen Teile des Vorteils ohne die Matrix.' },
+  { q: 'Was wäre, wenn du im Optimierer-Labor die Trägheit α von 0,9 auf 0,99 setzt, bei gleicher Lernrate?', opts: ['Nichts ändert sich, weil α nur das Rauschen glättet und nicht die Schrittweite', 'Die Endgeschwindigkeit steigt von 10 auf 100 SGD-Schritte, mehr Überschwingen', 'Momentum wird zu reinem SGD, weil alte Gradienten schneller vergessen werden', 'Der Sattelpunkt hält die Kugel länger fest, weil mit α die Reibung zunimmt'], a: 1, why: 'Folge: Die Endgeschwindigkeit ε‖g‖/(1 − α) verzehnfacht sich; die Kugel entkommt dem Sattel schneller, pendelt aber im Tal länger hin und her. Denkmuster: α ist Trägheit, 1 − α die Reibung.' },
+  { q: 'Was wäre, wenn Adam ohne Bias-Korrektur liefe, mit ρ₂ = 0,999 und einem konstanten Gradienten?', opts: ['Nichts, die Korrektur ist nur eine numerische Vorsichtsmaßnahme neben δ', 'Die ersten Schritte wären winzig, weil beide Momente bei null starten', 'Adam würde zu RMSProp mit Momentum, das auf dieselbe Lösung konvergiert', 'Der erste Schritt wäre etwa dreimal zu groß, weil r zu klein geschätzt ist'], a: 3, why: 'Folge: Ohne Korrektur ist r nach einem Schritt 0,001·g² und s = 0,1·g, also s/√r ≈ 3,2 statt 1. Denkmuster: Momente, die bei null starten, sind früh verzerrt; die Division durch 1 − ρ^t repariert genau das.' },
+  { q: 'Was wäre, wenn du im Batch-Norm-Labor die Streuung der Gewichte auf 2,5·1/√m und die Tiefe auf 16 Schichten setzt?', opts: ['Ohne Batch-Norm wächst die Streuung um etwa Faktor 1,8 pro Schicht, insgesamt um 10⁴; mit bleibt sie bei γ', 'Die Aktivierungen bleiben in beiden Fällen gleich, weil die ReLU jede Skalierung der Gewichte wieder aufhebt', 'Alle Einheiten sterben, weil große Gewichte die ReLU für alle Beispiele in den negativen Bereich drücken', 'Mit Batch-Norm explodieren die Aktivierungen genauso, weil γ nach der Normalisierung nicht normalisiert ist'], a: 0, why: 'Folge: Ohne Normalisierung multipliziert sich die Streuung pro Schicht um etwa 2,5/√2 ≈ 1,8 (die ReLU halbiert die Varianz), mit Batch-Norm steht nach jeder Schicht wieder γ. Denkmuster: Multiplikation vieler Faktoren ist der Kern jeder Explosion; Normalisierung setzt die Kette zurück.' },
+  { q: 'Was wäre, wenn der Trainingssatz so groß wäre, dass jedes Beispiel nur ein einziges Mal gesehen wird?', opts: ['Überanpassung wird zum Hauptproblem, weil Early Stopping nie greift', 'SGD verliert seine Garantie, weil die Beispiele nicht wiederholt werden', 'Jeder Schritt folgt dem Gradienten des echten Generalisierungsfehlers', 'Die Lernrate darf konstant bleiben, weil das Minibatch-Rauschen verschwindet'], a: 2, why: 'Folge: Ohne Wiederholung ist jeder Minibatch eine frische Stichprobe aus p_data, der Schätzer ist unverzerrt für ∇J*. Denkmuster: Dann werden Unteranpassung und Rechenzeit zum Thema, nicht Überanpassung.' },
+  { q: 'Was wäre, wenn du ein 19 Schichten tiefes, dünnes Sigmoid-Netz ohne Skip-Verbindungen, ohne Batch-Norm und ohne Vortraining mit SGD trainierst?', opts: ['Es trainiert gut, weil Tiefe die Optimierung grundsätzlich erleichtert', 'Der Gradient verschwindet über die Schichten; das Netz lernt kaum', 'Nur die Lernrate muss sinken, dann gleicht SGD die Tiefe von selbst aus', 'Es konvergiert zu einem Sattelpunkt hoher Kosten und bleibt dort stehen'], a: 1, why: 'Folge: Sättigende Einheiten und viele Schichten ohne kurzen Pfad zur Ausgabe lassen den Gradienten verschwinden; die FitNets-Schüler scheiterten ohne Hinweise auf Trainings- und Testdaten. Denkmuster: Modellentwurf (ReLU, Skips, Batch-Norm) ist der größte Hebel der Optimierung.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: small self-contained models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Lab 1: four optimisers on J(x, y) = (x² − 1)²/4 + κ y²/2, saddle at the origin --- */
+  const opt = $('#opt');
+  if (opt) {
+    const svg = $('#opt-svg'), W = 640, H = 300, L = 30, R = 10, T = 10, B = 26, XR = [-1.7, 1.7], YR = [-1.5, 1.5], STEPS = 400, X0 = 0.03, Y0 = 1.25;
+    const X = x => L + (W - L - R) * (x - XR[0]) / (XR[1] - XR[0]), Y = y => T + (H - T - B) * (1 - (y - YR[0]) / (YR[1] - YR[0]));
+    let seed = 11;
+    const J = (x, y, k) => (x * x - 1) ** 2 / 4 + k * y * y / 2;
+    const grad = (x, y, k) => [x * (x * x - 1), k * y];
+    const run = (method, lr, a, k, s) => {
+      const r = mkRng(seed); let x = X0, y = Y0, vx = 0, vy = 0, sx = 0, sy = 0, rx = 0, ry = 0, hit = null, div = false; const path = [[x, y]];
+      for (let t = 1; t <= STEPS; t++) {
+        let gx, gy;
+        if (method === 'nes') { const g = grad(x + a * vx, y + a * vy, k); gx = g[0]; gy = g[1]; } else { const g = grad(x, y, k); gx = g[0]; gy = g[1]; }
+        gx += s * r.g(); gy += s * r.g();
+        if (method === 'sgd') { x -= lr * gx; y -= lr * gy; }
+        else if (method === 'mom' || method === 'nes') { vx = a * vx - lr * gx; vy = a * vy - lr * gy; x += vx; y += vy; }
+        else { sx = 0.9 * sx + 0.1 * gx; sy = 0.9 * sy + 0.1 * gy; rx = 0.999 * rx + 0.001 * gx * gx; ry = 0.999 * ry + 0.001 * gy * gy;
+          const c1 = 1 - 0.9 ** t, c2 = 1 - 0.999 ** t; x -= lr * (sx / c1) / (Math.sqrt(rx / c2) + 1e-8); y -= lr * (sy / c1) / (Math.sqrt(ry / c2) + 1e-8); }
+        if (!isFinite(x) || !isFinite(y) || Math.abs(x) > 4 || Math.abs(y) > 4) { div = true; break; }
+        path.push([x, y]);
+        if (hit == null && J(x, y, k) < 0.01) hit = t;
+      }
+      return { path, hit, div, J: J(x, y, k) };
+    };
+    const draw = () => {
+      const lr = +$('#opt-lr').value, a = +$('#opt-a').value, k = +$('#opt-k').value, s = +$('#opt-s').value;
+      $('#opt-lr-out').textContent = de(lr, 3); $('#opt-a-out').textContent = de(a, 2); $('#opt-k-out').textContent = k; $('#opt-s-out').textContent = de(s, 2);
+      svg.replaceChildren();
+      /* cost as a grid of cells: darker = higher cost */
+      const NX = 68, NY = 30, cw = (W - L - R) / NX, ch = (H - T - B) / NY, jmax = J(XR[0], YR[0], k);
+      for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+        const x = XR[0] + (i + 0.5) * (XR[1] - XR[0]) / NX, y = YR[1] - (j + 0.5) * (YR[1] - YR[0]) / NY;
+        const o = 0.04 + 0.5 * Math.sqrt(Math.min(1, J(x, y, k) / jmax));
+        svg.append(el('rect', { x: L + i * cw, y: T + j * ch, width: cw + 0.5, height: ch + 0.5, fill: 'var(--accent)', opacity: o.toFixed(3) }));
+      }
+      svg.append(el('line', { x1: X(0), x2: X(0), y1: T, y2: H - B, class: 'axis' }), el('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [[-1, 'Minimum'], [1, 'Minimum']].forEach(([x, t]) => svg.append(el('circle', { cx: X(x), cy: Y(0), r: 5, fill: 'var(--bg)', stroke: 'var(--ink)', 'stroke-width': 1.5 }), el('text', { x: X(x), y: Y(0) + 18, 'text-anchor': 'middle', class: 't-sm' }, t)));
+      svg.append(el('text', { x: X(0) + 6, y: Y(0) - 6, class: 't-sm' }, 'Sattel'), el('circle', { cx: X(X0), cy: Y(Y0), r: 4, fill: 'var(--ink)' }), el('text', { x: X(X0) + 7, y: Y(Y0) + 4, class: 't-sm' }, 'Start'));
+      svg.append(el('text', { x: W - R, y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x: Doppeltal'), el('text', { x: L + 2, y: T + 12, class: 't-sm s-muted' }, 'y: Rinne mit Krümmung κ'));
+      const methods = [['sgd', 'SGD', 'var(--fail)', 'opt-sgd'], ['mom', 'Momentum', 'var(--warn)', 'opt-mom'], ['nes', 'Nesterov', 'var(--robot)', 'opt-nes'], ['adam', 'Adam', 'var(--safe)', 'opt-adam']];
+      const res = {};
+      methods.forEach(([m, name, col, id], i) => {
+        const q = run(m, lr, a, k, s); res[m] = q;
+        svg.append(el('polyline', { points: q.path.map(([x, y]) => X(Math.max(XR[0], Math.min(XR[1], x))).toFixed(1) + ',' + Y(Math.max(YR[0], Math.min(YR[1], y))).toFixed(1)).join(' '), fill: 'none', stroke: col, 'stroke-width': 1.8, opacity: 0.9 }));
+        const last = q.path[q.path.length - 1];
+        svg.append(el('circle', { cx: X(Math.max(XR[0], Math.min(XR[1], last[0]))), cy: Y(Math.max(YR[0], Math.min(YR[1], last[1]))), r: 3.5, fill: col }));
+        svg.append(el('rect', { x: W - R - 112, y: T + 8 + i * 16, width: 14, height: 4, fill: col }), el('text', { x: W - R - 94, y: T + 14 + i * 16, class: 't-sm' }, name));
+        $('#' + id).textContent = q.div ? 'divergiert' : q.hit == null ? 'nicht in ' + STEPS : q.hit;
+      });
+      const order = methods.map(([m, name]) => [name, res[m].hit == null ? Infinity : res[m].hit, res[m].div]).sort((p, q) => p[1] - q[1]);
+      $('#opt-msg').textContent = res.sgd.div ? 'SGD divergiert: ε·κ = ' + de(lr * k, 2) + ' liegt über 2, jeder Schritt springt weiter über die Rinne hinaus. Adam bleibt stabil, weil sein Schritt nicht mit dem Gradientenbetrag wächst.'
+        : res.sgd.hit == null && res.adam.hit != null ? 'SGD kommt in ' + STEPS + ' Schritten nicht an: Nahe dem Sattel ist der Gradient in x fast null (x·(x² − 1) bei x = ' + de(X0, 2) + '). Adam skaliert die x-Richtung hoch und braucht ' + res.adam.hit + ' Schritte.'
+          : order[0][1] < Infinity ? 'Reihenfolge: ' + order.filter(o => o[1] < Infinity).map(o => o[0] + ' (' + o[1] + ')').join(', ') + '. Erhöhe κ, bis SGD quer zur Rinne springt, oder senke ε, bis nur noch Adam entkommt.'
+            : 'Keiner erreicht J < 0,01 in ' + STEPS + ' Schritten. Erhöhe die Lernrate oder senke das Rauschen.';
+    };
+    ['lr', 'a', 'k', 's'].forEach(i => $('#opt-' + i).addEventListener('input', draw));
+    $('#opt-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: constant learning rate against the linear schedule of eq. 8.14 on a noisy quadratic --- */
+  const lrLab = $('#lr');
+  if (lrLab) {
+    const svg = $('#lr-svg'), W = 640, H = 280, L = 44, R = 12, T = 12, B = 30, SB = 54, STEPS = 500, LO = -4, HI = 2;
+    const X = k => L + (W - L - R) * k / STEPS, Yc = v => T + (H - T - B - SB) * (1 - (Math.max(LO, Math.min(HI, Math.log10(v))) - LO) / (HI - LO));
+    const draw = () => {
+      const e0 = +$('#lr-e0').value, rr = +$('#lr-r').value, tau = +$('#lr-tau').value, s = +$('#lr-s').value;
+      $('#lr-e0-out').textContent = de(e0, 2); $('#lr-r-out').textContent = rr; $('#lr-tau-out').textContent = tau; $('#lr-s-out').textContent = de(s, 1);
+      const eT = e0 * rr / 100, sched = k => k < tau ? (1 - k / tau) * e0 + (k / tau) * eT : eT;
+      const sim = lrOf => { const r = mkRng(7); let x = 3, y = 3; const out = []; let div = false;
+        for (let k = 0; k < STEPS; k++) { const e = lrOf(k); x -= e * (x + s * r.g()); y -= e * (y + s * r.g()); const j = (x * x + y * y) / 2; if (!isFinite(j) || j > 1e6) { div = true; break; } out.push(j); }
+        return { out, div }; };
+      const c = sim(() => e0), d = sim(sched);
+      svg.replaceChildren();
+      [-4, -2, 0, 2].forEach(p => svg.append(el('line', { x1: L, x2: W - R, y1: Yc(10 ** p), y2: Yc(10 ** p), class: 'axis' }), el('text', { x: L - 6, y: Yc(10 ** p) + 4, 'text-anchor': 'end', class: 't-sm' }, p === 0 ? '1' : '10' + (p < 0 ? '⁻' : '') + (Math.abs(p) === 2 ? '²' : '⁴'))));
+      svg.append(el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'J(θ), logarithmisch'));
+      const line = (res, col, dash) => svg.append(el('polyline', { points: res.out.map((v, k) => X(k).toFixed(1) + ',' + Yc(Math.max(1e-6, v)).toFixed(1)).join(' '), fill: 'none', stroke: col, 'stroke-width': 1.8, 'stroke-dasharray': dash || '' }));
+      line(c, 'var(--fail)'); line(d, 'var(--accent)');
+      svg.append(el('rect', { x: W - R - 150, y: T + 4, width: 14, height: 4, fill: 'var(--fail)' }), el('text', { x: W - R - 132, y: T + 10, class: 't-sm' }, 'konstant ε₀'));
+      svg.append(el('rect', { x: W - R - 150, y: T + 20, width: 14, height: 4, fill: 'var(--accent)' }), el('text', { x: W - R - 132, y: T + 26, class: 't-sm' }, 'linearer Plan'));
+      /* schedule band at the bottom */
+      const y0 = H - B, y1 = H - B - SB + 10, Ys = e => y0 - (y0 - y1) * e / e0;
+      svg.append(el('line', { x1: L, x2: W - R, y1: y0, y2: y0, class: 'axis' }), el('text', { x: L + 4, y: y1 - 2, class: 't-sm s-muted' }, 'ε_k'));
+      svg.append(el('polyline', { points: Array.from({ length: STEPS }, (_, k) => X(k).toFixed(1) + ',' + Ys(sched(k)).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.4 }));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Ys(e0), y2: Ys(e0), stroke: 'var(--fail)', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }));
+      svg.append(el('line', { x1: X(tau), x2: X(tau), y1: y1, y2: y0, stroke: 'var(--muted)', 'stroke-dasharray': '3 3' }), el('text', { x: X(tau) + 4, y: y1 + 10, class: 't-sm s-muted' }, 'τ'));
+      [0, 100, 200, 300, 400, 500].forEach(k => svg.append(el('text', { x: X(k), y: H - 12 + 10, 'text-anchor': k === 500 ? 'end' : 'middle', class: 't-sm s-muted' }, k)));
+      const tail = res => res.div ? NaN : res.out.slice(-50).reduce((p, q) => p + q, 0) / 50;
+      const tc = tail(c), td = tail(d);
+      const fmt = v => isNaN(v) ? 'divergiert' : v < 0.01 ? v.toExponential(1).replace('.', ',').replace('e-', '·10⁻') : de(v, 3);
+      $('#lr-const').textContent = fmt(tc); $('#lr-dec').textContent = fmt(td);
+      let cross = null;
+      if (!c.div && !d.div) { const sm = (o, k) => o.slice(Math.max(0, k - 9), k + 1).reduce((p, q) => p + q, 0) / Math.min(10, k + 1);
+        for (let k = 10; k < STEPS; k++) { let ok = true; for (let j = k; j < Math.min(STEPS, k + 60); j++) if (sm(d.out, j) >= sm(c.out, j)) { ok = false; break; } if (ok) { cross = k; break; } } }
+      $('#lr-cross').textContent = cross == null ? '–' : cross;
+      $('#lr-msg').textContent = c.div ? 'ε₀ = ' + de(e0, 2) + ' ist für diese Krümmung (1) zu groß: Mit ε über 2 wächst jeder Schritt, beide Läufe divergieren. Die Schranke ist 2/λ_max.'
+        : s === 0 ? 'Ohne Rauschen gewinnt die konstante Lernrate: Es gibt keinen Rauschsockel, und der Plan bremst nur. Das ist der Batch-Fall des Buchs, in dem eine feste Lernrate reicht.'
+          : cross == null ? 'Der Plan liegt noch nicht vorn: τ ist zu kurz oder ε_τ zu groß, sodass die Lernrate früh einfriert, bevor der Rauschsockel unterschritten wird.'
+            : 'Konstant bleibt bei ungefähr ε₀σ²/2 ≈ ' + fmt(e0 * s * s / 2) + ' hängen; der Plan unterbietet das ab Schritt ' + cross + ', weil die Schritte um das Minimum kleiner werden.';
+    };
+    ['e0', 'r', 'tau', 's'].forEach(i => $('#lr-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 3: activation spread through a random deep chain, with and without batch normalisation --- */
+  const bn = $('#bn');
+  if (bn) {
+    const svg = $('#bn-svg'), W = 640, H = 280, L = 44, R = 12, T = 14, B = 34, M = 64, N = 32, LO = -4, HI = 4;
+    let seed = 5;
+    const Y = v => T + (H - T - B) * (1 - (Math.max(LO, Math.min(HI, Math.log10(Math.max(1e-12, v)))) - LO) / (HI - LO));
+    const std = A => { let s = 0, q = 0, n = 0; for (const row of A) for (const v of row) { s += v; q += v * v; n++; } const m = s / n; return Math.sqrt(Math.max(0, q / n - m * m)); };
+    const matmul = (A, Wm) => A.map(row => { const o = new Array(N).fill(0); for (let i = 0; i < N; i++) { const a = row[i]; if (a === 0) continue; const w = Wm[i]; for (let j = 0; j < N; j++) o[j] += a * w[j]; } return o; });
+    const normalise = (Z, g) => { const mu = new Array(N).fill(0), sg = new Array(N).fill(0); Z.forEach(r => r.forEach((v, j) => { mu[j] += v / M; })); Z.forEach(r => r.forEach((v, j) => { sg[j] += (v - mu[j]) ** 2 / M; })); return Z.map(r => r.map((v, j) => g * (v - mu[j]) / Math.sqrt(1e-8 + sg[j]))); };
+    const draw = () => {
+      const f = +$('#bn-w').value, d = +$('#bn-d').value, g = +$('#bn-g').value, relu = $('#bn-relu').checked;
+      $('#bn-w-out').textContent = de(f, 2); $('#bn-d-out').textContent = d; $('#bn-g-out').textContent = de(g, 1);
+      const r = mkRng(seed);
+      let X0 = Array.from({ length: M }, () => Array.from({ length: N }, () => r.g()));
+      let A = X0, Abn = X0.map(x => x.slice()); const sNo = [], sBn = []; let tiny = 0;
+      for (let l = 0; l < d; l++) {
+        const Wm = Array.from({ length: N }, () => Array.from({ length: N }, () => r.g() * f / Math.sqrt(N)));
+        const Z = matmul(A, Wm); sNo.push(std(Z)); A = relu ? Z.map(row => row.map(v => Math.max(0, v))) : Z;
+        const Zb = normalise(matmul(Abn, Wm), g); sBn.push(std(Zb)); Abn = relu ? Zb.map(row => row.map(v => Math.max(0, v))) : Zb;
+        if (l === d - 1) { let c = 0; A.forEach(row => row.forEach(v => { if (Math.abs(v) < 1e-3) c++; })); tiny = c / (M * N); }
+      }
+      svg.replaceChildren();
+      [-4, -2, 0, 2, 4].forEach(p => svg.append(el('line', { x1: L, x2: W - R, y1: Y(10 ** p), y2: Y(10 ** p), class: 'axis' }), el('text', { x: L - 6, y: Y(10 ** p) + 4, 'text-anchor': 'end', class: 't-sm' }, p === 0 ? '1' : '10' + (p < 0 ? '⁻' : '') + (Math.abs(p) === 2 ? '²' : '⁴'))));
+      svg.append(el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'Streuung der Aktivierungen vor der ReLU, logarithmisch'));
+      const bw = (W - L - R) / d, w1 = Math.max(2, bw * 0.36);
+      for (let l = 0; l < d; l++) {
+        const x0 = L + l * bw + bw * 0.1;
+        svg.append(el('rect', { x: x0, y: Math.min(Y(1), Y(sNo[l])), width: w1, height: Math.max(1, Math.abs(Y(sNo[l]) - Y(1))), fill: 'var(--fail)', opacity: 0.85 }));
+        svg.append(el('rect', { x: x0 + w1 + 2, y: Math.min(Y(1), Y(sBn[l])), width: w1, height: Math.max(1, Math.abs(Y(sBn[l]) - Y(1))), fill: 'var(--safe)', opacity: 0.85 }));
+        if (d <= 16) svg.append(el('text', { x: L + l * bw + bw / 2, y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, l + 1));
+      }
+      svg.append(el('text', { x: W - R, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Schicht'));
+      svg.append(el('rect', { x: W - R - 160, y: T + 18, width: 12, height: 10, fill: 'var(--fail)' }), el('text', { x: W - R - 144, y: T + 27, class: 't-sm' }, 'ohne Batch-Norm'));
+      svg.append(el('rect', { x: W - R - 160, y: T + 34, width: 12, height: 10, fill: 'var(--safe)' }), el('text', { x: W - R - 144, y: T + 43, class: 't-sm' }, 'mit Batch-Norm (γ)'));
+      const last = sNo[d - 1];
+      const fmt = v => v >= 100 || v < 0.01 ? v.toExponential(1).replace('.', ',').replace('e+', '·10').replace('e-', '·10⁻') : de(v, 2);
+      $('#bn-last').textContent = fmt(last); $('#bn-lastbn').textContent = de(sBn[d - 1], 2); $('#bn-dead').textContent = Math.round(tiny * 100) + ' %';
+      const perLayer = Math.pow(last / sNo[0], 1 / Math.max(1, d - 1));
+      $('#bn-msg').textContent = last > 50 ? 'Ohne Normalisierung wächst die Streuung um etwa Faktor ' + de(perLayer, 2) + ' pro Schicht; nach ' + d + ' Schichten sind die Aktivierungen explodiert, und ein Gradientenschritt wäre unberechenbar. Mit Batch-Norm bleibt jede Schicht bei γ = ' + de(g, 1) + '.'
+        : last < 0.02 ? 'Die Streuung schrumpft um etwa Faktor ' + de(perLayer, 2) + ' pro Schicht; in der letzten Schicht sind ' + Math.round(tiny * 100) + ' % der Werte praktisch null, das Signal ist verloren. Das ist die Schicht, deren Gewichte die Faustregel aus Abschnitt 5 vergrößern würde.'
+          : 'Faktor ' + de(perLayer, 2) + ' pro Schicht: Die Skala ' + de(f, 2) + '·1/√m ' + (relu ? 'gleicht mit ReLU etwa die halbierte Varianz aus (He-Initialisierung: √2 ≈ 1,41)' : 'hält im linearen Netz die Norm') + '. Verschiebe die Streuung, und die rote Kette kippt; die grüne bleibt bei γ.';
+    };
+    ['w', 'd', 'g'].forEach(i => $('#bn-' + i).addEventListener('input', draw));
+    $('#bn-relu').addEventListener('change', draw);
+    $('#bn-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

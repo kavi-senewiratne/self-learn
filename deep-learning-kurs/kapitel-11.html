@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 11 · Praktische Methodik</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="11">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-10.html">← Kapitel 10</a> · <span class="eyebrow">Kapitel 11 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Praktische Methodik</h1>
+    <p class="lead">Zehn Kapitel lang ging es um Modelle, Verluste und Optimierer. Dieses Kapitel fragt, was man damit am Montagmorgen tut: Welche Zahl soll besser werden, womit fängt man an, und wenn es nicht klappt, woran liegt es? Die Antworten sind einfach, aber sie sparen Wochen. Als roter Faden dient das Hausnummern-System von Google Street View, das Ian Goodfellow als Praktikant mitgebaut hat.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Erfolg kommt selten von einem exotischen Algorithmus, sondern davon, ein gewöhnliches Verfahren <b>richtig anzuwenden</b>. Das Rezept hat vier Schritte: Ziel als Zahl festlegen, sofort ein durchgehendes System <span class="en">(end-to-end pipeline)</span> bauen, messen, wo es hakt, und nur auf Grund von Messungen ändern.</span></li>
+      <li><span class="n">2</span><span>Die <b>Genauigkeit</b> <span class="en">(accuracy)</span> kann wertlos sein: Bei einer Krankheit, die einer von einer Million hat, erreicht „immer gesund“ 99,9999 %. Für seltene Ereignisse zählen <b>Präzision</b> und <b>Trefferquote</b> <span class="en">(precision, recall)</span>, der <b>F-Wert</b> und die <b>Abdeckung</b> <span class="en">(coverage)</span>: wie oft das System überhaupt antwortet.</span></li>
+      <li><span class="n">3</span><span>Ob man <b>mehr Daten</b> braucht, sagt der Vergleich von Trainings- und Testfehler: Ist schon der Trainingsfehler hoch, nützen neue Daten nichts (Modell vergrößern, Lernrate, Daten prüfen). Ist nur der Testfehler hoch, hilft Regularisierung oder mehr Daten; eine <b>Lernkurve</b> sagt, wie viel mehr.</span></li>
+      <li><span class="n">4</span><span><b>Hyperparameter</b> steuern die effektive Kapazität. Die <b>Lernrate</b> ist der wichtigste; ihr Trainingsfehler hat eine U-Form mit steiler Wand rechts. Mehr als zwei, drei Hyperparameter sucht man nicht im <b>Gitter</b> <span class="en">(grid search)</span>, sondern <b>zufällig</b> <span class="en">(random search)</span>: jeder Lauf ein neuer Wert je Parameter.</span></li>
+      <li><span class="n">5</span><span><b>Fehlersuche</b> <span class="en">(debugging)</span> ist schwer, weil lernende Teile Fehler in anderen Teilen ausgleichen. Deshalb: das Modell bei der Arbeit ansehen, die sichersten Fehler ansehen, einen winzigen Datensatz auswendig lernen lassen, Gradienten gegen finite Differenzen prüfen, Histogramme lesen.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 236" width="800" height="236" role="img" aria-label="Landkarte des Kapitels: oben die vier Schritte des Rezepts als Schleife, unten die Diagnose nach Trainings- und Testfehler mit den Hebeln dazu">
+        <defs><marker id="a11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="18" width="170" height="62" rx="8" class="s-acc"/><text x="95" y="43" text-anchor="middle" class="t-b">1 · Ziel als Zahl</text><text x="95" y="62" text-anchor="middle" class="t-sm">Metrik und Zielwert (11.1)</text>
+        <rect x="210" y="18" width="170" height="62" rx="8" class="s-box"/><text x="295" y="43" text-anchor="middle" class="t-b">2 · Durchgehend bauen</text><text x="295" y="62" text-anchor="middle" class="t-sm">Basismodell (11.2)</text>
+        <rect x="410" y="18" width="170" height="62" rx="8" class="s-box"/><text x="495" y="43" text-anchor="middle" class="t-b">3 · Messen</text><text x="495" y="62" text-anchor="middle" class="t-sm">Trainings- und Testfehler</text>
+        <rect x="610" y="18" width="180" height="62" rx="8" class="s-safe"/><text x="700" y="43" text-anchor="middle" class="t-b">4 · Gezielt ändern</text><text x="700" y="62" text-anchor="middle" class="t-sm">Daten, Kapazität, Regler (11.3–11.5)</text>
+        <path d="M180 49 L204 49" class="s-line" marker-end="url(#a11)"/><path d="M380 49 L404 49" class="s-line" marker-end="url(#a11)"/><path d="M580 49 L604 49" class="s-line" marker-end="url(#a11)"/>
+        <path d="M700 80 L700 96 L495 96 L495 82" class="s-line" marker-end="url(#a11)"/><text x="600" y="110" text-anchor="middle" class="t-sm s-muted">wieder messen</text>
+        <rect x="300" y="128" width="200" height="44" rx="8" class="s-box"/><text x="400" y="155" text-anchor="middle" class="t-b">Welcher Fehler ist hoch?</text>
+        <path d="M300 150 L222 150 L222 180" class="s-line" marker-end="url(#a11)"/><path d="M500 150 L578 150 L578 180" class="s-line" marker-end="url(#a11)"/>
+        <text x="262" y="144" text-anchor="middle" class="t-sm s-muted">Training</text><text x="540" y="144" text-anchor="middle" class="t-sm s-muted">nur Test</text>
+        <rect x="60" y="182" width="324" height="46" rx="8" class="s-rob"/><text x="222" y="201" text-anchor="middle" class="t-b">Unteranpassung oder Defekt</text><text x="222" y="219" text-anchor="middle" class="t-sm">Daten prüfen · Lernrate · Modell größer · Bugs</text>
+        <rect x="416" y="182" width="324" height="46" rx="8" class="s-safe"/><text x="578" y="201" text-anchor="middle" class="t-b">Überanpassung</text><text x="578" y="219" text-anchor="middle" class="t-sm">Augmentierung · Dropout · Weight Decay · mehr Daten</text>
+      </svg>
+      </div>
+      <figcaption>Oben das Rezept als Schleife, unten die eine Frage, die fast jede Entscheidung des Kapitels steuert: Ist der Trainingsfehler hoch oder nur der Testfehler?</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Ian Goodfellow trägt das Kapitel in einer Lesegruppe vor: <a href="https://www.youtube.com/watch?v=ccyClyHAIdI"><b>„Practical Methodology“ auf YouTube</b></a> (1 h 53 min, Inhalt ab Minute 13; davor Technik-Aufbau im Raum). Die zweite Hälfte besteht aus Fragen aus dem Saal und vom Livestream. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="ccyClyHAIdI"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick<span class="oneline">16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=794s" data-t="794"><span class="t">13:14</span></a><span><b>Was treibt Erfolg an?</b> Früher dachten viele: Man muss Dutzende obskure Algorithmen kennen. Inzwischen ist klar: genug Daten und das sichere Anwenden von drei, vier Standardtechniken zählen mehr. Der Mensch bleibt in der Schleife, bis das Rezept steht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=881s" data-t="881"><span class="t">14:41</span></a><span><b>Das laufende Beispiel.</b> Street View fotografiert Hausnummern; ein einziges Netz liest die ganze Ziffernfolge aus dem Bild, statt erst zu segmentieren und dann Ziffer für Ziffer zu klassifizieren. Zweck: Karten in Ländern ohne gute Adresskoordinaten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1333s" data-t="1333"><span class="t">22:13</span></a><span><b>Drei Schritte.</b> Ziele quantitativ festlegen, so früh wie möglich ein durchgehendes System bauen, dann datengetrieben verfeinern. Der letzte Schritt dauert am längsten; wichtig ist zu wissen, welche Änderung man machen sollte, statt blind zu probieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1406s" data-t="1406"><span class="t">23:26</span></a><span><b>Bedarf bestimmen.</b> Ein Operationsroboter braucht sehr hohe Genauigkeit, eine App „Welchem Promi siehst du ähnlich?“ nicht. Street View liegt näher beim Roboter: Führt die Navigation zum falschen Haus, nutzt man das Produkt nicht mehr.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1487s" data-t="1487"><span class="t">24:47</span></a><span><b>Genauigkeit kann bedeutungslos sein.</b> „Ich diagnostiziere HIV mit 99 % Genauigkeit“: Man sagt einfach allen, sie seien gesund. Für seltene Klassen braucht es Präzision (wie oft stimmt eine Meldung) und Trefferquote (wie viele echte Fälle werden gefunden); der Scherz-Test hätte 0 % Trefferquote.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1593s" data-t="1593"><span class="t">26:33</span></a><span><b>Abdeckung.</b> Ein System darf aufgeben. Street View tauschte Abdeckung gegen Genauigkeit: Wer die schwierigen Fotos auslässt, liest den Rest zuverlässig. Das ging, weil es oft fünf Fotos derselben Hausnummer gab und Menschen die Reste übernehmen konnten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1754s" data-t="1754"><span class="t">29:14</span></a><span><b>Wann aufgeben?</b> Der Klassifikator liefert eine Wahrscheinlichkeit für die wahrscheinlichste Ziffernfolge. Liegt sie unter einer Schwelle, gibt das System auf; 99 % ist sicher, bei 30 % ist wohl eine Ziffer abgefallen oder ein Busch im Weg.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=1828s" data-t="1828"><span class="t">30:28</span></a><span><b>Durchgehendes System zuerst.</b> Wer vorab rät, welcher Schritt der schwerste ist, und nur diesen perfektioniert, verschwendet Zeit: Andere Schritte sind schwerer, oder spätere gleichen ihn aus. Bei Street View hätten mehrere Fotos pro Objekt viel Feinarbeit am Leser erspart.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=2090s" data-t="2090"><span class="t">34:50</span></a><span><b>Tief oder nicht?</b> Viel Rauschen und wenig Struktur: nicht tief. Wenig Rauschen, komplexe Struktur: tief. Wenige Beispiele: eher bayessche Verfahren. Für flache Basismodelle gilt: Nimm, was du beherrschst; logistische Regression, SVM und Gradient Boosting sind alle gut.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=2728s" data-t="2728"><span class="t">45:28</span></a><span><b>Basismodell für vektorielle Daten.</b> Zwei bis drei verdeckte Schichten, ReLU, Batch-Normalisierung, Adam, Dropout je nach erwarteter Über- oder Unteranpassung: wenige tausend Beispiele heißt Dropout, über 15 Millionen heißt erst einmal ohne.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=2844s" data-t="2844"><span class="t">47:24</span></a><span><b>Faltungs- und rekurrente Basismodelle.</b> Für Bilder ein vortrainiertes Netz laden oder ein Residualnetz mit Batch-Norm und Adam; für Sequenzen ein LSTM mit SGD, Gradient Clipping und hohem Bias am Vergessens-Gatter, damit Gradienten früh nicht verschwinden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=3268s" data-t="3268"><span class="t">54:28</span></a><span><b>Hoher Trainingsfehler.</b> Zuerst die Daten auf Defekte prüfen (Eingaben gemischt, Labels nicht), dann die Software, dann die Lernrate, erst dann das Modell vergrößern, am besten in der Tiefe. Keine Forschung an Optimierern zweiter Ordnung, bevor das erledigt ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=3572s" data-t="3572"><span class="t">59:32</span></a><span><b>Der größte Einzelgewinn.</b> Die Fotos waren zu eng beschnitten: sichtbar „6624“, Label „26624“. Die Lösung hatte nichts mit maschinellem Lernen zu tun, die Ausschnitte wurden breiter.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=3711s" data-t="3711"><span class="t">1:01:51</span></a><span><b>Hoher Testfehler.</b> Datensatz-Augmentierung ist der schnellste Weg, dann Dropout, dann Ensembles (der ImageNet-Sieger des Tages war ein Ensemble aus sechs Modellen), dann mehr Daten. Ob sich das lohnt, zeigt ein Plot des Testfehlers über Teilmengen der Daten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=4085s" data-t="4085"><span class="t">1:08:05</span></a><span><b>Lernkurven über die Datenmenge.</b> Quadratisches Modell: Trainingsfehler steigt mit mehr Daten, Testfehler fällt, beide treffen sich über dem Bayes-Fehler. Passt man die Kapazität je Datenmenge an, erreicht der Testfehler den Bayes-Fehler, und der beste Polynomgrad wächst mit den Daten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ccyClyHAIdI&t=4813s" data-t="4813"><span class="t">1:20:13</span></a><span><b>Zufallssuche statt Gitter.</b> Das Gitter stammt aus der SVM-Zeit mit zwei, drei Parametern. Bei 40 Parametern wiederholt es in jeder Zeile dieselben drei Werte und verfehlt den Gipfel; die Zufallssuche probiert in neun Läufen neun Werte je Parameter. Praxis: 25 Läufe parallel, dann enger suchen.</span></li>
+      </ul></div>
+    </details>
+    <p class="en">Buch: Kapitel 11, Seiten 416 bis 437. Die Vorlesung enthält konkrete Basismodelle je Architekturfamilie und viele Fragen aus dem Saal.</p>
+    <p class="en">Sie lässt weitgehend aus: die F-Wert-Formel (11.1), die Verfahren der Fehlersuche (11.5: winziger Datensatz, Gradientenprüfung mit finiten Differenzen und komplexem Schritt, Histogramme) und die modellbasierte Hyperparameter-Optimierung (11.4.5).</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Die Folien der Autoren liegen auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a> (Kapitel 11, 21 Folien). Zwei zum Einstieg, weitere stehen in den Inhaltsboxen, wo sie hingehören.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-11/folie-003.webp" alt="Folie: drei Fotos von Hausnummern 243, 43 und 143, je ein Pfeil durch eine Wolke „Neural net“ zur ausgelesenen Zahl" loading="lazy"><figcaption><b>Folie 3</b>: das laufende Beispiel. Ein einziges Netz liest aus dem Foto die ganze Ziffernfolge; 2014 war das neu. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-11/folie-004.webp" alt="Folie „Three Step Process“: Ziele aus dem Bedarf als Metriken, durchgehendes System bauen, datengetrieben verfeinern" loading="lazy"><figcaption><b>Folie 4</b>: die Vorlesung fasst das Rezept in drei Schritten, das Buch in vier (Messen und Ändern getrennt). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Das Rezept in vier Schritten<span class="oneline">Ziel als Zahl, durchgehend bauen, messen, gezielt ändern. Und warum ein gewöhnlicher Algorithmus meist reicht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die tägliche Entscheidung:</b> Wer mit lernenden Systemen arbeitet, muss ständig wählen: mehr Daten sammeln, das Modell vergrößern oder verkleinern, Regularisierung hinzufügen, den Optimierer verbessern, die Software entwanzen. Jede dieser Maßnahmen kostet Tage.</p>
+        <p><b>Die Grundthese:</b> Mit einem gewöhnlichen Verfahren, sauber angewendet, kommt man meist weiter als mit einem exotischen, schlampig angewendet. Das Kapitel will, dass man die richtige Maßnahme wählt, statt blind zu raten; viele Empfehlungen stammen aus Andrew Ngs Kurs von 2015.</p>
+        <div class="cols">
+          <div class="tile"><h4>1 · Ziel festlegen</h4><p>Welche Fehlermetrik, und welcher Zielwert? Beides kommt aus dem Problem, das die Anwendung lösen soll, nicht aus dem Modell.</p></div>
+          <div class="tile"><h4>2 · Durchgehend bauen</h4><p>So früh wie möglich ein System, das die ganze Aufgabe löst, einschließlich der Messung der Metrik. Lieber grob und ganz als perfekt und halb.</p></div>
+          <div class="tile"><h4>3 · Instrumentieren</h4><p>Herausfinden, welcher Teil schlechter ist als erwartet, und ob die Ursache Überanpassung, Unteranpassung oder ein Defekt in Daten oder Software ist.</p></div>
+          <div class="tile"><h4>4 · Schrittweise ändern</h4><p>Neue Daten, andere Hyperparameter, anderer Algorithmus, aber jede Änderung begründet durch einen Befund aus Schritt 3.</p></div>
+        </div>
+        <div class="note def"><b class="h">Das laufende Beispiel</b><p><b>Street View:</b> Autos fotografieren Gebäude und speichern die GPS-Position. Ein Faltungsnetz liest die Hausnummer aus dem Foto, und Google Maps trägt die Adresse an der richtigen Stelle ein.</p><ul><li><b>Warum im Buch:</b> Die Entwicklung dieses Systems zeigt, wie das Rezept in der Praxis aussieht.</li><li><b>Ergänzung der Vorlesung:</b> Ein vorgeschaltetes, einfacheres Netz findet in den großen Panoramen erst die Stelle mit der Nummer; erst dann läuft das teure Netz auf dem kleinen Ausschnitt.</li></ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-11/folie-002.webp" alt="Folie „What drives success in ML?“ mit drei Fragen: geheimes Wissen über Dutzende Algorithmen, Berge von Daten oder drei bis vier Standardtechniken anwenden können; darunter ein Netzdiagramm, Hausnummernfotos und eine Skizze „Neural nets 101“" loading="lazy"><figcaption><b>Folie 2</b>: die drei Kandidaten für „Was treibt Erfolg an?“. Die Antwort der Vorlesung: Daten und das sichere Anwenden weniger Standardtechniken. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Für eine gelernte Greif-Policy heißt Schritt 1 „Erfolgsrate auf einer festen Objektliste, mindestens 95 %, höchstens ein Eingriff des Sicherheitsfilters pro 100 Griffe“, und Schritt 2 heißt: erst ein Verhaltensklonen aus 50 Demonstrationen, das auf dem echten Roboter läuft, bevor jemand an Diffusions-Policies denkt.</p></div>
+        <details>
+          <summary><span class="ttl">Warum „durchgehend zuerst“ so wichtig ist<span class="oneline">Die Vorlesung gibt zwei Gründe, die das Buch nur andeutet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Goodfellow nennt in der Vorlesung zwei Fallen, in die Teams ohne durchgehendes System laufen:</p>
+            <ul>
+              <li><b>Die falsche Vorhersage der schwersten Stelle.</b> Man rät, welcher Schritt der Pipeline am schwierigsten wird, baut Metriken dafür, perfektioniert ihn, und beim Bauen der übrigen Schritte zeigt sich, dass ein anderer noch schwerer ist.</li>
+              <li><b>Spätere Schritte gleichen frühere aus.</b> Bei Street View gab es oft mehrere Fotos derselben Hausnummer; es reichte, eines davon zu lesen. Wer monatelang Genauigkeit und Abdeckung aus dem Leser gepresst hätte, hätte am Ende gemerkt, dass die Mehrfachaufnahmen das längst erledigten.</li>
+            </ul>
+            <p>Die erste Fassung von Street View war eine <b>mutige Wette</b>: ein einziges Netz für die ganze Ziffernfolge statt Segmentierung plus Einzelklassifikatoren. Das Team war skeptisch, aber der Versuch war billig, und man hätte auf das mehrteilige System zurückfallen können. Die Wette ging auf; andere gehen nicht auf, und dann weiß man es früh.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-11/folie-006.webp" alt="Folie „Choose Metrics“: Accuracy (Anteil korrekter Beispiele), Coverage (Anteil bearbeiteter Beispiele), Precision (Anteil richtiger Meldungen), Recall (Anteil gefundener Objekte), Fehlerbetrag für Regression" loading="lazy"><figcaption><b>Folie 6</b>: die Metrikliste der Vorlesung in einem Satz je Zeile. Abschnitt 2 erklärt jede davon. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Leistungsmaße: welche Zahl soll besser werden?<span class="oneline">Bayes-Fehler, ungleiche Kosten, Präzision und Trefferquote, F-Wert, PR-Kurve, Abdeckung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Warum zuerst die Metrik:</b> Sie lenkt jede spätere Entscheidung. Zwei Fragen: <b>Welche</b> Zahl, und <b>welcher Wert</b> ist realistisch?</p>
+        <ul>
+          <li><b>Untergrenze Bayes-Fehler</b> <span class="en">(Bayes error)</span>: der kleinste Fehler, den auch unendlich viele Daten nicht unterschreiten, weil die Eingaben die Ausgabe nicht vollständig bestimmen oder das System selbst zufällig ist.</li>
+          <li><b>Grenze durch endliche Daten:</b> Daten kosten Zeit, Geld oder, bei invasiven medizinischen Tests, Leid.</li>
+          <li><b>Forschung gegen Produkt:</b> In der Forschung legt die Benchmark die Trainingsmenge fest; im Produkt kann man nachsammeln, muss aber den Nutzen gegen die Kosten rechnen.</li>
+        </ul>
+        <p>Die Metrik ist meist <b>nicht</b> die Kostenfunktion des Trainings. Genauigkeit und Fehlerrate reichen oft, aber nicht immer:</p>
+        <div class="cols">
+          <div class="tile"><h4>Ungleiche Kosten</h4><p>Beim Spamfilter ist es viel schlimmer, eine echte Mail zu blockieren, als eine Spam-Mail durchzulassen. Statt der Fehlerrate misst man dann <b>Gesamtkosten</b> mit verschiedenen Preisen je Fehlerart.</p></div>
+          <div class="tile"><h4>Seltene Ereignisse</h4><p>Krankheit bei einem von einer Million: „immer gesund“ hat 99,9999 % Genauigkeit. Man misst stattdessen <b>Präzision</b> (Anteil der Meldungen, die stimmen) und <b>Trefferquote</b> (Anteil der echten Fälle, die gemeldet werden).</p></div>
+          <div class="tile"><h4>Aufgeben erlaubt</h4><p>Darf das System bei Unsicherheit einen Menschen übernehmen lassen, zählt die <b>Abdeckung</b>: der Anteil der Fälle, in denen es überhaupt antwortet. 100 % Genauigkeit ist trivial, wenn man nichts beantwortet.</p></div>
+        </div>
+        <div class="note def"><b class="h">Präzision, Trefferquote, F-Wert</b><p>Mit TP richtig gemeldeten, FP falsch gemeldeten und FN übersehenen Fällen:</p>
+          <span class="eq">p = TP / (TP + FP)</span>
+          <span class="eq">r = TP / (TP + FN)</span>
+          <span class="eq">F = 2pr / (p + r)</span>
+          <ul><li><b>Niemanden melden:</b> <span class="m">r = 0</span> und eine undefinierte Präzision (null Meldungen, wie Goodfellow im Video anmerkt).</li><li><b>Alle melden:</b> <span class="m">r = 1</span> und eine Präzision gleich dem Anteil Kranker, 0,0001 %.</li><li><b>F-Wert</b> <span class="en">(F-score)</span>: fasst beide in einer Zahl zusammen, als harmonisches Mittel, das vom schlechteren Wert dominiert wird.</li></ul></div>
+        <p><b>Schwelle und PR-Kurve:</b> Ein Detektor gibt einen Score ŷ = <span class="m">P(y = 1 | x)</span> aus und meldet, wenn der Score eine <b>Schwelle</b> übersteigt. Verschiebt man die Schwelle, tauscht man Präzision gegen Trefferquote.</p>
+        <p><b>Was man berichtet:</b> Alle Paare zusammen bilden die <b>PR-Kurve</b> <span class="en">(PR curve)</span>, Präzision über Trefferquote. Statt der Kurve kann man den F-Wert am besten Punkt oder die Fläche unter der Kurve nennen.</p>
+
+        <details>
+          <summary><span class="ttl">Labor: Präzision, Trefferquote und F-Wert am Schwellenregler<span class="oneline">Zwei Score-Verteilungen, eine Schwelle. Verschiebe sie und sieh, warum die Genauigkeit bei seltenen Fällen lügt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pr">
+              <div class="controls">
+                <label for="pr-t">Schwelle <span class="m">t</span> = <output id="pr-t-out">1,50</output><input id="pr-t" type="range" min="-2" max="5" step="0.05" value="1.5"></label>
+                <label for="pr-d">Trennschärfe <span class="m">d′</span> = <output id="pr-d-out">2,5</output> (Abstand der Mittelwerte)<input id="pr-d" type="range" min="0.5" max="5" step="0.1" value="2.5"></label>
+                <label for="pr-p">Anteil echter Fälle = <output id="pr-p-out">5</output> %<input id="pr-p" type="range" min="0.5" max="50" step="0.5" value="5"></label>
+                <label class="toggle" for="pr-curve"><input id="pr-curve" type="checkbox">PR-Kurve einblenden</label>
+              </div>
+              <div class="fig"><svg id="pr-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Zwei Score-Verteilungen, negative Fälle links, positive rechts, mit senkrechter Schwelle; rechts der Schwelle sind richtige und falsche Meldungen eingefärbt"></svg></div>
+              <div class="readout">
+                <div><b id="pr-prec">0</b><span>Präzision</span></div>
+                <div><b id="pr-rec">0</b><span>Trefferquote</span></div>
+                <div><b id="pr-f">0</b><span>F-Wert</span></div>
+                <div><b id="pr-acc">0</b><span>Genauigkeit</span></div>
+                <div><b id="pr-n">0</b><span>Meldungen je 10 000, davon falsch</span></div>
+              </div>
+              <p id="pr-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Scores der gesunden Fälle streuen um 0, die der kranken um <span class="m">d′</span>; beide mit Streuung 1. Alles rechts der Schwelle wird gemeldet: grün die richtigen Meldungen, rot die falschen.</p>
+            <ul>
+              <li><b>Seltene Fälle:</b> Bei 5 % echten Fällen ist der rote Berg selbst bei hoher Schwelle oft größer als der grüne; die Präzision bleibt niedrig, obwohl die Genauigkeit über 95 % liegt.</li>
+              <li><b>Schwelle ganz links:</b> Trefferquote 100 %, Präzision gleich dem Anteil echter Fälle.</li>
+              <li><b>Annahme:</b> Die Verteilungen sind fürs Labor erfunden; echte Scores sind selten so glatt.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Abdeckung bei Street View: 98 % Genauigkeit, dann so viel Abdeckung wie möglich</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Genauigkeit vor Abdeckung:</b> Eine falsche Hausnummer entwertet die Karte. Deshalb galt: Eine Adresse wird nur eingetragen, wenn die Transkription so sicher ist wie die eines Menschen, und Menschen schaffen hier <b>98 %</b>.</p>
+            <p><b>Die Stellgröße:</b> Hält das System diese Schwelle, bleibt die <b>Abdeckung</b>; das Ziel waren 95 %. Das Netz gibt auf, wenn die Wahrscheinlichkeit der wahrscheinlichsten Ziffernfolge unter einer Schwelle <span class="m">t</span> liegt:</p>
+            <span class="eq">ablehnen, falls p(y | x) &lt; t</span>
+            <ul>
+              <li><b>Netz besser, Schwelle tiefer:</b> Je besser das Netz wurde, desto weiter konnte man <span class="m">t</span> senken, ohne die 98 % zu reißen, und desto mehr Fotos wurden abgedeckt.</li>
+              <li><b>Warum Aufgeben billig war</b> (Vorlesung): mehrere Fotos derselben Nummer, und menschliche Transkribenten für den Rest.</li>
+              <li><b>Menschliche Genauigkeit messen:</b> Mehrere Menschen lesen dasselbe Foto, die Mehrheit gilt als wahr, die Abweichung der Einzelnen davon ist ihr Fehler.</li>
+            </ul>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Abdeckung ist für einen Roboter die natürliche Metrik, sobald er einen Menschen rufen darf. „Greift 99 % der Objekte, die er zu greifen versucht“ ist nur dann eine Leistung, wenn daneben steht, bei wie vielen er gar nicht erst zugreift.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Basismodelle: womit fängt man an?<span class="oneline">Tief oder nicht, welche Architekturfamilie, welcher Optimierer, welche Regularisierung, und wann man kopiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Nach der Metrik kommt das erste durchgehende System. Das Buch gibt Standardantworten und warnt im selben Atemzug, dass bessere Standards bald folgen werden (sie sind gefolgt; siehe „Grenzen“). Die Reihenfolge der Entscheidungen:</p>
+        <figure>
+          <div class="fig">
+          <svg viewBox="0 0 800 250" width="800" height="250" role="img" aria-label="Entscheidungsbaum für das Basismodell: erst tief oder nicht, dann die Architekturfamilie nach Datenstruktur, dann Optimierer und Regularisierung">
+            <defs><marker id="a11b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+            <rect x="300" y="10" width="200" height="44" rx="8" class="s-acc"/><text x="400" y="37" text-anchor="middle" class="t-b">Tief oder nicht?</text>
+            <path d="M300 32 L170 32 L170 70" class="s-line" marker-end="url(#a11b)"/><path d="M500 32 L630 32 L630 70" class="s-line" marker-end="url(#a11b)"/>
+            <text x="235" y="26" text-anchor="middle" class="t-sm s-muted">wenige Gewichte reichen</text><text x="565" y="26" text-anchor="middle" class="t-sm s-muted">„KI-vollständig“</text>
+            <rect x="60" y="72" width="220" height="48" rx="8" class="s-box"/><text x="170" y="92" text-anchor="middle" class="t-b">Flaches Modell</text><text x="170" y="110" text-anchor="middle" class="t-sm">logistische Regression, SVM, Boosting</text>
+            <rect x="520" y="72" width="220" height="48" rx="8" class="s-box"/><text x="630" y="92" text-anchor="middle" class="t-b">Tiefes Modell</text><text x="630" y="110" text-anchor="middle" class="t-sm">Familie nach Struktur der Daten</text>
+            <path d="M630 120 L630 138" class="s-line" marker-end="url(#a11b)"/>
+            <rect x="330" y="140" width="140" height="48" rx="8" class="s-box"/><text x="400" y="160" text-anchor="middle" class="t-b">Vektoren</text><text x="400" y="178" text-anchor="middle" class="t-sm">vollverbunden + ReLU</text>
+            <rect x="490" y="140" width="140" height="48" rx="8" class="s-box"/><text x="560" y="160" text-anchor="middle" class="t-b">Gitter, Bilder</text><text x="560" y="178" text-anchor="middle" class="t-sm">Faltungsnetz + ReLU</text>
+            <rect x="650" y="140" width="140" height="48" rx="8" class="s-box"/><text x="720" y="160" text-anchor="middle" class="t-b">Sequenzen</text><text x="720" y="178" text-anchor="middle" class="t-sm">LSTM oder GRU</text>
+            <path d="M630 138 L400 138" class="s-line"/><path d="M630 138 L720 138" class="s-line"/>
+            <rect x="330" y="204" width="460" height="38" rx="8" class="s-safe"/><text x="560" y="228" text-anchor="middle" class="t-sm">SGD mit Momentum und fallender Lernrate oder Adam · Early Stopping · Dropout · Batch-Norm bei Bedarf</text>
+            <path d="M560 188 L560 202" class="s-line" marker-end="url(#a11b)"/>
+            <rect x="60" y="140" width="220" height="48" rx="8" class="s-rob"/><text x="170" y="160" text-anchor="middle" class="t-b">Ähnliche Aufgabe gelöst?</text><text x="170" y="178" text-anchor="middle" class="t-sm">Modell kopieren, oft mit Gewichten</text>
+          </svg>
+          </div>
+          <figcaption>Eigene Zeichnung nach Abschnitt 11.2: Erst die Frage, ob überhaupt tief, dann die Familie nach der Struktur der Daten, dann die Standardwahl für Optimierer und Regularisierung. Der violette Kasten gilt quer zu allem: Wer eine gelöste Nachbaraufgabe findet, kopiert.</figcaption>
+        </figure>
+        <div class="cols">
+          <div class="tile"><h4>Optimierer</h4><p><b>SGD mit Momentum</b> und fallender Lernrate (linear bis zu einem Minimum, exponentiell, oder Faktor 2 bis 10 bei jedem Plateau des Validierungsfehlers). Die Alternative ist <b>Adam</b>.</p></div>
+          <div class="tile"><h4>Batch-Normalisierung</h4><p>Darf im allerersten Basismodell fehlen, gehört aber sofort hinein, wenn die Optimierung hakt; bei Faltungsnetzen und sigmoiden Einheiten wirkt sie oft dramatisch.</p></div>
+          <div class="tile"><h4>Regularisierung</h4><p>Unter einigen zehn Millionen Beispielen von Anfang an mild regularisieren: <b>Early Stopping</b> fast immer, <b>Dropout</b> als einfacher, breit verträglicher Regularisierer. Batch-Norm senkt manchmal selbst den Testfehler, weil die geschätzten Statistiken rauschen.</p></div>
+          <div class="tile"><h4>Unüberwacht vorlernen?</h4><p>Domänenabhängig: In der Sprachverarbeitung (Wort-Einbettungen) ja; in der Bildverarbeitung 2016 nur bei sehr wenigen Labels. Sonst erst, wenn das Basismodell überanpasst.</p></div>
+        </div>
+        <div class="note def"><b class="h">Kopieren ist erlaubt</b><p><b>Ähnliche Aufgabe:</b> Man kopiert das dort beste Modell samt Algorithmus, oft sogar die trainierten Gewichte; Merkmale eines auf ImageNet trainierten Faltungsnetzes lösen viele andere Bildaufgaben (Girshick et al., 2015).</p><p><b>In der Vorlesung:</b> „Für Faltungsnetze ist so viel veröffentlicht, dass man meist ein fertig trainiertes Netz lädt und nur die Ausgabeschicht neu trainiert.“</p></div>
+        <details>
+          <summary><span class="ttl">Die Basismodelle der Vorlesung je Familie<span class="oneline">Konkreter als das Buch: Schichtenzahl, Gatter-Bias, Gradient Clipping.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Familie</th><th>Basismodell laut Vorlesung</th><th>Warum</th></tr></thead>
+              <tbody>
+                <tr><td><b>Vollverbunden</b></td><td>2 bis 3 verdeckte Schichten, ReLU, Batch-Norm, Adam; Dropout, wenn Überanpassung zu erwarten ist (wenige tausend Beispiele), erst einmal ohne bei über 15 Millionen</td><td>Weniger als zwei Schichten: zu wenig Ausdruckskraft; mehr als drei: schwer zu optimieren, zumindest vor Batch-Norm. Der größte Nutzen der Tiefe kommt mit der ersten verdeckten Schicht</td></tr>
+                <tr><td><b>Faltung</b></td><td>Vortrainiertes Netz laden und nur die Ausgabeschicht neu trainieren; sonst Architektur einer verwandten Aufgabe kopieren; sonst Residualnetz, Batch-Norm, Adam</td><td>„Funktioniert so gut wie immer“ als erster Versuch</td></tr>
+                <tr><td><b>Rekurrent</b></td><td>LSTM, gewöhnliches SGD, <b>Gradient Clipping</b>, hoher Bias am Vergessens-Gatter (etwa +1)</td><td>Clipping fängt explodierende Gradienten ab; ein Gatter nahe 1 lässt Information und Gradient anfangs durch, das Netz lernt später selbst zu vergessen</td></tr>
+                <tr><td><b>Flach</b></td><td>Das Verfahren, das man am besten kennt: logistische Regression, SVM, Gradient Boosting</td><td>Ein beherrschtes Verfahren schlägt ein objektiv leicht besseres, das man schlecht anwendet</td></tr>
+              </tbody>
+            </table></div>
+            <div class="cols">
+              <figure class="slide"><img src="bilder/folien/kapitel-11/folie-010.webp" alt="Folie „Fully Connected Baseline“: zwei bis drei verdeckte Schichten, ReLU, Batch-Normalisierung, Adam, vielleicht Dropout; daneben ein Schema mit Eingabeschicht, verdeckter Schicht und Ausgabeschicht" loading="lazy"><figcaption><b>Folie 10</b>: das vollverbundene Basismodell. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+              <figure class="slide"><img src="bilder/folien/kapitel-11/folie-012.webp" alt="Folie „Recurrent Network Baseline“: LSTM, SGD, Gradient Clipping, hoher Bias am Vergessens-Gatter; daneben das LSTM-Zellschema mit Eingangs-, Vergessens- und Ausgangsgatter und Selbstschleife" loading="lazy"><figcaption><b>Folie 12</b>: das rekurrente Basismodell; das Zellschema ist aus Kapitel 10 bekannt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+            </div>
+            <p>Zur Frage nach der Initialisierung sagt Goodfellow (ab 1:29): Batch-Norm hat das Problem weitgehend erledigt; wer sie nicht will, initialisiert datenbasiert so, dass Aktivierungen anfangs Mittelwert 0 und Streuung 1 haben. Tausend Schichten ohne Batch-Norm gehen auch, brauchen aber Spezialverfahren, die kaum jemand nötig hat.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Tief oder nicht: die drei Kriterien der Vorlesung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Struktur und Rauschen.</b> Tiefe Netze lohnen sich, wenn die Daten viel Struktur tragen, die nur eine komplizierte Funktion beschreibt. Wenig Struktur: ein konvexes Modell, das in kurzer Zeit zuverlässig das Optimum findet. Viel Rauschen: Es verdeckt die Struktur, und die Tiefe bringt nichts.</li>
+              <li><b>Datenmenge.</b> Sehr wenige Beispiele: Ein bayessches Verfahren schlägt Maximum-Likelihood mit komplexem Modell. Goodfellow erwartet, dass bayessche tiefe Modelle das irgendwann auflösen; 2016 gab es sie noch nicht in guter Form.</li>
+              <li><b>Aufgabentyp.</b> Objekterkennung, Spracherkennung, Übersetzung: „KI-vollständige“ Aufgaben, bei denen man direkt tief beginnt. Lässt sich das Problem vielleicht mit wenigen linearen Gewichten lösen, beginnt man mit logistischer Regression.</li>
+            </ul>
+            <p>Aus dem Saal kam die Frage nach Graphen und nach Video. Für Graphen nannte Goodfellow rekursive Kodierer über Nachbarschaften (Vorläufer der heutigen Graphnetze), für Video Modelle, die faltend über den Raum und rekurrent über die Zeit sind; Videovorhersage litt 2016 entweder an Verwaschen zu Grau oder an „surrealen“ Bildern.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Mehr Daten sammeln, oder nicht?<span class="oneline">Die eine Diagnose, die fast alles entscheidet: Trainingsfehler gegen Testfehler. Und Lernkurven, die sagen, wie viel mehr.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Anfänger probieren viele Algorithmen. Oft ist es besser, <b>mehr Daten</b> zu sammeln. Aber nicht immer, und die Entscheidung folgt einer festen Reihenfolge:</p>
+        <ol>
+          <li><b>Ist der Trainingsfehler akzeptabel?</b> Wenn nein, nutzt das Modell die Daten nicht aus; neue Daten helfen nicht. Modell vergrößern (Schichten, Einheiten), Lernrate stimmen. Hilft das nicht, liegt es an den Daten: zu verrauscht, oder Eingaben fehlen; dann sauberer sammeln, reichere Merkmale.</li>
+          <li><b>Ist der Testfehler akzeptabel?</b> Wenn ja: fertig. Wenn er viel schlechter ist als der Trainingsfehler, ist mehr Daten eine der wirksamsten Maßnahmen. Billiger ist erst ein Versuch mit weniger Kapazität oder mehr Regularisierung (Weight Decay, Dropout). Bleibt die Lücke trotzdem, sammeln.</li>
+        </ol>
+        <div class="cols">
+          <figure class="slide"><img src="bilder/folien/kapitel-11/folie-014.webp" alt="Folie „High Train Error“: Daten auf Defekte prüfen, Software auf Bugs prüfen (nichts Eigenes bauen, wenn man es nicht beherrscht), Lernrate und Optimierung stimmen, Modell vergrößern" loading="lazy"><figcaption><b>Folie 14</b>: die Reihenfolge bei hohem Trainingsfehler. Die ersten beiden Punkte haben mit maschinellem Lernen nichts zu tun. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-11/folie-017.webp" alt="Folie „High Test Error“: Datensatz-Augmentierung hinzufügen, Dropout hinzufügen, mehr Daten sammeln" loading="lazy"><figcaption><b>Folie 17</b>: bei hohem Testfehler. Augmentierung steht vorn, weil sie am schnellsten wirkt; Ensembles nennt die Vorlesung mündlich dazu. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Wie viel mehr?</b><p><b>Lernkurve:</b> Man trägt den Testfehler über der <b>Trainingsmenge</b> auf (wie Abbildung 5.4 im Buch) und extrapoliert. Ein paar Prozent mehr Beispiele ändern nichts Messbares, deshalb variiert man die Menge auf einer <b>logarithmischen Skala</b>: jedes Experiment mit doppelt so vielen Beispielen.</p><ul><li><b>In der Vorlesung:</b> „Wenn der Testfehler mit der Hälfte der Daten viermal so hoch ist, hat die letzte Verdopplung viel gebracht, und die nächste lohnt wahrscheinlich auch.“</li><li><b>Sammeln oder nicht:</b> Bei großen Internetfirmen ist Sammeln fast immer die Antwort; in der Medizin oft unmöglich.</li><li><b>Wenn Sammeln ausgeschlossen ist:</b> bleibt nur, den Lernalgorithmus selbst zu verbessern, und das ist Forschung, keine Praxisempfehlung.</li></ul></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Lernkurven, mehr Daten oder größeres Modell?<span class="oneline">Polynome auf verrauschte Daten. Verändere Grad, Rauschen und Datenmenge und lies die Diagnose ab.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="lc">
+              <div class="controls">
+                <label for="lc-deg">Polynomgrad (Kapazität) = <output id="lc-deg-out">2</output><input id="lc-deg" type="range" min="1" max="12" step="1" value="2"></label>
+                <label for="lc-sig">Rauschen <span class="m">σ</span> = <output id="lc-sig-out">0,30</output><input id="lc-sig" type="range" min="0.05" max="0.8" step="0.05" value="0.3"></label>
+                <label class="toggle" for="lc-opt"><input id="lc-opt" type="checkbox">Grad je Datenmenge optimal wählen</label>
+              </div>
+              <div class="fig"><svg id="lc-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Trainings- und Testfehler über der Trainingsmenge auf logarithmischer Achse, mit gestrichelter Linie für den Bayes-Fehler"></svg></div>
+              <div class="readout">
+                <div><b id="lc-train">0</b><span>Trainingsfehler bei 512 Beispielen</span></div>
+                <div><b id="lc-test">0</b><span>Testfehler bei 512 Beispielen</span></div>
+                <div><b id="lc-gap">0</b><span>Lücke Test minus Training</span></div>
+                <div><b id="lc-bayes">0</b><span>Bayes-Fehler <span class="m">σ²</span></span></div>
+                <div><b id="lc-verdict">–</b><span>Diagnose</span></div>
+              </div>
+              <div class="row"><button type="button" id="lc-again">Neu würfeln</button></div>
+              <p id="lc-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die wahre Funktion ist eine Sinuswelle plus Gerade; die Messungen tragen Rauschen mit Streuung <span class="m">σ</span>, also kann kein Modell unter den Bayes-Fehler <span class="m">σ²</span> (mittlerer quadratischer Fehler).</p>
+            <ul>
+              <li><b>Grad 2, fest:</b> Der Trainingsfehler steigt mit den Daten, der Testfehler fällt, beide bleiben über <span class="m">σ²</span>. Unteranpassung: mehr Daten helfen nicht mehr, ein höherer Grad schon.</li>
+              <li><b>Grad 12, wenig Daten:</b> Es klafft eine Lücke. Überanpassung: mehr Daten schließen sie.</li>
+              <li><b>Schalter „optimal“:</b> wählt den Grad je Datenmenge so, dass der Testfehler minimal ist, wie in der Vorlesung. Der Trainingsfehler bleibt klein, der Testfehler nähert sich <span class="m">σ²</span>, und der beste Grad wächst mit der Datenmenge.</li>
+              <li><b>Zittern:</b> Drei Datensätze pro Punkt werden gemittelt; die Kurven zittern trotzdem, das ist Absicht.</li>
+            </ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-11/folie-018.webp" alt="Folie „Increasing Training Set Size“: links Fehler über der Zahl der Trainingsbeispiele mit Bayes-Fehler gestrichelt, Trainings- und Testfehler eines quadratischen Modells sowie eines Modells optimaler Kapazität; rechts der optimale Polynomgrad über der Zahl der Beispiele, steigend von etwa 3 auf 15" loading="lazy"><figcaption><b>Folie 18</b>: dasselbe Experiment aus der Vorlesung mit Fehlerbalken aus vielen Wiederholungen. Rechts der beste Grad, der mit der Datenmenge von 3 auf etwa 15 steigt. Zur Hörsaalfrage, warum der Trainingsfehler bei optimaler Kapazität nahe null bleibt: Es funktioniert tatsächlich besser, wenn das Modell einen Teil des Rauschens mitlernt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Hebel bei hohem Testfehler, nach Aufwand sortiert</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Hebel</th><th>Aufwand</th><th>Was die Vorlesung dazu sagt</th></tr></thead>
+              <tbody>
+                <tr><td><b>Datensatz-Augmentierung</b></td><td>gering, braucht Domänenwissen</td><td>Steht selten in Papers, weil es Handarbeit ist, bringt aber am schnellsten viel: Bei Bildern Verschiebung, Kontrast, Beleuchtung, Rauschen</td></tr>
+                <tr><td><b>Dropout</b></td><td>gering</td><td>Macht fast nie Probleme; ist ein Spezialfall von Ensembles</td></tr>
+                <tr><td><b>Ensemble</b></td><td>Rechenzeit zur Testzeit</td><td>Der ImageNet-Sieger des Vortragstags war ein Ensemble aus sechs Modellen; über Dropout hinaus bringt es manchmal wenig, ist aber einen Versuch wert</td></tr>
+                <tr><td><b>Mehr Daten</b></td><td>Geld, Zeit, Labels</td><td>Der geradeste Weg, wenn man ein Problem lösen will statt einen schönen Algorithmus zu bauen; nur die Kosten sind die Frage</td></tr>
+                <tr><td><b>Weniger Kapazität, mehr Weight Decay</b></td><td>gering</td><td>Das Buch nennt es als billige Alternative zum Sammeln; die Vorlesung bevorzugt große Modelle mit viel Regularisierung</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Aktives Lernen:</b> Zur Frage, welche Beispiele man labeln lassen soll, kennt Goodfellow kaum Literatur für tiefe Netze.</p>
+            <p><b>Was in der Praxis geht:</b> ungelabelte Beispiele durch das Modell schicken und die mit geringer Sicherheit labeln lassen. Einschränkung: Ein schwer zu verarbeitendes (etwa unscharfes) Beispiel bleibt auch dann unsicher, wenn man es gelabelt hat.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Hyperparameter von Hand: effektive Kapazität steuern<span class="oneline">Die U-Kurve, die Lernrate als wichtigster Regler, und Tabelle 11.1 als Spickzettel.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Hyperparameter</b> steuern Laufzeit, Speicher und die Qualität des gelernten Modells. Man kann sie von Hand wählen (braucht Verständnis, was sie tun) oder automatisch (braucht viel Rechenzeit).</p>
+        <p><b>Ziel der Handsuche:</b> die <b>effektive Kapazität</b> des Modells an die Schwierigkeit der Aufgabe anpassen, unter einem Budget an Zeit und Speicher. Drei Dinge begrenzen sie:</p>
+        <ul>
+          <li><b>Darstellungskapazität:</b> mehr Schichten, mehr Einheiten.</li>
+          <li><b>Optimierer:</b> ob er die Kostenfunktion wirklich minimieren kann.</li>
+          <li><b>Regularisierung:</b> verbietet manche Funktionen.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Die U-Kurve</h4><p>Der Testfehler über einem Hyperparameter ist U-förmig (Abbildung 5.3): links Unteranpassung (hoher Trainingsfehler), rechts Überanpassung (große Lücke), in der Mitte das Optimum.</p></div>
+          <div class="tile"><h4>Nicht jeder Regler reicht überall hin</h4><p>Diskrete Regler (Anzahl Einheiten) besuchen nur Punkte der Kurve, binäre (Eingaben normalisieren ja/nein) nur zwei. Weight Decay hat das Minimum 0: Ist das Modell dort unterangepasst, kann dieser Regler nur <b>Kapazität wegnehmen</b>, nie hinzufügen.</p></div>
+          <div class="tile"><h4>Zwei Fehler, zwei Aktionen</h4><p>Trainingsfehler über dem Ziel: Kapazität erhöhen, es gibt keine andere Wahl. Testfehler über dem Ziel: Testfehler = Trainingsfehler + Lücke; die Lücke mit Regularisierung senken, ohne den Trainingsfehler schneller steigen zu lassen, als die Lücke fällt.</p></div>
+        </div>
+        <div class="note def"><b class="h">Wenn du nur einen Regler stimmen kannst: die Lernrate</b><p><b>Anders als alle anderen:</b> Die Kapazität ist am höchsten, wenn die Lernrate <b>richtig</b> ist, nicht wenn sie groß oder klein ist.</p><ul><li><b>Zu groß:</b> Der Gradientenabstieg geht bergauf; im idealisierten quadratischen Fall ab der doppelten optimalen Lernrate (LeCun et al., 1998).</li><li><b>Zu klein:</b> Das Training ist nicht nur langsam, sondern bleibt manchmal dauerhaft bei hohem Trainingsfehler hängen, ein schlecht verstandener Effekt, den es bei konvexen Verlusten nicht gäbe.</li></ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-11/fig-11-1.png" alt="Trainingsfehler über der Lernrate auf logarithmischer Achse von 0,01 bis 1: Die Kurve fällt von 8 bei kleiner Lernrate sanft auf fast 0 bei etwa 0,8 und schießt unmittelbar danach senkrecht nach oben" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 11.1</b> aus dem Buch: der typische Zusammenhang zwischen Lernrate und Trainingsfehler bei fester Trainingszeit. Links fällt der Fehler gemächlich, rechts vom Optimum steigt er fast senkrecht. Die Vorlesung ergänzt: Die Kurve stammt von einem kleinen Modell mit vielen Läufen in NumPy; bei großen Faltungsnetzen ist der rechte Teil zackig und zufällig, die Wand bleibt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Das Beste kommt meist von einem <b>großen Modell, gut regularisiert</b> (etwa mit Dropout). Das Buch nennt auch den Holzhammer: Kapazität und Trainingsmenge so lange vergrößern, bis die Aufgabe gelöst ist. Das kostet Rechenzeit und könnte an der Optimierung scheitern, tut es aber bei passendem Modell selten.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Bei einer Policy, die auf der Hardware läuft, gehört das Budget zur Suche dazu, etwa „Inferenz unter 10 ms auf dem Bordrechner“. Ein Hyperparameter, der die Kapazität erhöht, kann an dieser Grenze scheitern, bevor er am Testfehler scheitert.</p></div>
+
+        <details>
+          <summary><span class="ttl">Tabelle 11.1: Welcher Regler erhöht die Kapazität?<span class="oneline">Der Spickzettel des Buchs, hier als Tabelle gesetzt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Hyperparameter</th><th>Erhöht Kapazität, wenn …</th><th>Grund</th><th>Vorbehalte</th></tr></thead>
+              <tbody>
+                <tr><td><b>Anzahl verdeckter Einheiten</b></td><td>erhöht</td><td>Mehr Einheiten, mehr Darstellungskapazität</td><td>Zeit und Speicher fast jeder Operation wachsen mit</td></tr>
+                <tr><td><b>Lernrate</b></td><td>optimal gestimmt</td><td>Eine falsche Lernrate, zu hoch oder zu niedrig, ergibt ein Modell mit niedriger effektiver Kapazität durch Optimierungsversagen</td><td>–</td></tr>
+                <tr><td><b>Breite des Faltungskerns</b></td><td>erhöht</td><td>Mehr Parameter</td><td>Breitere Kerne verkleinern die Ausgabe und damit die Kapazität, außer man polstert mit Nullen; mehr Speicher für Parameter, weniger für die kleinere Ausgabe</td></tr>
+                <tr><td><b>Implizites Nullpolstern</b></td><td>erhöht</td><td>Hält die Darstellung groß</td><td>Mehr Zeit und Speicher</td></tr>
+                <tr><td><b>Weight-Decay-Koeffizient</b></td><td>verringert</td><td>Kleinerer Koeffizient lässt die Parameter größer werden</td><td>–</td></tr>
+                <tr><td><b>Dropout-Rate</b></td><td>verringert</td><td>Seltener ausgeschaltete Einheiten können sich leichter „verschwören“, um die Trainingsmenge zu treffen</td><td>–</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Faustregel der Vorlesung:</b> Bei jedem Regler fragen, ob Hochdrehen die effektive Kapazität erhöht oder senkt. Unteranpassung heißt erhöhen, Überanpassung heißt senken.</p>
+            <p><b>Die Ausnahme:</b> Sehr viel Tiefe und Breite <b>plus</b> viel Regularisierung schlägt oft ein mittelgroßes, unregularisiertes Modell. Nicht alle Kapazität ist gleich.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Tiefe als Hebel: das Street-View-Experiment</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Tiefe zuerst:</b> Wenn der Trainingsfehler hoch bleibt, soll man das Modell vergrößern, und nach Möglichkeit <b>in der Tiefe</b>. Bei Street View stieg die Testgenauigkeit mit jeder zusätzlichen verdeckten Schicht, von etwa 92,3 % bei 3 auf etwa 96,0 % bei 11 Schichten.</p>
+            <p><b>Damals gegen heute:</b> Das war vor Batch-Norm und vor Residualnetzen; irgendwann wurde die Optimierung schwierig. Heute, sagt die Vorlesung, kommt man mit diesen Techniken und mit stochastischer Tiefe viel weiter.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-11/folie-016.webp" alt="Folie „Increasing Depth“: Testgenauigkeit in Prozent über der Zahl verdeckter Schichten von 3 bis 11, monoton steigend von etwa 92,3 auf etwa 96,0 mit abflachender Kurve" loading="lazy"><figcaption><b>Folie 16</b>: Effekt der Tiefe bei Street View. Die größten Sprünge kommen von 3 auf 5 Schichten, danach flacht die Kurve ab. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+            <p><b>Frage aus dem Stream</b> („sehr viele Schichten?“): Mehr Schichten helfen bei hohem Trainingsfehler, aber jede Schicht ist eine Gelegenheit, einen Hyperparameter falsch zu setzen: explodierende und verschwindende Gradienten, schwierige Initialisierung. Batch-Norm entschärft das.</p>
+            <p><b>Empfehlung:</b> Für den ersten schnellen Versuch sind wenige bewegliche Teile die sicherste Wahl; wenn man sorgfältig stimmt, gewinnt am Ende meist das tiefe Modell.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Hyperparameter automatisch: Gitter, Zufall, Modell<span class="oneline">Warum Gittersuche exponentiell verschwendet, Zufallssuche nicht, und was bayessche Optimierung 2016 konnte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das Ideal:</b> Ein Lernalgorithmus nimmt einen Datensatz und gibt eine Funktion zurück, ohne Handarbeit. Logistische Regression und SVMs sind auch deshalb beliebt, weil ein, zwei Hyperparameter reichen; neuronale Netze profitieren oft vom Stimmen von <b>vierzig oder mehr</b>.</p>
+        <ul>
+          <li><b>Wann Handstimmen geht:</b> mit gutem Startpunkt (jemand hat dieselbe Architektur schon benutzt) oder mit Jahren Erfahrung. Fehlt beides, sucht ein Algorithmus.</li>
+          <li><b>Suche als Optimierung:</b> Finde Werte, die den Validierungsfehler minimieren, oft unter Nebenbedingungen (Trainingszeit, Speicher, Antwortzeit).</li>
+          <li><b>Eigene Hyperparameter:</b> Solche Verfahren haben selbst welche, etwa den Wertebereich je Parameter, die aber leichter zu wählen sind.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Gittersuche</h4><p>Für jeden Parameter eine kleine Werteliste, meist logarithmisch gestuft (Lernrate 0,1; 0,01; 10<sup>−3</sup>; 10<sup>−4</sup>; 10<sup>−5</sup>; Einheiten 50 bis 2000), und ein Training für jede Kombination. Üblich bei <b>höchstens drei</b> Parametern, oft wiederholt: Liegt das Beste am Rand, Gitter verschieben; liegt es in der Mitte, hineinzoomen.</p></div>
+          <div class="tile"><h4>Zufallssuche</h4><p>Für jeden Parameter eine Randverteilung (Bernoulli, Multinoulli, gleichverteilt auf logarithmischer Skala), daraus Kombinationen ziehen, nicht runden oder binnen. Genauso einfach zu programmieren, bequemer, und <b>konvergiert viel schneller</b> (Bergstra und Bengio, 2012).</p></div>
+          <div class="tile"><h4>Modellbasiert</h4><p>Ein Modell des Validierungsfehlers (meist bayessche Regression mit Unsicherheit) schlägt den nächsten Versuch vor, zwischen Erkunden und Ausnutzen. Spearmint, TPE, SMAC. Das Buch empfiehlt sie 2016 <b>nicht</b> uneingeschränkt: mal so gut wie Menschen, mal besser, mal katastrophal.</p></div>
+        </div>
+        <span class="eq">log_learning_rate ∼ u(−1, −5)</span>
+        <span class="eq">learning_rate = 10<sup>log_learning_rate</sup></span>
+        <p>So zieht die Zufallssuche eine Lernrate gleichverteilt auf der logarithmischer Skala; die Zahl verdeckter Einheiten entsprechend aus <span class="m">u</span>(log 50, log 2000). Die Gittersuche kostet mit m Parametern und je <span class="m">n</span> Werten:</p>
+        <span class="eq">Anzahl Läufe = O(n<sup>m</sup>)</span>
+        <p>Das wächst exponentiell, und auch Parallelisieren (die Läufe sind unabhängig) rettet das nicht. Der tiefere Grund, warum Zufall gewinnt: Das Gitter wiederholt Läufe, die sich nur in einem unwichtigen Parameter unterscheiden, und lernt dabei nichts Neues; die Zufallssuche probiert in denselben Läufen neue Werte aller anderen Parameter.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-11/fig-11-2.png" alt="Zwei Quadrate mit je neun Punkten: links ein 3×3-Gitter, rechts neun zufällige Punkte. Über jedem Quadrat die Leistungskurve über dem wichtigen Parameter mit einem schmalen Gipfel; am linken Rand die flache Kurve des unwichtigen Parameters. Das Gitter trifft den Gipfel mit drei Werten nicht, die Zufallspunkte decken ihn ab" loading="lazy" style="max-width:560px"><figcaption><b>Abbildung 11.2</b> aus dem Buch (nach Bergstra und Bengio, 2012): Nur der Parameter auf der horizontalen Achse zählt. Das Gitter probiert davon nur drei Werte, dreimal dieselben; die Zufallssuche probiert neun verschiedene und findet den Gipfel. Die grüne Fläche ist die Leistung über dem wichtigen, die gelbe über dem unwichtigen Parameter. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Zufallssuche gegen Gittersuche<span class="oneline">Gleiches Budget, zwei Strategien. Dreh am Einfluss des zweiten Parameters und zähle, wer den Gipfel trifft.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="hs">
+              <div class="controls">
+                <label for="hs-n">Budget = <output id="hs-n-out">9</output> Läufe<input id="hs-n" type="range" min="4" max="36" step="1" value="9"></label>
+                <label for="hs-w">Einfluss des zweiten Parameters = <output id="hs-w-out">0,10</output><input id="hs-w" type="range" min="0" max="1" step="0.05" value="0.1"></label>
+                <label for="hs-m">Anzahl Hyperparameter m = <output id="hs-m-out">2</output> (nur für die Kostenrechnung)<input id="hs-m" type="range" min="2" max="8" step="1" value="2"></label>
+              </div>
+              <div class="fig"><svg id="hs-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links ein Gitter von Versuchspunkten, rechts zufällige Versuchspunkte über demselben Fehlerfeld; oben die Fehlerkurve über dem wichtigen Parameter, der beste Punkt je Seite ist markiert"></svg></div>
+              <div class="readout">
+                <div><b id="hs-grid">0</b><span>bester Validierungsfehler, Gitter</span></div>
+                <div><b id="hs-rand">0</b><span>bester Validierungsfehler, Zufall</span></div>
+                <div><b id="hs-k">0</b><span>verschiedene Werte des wichtigen Parameters: Gitter / Zufall</span></div>
+                <div><b id="hs-cost">0</b><span>Läufe für ein volles Gitter bei m Parametern</span></div>
+              </div>
+              <div class="row"><button type="button" id="hs-again">Neu würfeln</button></div>
+              <p id="hs-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Der Validierungsfehler hängt stark vom Parameter auf der waagerechten Achse ab (etwa der Lernrate, mit einem schmalen Tal) und, je nach Regler, kaum oder deutlich vom senkrechten.</p>
+            <ul>
+              <li><b>Gitter gegen Zufall:</b> Das Gitter nutzt die größte Quadratzahl unter dem Budget und probiert waagerecht nur <span class="m">k = √N</span> Werte; die Zufallssuche probiert <span class="m">N</span> verschiedene.</li>
+              <li><b>Einfluss des zweiten Parameters:</b> Ist er gering, findet der Zufall fast immer das tiefere Tal. Erhöhst du ihn, wird das Gitter konkurrenzfähiger, weil beide Achsen dann zählen.</li>
+              <li><b>Letzter Regler:</b> rechnet nur vor, wie viele Läufe ein volles Gitter mit <span class="m">k</span> Werten je Parameter bei m Parametern kostet.</li>
+              <li><b>Annahme:</b> Das Fehlerfeld ist erfunden; die Form folgt Abbildung 11.2.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Zufallssuche in der Praxis: 25 Läufe, dann enger</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Das Verfahren der Vorlesung:</b> Man gibt jedem Parameter einen plausiblen Bereich: Lernrate als Zehnerpotenz gleichverteilt zwischen −4 und 0, ResNet-Blöcke ganzzahlig 1 bis 5, Schichten je Block 1 bis 3.</p>
+            <ul>
+              <li><b>Runde 1:</b> <b>25 Kombinationen</b> ziehen, parallel auf dem Cluster laufen lassen und so lange warten wie auf einen einzigen Lauf.</li>
+              <li><b>Runde 2:</b> Man schaut, was die besten gemeinsam haben, etwa „alle guten hatten vier Blöcke“, und zieht die nächsten 25 aus dem engeren Bereich (drei bis fünf Blöcke).</li>
+              <li><b>Runde 3:</b> Vier Blöcke werden fixiert, gesucht werden nur noch die übrigen Parameter. Nach zwei, drei Runden hat man sehr konkurrenzfähige Werte.</li>
+            </ul>
+            <p>Warum 25? Darüber hinaus gibt es abnehmenden Grenznutzen; besser den Bereich verengen und die nächsten 25 starten. Die Zahl spiegelt Goodfellows typische Parameterzahl wider und ist eine Faustregel, kein Gesetz.</p>
+            <div class="note def"><b class="h">Warum nicht bayessch? Goodfellows schlechte Erfahrung</b><p><b>Ecken zuerst:</b> Gauß-Prozess-Verfahren wollen erst alle Ecken des Raums erkunden, bevor sie die Mitte anfassen.</p><ul><li><b>Lauf 1:</b> größte Lernrate mit größtem Momentum: Training explodiert, NaN, Testfehler 100 %.</li><li><b>Lauf 2:</b> kleinste Lernrate mit kleinstem Momentum: Training kommt nicht vom Fleck, Testfehler 100 %. Zwei Läufe, so schlecht wie möglich, die nichts verraten.</li><li><b>Gute Startpunkte ignoriert:</b> Selbst von Hand vorgegebene Werte in der Datenbank übersprang der Algorithmus zugunsten der Ecken.</li><li><b>Folge:</b> Mit wenigen Parametern sind die Ecken bald abgearbeitet; mit Dutzenden ist der Hyperwürfel nie durch. Dann: Zufallssuche.</li></ul></div>
+            <p><b>Noch ein Nachteil</b> (Buch): Klügere Verfahren brauchen den fertigen Lauf, bevor sie etwas lernen, während ein Mensch pathologische Einstellungen nach Minuten erkennt. Swersky et al. (2014) beginnen deshalb mehrere Läufe und können sie einfrieren und wieder auftauen.</p>
+            <p><b>Gradienten nach Hyperparametern</b> (durch das ganze Training rückwärts, Maclaurin et al. 2015): skaliert nicht, sagt die Vorlesung. Bei zu kleiner Lernrate weiß man auch ohne Ableitung, dass sie steigen muss; bei zu großer bedeutet die Ableitung nichts mehr.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Fehlersuche: wenn das Modell schlecht ist, aber niemand weiß, warum<span class="oneline">Zwei Gründe, warum lernende Software schwer zu entwanzen ist, und sechs Tests, die trotzdem funktionieren.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Läuft ein System schlecht, ist unklar, ob der Algorithmus an sich nicht reicht oder ob die Implementierung einen Fehler hat. Zwei Gründe machen das besonders schwer:</p>
+        <div class="cols">
+          <div class="tile"><h4>Das Sollverhalten ist unbekannt</h4><p>Der Zweck des Lernens ist, Verhalten zu finden, das wir nicht selbst angeben konnten. Erreicht ein Netz 5 % Testfehler, weiß niemand, ob das erwartbar oder schlecht ist.</p></div>
+          <div class="tile"><h4>Teile gleichen einander aus</h4><p>Jeder Teil ist anpassungsfähig. Ist einer kaputt, biegen die anderen das halbwegs gerade. Beispiel aus dem Buch: Ein Fehler in der Regel für die Biases macht sie ständig negativer, und die Gewichte kompensieren das.</p></div>
+        </div>
+        <span class="eq">b ← b − α</span>
+        <p>Diese Regel benutzt den Gradienten gar nicht; trotzdem kann das Netz je nach Eingabeverteilung passabel aussehen. Deshalb bauen fast alle Tests entweder einen Fall, der so einfach ist, dass man das richtige Verhalten vorhersagen kann, oder sie prüfen einen Teil isoliert.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Test</th><th>Was man tut</th><th>Was er aufdeckt</th></tr></thead>
+          <tbody>
+            <tr><td><b>Modell bei der Arbeit ansehen</b></td><td>Erkannte Objekte ins Bild zeichnen, erzeugte Sprache anhören</td><td>Evaluationsfehler, die vortäuschen, dass alles gut ist; die schlimmste Sorte</td></tr>
+            <tr><td><b>Die sichersten Fehler ansehen</b></td><td>Trainingsbeispiele nach der Wahrscheinlichkeit der wahren Klasse sortieren, die niedrigsten ansehen</td><td>Systematische Fehler in Vorverarbeitung oder Labels, bei Street View der zu enge Bildausschnitt</td></tr>
+            <tr><td><b>Über Software mit Train/Test schließen</b></td><td>Trainingsfehler niedrig, Testfehler hoch: Training arbeitet; entweder echte Überanpassung oder Testpfad kaputt (Speichern/Laden, andere Vorverarbeitung). Beide hoch: unklar, weiter testen</td><td>Fehler im Speichern des Modells, abweichende Testvorverarbeitung</td></tr>
+            <tr><td><b>Winzigen Datensatz anpassen</b></td><td>Ein Beispiel klassifizieren, ein Beispiel durch den Autoencoder, ein Beispiel vom generativen Modell</td><td>Geht nicht einmal das, ist es ein Softwaredefekt, keine Unteranpassung</td></tr>
+            <tr><td><b>Gradienten gegen finite Differenzen</b></td><td>Eigene Ableitungen (eigene bprop-Methode) numerisch prüfen</td><td>Falsch hergeleitete Ableitungen</td></tr>
+            <tr><td><b>Histogramme von Aktivierungen und Gradienten</b></td><td>Über eine Epoche sammeln: Wie oft ist eine ReLU aus, sind Einheiten immer aus, wie gesättigt sind tanh-Einheiten, wie groß ist ein Update relativ zum Parameter</td><td>Sättigung, tote Einheiten, verschwindende oder explodierende Gradienten, stillstehende Parametergruppen</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Faustregel von Bottou</b><p>Die Größe eines Parameter-Updates über ein Minibatch sollte etwa <b>1 %</b> der Größe des Parameters sein, nicht 50 % und nicht 0,001 %. Manche Parametergruppen bewegen sich gut, andere stehen still; bei dünn besetzten Daten (Sprache) werden manche Parameter sehr selten aktualisiert.</p></div>
+        <p>Schließlich geben viele Algorithmen Garantien, die man einzeln testen kann: Die Zielfunktion steigt nach einem Schritt nie, der Gradient nach bestimmten Variablen ist nach jedem Schritt null, am Ende ist der ganze Gradient null. Wegen Rundungsfehlern gelten sie nur bis auf eine Toleranz.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-11/folie-015.webp" alt="Folie „Checking Data for Defects“: Kann ein Mensch es verarbeiten? Links ein zu eng beschnittenes Foto, auf dem nur 6624 lesbar ist, mit dem Label 26624; rechts ein Raster weiterer Hausnummernfotos" loading="lazy"><figcaption><b>Folie 15</b>: die Prüffrage „Kann ein Mensch es verarbeiten?“ und der berühmte Fall: sichtbar 6624, Label 26624, weil der Mensch das größere Foto sah. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 11 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: „Modell bei der Arbeit ansehen“ heißt bei einer Policy: die vorhergesagte Trajektorie über das Kamerabild legen, bevor der Roboter sie fährt. Und „winziger Datensatz“ heißt: eine einzige Demonstration nachspielen können, bevor man fünfhundert sammelt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Gradienten numerisch prüfen: finite Differenzen, zentriert, komplex<span class="oneline">Drei Formeln, ein Trick mit Zufallsprojektionen, und warum ε nicht beliebig klein werden darf.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Ableitung ist ein Grenzwert; mit einem kleinen, endlichen <span class="m">ε</span> wird sie zur Näherung:</p>
+            <span class="eq">f′(x) = lim<sub>ε→0</sub> (f(x + ε) − f(x)) / ε</span>
+            <span class="eq">f′(x) ≈ (f(x + ε) − f(x)) / ε</span>
+            <span class="eq">f′(x) ≈ (f(x + ε/2) − f(x − ε/2)) / ε</span>
+            <p>Die dritte, <b>zentrierte Differenz</b>, ist genauer. <span class="m">ε</span> muss groß genug sein, dass die Störung nicht von der endlichen Rechengenauigkeit verschluckt wird. Für eine Funktion <span class="m">g</span>: <span class="m">ℝ<sup>m</sup> → ℝ<sup>n</sup></span> bräuchte man mn Differenzen für die ganze Jacobi-Matrix. Billiger ist ein Test auf einer Hilfsfunktion mit Zufallsprojektionen:</p>
+            <span class="eq">f(x) = uᵀ g(vx)</span>
+            <p>mit zufälligen Vektoren <span class="m">u</span> und <span class="m">v</span>. <span class="m">f</span> hat nur eine Eingabe und eine Ausgabe, aber <span class="m">f′</span> stimmt nur, wenn die Rückwärtsrechnung durch <span class="m">g</span> stimmt. Mehrere Paare <span class="m">u</span>, <span class="m">v</span> prüfen, damit kein Fehler senkrecht zur Projektion übersehen wird.</p>
+            <p><b>Komplexer Schritt</b> (Squire und Trapp, 1998): Wer mit komplexen Zahlen rechnen kann, nutzt</p>
+            <span class="eq">f(x + iε) = f(x) + iε f′(x) + O(ε²)</span>
+            <span class="eq">imag(f(x + iε)) / ε = f′(x) + O(ε²)</span>
+            <p>Hier wird keine Differenz zweier nahezu gleicher Zahlen gebildet, also gibt es keine Auslöschung, und <span class="m">ε</span> darf winzig sein, etwa 10<sup>−150</sup>; der Fehler <span class="m">O(ε²)</span> ist dann bedeutungslos.</p>
+            <details>
+              <summary><span class="ttl">Code: Gradientenprüfung mit zentrierter Differenz und Zufallsprojektion</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def grad_check(g, grad_g, x, eps=1e-5, trials=3, rng=np.random.default_rng(0)):
+    """g: R^m -&gt; R^n, grad_g(x, u) returns J(x)^T u (what backprop gives).
+    Tests f(s) = u^T g(v*s) with random u, v; f'(0) = u^T J(x) v."""
+    worst = 0.0
+    for _ in range(trials):
+        u = rng.standard_normal(g(x).shape)
+        v = rng.standard_normal(x.shape)
+        f = lambda s: u @ g(x + s * v)
+        numeric = (f(eps / 2) - f(-eps / 2)) / eps      # centred difference
+        analytic = grad_g(x, u) @ v                     # J^T u, then dot with v
+        rel = abs(numeric - analytic) / max(abs(numeric), abs(analytic), 1e-12)
+        worst = max(worst, rel)
+    return worst                                        # &lt; 1e-5 is fine in float64
+
+# example: g(x) = tanh(W x), grad_g(x, u) = W^T (u * (1 - tanh(Wx)^2))
+W = np.random.default_rng(1).standard_normal((4, 3))
+g = lambda x: np.tanh(W @ x)
+grad_g = lambda x, u: W.T @ (u * (1 - np.tanh(W @ x) ** 2))
+print(grad_check(g, grad_g, np.array([0.3, -0.7, 1.1])))</code></pre>
+                <p><b>Was herauskommt:</b> In float64 liegt der relative Fehler bei etwa 10<sup>−10</sup>. Wer in <code>grad_g</code> das Quadrat vergisst, sieht sofort Werte um 1.</p>
+                <p><b>In PyTorch:</b> <code>torch.autograd.gradcheck</code> erledigt dasselbe für eigene <code>Function</code>-Klassen, mit <code>double</code> als Datentyp, aus genau dem Grund aus dem Text: In float32 ist kein <span class="m">ε</span> zugleich klein genug für die Näherung und groß genug gegen das Runden.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Reihenfolge der Vorlesung bei hohem Trainingsfehler</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ol>
+              <li><b>Daten auf Defekte prüfen.</b> Der häufigste Fall, der nichts mit Lernen zu tun hat: Eingaben gemischt, Labels nicht. Prüffrage: Kann ein Mensch die Aufgabe aus diesen Daten lösen? Wenn ja, ansehen statt nur messen.</li>
+              <li><b>Software auf Bugs prüfen.</b> Auch in TensorFlow oder Theano gab es Fehler bei ungewöhnlichen Dingen (zweite Ableitungen). Eigene Bausteine nur, wenn man es wirklich muss; sonst Fertiges mit niedrigerer Fehlerrate.</li>
+              <li><b>Lernrate und Optimierer-Einstellungen.</b> Grobe, fast binäre Suche über die Lernrate; dann Momentum (Adam hat Entsprechungen), dann die Abklingkurve.</li>
+              <li><b>Modell vergrößern,</b> möglichst in der Tiefe.</li>
+            </ol>
+            <p>Erst danach ist Forschung an Optimierern zweiter Ordnung erlaubt. Die Vorlesung ist deutlich: Man sollte nicht annehmen, das eigene Problem sei fundamental schwerer zu optimieren als alles, was andere tun. Eine gute Lernrate und ein großes Modell sind das meiste, was man braucht.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Das Beispiel zu Ende erzählt: Hausnummern lesen<span class="oneline">Jeder Schritt des Rezepts an Street View, mit den Zahlen aus Buch und Vorlesung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Abschnitt 11.6 des Buchs erzählt das System aus der Sicht der lernenden Teile; Autos, Datenbank und Infrastruktur waren genauso wichtig. Die Daten sammelten die Autos, Menschen lieferten Labels, und ein beträchtlicher Teil der Arbeit war Datenpflege, darunter das Finden der Hausnummern im Panorama durch andere Lernverfahren.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Schritt</th><th>Bei Street View</th><th>Befund und Wirkung</th></tr></thead>
+          <tbody>
+            <tr><td><b>1 · Ziel</b></td><td>Menschliche Genauigkeit, 98 %, als feste Bedingung; Abdeckung als Metrik, die verbessert wird; Ziel 95 %</td><td>Mit besserem Netz konnte die Ablehnschwelle sinken, am Ende über 95 % Abdeckung</td></tr>
+            <tr><td><b>2 · Basismodell</b></td><td>Faltungsnetz mit ReLU; Ausgabe: <span class="m">n</span> unabhängige Softmax-Einheiten für <span class="m">n</span> Zeichen, jede wie ein Klassifikator trainiert</td><td>Lief, war aber nicht auf die Abdeckungsmetrik zugeschnitten</td></tr>
+            <tr><td><b>3 · Erste Änderung</b></td><td>Die Ablehnung brauchte <span class="m">p(y | x)</span>; anfangs war das das Produkt aller Softmax-Ausgaben, ad hoc</td><td>Eigene Ausgabeschicht und Kostenfunktion mit echter Log-Likelihood; die Ablehnung wurde viel wirksamer</td></tr>
+            <tr><td><b>4 · Instrumentieren</b></td><td>Abdeckung unter 90 %, keine Theorie-Lücke mehr; Trainings- und Testfehler gemessen: fast gleich</td><td>Also Unteranpassung oder Datenproblem, keine Überanpassung (zehn Millionen gelabelte Beispiele)</td></tr>
+            <tr><td><b>5 · Fehlersuche</b></td><td>Die sichersten falschen Transkriptionen auf der Trainingsmenge angesehen</td><td>Zu eng beschnittene Bilder: „1849“ als „849“. Statt wochenlang den Detektor zu verbessern, wurde der Ausschnitt systematisch breiter: <b>plus zehn Prozentpunkte</b> Abdeckung</td></tr>
+            <tr><td><b>6 · Hyperparameter</b></td><td>Modell größer bei gedeckelten Rechenkosten; Train und Test blieben gleich, also weiter Unteranpassung</td><td>Die letzten Prozentpunkte; am Ende hunderte Millionen Adressen, schneller und billiger als von Hand</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Warum es so glatt lief</b><p><b>Zehn Millionen Labels:</b> Das Buch sagt es offen. Dadurch waren Trainings- und Testfehler stets ähnlich, und jede Schwäche war eindeutig Unteranpassung oder ein Datenfehler; mit einem kleinen Datensatz wäre jede Diagnose zweideutig gewesen.</p><p><b>Woher die Labels kamen</b> (Vorlesung): bezahlte Labeler in einem Google-eigenen System ähnlich Mechanical Turk, und reCAPTCHA, das zwei Hausnummern zum Abtippen zeigte, eine bekannte und eine unbekannte, um Schummler zu erkennen.</p></div>
+        <details>
+          <summary><span class="ttl">Was Goodfellow über die Nicht-ML-Gründe des Erfolgs sagt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Auf die Frage, was er beim Praktikum anders machen würde, antwortet er: nichts, aber er nennt drei Gründe, die nichts mit Algorithmen zu tun haben.</p>
+            <ul>
+              <li><b>Dorthin gehen, wo man den größten Unterschied macht,</b> nicht dorthin, wo die Vorbilder sitzen: Das Street-View-Team brauchte maschinelles Lernen und hatte wenig Erfahrung damit; im Brain-Team wäre er der dreißigste Promovierte gewesen.</li>
+              <li><b>Das Projekt zum Team passen lassen:</b> Datenbank, Fotografie, Numerik und Lernen in einer Gruppe; ein akademisches Labor hätte die Algorithmen besser, aber den Rest kaum hinbekommen.</li>
+              <li><b>Etwas, das viele Interessen vereint:</b> ein Forschungsreiz (ein Netz liest eine ganze Sequenz) und ein unmittelbarer Geschäftsnutzen.</li>
+            </ul>
+            <p>Zur Datensammlung sagt er, das sei „noch nicht sehr wissenschaftlich“: Auflösung und Ausschnitt entscheidet man nach Augenmaß und Rechenkosten, und man speichert die hochaufgelösten Originale, um solche Entscheidungen später umkehren zu können. Eine Lehre, die für Roboterdaten genauso gilt.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch, Vorlesung und dem, was sich seither geändert hat.</p>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Das Rezept hält, die Basismodelle nicht.</b> Was sich seit dem Buch geändert hat:</p><ul>
+      <li><b>Transformer statt LSTM/Faltungsnetz:</b> Für Sequenzen, Bilder und Sprache ist er das Standardmodell; das Basismodell für fast jede Aufgabe ist heute ein <b>vortrainiertes Fundamentmodell</b>, das man feinabstimmt oder nur noch anfragt.</li>
+      <li><b>AdamW mit Warmup</b> und Kosinus-Abklingen ersetzt „SGD mit Momentum oder Adam“; Layer-Norm statt Batch-Norm in Transformern.</li>
+      <li><b>Skalierungsgesetze</b> (Kaplan 2020, Hoffmann 2022) geben der Faustregel „mehr Daten, größeres Modell“ eine Theorie: Sie sagen, wie Verlust, Parameter und Daten zusammenhängen, und machen aus der Lernkurve ein Planungswerkzeug.</li>
+      <li><b>Diffusionsmodelle</b> statt GANs als generative Modelle.</li>
+      <li><b>Hyperparameter-Optimierung</b>, 2016 „nicht reif“, ist mit Hyperband, ASHA und Population-Based Training in der Praxis angekommen; sie beantworten Goodfellows Einwand, indem sie schlechte Läufe früh abbrechen.</li>
+      <li><b>Metriken für Textausgaben</b> kennt das Kapitel nicht; dort misst man heute mit Benchmarks, Präferenzvergleichen und Richter-Modellen, mit allen Problemen, die Abschnitt 2 für die Genauigkeit beschreibt.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">Der Testfehler als Steuergröße</b><p>Das Kapitel sagt „Testfehler messen“ und meint meist den Validierungsfehler; wer wirklich den Testfehler zur Entscheidung nutzt, verbraucht ihn. Je mehr Hyperparameter man gegen dieselbe Validierungsmenge stimmt, desto optimistischer wird sie. Das Buch behandelt das in Kapitel 5, erinnert hier aber nicht daran.</p></div>
+    <div class="note limit"><b class="h">Metriken, die man nicht messen kann</b><p>Der Bayes-Fehler ist in echten Aufgaben unbekannt; die Vorlesung gibt zu, dass die hübsche Linie nur in synthetischen Daten existiert. Man weiß nie, ob man „fertig“ ist, und ein klügeres Modell könnte immer noch weniger Fehler machen.</p></div>
+    <div class="note limit"><b class="h">Die Lernkurve extrapoliert in die Vergangenheit</b><p>Teilmengen der vorhandenen Daten sagen, was Daten derselben Verteilung bringen. Neue Daten kommen oft aus einer anderen Verteilung (andere Länder, andere Kameras, andere Roboter), und dann sagt die Kurve nichts über sie.</p></div>
+    <div class="note limit"><b class="h">Zufallssuche ist nicht gratis</b><p>25 parallele Läufe setzen einen Cluster voraus. Für ein Labor mit einer GPU bleibt Handstimmen mit Verständnis der Regler, und das Kapitel gibt dafür nur Tabelle 11.1 und die Lernrate. Zudem bleibt offen, wie man Bereiche wählt, wenn niemand dieselbe Architektur je benutzt hat.</p></div>
+    <div class="note limit"><b class="h">Fehlersuche in Bibliotheken</b><p>Die Gradientenprüfung schützt eigene Operationen; die meisten Fehler sitzen heute in Datenpipelines, Datentypen, Maskierung und Verteilung über Geräte. Dafür gibt das Kapitel nur „Modell bei der Arbeit ansehen“ und „winziger Datensatz“, was beides immer noch die besten Werkzeuge sind.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Was das Kapitel für gelernte Policies eines Humanoiden bedeutet: Imitationslernen aus Demonstrationen, Vision-Language-Action-Modelle, Diffusions-Policies, Weltmodelle, Sim-to-Real. Alle Zuordnungen sind eigene Einordnung. Wie man die Policy danach prüft, ist das Thema des Schwesterkurses <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Ziel als Zahl</b></td><td>Erfolgsrate pro Aufgabe auf einer festen Objektliste, Eingriffe des Sicherheitsfilters pro 100 Versuche, Zykluszeit</td><td>Eine Erfolgsrate aus 20 Rollouts hat ein Konfidenzintervall von zwanzig Prozentpunkten; Kapitel 7 des Schwesterkurses rechnet das vor</td></tr>
+        <tr><td><b>Abdeckung</b></td><td>Die Policy darf „Ich weiß nicht weiter“ sagen und den Teleoperator rufen; Abdeckung = Anteil selbstständig erledigter Aufgaben bei fester Erfolgsrate</td><td>Diffusions- und VLA-Policies geben keine kalibrierte Wahrscheinlichkeit wie das Street-View-Netz; die Schwelle muss aus Ensembles oder Rekonstruktionsfehlern kommen</td></tr>
+        <tr><td><b>Durchgehend zuerst</b></td><td>Verhaltensklonen aus 50 Demonstrationen auf dem echten Roboter, bevor Architekturen verglichen werden</td><td>Jeder Rollout kostet Minuten und Verschleiß; „schnell messen“ ist auf Hardware nie schnell</td></tr>
+        <tr><td><b>Train gegen Test</b></td><td>Verlust auf gehaltenen Demonstrationen gegen Erfolgsrate im Rollout</td><td>Beide korrelieren schwach: Ein Imitationsmodell mit kleinem Validierungsverlust kann im geschlossenen Regelkreis abdriften (verteilungsverschiebung durch eigene Fehler)</td></tr>
+        <tr><td><b>Mehr Daten oder Kapazität?</b></td><td>Lernkurve über die Zahl der Demonstrationen, logarithmisch: 25, 50, 100, 200</td><td>Demonstrationen sind korreliert (dieselbe Person, derselbe Tag); eine Verdopplung bringt weniger als bei unabhängigen Bildern</td></tr>
+        <tr><td><b>Zufallssuche</b></td><td>Hyperparameter der Policy (Horizont, Aktionsblock, Rauschplan) auf einer Simulation suchen, 25 parallel</td><td>Die Simulation ist nicht die Hardware; das beste Sim-Set ist nicht das beste Real-Set, und die Suche auf der Hardware ist unbezahlbar</td></tr>
+        <tr><td><b>Sichere Fehler ansehen</b></td><td>Die Rollouts mit der kleinsten Aktionsunsicherheit, die trotzdem scheiterten</td><td>Fehlerursachen liegen oft außerhalb des Modells: Kalibrierung, Latenz, Griff rutscht; die Sortierung nach Modellsicherheit findet sie nicht</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Das Rezept auf einer Imitations-Policy durchgespielt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Ziel und Abdeckung</b><p><b>Eigene Einordnung:</b> Die Street-View-Logik passt fast wörtlich. Eine Policy, die 98 % der Griffe schafft, bei denen sie zugreift, und 80 % der Aufgaben selbst erledigt, ist mehr wert als eine, die alles versucht und 90 % schafft.</p><p><b>Warum:</b> Die fehlenden 10 % sind Stürze und beschädigte Objekte. Die Metrik heißt dann Abdeckung bei festgehaltener Sicherheit.</p></div>
+        <div class="note robot"><b class="h">Diagnose im geschlossenen Kreis</b><p><b>Eigene Einordnung:</b> Die Diagnose „Trainingsfehler hoch oder nur Testfehler“ braucht auf dem Roboter eine dritte Spalte: den Rollout-Erfolg.</p><p><b>Der dritte Fall:</b> Ein kleiner Validierungsverlust bei schlechtem Rollout heißt nicht Überanpassung, sondern Fehlerakkumulation; das Gegenmittel ist nicht Dropout, sondern Datensammlung unter der eigenen Policy (DAgger-artig). Das Kapitel kennt ihn nicht, weil seine Modelle keine Rückkopplung haben.</p></div>
+        <div class="note robot"><b class="h">Fehlersuche vor dem Roboter</b><p><b>Eigene Einordnung:</b> Die sechs Tests aus Abschnitt 7 lassen sich alle ohne Hardware fahren: eine Demonstration auswendig nachspielen (winziger Datensatz), vorhergesagte Aktionen über das Bild zeichnen (Modell bei der Arbeit), Aktionsstatistiken über eine Epoche (Histogramme).</p><p><b>Erst dann Hardware:</b> Besteht alles drei, lohnt die erste Stunde am Roboter. Was danach noch schiefgeht, ist Gegenstand des <a href="../validierung-kurs/index.html">Validierungskurses</a>.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Lernkurven für Demonstrationen</b><p><b>Lücke:</b> Das Kapitel empfiehlt Lernkurven über die Datenmenge, auf logarithmischer Skala; für Imitationslernen fehlt eine saubere Fassung.</p><p><b>Frage:</b> Wie fällt die Rollout-Erfolgsrate mit der Zahl der Demonstrationen, getrennt nach Demonstrator, Objekt und Szene, und ab wann lohnt eine größere Policy mehr als weitere Demonstrationen? Ein Skalierungsgesetz für Humanoiden-Demonstrationen wäre ein planbares Werkzeug für jedes Labor.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Abdeckung als Sicherheitsmetrik</b><p><b>Lücke:</b> Street View tauschte Abdeckung gegen Genauigkeit über eine kalibrierte Wahrscheinlichkeit; für Diffusions- und VLA-Policies gibt es keine solche Zahl.</p><p><b>Frage:</b> Welches Unsicherheitsmaß (Ensemble-Streuung, Rekonstruktionsfehler des Weltmodells, konforme Vorhersage) erlaubt eine Ablehnschwelle, die bei fester Erfolgsrate die Abdeckung maximiert, und hält diese Schwelle beim Transfer von Simulation auf Hardware?</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Zufallssuche über die Sim-to-Real-Lücke</b><p><b>Lücke:</b> Zufallssuche auf der Simulation findet Hyperparameter für die Simulation.</p><p><b>Messbar wäre:</b> Wie stark korreliert die Rangfolge von 25 Hyperparameter-Sets in der Simulation mit der Rangfolge auf der Hardware, und welche Domänenrandomisierung erhöht diese Korrelation am meisten? Das Ergebnis ist eine Zahl (Rangkorrelation), die jedes Robotiklabor sofort nutzen könnte.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Roboterlabor, dann fünf Was-wäre-wenn-Fragen; jede Erklärung nennt das Denkmuster.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Präzision, Trefferquote und Abdeckung rechnen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Erster Detektor:</b> prüft 10 000 Bauteile, 100 davon sind defekt. Er meldet 150 Teile, darunter 90 echte Defekte. Berechne Präzision, Trefferquote, F-Wert und Genauigkeit.</li>
+          <li><b>(b) Zweiter Detektor:</b> meldet nur 40 Teile, alle echt defekt. Berechne dieselben vier Zahlen und entscheide, welcher Detektor für eine Endkontrolle besser ist, bei der ein übersehener Defekt zehnmal so teuer ist wie ein unnötig geprüftes Teil.</li>
+          <li><b>(c) Street View:</b> 98 % Genauigkeit sind Pflicht. Schwelle 0,9 gibt 99,1 % Genauigkeit bei 80 % Abdeckung, Schwelle 0,6 gibt 97,5 % bei 93 %. Welche Schwelle, und was müsste sich ändern, damit 0,6 erlaubt wäre?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(a)</b> <span class="m">p = 90/150 = 0,60</span>, <span class="m">r = 90/100 = 0,90</span>, <span class="m m-wrap">F = 2 · 0,6 · 0,9 / 1,5 = 0,72</span>; Genauigkeit (90 + 9 840) / 10 000 = 99,3 %.</li><li><b>(b)</b> <span class="m">p = 1</span>, <span class="m">r = 0,40</span>, <span class="m">F ≈ 0,57</span>, Genauigkeit 99,4 %: höher als bei (a), obwohl er 60 Defekte übersieht. Kosten: (a) 10 übersehene mal 10 plus 60 unnötige = 160; (b) 60 mal 10 = 600. Detektor (a) gewinnt, die Genauigkeit sagt das Gegenteil.</li><li><b>(c)</b> Schwelle 0,9; 0,6 wird erst erlaubt, wenn das Netz so gut wird, dass auch bei 0,6 mindestens 98 % stehen, genau der Weg, den das Projekt gegangen ist.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Lernkurve und Zufallssuche auf einem kleinen Netz (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Nimm einen kleinen Klassifikationsdatensatz (zum Beispiel Fashion-MNIST) und ein vollverbundenes Netz mit zwei verdeckten Schichten in PyTorch.</p>
+        <ul>
+          <li><b>(1) Lernkurve:</b> Trainiere mit 1 000, 2 000, 4 000, 8 000 und 16 000 Beispielen bei festen Hyperparametern, 10 Epochen, und zeichne Trainings- und Validierungsfehler über der Datenmenge auf logarithmischer Skala. Wo würdest du Daten sammeln, wo das Modell vergrößern?</li>
+          <li><b>(2) Zufall gegen Gitter:</b> Ziehe 16 Hyperparameter-Sets per Zufallssuche (Lernrate logarithmisch gleichverteilt zwischen 10<sup>−4</sup> und 10<sup>−1</sup>, Einheiten ebenso zwischen 32 und 512, Dropout gleichverteilt zwischen 0 und 0,5) und vergleiche mit einem 4×4-Gitter über Lernrate und Einheiten bei Dropout 0,2.</li>
+          <li><b>(3) Verengen:</b> Verenge den Bereich um die drei besten Zufallssets und ziehe noch einmal 8.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Mit 1 000 Beispielen klafft typisch eine Lücke von 10 bis 15 Prozentpunkten (Überanpassung, Daten helfen); ab 8 000 schließt sie sich und beide Fehler bleiben über dem, was ein Faltungsnetz schafft (Unteranpassung, Kapazität hilft).</li><li><b>(2)</b> Die Zufallssuche findet mit 16 Läufen meist ein Set innerhalb eines Prozentpunkts des Gitter-Optimums und probiert dabei 16 statt 4 Lernraten. Lernraten über 0,05 explodieren bei Adam oft: die Wand aus Abbildung 11.1.</li><li><b>(3)</b> Die zweite Runde bringt noch ein paar Zehntel.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Methodikplan für eine Greif-Policy (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Ein Humanoid soll zwanzig Haushaltsobjekte von einem Tisch in eine Kiste räumen; eine Policy wird aus Teleoperations-Demonstrationen gelernt.</p>
+        <ul>
+          <li><b>(1) Metriken:</b> Lege Metriken und Zielwerte fest, einschließlich einer Abdeckungsmetrik mit Teleoperator als Rückfall.</li>
+          <li><b>(2) Basismodell:</b> Beschreibe das durchgehende System, das in der ersten Woche auf dem Roboter laufen soll, und begründe die Wahl nach Abschnitt 3.</li>
+          <li><b>(3) Instrumentierung:</b> Welche drei Zahlen misst du nach jeder Trainingsrunde, und welche Entscheidung folgt aus welcher Kombination?</li>
+          <li><b>(4) Fehlerquellen:</b> Nenne zwei, die die Tests aus Abschnitt 7 ohne Roboter finden, und eine, die sie nicht finden.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Erfolgsrate pro Objekt bei festem Sicherheitsbudget (keine Kollision mit dem Tisch, kein Fall), Abdeckung = Anteil Objekte, die die Policy ohne Teleoperator schafft; Zielwerte etwa 95 % Erfolg bei 80 % Abdeckung.</li><li><b>(2)</b> Verhaltensklonen mit einem vortrainierten Bildkodierer (kopieren, nur den Kopf trainieren), kleine Policy, AdamW, Early Stopping; keine Diffusion in Woche 1.</li><li><b>(3)</b> Validierungsverlust, Rollout-Erfolg in der Simulation, Rollout-Erfolg auf Hardware. Verlust hoch: Daten prüfen, Lernrate, Kapazität. Verlust klein, Sim-Erfolg schlecht: Fehlerakkumulation, Daten unter eigener Policy sammeln. Sim gut, Hardware schlecht: Sim-to-Real, Kalibrierung, Latenz.</li><li><b>(4)</b> Finden: ein Vorzeichenfehler in der Aktionsnormalisierung (winziger Datensatz lernt nicht), eine um ein Bild verschobene Zuordnung von Bild und Aktion (Visualisieren). Nicht finden: ein Greifer, der auf der Hardware 30 ms später schließt als in den Demonstrationen.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Leistungsmaß</td><td>performance metric</td><td>die Zahl, die besser werden soll; meist nicht die Kostenfunktion des Trainings</td></tr>
+        <tr><td>der Bayes-Fehler</td><td>Bayes error</td><td>kleinster erreichbarer Fehler, auch mit unendlich vielen Daten</td></tr>
+        <tr><td>die Genauigkeit</td><td>accuracy</td><td>Anteil richtig klassifizierter Beispiele; bei seltenen Klassen irreführend</td></tr>
+        <tr><td>die Präzision</td><td>precision</td><td>Anteil der Meldungen, die stimmen</td></tr>
+        <tr><td>die Trefferquote</td><td>recall</td><td>Anteil der echten Fälle, die gemeldet werden</td></tr>
+        <tr><td>der F-Wert</td><td>F-score</td><td>harmonisches Mittel aus Präzision und Trefferquote, 2pr/<span class="m">(p + r)</span></td></tr>
+        <tr><td>die PR-Kurve</td><td>PR curve</td><td>Präzision über Trefferquote beim Verschieben der Schwelle</td></tr>
+        <tr><td>die Abdeckung</td><td>coverage</td><td>Anteil der Beispiele, für die das System überhaupt antwortet</td></tr>
+        <tr><td>das Basismodell</td><td>baseline model</td><td>das erste durchgehende System, das man danach misst und verbessert</td></tr>
+        <tr><td>die durchgehende Pipeline</td><td>end-to-end pipeline</td><td>ein System, das die ganze Aufgabe löst, inklusive Messung der Metrik</td></tr>
+        <tr><td>die effektive Kapazität</td><td>effective capacity</td><td>was das Modell wirklich lernen kann: Darstellung, Optimierung, Regularisierung zusammen</td></tr>
+        <tr><td>die Lernkurve</td><td>learning curve</td><td>Fehler über der Trainingsmenge, auf logarithmischer Skala; sagt, ob mehr Daten lohnen</td></tr>
+        <tr><td>die Gittersuche</td><td>grid search</td><td>jede Kombination fester Wertelisten; Kosten <span class="m">O(n<sup>m</sup>)</span></td></tr>
+        <tr><td>die Zufallssuche</td><td>random search</td><td>Kombinationen aus Randverteilungen ziehen; jeder Lauf neue Werte aller Parameter</td></tr>
+        <tr><td>die modellbasierte Hyperparameter-Optimierung</td><td>model-based hyperparameter optimization</td><td>ein Modell des Validierungsfehlers schlägt den nächsten Versuch vor (Spearmint, TPE, SMAC)</td></tr>
+        <tr><td>die finite Differenz</td><td>finite difference</td><td>Ableitung als Differenzenquotient mit kleinem <span class="m">ε</span>, zur Prüfung von Gradienten</td></tr>
+        <tr><td>der komplexe Schritt</td><td>complex step</td><td>Ableitung aus dem Imaginärteil von <span class="m">f(x + iε)</span>, ohne Auslöschung</td></tr>
+        <tr><td>die Datensatz-Augmentierung</td><td>dataset augmentation</td><td>künstlich veränderte Kopien der Trainingsdaten (Verschiebung, Beleuchtung, Rauschen)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-12.html">Kapitel 12 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville), Kapitel 11, Seiten 416 bis 437 · Folien der Autoren zu Kapitel 11 · Vorlesung „Practical Methodology“ (YouTube ccyClyHAIdI, Transkript gelesen) · Bergstra und Bengio (2012) zur Zufallssuche. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet: Der Detektor für eine Krankheit, die einer von tausend hat, erreicht 99,9 % Genauigkeit, das Projekt sei fertig. Was ist der Fehler?', opts: ['Die Genauigkeit ist zu niedrig; in der Medizin braucht es mindestens 99,99 %, also weitertrainieren', 'Immer „gesund“ erreicht dieselbe Zahl; erst Präzision und Trefferquote zeigen, ob er etwas findet', 'Der Testdatensatz ist zu klein für seltene Fälle; man braucht mindestens eine Million Beispiele', 'Die Genauigkeit wurde auf der Testmenge gemessen; für die Abnahme zählt der Trainingsfehler'], a: 1, why: 'Denkmuster: Bei seltenen Klassen ist die Genauigkeit fast unabhängig vom Modell. Der Detektor, der niemanden meldet, hat 99,9 % Genauigkeit und 0 % Trefferquote. Erst Präzision (Anteil richtiger Meldungen) und Trefferquote (Anteil gefundener Fälle), oder der F-Wert, sagen, ob das Modell etwas kann.' },
+  { q: 'Street View hält 98 % Genauigkeit und schafft 70 % Abdeckung. Ein Kollege schlägt vor, die Ablehnschwelle zu senken: 90 % Genauigkeit, dafür 95 % Abdeckung. Was folgt?', opts: ['Zustimmen: Abdeckung war die Metrik, die verbessert werden sollte, und 95 % war das Ziel', 'Zustimmen, wenn der F-Wert aus Genauigkeit und Abdeckung dadurch steigt', 'Ablehnen: Genauigkeit ist die feste Bedingung; Abdeckung steigt nur durch ein besseres Netz', 'Ablehnen, weil die Schwelle einmal festgelegt nie mehr geändert werden darf'], a: 2, why: 'Denkmuster: Zuerst wird festgelegt, welche Metrik Bedingung und welche Stellgröße ist. Eine falsche Hausnummer entwertet die Karte, deshalb war 98 % die Pflicht und Abdeckung die Kür. Die Schwelle sank im Projekt tatsächlich, aber nur, weil das Netz besser wurde und 98 % auch bei niedrigerer Schwelle hielt.' },
+  { q: 'Dein Modell hat 25 % Trainingsfehler und 26 % Testfehler. Der Projektleiter will die Datensammlung verdoppeln. Was folgt?', opts: ['Mehr Daten sind fast immer die wirksamste Maßnahme, also sofort sammeln und neu trainieren', 'Zuerst Dropout hinzufügen, weil die Lücke von einem Prozentpunkt bereits auf Überanpassung deutet', 'Zuerst ein Ensemble aus sechs Modellen bauen, wie der ImageNet-Sieger des Vortragstags', 'Nicht sammeln: Das Modell nutzt die vorhandenen Daten nicht; Kapazität, Lernrate, Daten prüfen'], a: 3, why: 'Denkmuster: Erst fragen, ob der Trainingsfehler akzeptabel ist. Hoher Trainingsfehler bei fast gleichem Testfehler heißt Unteranpassung oder Datendefekt; die Hebel sind Kapazität, Lernrate und ein Blick in die Daten. Mehr Daten senken die Lücke, und die ist hier schon null.' },
+  { q: 'Trainingsfehler 1 %, Testfehler 15 %. Zwei Vorschläge: Daten verdoppeln (drei Monate) oder Dropout plus Weight Decay (ein Tag). Was folgt?', opts: ['Daten verdoppeln, weil Regularisierung den Trainingsfehler verschlechtert und das verboten ist', 'Erst die billige Regularisierung; bleibt die Lücke trotzdem groß, dann Daten sammeln', 'Erst das Modell vergrößern, damit es die Testdaten ebenfalls auswendig lernen kann', 'Keines von beiden; 15 % liegt wohl nahe am Bayes-Fehler, man ist fertig'], a: 1, why: 'Denkmuster: Eine große Lücke ist Überanpassung. Das Buch nennt Regularisierung (Dropout, Weight Decay, weniger Kapazität) als billige Alternative zum Sammeln; erst wenn die Lücke nach dem Stimmen der Regularisierung inakzeptabel bleibt, ist mehr Daten die Antwort.' },
+  { q: 'Bei Lernrate 0,4 liegt der Trainingsfehler bei 0,2. Ein Kollege verdoppelt auf 0,8, der Fehler springt auf 8 und bleibt dort. Was folgt?', opts: ['Die Wand rechts vom Optimum: Zu große Lernrate geht bergauf; zurück auf etwa 0,4 und fein suchen', 'Die Lernrate war zu klein; bei 0,8 braucht das Training nur länger, also deutlich mehr Epochen rechnen', 'Ein Softwarefehler, weil die Lernrate den Trainingsfehler nicht sprunghaft verändern kann, nur allmählich', 'Überanpassung; jetzt Dropout und Weight Decay hinzufügen, bis der Fehler wieder auf 0,2 sinkt'], a: 0, why: 'Denkmuster: Der Trainingsfehler über der Lernrate ist U-förmig mit einer steilen Wand rechts. Im quadratischen Fall geht es ab der doppelten optimalen Lernrate bergauf (Abbildung 11.1). Die Lernrate war also schon nahe am Optimum; links davon fällt der Fehler sanft, rechts schießt er hoch.' },
+  { q: 'Ein neues Netz hat 40 Hyperparameter. Ein Kollege plant eine Gittersuche mit drei Werten je Parameter auf dem Cluster. Was folgt?', opts: ['Das sind 3 hoch 40 Läufe; Zufallssuche mit 25 Läufen, dann den Bereich verengen', 'Das sind 120 Läufe, auf einem Cluster an einem Tag erledigt', 'Das Gitter ist gut, aber die Werte müssen gleichverteilt statt logarithmisch gestuft sein', 'Bayessche Optimierung, weil sie bei vielen Parametern immer die Zufallssuche schlägt'], a: 0, why: 'Denkmuster: Gittersuche kostet n hoch m Läufe, 3 hoch 40 ist jenseits jedes Clusters. Zufallssuche probiert in jedem Lauf einen neuen Wert jedes Parameters und verschwendet keine Wiederholungen; Goodfellows Praxis sind 25 parallele Läufe und zwei, drei Runden Verengung. Bayessche Verfahren verlieren sich bei Dutzenden Parametern in den Ecken.' },
+  { q: 'Du hast die Rückwärtsrechnung einer neuen Schicht selbst geschrieben. Das Training erreicht 60 % und ein Kollege sagt: schweres Problem, mehr Epochen. Was folgt?', opts: ['Zustimmen, wenn die Lernrate schon per Gittersuche über fünf logarithmisch gestufte Werte gesucht wurde', 'Die Schicht durch eine doppelt so breite ersetzen, weil 60 % auf Unteranpassung durch zu wenig Kapazität deutet', 'Erst Gradienten gegen zentrierte Differenzen prüfen und ein einziges Beispiel auswendig lernen lassen', 'Das Modell bei der Arbeit ansehen; selbst geschriebene Ableitungen sind praktisch nie die Ursache'], a: 2, why: 'Denkmuster: Lernende Teile gleichen Fehler in anderen Teilen aus, deshalb sieht ein kaputter Gradient wie ein schweres Problem aus. Eigene bprop-Methoden prüft man gegen finite Differenzen (zentriert, mit Zufallsprojektionen), und ein Modell, das nicht einmal ein Beispiel lernt, hat einen Softwaredefekt.' },
+  { q: 'Dein Objektdetektor meldet 97 % auf der Testmenge. Du zeichnest die Boxen in zwanzig Bilder, und sie sitzen fast alle neben den Objekten. Was folgt?', opts: ['Die zwanzig Bilder sind unglücklich gewählt; 97 % auf tausenden Bildern wiegen schwerer als zwanzig Beispiele', 'Das Modell überanpasst auf die Trainingsbilder; Dropout hinzufügen und die Testmenge neu messen', 'Die Boxen sind richtig, nur die Visualisierung hat ein Koordinatenproblem zwischen Bild und Ausgabe', 'Die Evaluation ist wohl kaputt; den Metrik-Code prüfen, bevor etwas am Modell geändert wird'], a: 3, why: 'Denkmuster: Das Modell bei der Arbeit ansehen, weil Evaluationsfehler die verheerendsten sind: Sie lassen ein schlechtes System gut aussehen. Die Vorlesung erzählt genau diesen Fall mit Bounding Boxes. Erst die Metrik reparieren, dann wieder messen.' },
+  { q: 'Bei Street View sind Trainings- und Testfehler fast gleich, die Abdeckung bleibt unter 90 %. Ein Kollege will den Detektor, der die Ausschnitte liefert, wochenlang verbessern. Was folgt?', opts: ['Zustimmen, weil ein besserer Detektor automatisch jede spätere Stufe der ganzen Pipeline verbessert', 'Mehr Daten sammeln, weil gleiche Trainings- und Testfehler auf fehlende Beispiele hindeuten', 'Die sichersten Fehler ansehen: zu enge Ausschnitte, ein breiterer Rand brachte zehn Punkte Abdeckung', 'Das Netz tiefer machen, weil gleiche Trainings- und Testfehler immer Unteranpassung bedeuten'], a: 2, why: 'Denkmuster: Gleiche Train- und Testfehler heißen Unteranpassung oder Datenproblem, und der billigste Test ist, die sichersten Fehler anzusehen. Das waren zu eng beschnittene Bilder; statt den Detektor zu perfektionieren, wurde der Ausschnitt pauschal breiter: plus zehn Prozentpunkte Abdeckung.' },
+  { q: 'Für die Greif-Policy läuft bayessche Hyperparameter-Optimierung. Sie schlägt nur Ecken vor: größte Lernrate mit größtem Momentum (NaN), dann kleinste mit kleinstem (kein Fortschritt). Was folgt?', opts: ['Abwarten; nach den Ecken kommt die Mitte, und bei 30 Parametern dauert das eben', 'Den Wertebereich jedes Parameters verzehnfachen, damit das Modell mehr Signal bekommt', 'Auf Zufallssuche wechseln: 25 Läufe aus plausiblen Bereichen, dann den Bereich verengen', 'Die Lernrate fest auf den Mittelwert setzen und nur noch das Momentum optimieren'], a: 2, why: 'Denkmuster: Goodfellows Erfahrung aus der Vorlesung. Gauß-Prozess-Verfahren erkunden erst alle Ecken; mit Dutzenden Parametern ist der Hyperwürfel nie durch, und zwei maximal schlechte Läufe liefern kein Signal. Zufallssuche mit anschließender Verengung ist dann die verlässliche Wahl.' },
+  { q: 'Was wäre, wenn du die Schwelle des Krankheitsdetektors auf null setzt, sodass jede Person gemeldet wird?', opts: ['Trefferquote 100 %, Präzision gleich dem Anteil Kranker, F-Wert nahe null bei seltener Krankheit', 'Präzision 100 %, Trefferquote gleich dem Anteil Kranker, Genauigkeit bleibt dabei unverändert hoch', 'Trefferquote und Präzision beide 100 %, weil kein einziger echter Fall mehr übersehen werden kann', 'Die Genauigkeit steigt auf 100 %, weil es keine falsch negativen Fälle mehr geben kann'], a: 0, why: 'Folge: Alle echten Fälle werden gefunden, aber unter den Meldungen sind nur so viele richtig, wie es Kranke gibt (im Buchbeispiel 0,0001 %). Das harmonische Mittel wird vom kleineren Wert dominiert. Denkmuster: Die Schwelle tauscht Präzision gegen Trefferquote; die PR-Kurve zeigt alle Tauschpunkte.' },
+  { q: 'Was wäre, wenn das Modell unterangepasst ist und der Weight-Decay-Koeffizient bereits auf null steht?', opts: ['Weight Decay negativ setzen, damit derselbe Regler nun Kapazität hinzufügt statt wegnimmt', 'Den Koeffizienten leicht erhöhen, weil etwas Regularisierung die Optimierung erleichtert und Kapazität freigibt', 'Dropout erhöhen, weil Dropout und Weight Decay sich gegenseitig aufheben und so Kapazität entsteht', 'Dieser Regler kann nur Kapazität wegnehmen; mehr Einheiten, Schichten oder die Lernrate helfen'], a: 3, why: 'Folge: Das Minimum des Reglers ist erreicht, und er kann die Unteranpassung nicht beheben. Denkmuster: Nicht jeder Hyperparameter erreicht beide Seiten der U-Kurve; manche können nur subtrahieren (Tabelle 11.1). Kapazität erhöhen heißt dann Einheiten, Schichten oder eine richtig gestimmte Lernrate.' },
+  { q: 'Was wäre, wenn du in der Lernkurve die Trainingsmenge halbierst und der Testfehler sich dabei vervierfacht?', opts: ['Die letzte Verdopplung hat viel gebracht, die nächste lohnt wohl; Kosten gegen Nutzen rechnen', 'Das Modell ist zu groß; die Hälfte der Daten reicht, wenn man die Kapazität ebenfalls halbiert', 'Die Kurve ist unbrauchbar, weil sich Fehler nur linear mit der Datenmenge ändern dürfen, nie vierfach', 'Der Bayes-Fehler wurde erreicht, weil der Fehler so stark von der Datenmenge abhängt wie möglich'], a: 0, why: 'Folge: Der Fehler reagiert stark auf die Datenmenge, also ist die Kurve noch weit vom Plateau entfernt. Denkmuster: Lernkurven auf logarithmischer Skala extrapolieren; Goodfellow sagt im Video genau diesen Fall, und die Frage ist nur, ob die nächste Verdopplung bezahlbar ist.' },
+  { q: 'Was wäre, wenn die Lernrate bei fester Trainingszeit nur halb so groß ist wie die optimale, statt doppelt so groß?', opts: ['Der Fehler steigt genauso steil wie an der Wand rechts, weil die U-Kurve der Lernrate symmetrisch ist', 'Der Trainingsfehler bleibt exakt gleich, weil nur die Richtung des Gradienten zählt, nicht seine Länge', 'Das Training divergiert, weil kleine Lernraten den Gradienten verrauschen und die Kurve kippen', 'Der Fehler steigt sanft, das Training wird etwa proportional langsamer, kann aber auch hängen bleiben'], a: 3, why: 'Folge: Links vom Optimum fällt die Kurve aus Abbildung 11.1 gemächlich; bei fester Trainingszeit fehlt schlicht Fortschritt, der Fehler ist mäßig höher. Das Buch warnt zusätzlich, dass zu kleine Lernraten manchmal dauerhaft bei hohem Trainingsfehler festhängen. Denkmuster: Die U-Kurve der Lernrate ist asymmetrisch, rechts ist die Wand.' },
+  { q: 'Was wäre, wenn du im Gradiententest mit reellen Zahlen ε auf 10 hoch −150 setzt, wie es der komplexe Schritt erlaubt?', opts: ['Die Näherung wird praktisch exakt, weil der Fehler mit ε quadratisch fällt und 10 hoch −300 vernachlässigbar ist', 'Die Differenz f(x + ε) − f(x) rundet auf null; der geschätzte Gradient ist null, der Test wertlos', 'Die zentrierte Differenz gleicht das aus und bleibt in float64 auf fünfzehn Stellen genau', 'Es passiert nichts Besonderes, weil ε nur die Laufzeit des Tests beeinflusst, nicht sein Ergebnis'], a: 1, why: 'Folge: Mit endlicher Rechengenauigkeit ist x + ε gleich x, die Differenz wird null, und der Quotient ebenfalls. Denkmuster: Reelle Differenzen leiden an Auslöschung, deshalb muss ε groß genug bleiben; der komplexe Schritt bildet keine Differenz nahezu gleicher Zahlen und erlaubt deshalb winzige ε.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: own simplified models, plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const pct = x => de(100 * x, 1) + ' %';
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Lab 1: precision, recall, F-score with a threshold on two Gaussian score distributions --- */
+  const pr = $('#pr');
+  if (pr) {
+    const svg = $('#pr-svg'), W = 640, H = 280, L = 40, R = 14, T = 16, B = 34;
+    const erf = x => { const s = Math.sign(x); x = Math.abs(x); const t = 1 / (1 + 0.3275911 * x); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return s * y; };
+    const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
+    const pdf = z => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+    const rates = (t, d, p) => { const tpr = 1 - Phi(t - d), fpr = 1 - Phi(t); const prec = p * tpr + (1 - p) * fpr > 0 ? p * tpr / (p * tpr + (1 - p) * fpr) : NaN; return { tpr, fpr, prec }; };
+    const draw = () => {
+      const t = +$('#pr-t').value, d = +$('#pr-d').value, p = +$('#pr-p').value / 100, curve = $('#pr-curve').checked;
+      $('#pr-t-out').textContent = de(t, 2); $('#pr-d-out').textContent = de(d, 1); $('#pr-p-out').textContent = de(p * 100, 1).replace(',0', '');
+      const { tpr, fpr, prec } = rates(t, d, p), rec = tpr, f1 = prec > 0 || rec > 0 ? 2 * prec * rec / (prec + rec) : 0, acc = p * tpr + (1 - p) * (1 - fpr);
+      const xmin = -4, xmax = d + 4, X = x => L + (W - L - R) * (x - xmin) / (xmax - xmin);
+      const vmax = Math.max((1 - p), p) * pdf(0) * 1.08, Y = v => H - B - (H - T - B) * v / vmax;
+      svg.replaceChildren();
+      const area = (f, from, to, cls) => { const pts = []; for (let x = from; x <= to + 1e-9; x += 0.05) pts.push(X(x).toFixed(1) + ',' + Y(f(x)).toFixed(1)); return el('polygon', { points: X(from).toFixed(1) + ',' + Y(0) + ' ' + pts.join(' ') + ' ' + X(Math.min(to, xmax)).toFixed(1) + ',' + Y(0), fill: cls, opacity: 0.55 }); };
+      const line = (f, cls, w) => { const pts = []; for (let x = xmin; x <= xmax + 1e-9; x += 0.05) pts.push(X(x).toFixed(1) + ',' + Y(f(x)).toFixed(1)); return el('polyline', { points: pts.join(' '), fill: 'none', stroke: cls, 'stroke-width': w }); };
+      const fneg = x => (1 - p) * pdf(x), fpos = x => p * pdf(x - d);
+      svg.append(area(fneg, t, xmax, 'var(--fail)'), area(fpos, t, xmax, 'var(--safe)'));
+      svg.append(line(fneg, 'var(--muted)', 1.6), line(fpos, 'var(--safe)', 2));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'axis' }));
+      svg.append(el('line', { x1: X(t), x2: X(t), y1: T, y2: Y(0), stroke: 'var(--accent)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: X(t) + 5, y: T + 12, class: 't-sm t-b', fill: 'var(--accent)' }, 'Schwelle t'));
+      svg.append(el('text', { x: X(0), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'gesund (Score um 0)'));
+      svg.append(el('text', { x: X(d), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'krank (Score um d′)'));
+      svg.append(el('text', { x: W - R, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Score des Detektors'));
+      if (p < 0.5) svg.append(el('text', { x: X(d) + 4, y: Y(fpos(d)) - 6, class: 't-sm', fill: 'var(--safe)' }, 'nur ' + de(p * 100, 1).replace(',0', '') + ' % der Fälle'));
+      svg.append(el('rect', { x: L + 6, y: T + 4, width: 10, height: 10, fill: 'var(--safe)', opacity: 0.55 }), el('text', { x: L + 20, y: T + 13, class: 't-sm' }, 'richtige Meldungen (TP)'));
+      svg.append(el('rect', { x: L + 6, y: T + 20, width: 10, height: 10, fill: 'var(--fail)', opacity: 0.55 }), el('text', { x: L + 20, y: T + 29, class: 't-sm' }, 'falsche Meldungen (FP)'));
+      if (curve) {
+        const cx = W - R - 170, cy = T + 6, cw = 160, ch = 110;
+        svg.append(el('rect', { x: cx, y: cy, width: cw, height: ch, rx: 6, class: 's-box', opacity: 0.92 }));
+        const pts = []; for (let tt = d + 5; tt >= -5; tt -= 0.05) { const q = rates(tt, d, p); if (!isNaN(q.prec)) pts.push((cx + 8 + (cw - 16) * q.tpr).toFixed(1) + ',' + (cy + ch - 18 - (ch - 30) * q.prec).toFixed(1)); }
+        svg.append(el('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.6 }));
+        if (!isNaN(prec)) svg.append(el('circle', { cx: cx + 8 + (cw - 16) * rec, cy: cy + ch - 18 - (ch - 30) * prec, r: 4, fill: 'var(--accent)' }));
+        svg.append(el('text', { x: cx + cw / 2, y: cy + ch - 5, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Trefferquote 0 bis 1'), el('text', { x: cx + 4, y: cy + 10, class: 't-sm s-muted' }, 'PR-Kurve: Präzision'));
+      }
+      const nAlarm = 10000 * (p * tpr + (1 - p) * fpr), nFP = 10000 * (1 - p) * fpr;
+      $('#pr-prec').textContent = isNaN(prec) ? '–' : pct(prec); $('#pr-rec').textContent = pct(rec); $('#pr-f').textContent = isNaN(prec) ? '–' : de(f1, 2); $('#pr-acc').textContent = pct(acc);
+      $('#pr-n').textContent = Math.round(nAlarm) + ' / ' + Math.round(nFP);
+      $('#pr-msg').textContent = isNaN(prec) || nAlarm < 0.5 ? 'Keine Meldungen mehr: Präzision undefiniert, Trefferquote null, und die Genauigkeit sieht mit ' + pct(acc) + ' trotzdem gut aus.'
+        : rec > 0.995 && prec < 0.5 ? 'Alles wird gemeldet: Trefferquote 100 %, Präzision gleich dem Anteil echter Fälle (' + pct(prec) + ').'
+          : acc > 0.9 && prec < 0.5 ? 'Genauigkeit ' + pct(acc) + ', aber nur ' + pct(prec) + ' der Meldungen stimmen: Bei seltenen Fällen lügt die Genauigkeit, der F-Wert von ' + de(f1, 2) + ' nicht.'
+            : 'Verschiebe die Schwelle: nach rechts steigt die Präzision und die Trefferquote fällt, nach links umgekehrt. Der F-Wert markiert den Kompromiss.';
+    };
+    ['t', 'd', 'p'].forEach(i => $('#pr-' + i).addEventListener('input', draw));
+    $('#pr-curve').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 2: learning curves, polynomial least squares on noisy samples of a smooth target --- */
+  const lc = $('#lc');
+  if (lc) {
+    const svg = $('#lc-svg'), W = 640, H = 280, L = 48, R = 16, T = 18, B = 36, NS_ = [4, 8, 16, 32, 64, 128, 256, 512], MAXDEG = 12;
+    const target = x => Math.sin(3 * x) + 0.5 * x;
+    const TEST = []; for (let i = 0; i < 300; i++) TEST.push(-1 + 2 * (i + 0.5) / 300);
+    let seed = 5;
+    const cheb = (x, d) => { const t = [1, x]; for (let k = 2; k <= d; k++) t.push(2 * x * t[k - 1] - t[k - 2]); return t.slice(0, d + 1); };
+    function fit(xs, ys, d) {
+      const n = d + 1, A = Array.from({ length: n }, () => new Array(n + 1).fill(0));
+      xs.forEach((x, i) => { const f = cheb(x, d); for (let a = 0; a < n; a++) { for (let b = 0; b < n; b++) A[a][b] += f[a] * f[b]; A[a][n] += f[a] * ys[i]; } });
+      for (let a = 0; a < n; a++) A[a][a] += 1e-7;
+      for (let c = 0; c < n; c++) { let piv = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r; [A[c], A[piv]] = [A[piv], A[c]]; for (let r = 0; r < n; r++) { if (r === c) continue; const m = A[r][c] / A[c][c]; for (let k = c; k <= n; k++) A[r][k] -= m * A[c][k]; } }
+      return A.map((row, i) => row[n] / row[i]);
+    }
+    const mse = (w, xs, ys) => xs.reduce((s, x, i) => { const f = cheb(x, w.length - 1); let y = 0; for (let k = 0; k < w.length; k++) y += w[k] * f[k]; return s + (y - ys[i]) ** 2; }, 0) / xs.length;
+    const draw = () => {
+      const deg = +$('#lc-deg').value, sg = +$('#lc-sig').value, opt = $('#lc-opt').checked;
+      $('#lc-deg-out').textContent = deg; $('#lc-sig-out').textContent = de(sg, 2);
+      const ty = TEST.map(target), rows = [];
+      NS_.forEach(n => {
+        let tr = 0, te = 0, dsum = 0;
+        for (let rep = 0; rep < 3; rep++) {
+          const r = mkRng(seed + 97 * rep + n), xs = [], ys = [];
+          for (let i = 0; i < n; i++) { const x = -1 + 2 * r(); xs.push(x); ys.push(target(x) + sg * r.g()); }
+          const tyn = ty.map(v => v + sg * r.g());
+          let best = null;
+          const degs = opt ? Array.from({ length: Math.min(MAXDEG, n - 1) }, (_, i) => i + 1) : [deg];
+          degs.forEach(d => { const w = fit(xs, ys, d), e = mse(w, TEST, tyn); if (!best || e < best.e) best = { e, d, tr: mse(w, xs, ys) }; });
+          tr += best.tr / 3; te += best.e / 3; dsum += best.d / 3;
+        }
+        rows.push({ n, tr, te, d: dsum });
+      });
+      const bayes = sg * sg;
+      const ymax = Math.max(4 * bayes, Math.min(2.2, Math.max(...rows.map(q => Math.max(q.te, q.tr))) * 1.1));
+      const X = n => L + (W - L - R) * Math.log2(n / 4) / 7, Y = v => T + (H - T - B) * (1 - Math.min(v, ymax) / ymax);
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: L, x2: L, y1: T, y2: Y(0), class: 'axis' }));
+      [0, ymax / 2, ymax].forEach(v => svg.append(el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 2))));
+      NS_.forEach(n => svg.append(el('text', { x: X(n), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, n)));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Trainingsbeispiele (log-Skala)'), el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'mittlerer quadratischer Fehler'));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(bayes), y2: Y(bayes), stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 1.4 }), el('text', { x: W - R - 4, y: Y(bayes) - 5, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Bayes-Fehler σ² = ' + de(bayes, 3)));
+      const poly = (key, col) => { svg.append(el('polyline', { points: rows.map(q => X(q.n).toFixed(1) + ',' + Y(q[key]).toFixed(1)).join(' '), fill: 'none', stroke: col, 'stroke-width': 2 })); rows.forEach(q => svg.append(el('circle', { cx: X(q.n), cy: Y(q[key]), r: 3.5, fill: col }))); };
+      poly('te', 'var(--fail)'); poly('tr', 'var(--accent)');
+      svg.append(el('circle', { cx: W - R - 140, cy: T + 8, r: 4, fill: 'var(--accent)' }), el('text', { x: W - R - 132, y: T + 12, class: 't-sm' }, 'Training'), el('circle', { cx: W - R - 50, cy: T + 8, r: 4, fill: 'var(--fail)' }), el('text', { x: W - R - 42, y: T + 12, class: 't-sm' }, 'Test'));
+      if (opt) rows.forEach(q => svg.append(el('text', { x: X(q.n), y: Y(q.te) - 9, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--fail)' }, 'Grad ' + Math.round(q.d))));
+      const last = rows[rows.length - 1], gap = last.te - last.tr;
+      const verdict = last.tr > 1.6 * bayes + 0.01 ? 'Unteranpassung' : gap > 0.5 * bayes + 0.01 ? 'Überanpassung' : 'nahe am Bayes-Fehler';
+      $('#lc-train').textContent = de(last.tr, 3); $('#lc-test').textContent = de(last.te, 3); $('#lc-gap').textContent = de(gap, 3); $('#lc-bayes').textContent = de(bayes, 3); $('#lc-verdict').textContent = verdict;
+      const half = rows[rows.length - 2];
+      $('#lc-msg').textContent = verdict === 'Unteranpassung'
+        ? 'Der Trainingsfehler liegt bei ' + de(last.tr, 3) + ', weit über σ² = ' + de(bayes, 3) + ': Das Modell nutzt die Daten nicht aus. Mehr Daten brächten nichts (von 256 auf 512 Beispiele änderte sich der Testfehler um ' + de(last.te - half.te, 3) + '); ein höherer Grad hilft.'
+        : verdict === 'Überanpassung'
+          ? 'Lücke ' + de(gap, 3) + ' zwischen Test und Training: Überanpassung. Mehr Daten schließen sie, von 256 auf 512 Beispiele fiel der Testfehler schon um ' + de(half.te - last.te, 3) + '; alternativ weniger Grad oder Regularisierung.'
+          : 'Testfehler ' + de(last.te, 3) + ' nahe σ² = ' + de(bayes, 3) + ': Hier ist fast nichts mehr zu holen, weder mit Daten noch mit Kapazität.' + (opt ? ' Der beste Grad stieg von ' + Math.round(rows[0].d) + ' auf ' + Math.round(last.d) + '.' : '');
+    };
+    ['deg', 'sig'].forEach(i => $('#lc-' + i).addEventListener('input', draw));
+    $('#lc-opt').addEventListener('change', draw);
+    $('#lc-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: grid search against random search on a toy validation-error field --- */
+  const hs = $('#hs');
+  if (hs) {
+    const svg = $('#hs-svg'), W = 640, H = 280, PW = 250, PH = 170, PT = 92, LX = 40, RX = 350;
+    let seed = 3;
+    const err = (x, y, w) => 1 - 0.9 * Math.exp(-(((x - 0.62) / 0.09) ** 2)) * (1 - w * Math.min(1, 2.2 * Math.abs(y - 0.42))) ;
+    const draw = () => {
+      const N = +$('#hs-n').value, w = +$('#hs-w').value, m = +$('#hs-m').value;
+      $('#hs-n-out').textContent = N; $('#hs-w-out').textContent = de(w, 2); $('#hs-m-out').textContent = m;
+      const k = Math.floor(Math.sqrt(N)), grid = [], rand = [], r = mkRng(seed);
+      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) grid.push({ x: (i + 0.5) / k, y: (j + 0.5) / k });
+      for (let i = 0; i < N; i++) rand.push({ x: r(), y: r() });
+      [grid, rand].forEach(pts => pts.forEach(q => { q.e = err(q.x, q.y, w); }));
+      const bestG = grid.reduce((a, b) => (b.e < a.e ? b : a)), bestR = rand.reduce((a, b) => (b.e < a.e ? b : a));
+      svg.replaceChildren();
+      const panel = (ox, pts, best, label) => {
+        svg.append(el('rect', { x: ox, y: PT, width: PW, height: PH, rx: 6, class: 's-box' }));
+        const curve = []; for (let x = 0; x <= 1.0001; x += 0.01) curve.push((ox + PW * x).toFixed(1) + ',' + (PT - 6 - 60 * (1 - err(x, 0.42, w))).toFixed(1));
+        svg.append(el('polyline', { points: curve.join(' '), fill: 'none', stroke: 'var(--safe)', 'stroke-width': 1.6 }));
+        svg.append(el('text', { x: ox + 2, y: PT - 70, class: 't-sm s-muted' }, 'Fehler über dem wichtigen Parameter'));
+        pts.forEach(q => svg.append(el('line', { x1: ox + PW * q.x, x2: ox + PW * q.x, y1: PT - 6 - 60 * (1 - err(q.x, 0.42, w)), y2: PT - 6, stroke: 'var(--line)', 'stroke-width': 1 }), el('circle', { cx: ox + PW * q.x, cy: PT - 6 - 60 * (1 - err(q.x, 0.42, w)), r: 3, fill: 'var(--surface)', stroke: 'var(--safe)', 'stroke-width': 1.2 })));
+        pts.forEach(q => svg.append(el('circle', { cx: ox + PW * q.x, cy: PT + PH - PH * q.y, r: 5, fill: q.e < 0.3 ? 'var(--safe)' : q.e < 0.7 ? 'var(--warn)' : 'var(--muted)', stroke: 'var(--surface)', 'stroke-width': 1 })));
+        svg.append(el('circle', { cx: ox + PW * best.x, cy: PT + PH - PH * best.y, r: 9, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+        svg.append(el('text', { x: ox + PW / 2, y: PT + PH + 14, 'text-anchor': 'middle', class: 't-sm t-b' }, label + ': bester Fehler ' + de(best.e, 2)));
+        svg.append(el('text', { x: ox + PW / 2, y: PT + PH + 28, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'waagerecht wichtig (Lernrate), senkrecht ' + (w < 0.3 ? 'fast egal' : 'auch wichtig')));
+      };
+      panel(LX, grid, bestG, 'Gitter ' + k + '×' + k + ' = ' + k * k + ' Läufe');
+      panel(RX, rand, bestR, 'Zufall, ' + N + ' Läufe');
+      const cost = Math.pow(k, m);
+      $('#hs-grid').textContent = de(bestG.e, 2); $('#hs-rand').textContent = de(bestR.e, 2); $('#hs-k').textContent = k + ' / ' + N;
+      $('#hs-cost').textContent = cost >= 1e6 ? cost.toExponential(1).replace('.', ',').replace('e+', ' · 10^') : cost.toLocaleString('de-DE');
+      $('#hs-msg').textContent = bestR.e < bestG.e - 0.05
+        ? 'Der Zufall findet das Tal (' + de(bestR.e, 2) + ' gegen ' + de(bestG.e, 2) + '): Das Gitter probiert waagerecht nur ' + k + ' Werte und wiederholt sie in jeder Zeile. Bei ' + m + ' Parametern mit je ' + k + ' Werten hätte ein volles Gitter ' + $('#hs-cost').textContent + ' Läufe.'
+        : bestG.e < bestR.e - 0.05
+          ? 'Diesmal liegt das Gitter vorn (' + de(bestG.e, 2) + ' gegen ' + de(bestR.e, 2) + '); mit Glück trifft eine Gitterspalte das Tal, oder der zweite Parameter zählt so stark, dass beide Achsen Deckung brauchen. Neu würfeln zeigt die Streuung.'
+          : 'Beide nahe beieinander (' + de(bestG.e, 2) + ' und ' + de(bestR.e, 2) + '). Senke den Einfluss des zweiten Parameters oder erhöhe das Budget: Der Zufall gewinnt umso klarer, je mehr Parameter unwichtig sind.';
+    };
+    ['n', 'w', 'm'].forEach(i => $('#hs-' + i).addEventListener('input', draw));
+    $('#hs-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

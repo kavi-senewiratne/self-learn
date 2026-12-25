@@ -1,0 +1,1034 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 4 · Numerisches Rechnen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="4">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-03.html">← Kapitel 3</a> · <span class="eyebrow">Kapitel 4 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil I · Angewandte Mathematik und Grundlagen des ML</span>
+    <h1>Numerisches Rechnen</h1>
+    <p class="lead">Ein Computer kennt keine reellen Zahlen, nur 32 oder 64 Bit, und ein Lernalgorithmus findet sein Minimum nicht mit einer Formel, sondern Schritt für Schritt. Dieses Kapitel erklärt, was dabei schiefgeht (Überlauf, Unterlauf, schlechte Konditionierung) und wie Gradientenabstieg, Krümmung und Nebenbedingungen zusammenspielen. Es ist das kürzeste Mathekapitel des Buchs und das mit dem größten Praxiswert.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Endlich viele Bitmuster für unendlich viele reelle Zahlen: <b>Rundungsfehler</b> <span class="en">(rounding error)</span>. Zwei Formen zerstören: <b>Unterlauf</b> <span class="en">(underflow)</span> rundet kleine Zahlen auf null, <b>Überlauf</b> <span class="en">(overflow)</span> macht aus großen <span class="m">∞</span>. Paradebeispiel <b>Softmax</b>: Maximum abziehen, dann passiert beides nicht mehr.</span></li>
+      <li><span class="n">2</span><span>Die <b>Konditionszahl</b> <span class="en">(condition number)</span> einer Matrix, das Verhältnis von größtem zu kleinstem Eigenwert, sagt, wie stark eine Funktion kleine Eingabefehler verstärkt. Das ist eine Eigenschaft des Problems, kein Fehler des Algorithmus.</span></li>
+      <li><span class="n">3</span><span><b>Gradientenabstieg</b> <span class="en">(gradient descent)</span> geht in kleinen Schritten gegen den Gradienten bergab, bis der Gradient null ist. Solche <b>kritischen Punkte</b> können Minimum, Maximum oder <b>Sattelpunkt</b> sein; beim Deep Learning begnügt man sich mit einem tiefen Wert, nicht mit dem globalen Minimum.</span></li>
+      <li><span class="n">4</span><span>Die <b>Hesse-Matrix</b> <span class="en">(Hessian)</span> enthält alle zweiten Ableitungen, die <b>Krümmung</b>. Ihre Eigenwerte begrenzen die Lernrate (höchstens etwa <span class="m">1/λ<sub>max</sub></span>) und erklären den Zickzack im schmalen Tal. <b>Newtons Verfahren</b> springt bei quadratischen Funktionen in einem Schritt ins Minimum, zieht aber Sattelpunkte an.</span></li>
+      <li><span class="n">5</span><span><b>Optimierung mit Nebenbedingungen</b> <span class="en">(constrained optimization)</span>: nach jedem Schritt in die zulässige Menge projizieren, oder die <b>verallgemeinerte Lagrange-Funktion</b> mit <b>KKT-Multiplikatoren</b> als Min-Max-Problem lösen. Das Schlussbeispiel, kleinste Quadrate mit Normschranke, führt alles vor.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: oben die zwei numerischen Sorgen Rundung und Konditionierung, unten die Kette von Gradientenabstieg über Krümmung und Newton zu Nebenbedingungen und dem Beispiel kleinste Quadrate">
+        <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <text x="400" y="16" text-anchor="middle" class="t-sm s-muted">zwei Sorgen, wenn ein Computer mit reellen Zahlen rechnet</text>
+        <rect x="60" y="26" width="300" height="62" rx="8" class="s-acc"/><text x="210" y="50" text-anchor="middle" class="t-b">4.1 Rundung, Unterlauf, Überlauf</text><text x="210" y="70" text-anchor="middle" class="t-sm">endliche Bits; Softmax mit Max-Abzug, Log-Sum-Exp</text>
+        <rect x="440" y="26" width="300" height="62" rx="8" class="s-acc"/><text x="590" y="50" text-anchor="middle" class="t-b">4.2 Schlechte Konditionierung</text><text x="590" y="70" text-anchor="middle" class="t-sm">Konditionszahl max |λᵢ/λⱼ| verstärkt Eingabefehler</text>
+        <path d="M210 88 L210 118" class="s-line" marker-end="url(#a4)"/>
+        <path d="M590 88 L590 118" class="s-line" marker-end="url(#a4)"/>
+        <text x="400" y="110" text-anchor="middle" class="t-sm s-muted">beides trifft die iterative Suche nach dem Minimum</text>
+        <rect x="10" y="122" width="150" height="62" rx="8" class="s-box"/><text x="85" y="146" text-anchor="middle" class="t-b">4.3 Gradient</text><text x="85" y="166" text-anchor="middle" class="t-sm">x′ = x − ε∇f, kritische Punkte</text>
+        <rect x="180" y="122" width="170" height="62" rx="8" class="s-box"/><text x="265" y="146" text-anchor="middle" class="t-b">4.3.1 Krümmung</text><text x="265" y="166" text-anchor="middle" class="t-sm">Hesse-Matrix, Eigenwerte, ε*</text>
+        <rect x="370" y="122" width="150" height="62" rx="8" class="s-safe"/><text x="445" y="146" text-anchor="middle" class="t-b">Newton</text><text x="445" y="166" text-anchor="middle" class="t-sm">x − H⁻¹∇f, 2. Ordnung</text>
+        <rect x="540" y="122" width="120" height="62" rx="8" class="s-box"/><text x="600" y="146" text-anchor="middle" class="t-b">4.4 KKT</text><text x="600" y="166" text-anchor="middle" class="t-sm">L(x, λ, α), min max</text>
+        <rect x="680" y="122" width="110" height="62" rx="8" class="s-rob"/><text x="735" y="146" text-anchor="middle" class="t-b">4.5 Beispiel</text><text x="735" y="166" text-anchor="middle" class="t-sm">½‖Ax − b‖², xᵀx ≤ 1</text>
+        <path d="M160 153 L178 153" class="s-line" marker-end="url(#a4)"/><path d="M350 153 L368 153" class="s-line" marker-end="url(#a4)"/><path d="M520 153 L538 153" class="s-line" marker-end="url(#a4)"/><path d="M660 153 L678 153" class="s-line" marker-end="url(#a4)"/>
+        <text x="400" y="212" text-anchor="middle" class="t-sm s-muted">Kapitel 8 greift Krümmung und Lernrate wieder auf; die Softmax-Stabilisierung kehrt in Kapitel 6 bei der Kreuzentropie zurück</text>
+      </svg>
+      </div>
+      <figcaption>Oben die zwei Gründe, warum Rechnen am Computer nicht gleich Rechnen auf Papier ist; unten die Kette vom einfachsten Suchverfahren bis zum Beispiel mit Nebenbedingung.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Ian Goodfellow trägt das Kapitel selbst vor, mit viel mehr Praxis als im Buch: <a href="https://www.youtube.com/watch?v=XlYD8jn1ayE"><b>„Numerical Computation for Deep Learning“ auf YouTube</b></a>, 54 Minuten, mit Zuschauerfragen. Alle YouTube-Links des Kurses nutzen denselben Browser-Tab; stell ihn einmal neben die Kursseite.</p>
+    <div id="player" data-video="XlYD8jn1ayE"></div>
+    <details class="overview">
+      <summary><span class="ttl">Die Vorlesung im Überblick<span class="oneline">18 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=52s" data-t="52"><span class="t">0:52</span></a><span><b>Zwei Sorgen.</b> Reelle Zahlen wie <span class="m">π</span> haben unendlich viele Stellen, auf der GPU gibt es 32 Bit. Und selbst mit echten reellen Zahlen bleibt die Frage, wie empfindlich eine Funktion auf winzige Eingabeänderungen reagiert; das macht die Suche nach dem Minimum schwer.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=187s" data-t="187"><span class="t">3:07</span></a><span><b>Gradientenabstieg an <span class="m">f(x) = x²/2</span>.</b> Rechts vom Minimum ist die Ableitung positiv, also geht man nach links; links ist sie negativ, also nach rechts. Beim Nullpunkt der Ableitung bleibt man stehen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=348s" data-t="348"><span class="t">5:48</span></a><span><b>Ein Bild aus Kapitel 8.</b> Die Gradientnorm eines Netzes wird über 200 Epochen größer, nicht kleiner, und die Fehlerrate sinkt trotzdem auf Stand der Technik. Der Optimierer findet kein Minimum, nur einen tiefen Wert, und das reicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=611s" data-t="611"><span class="t">10:11</span></a><span><b>Drei Arten kritischer Punkte.</b> Minimum, Maximum, Sattelpunkt. Newton löst „Gradient gleich null“ und landet deshalb auch auf Sattelpunkten; Gradientenabstieg entkommt ihnen, wenn er nicht genau darauf startet (Anhang C von „Qualitatively Characterizing Neural Network Optimization Problems“).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=738s" data-t="738"><span class="t">12:18</span></a><span><b>Krümmung als Vorhersage.</b> Gradientenabstieg tut so, als wäre die Funktion linear. Bei negativer Krümmung fällt sie schneller als vorhergesagt, bei positiver langsamer, und ein zu großer Schritt geht bergauf.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=889s" data-t="889"><span class="t">14:49</span></a><span><b>Hesse-Matrix.</b> Alle zweiten Ableitungen in einer Matrix; die zweite Ableitung in Richtung <span class="m">d</span> ist <span class="m">dᵀ H d</span>. Entlang eines Eigenvektors ist das der Eigenwert, dazwischen eine Mischung, nie mehr als der größte und nie weniger als der kleinste Eigenwert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1103s" data-t="1103"><span class="t">18:23</span></a><span><b>Optimale Schrittweite aus der Taylor-Reihe.</b> <span class="m">ε* = gᵀg / gᵀ H g</span>: Große Gradienten erlauben große Schritte, große Eigenwerte in Gradientenrichtung erzwingen kleine. Deshalb bleibt man oft stecken, obwohl der Gradient noch groß ist.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1281s" data-t="1281"><span class="t">21:21</span></a><span><b>Konditionszahl und Canyon.</b> Großer und kleiner Eigenwert zugleich: Der große zwingt zu kleinen Schritten, auch wenn der Gradient gerade in die harmlose Richtung zeigt. Im Konturplot läuft der rote Pfad im Zickzack die Wände hinauf und hinunter statt den Talboden entlang.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1443s" data-t="1443"><span class="t">24:03</span></a><span><b>Nebenbedingungen in drei Minuten.</b> Lagrange-Funktion mit Strafen für verletzte Bedingungen, dann Min-Max. Im Buch vor allem für Theorie (die Gaußverteilung hat die höchste Entropie); in der Praxis projiziert man nach jedem Schritt zurück.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1596s" data-t="1596"><span class="t">26:36</span></a><span><b>Zuschauerfrage: Welcher Optimierer?</b> Adam oder Gradientenabstieg mit Momentum, dazu oft Gradient Clipping. Richtungen negativer Krümmung gezielt zu suchen ist in hohen Dimensionen schwer.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1608s" data-t="1608"><span class="t">26:48</span></a><span><b>Numerische Präzision als „Super-Skill“.</b> Zwei Symptome: Der Algorithmus bleibt „irgendwie“ ein paar Prozent unter dem Stand der Technik, oder er explodiert mit NaN. Beides kommt meist von zu wenig Präzision im eigenen Code; so hat Goodfellow die ersten GANs in einer Stunde zum Laufen gebracht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=1974s" data-t="1974"><span class="t">32:54</span></a><span><b>Beispiel in float32.</b> <code>a = [0, 1e-8]</code>, <code>a.argmax()</code> ist 1. Nach <code>a + 1</code> wird 1 + 10⁻⁸ auf 1 gerundet, und <code>argmax</code> gibt 0: Ein einziges Bit, das die Rechnung liefern sollte, ist falsch.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=2115s" data-t="2115"><span class="t">35:15</span></a><span><b><span class="m">exp</span> ist der Hauptverdächtige.</b> In float32 läuft <span class="m">exp(x)</span> schon bei <span class="m">x ≈ 89</span> über. Sehr negative Argumente laufen unter, harmlos als Endwert, katastrophal im Nenner oder im Logarithmus.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=2210s" data-t="2210"><span class="t">36:50</span></a><span><b>Subtraktion und die Varianz.</b> <span class="m">E[f²] − E[f]²</span> ist algebraisch richtig, aber zwei fast gleiche Zahlen minus Rundung geben ein kleines Negativ; die Wurzel davon ist NaN. Die Form <span class="m">E[(f − E[f])²]</span> ist sicher.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=2400s" data-t="2400"><span class="t">40:00</span></a><span><b>Übung: Welcher Hack ist besser?</b> <code>sqrt(eps + var)</code> oder <code>eps + sqrt(var)</code>? Das Publikum ist gespalten. Antwort: <span class="m">ε</span> in die Wurzel, denn die Ableitung von <span class="m">√</span> bei null dividiert durch null; <span class="m">ε</span> muss aber groß genug sein, damit <span class="m">√ε</span> nicht selbst unterläuft.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=2558s" data-t="2558"><span class="t">42:38</span></a><span><b>Log-Sum-Exp.</b> Naiv: <span class="m">exp</span>, Summe, <span class="m">log</span>. Ein großer Eintrag lässt <span class="m">exp</span> überlaufen, lauter sehr negative lassen alles unterlaufen, und <span class="m">log(0)</span> ist −<span class="m">∞</span>. Der Trick: Maximum abziehen, Log-Sum-Exp des sicheren Arrays rechnen, Maximum wieder addieren; der Wert bleibt gleich (Herleitung an der Tafel).</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=2967s" data-t="2967"><span class="t">49:27</span></a><span><b>Kreuzentropie mit Logits.</b> Der häufigste Fehler, den Goodfellow sieht: Verlust aus den Wahrscheinlichkeiten statt aus den Logits. Sättigt die Softmax, ist der Gradient weg. <code>softmax_cross_entropy_with_logits</code> oder die Tricks aus den vorigen Folien.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=XlYD8jn1ayE&t=3071s" data-t="3071"><span class="t">51:11</span></a><span><b>Bug-Jagd.</b> Lernrate erhöhen: Bleibt der Verlust flach, rundet irgendwo ein Gradient auf null; korrekt müsste er explodieren. Bei NaN sofort <span class="m">log</span>, <span class="m">exp</span>, sqrt und Division verdächtigen, und den zuletzt geänderten Code (etwa die Division durch <span class="m">√</span>Varianz in der neuen Batch-Normalisierung).</span></li>
+      </ul></div>
+    </details>
+    <p class="en"><b>Buch:</b> Kapitel 4, Seiten 78 bis 95.</p>
+    <ul class="en">
+      <li><b>Nur im Buch:</b> Jacobi-Matrix, Zweite-Ableitungs-Test in mehreren Dimensionen, Lipschitz-Stetigkeit, konvexe Optimierung und das Beispiel der kleinsten Quadrate (4.5).</li>
+      <li><b>Nur in der Vorlesung:</b> float32-Beispiele, Varianzfalle, Log-Sum-Exp und Bug-Jagd, die im Buch nur in einem Absatz stehen.</li>
+    </ul>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Die Folien der Autoren liegen auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Der Satz zu Kapitel 4 hat 39 Folien; die erste Hälfte folgt dem Buch, die zweite Hälfte („Rounding error, underflow, overflow“) ist Material, das nur in der Vorlesung vorkommt. Eine Folie als Einstieg, die übrigen stehen bei den Inhalten, wo sie passen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-04/folie-007.webp" alt="Folie „We usually don't even reach a local minimum“: links die Gradientnorm über 250 Epochen, die von 0 auf etwa 12 steigt, rechts die Klassifikationsfehlerrate, die von 0,9 auf etwa 0,15 fällt" loading="lazy"><figcaption><b>Folie 7</b>: Was das Buch erst in Kapitel 8 zeigt. Die Gradientnorm (links) wird beim Training größer, die Fehlerrate (rechts) fällt trotzdem auf den Stand der Technik. Man landet nicht in einem kritischen Punkt, sondern in einer engen Schlucht, in der kleine Schritte Pflicht sind. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Rundung, Unterlauf und Überlauf<span class="oneline">Warum 32 Bit nicht reichen, was mit der Softmax passiert und der eine Trick, der beides repariert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das Grundproblem:</b> Es gibt unendlich viele reelle Zahlen, aber nur endlich viele Bitmuster. Fast jede reelle Zahl wird im Rechner also nur näherungsweise gespeichert.</p>
+        <ul>
+          <li><b>Meist harmlos:</b> ein <b>Rundungsfehler</b> <span class="en">(rounding error)</span> in der letzten Stelle.</li>
+          <li><b>Gefährlich beim Aufschaukeln:</b> Ein Algorithmus, der auf dem Papier funktioniert, scheitert in der Praxis, wenn er nicht so entworfen ist, dass sich Rundungsfehler nicht ansammeln.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Unterlauf</h4><p>Zahlen nahe null werden <b>auf null gerundet</b>. Viele Funktionen verhalten sich bei null qualitativ anders als bei einer kleinen positiven Zahl: Division durch null, Logarithmus von null (−∞, und nach weiterer Arithmetik „not <span class="m">a</span> number“, NaN).</p></div>
+          <div class="tile"><h4>Überlauf</h4><p>Zahlen großen Betrags werden <b>zu <span class="m">∞</span> oder −<span class="m">∞</span></b>. Weitere Arithmetik macht daraus meist NaN; etwa <span class="m">∞ − ∞</span>, wenn zwei Zwischenergebnisse überlaufen und dann subtrahiert werden.</p></div>
+          <div class="tile"><h4>Wer muss das wissen?</h4><p>Das Buch sagt: Wer Bibliotheken schreibt. Die meisten Leser können sich auf stabile Implementierungen verlassen. Die Vorlesung widerspricht halb: Man muss wissen, <i>wann</i> man zur stabilen Fassung greift.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-023.webp" alt="Folie „Example“: Ein Array [0, 1e-8] als float32 hat argmax 1; nach Addition von 1 hat (a + 1).argmax() den Wert 0" loading="lazy"><figcaption><b>Folie 23</b>: Ein Rundungsfehler ändert ein Ergebnis stromabwärts. 1 + 10⁻⁸ wird in float32 auf 1 gerundet (die Mantisse hat nur 23 Bit, also etwa 7 Dezimalstellen), zwei gleiche Werte, und <code>argmax</code> nimmt den ersten. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Softmax und ihr Stabilitätstrick</b><p>Die <b>Softmax</b> <span class="en">(softmax function)</span> macht aus <span class="m">n</span> Zahlen die Wahrscheinlichkeiten einer Multinoulli-Verteilung:</p>
+        <span class="eq">softmax(x)<sub>i</sub> = exp(x<sub>i</sub>) / Σ<sub>j=1..n</sub> exp(x<sub>j</sub>)</span>
+        <p>Sind alle <span class="m">x<sub>i</sub></span> gleich einer Konstante <span class="m">c</span>, muss jede Ausgabe <span class="m">1/n</span> sein. Ist <span class="m">c</span> sehr negativ, läuft <span class="m">exp(c)</span> unter: Nenner null, Ergebnis undefiniert. Ist <span class="m">c</span> sehr groß, läuft <span class="m">exp(c)</span> über: wieder undefiniert. Abhilfe: Man rechnet softmax(z) mit</p>
+        <span class="eq">z = x − max<sub>i</sub> x<sub>i</sub></span>
+        <p>Das Addieren oder Subtrahieren einer Konstante ändert die Softmax analytisch nicht (sie kürzt sich aus Zähler und Nenner). Danach ist das größte Argument von <span class="m">exp</span> null, also kein Überlauf; und mindestens ein Summand im Nenner ist <span class="m">exp(0) = 1</span>, also keine Division durch null.</p></div>
+        <p><b>Ein Rest bleibt:</b> Der <i>Zähler</i> kann noch unterlaufen.</p>
+        <ul>
+          <li><b>Falscher Weg:</b> erst die Softmax aufrufen, dann das Ergebnis logarithmieren; das liefert fälschlich −<span class="m">∞</span>.</li>
+          <li><b>Log-Softmax</b> braucht deshalb eine eigene, mit demselben Trick stabilisierte Funktion.</li>
+          <li><b>Log-Sum-Exp:</b> Die Vorlesung verallgemeinert das; er steckt in jeder Kreuzentropie.</li>
+        </ul>
+
+        <details>
+          <summary><span class="ttl">Labor: Softmax-Überlauf und die Verschiebung um das Maximum<span class="oneline">Schiebe drei Logits nach oben oder unten und sieh, wann die naive Fassung in float32 kippt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="soft">
+              <div class="controls">
+                <label for="soft-c">Verschiebung <span class="m">c</span> aller Logits = <output id="soft-c-out">95</output><input id="soft-c" type="range" min="-130" max="130" step="1" value="95"></label>
+                <label for="soft-s">Spannweite der Logits = <output id="soft-s-out">4,0</output><input id="soft-s" type="range" min="0" max="120" step="0.5" value="4"></label>
+                <label class="toggle" for="soft-f32"><input id="soft-f32" type="checkbox" checked> in float32 rechnen (sonst float64)</label>
+                <button type="button" id="soft-new">Neue Logits würfeln</button>
+              </div>
+              <div class="fig"><svg id="soft-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links die drei Logits als Balken, in der Mitte die naive Softmax, rechts die stabilisierte Softmax; Zahlen darüber zeigen die Zwischenwerte exp(x)"></svg></div>
+              <div class="readout">
+                <div><b id="soft-naive">–</b><span>Summe der naiven Softmax</span></div>
+                <div><b id="soft-stable">–</b><span>Summe der stabilen Softmax</span></div>
+                <div><b id="soft-lognaive">–</b><span>Log-Softmax der kleinsten Klasse, naiv (erst Softmax, dann Logarithmus)</span></div>
+                <div><b id="soft-logstable">–</b><span>Log-Softmax der kleinsten Klasse, stabil</span></div>
+              </div>
+              <p id="soft-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Drei Logits <span class="m">x = c + s · (r₁, r₂, r₃)</span> mit festen Zufallswerten <span class="m">r</span>.</p>
+            <ul>
+              <li><b>Naive Fassung:</b> rechnet <span class="m">exp(x<sub>i</sub>)</span> direkt. In float32 ist bei etwa <span class="m">x ≈ 88,7</span> Schluss (größte darstellbare Zahl 3,4 · 10³⁸), unter etwa −103 wird <span class="m">exp</span> exakt null.</li>
+              <li><b>Stabile Fassung:</b> zieht vorher das Maximum ab und ist bei jeder Verschiebung identisch.</li>
+              <li><b>Verschiebung auf 95:</b> NaN, weil <span class="m">∞/∞</span>. <b>Verschiebung auf −120:</b> NaN, weil 0/0.</li>
+              <li><b>Spannweite 110, Verschiebung −30:</b> Das Maximum bleibt unter 88, aber der Zähler der kleinsten Klasse läuft unter: <span class="m">log(0)</span> ist −<span class="m">∞</span>, die stabile Fassung liefert den endlichen Wert. Darum braucht Log-Softmax eine eigene Funktion.</li>
+              <li><b>Emulation:</b> float32 über <code>Math.fround</code>; die Grenzen sind die echten IEEE-754-Grenzen.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Werkzeugkiste der Vorlesung: exp, Subtraktion, log, sqrt<span class="oneline">Vier Funktionen, die in fast jedem Fehlerbericht stehen, und die Faustregeln dazu.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Funktion</th><th>Gefahr</th><th>Faustregel</th></tr></thead>
+              <tbody>
+                <tr><td><span class="m">exp(x)</span></td><td>Überlauf schon bei <span class="m">x ≈ 89</span> in float32; Unterlauf bei sehr negativem <span class="m">x</span>, katastrophal im Nenner oder im Logarithmus</td><td>Nie große Argumente übergeben; Funktionen so bauen, dass vor dem <span class="m">exp</span> ein Maximum abgezogen wird</td></tr>
+                <tr><td><span class="m">x − y</span></td><td>Zwei fast gleiche Zahlen: Das Ergebnis kann durch Rundung negativ werden, obwohl algebraisch <span class="m">x &gt; y</span> gilt</td><td>Varianz als <span class="m">E[(f − E[f])²]</span> rechnen, nicht als <span class="m">E[f²] − E[f]²</span></td></tr>
+                <tr><td><span class="m">log(x)</span></td><td><span class="m">log(0) = −∞</span>; <span class="m">log</span> einer negativen Zahl ist NaN</td><td>Argument gegen Unterlauf und „Rundung ins Negative“ absichern; <span class="m">log exp(x)</span> immer zu <span class="m">x</span> vereinfachen</td></tr>
+                <tr><td><span class="m">√x</span></td><td><span class="m">√0 = 0</span> ist harmlos, aber die <b>Ableitung</b> der Wurzel hat bei null eine Division durch null</td><td><span class="m">√</span>(ε + Varianz) statt <span class="m">ε + √</span>Varianz; <span class="m">ε</span> so groß, dass <span class="m">√ε</span> nicht selbst unterläuft</td></tr>
+              </tbody>
+            </table></div>
+            <div class="cols">
+              <figure class="slide"><img src="bilder/folien/kapitel-04/folie-026.webp" alt="Folie „Subtraction“: Die Varianz als Erwartungswert des Quadrats der Abweichung ist mit „Safe“ markiert, die umgeformte Fassung E[f²] − E[f]² mit „Dangerous“" loading="lazy"><figcaption><b>Folie 26</b>: dieselbe Formel, zwei Implementierungen. Die linke quadriert zuerst und kann nicht negativ werden; die rechte subtrahiert zwei fast gleiche Zahlen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+              <figure class="slide"><img src="bilder/folien/kapitel-04/folie-029.webp" alt="Folie „Which is the better hack?“: normalized_x = x / st_dev, eps = 1e-7, Frage ob st_dev = sqrt(eps + variance) oder st_dev = eps + sqrt(variance)" loading="lazy"><figcaption><b>Folie 29</b>: die Publikumsfrage der Vorlesung. Antwort: <span class="m">ε</span> in die Wurzel, wegen der Ableitung von <span class="m">√</span> bei null. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+            </div>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Eigene Einordnung: Gelenkwinkel in Radiant und Motorströme in Ampere liegen Größenordnungen auseinander; wer sie ohne Normierung in ein float16-Netz steckt, verliert die kleinen Signale durch Rundung. Mixed-Precision-Training (Kapitel 8 und Robotik-Brücke) ist genau die Antwort auf diesen Abschnitt.</p></div>
+            <details>
+              <summary><span class="ttl">Code: stabile Softmax, Log-Softmax und Log-Sum-Exp in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def softmax(x):
+    z = x - x.max(axis=-1, keepdims=True)      # shift: largest argument of exp is 0
+    e = np.exp(z)
+    return e / e.sum(axis=-1, keepdims=True)   # denominator is at least 1
+
+def logsumexp(x):
+    m = x.max(axis=-1, keepdims=True)          # m + log sum exp(x - m) == log sum exp(x)
+    return (m + np.log(np.exp(x - m).sum(axis=-1, keepdims=True))).squeeze(-1)
+
+def log_softmax(x):
+    return x - logsumexp(x)[..., None]         # never take log of a value that may underflow
+
+x = np.array([1000.0, 0.0, -1000.0], dtype=np.float32)
+print(np.log(softmax(x)))     # [0, -inf, -inf]: numerator underflows, log(0)
+print(log_softmax(x))         # [0, -1000, -2000]: correct</code></pre>
+                <p>Die Zeile <code>np.log(softmax(x))</code> ist genau der Fehler, den das Buch beschreibt: Der Zähler der kleinen Klassen unterläuft. In PyTorch heißt die stabile Fassung <code>torch.log_softmax</code>, und <code>torch.nn.CrossEntropyLoss</code> erwartet <b>Logits</b>, keine Wahrscheinlichkeiten.</p>
+                <p>Warum der Max-Abzug im Log-Sum-Exp nichts ändert (Herleitung aus der Vorlesung, mit <span class="m">m = max<sub>i</sub> a<sub>i</sub></span>):</p>
+                <span class="eq">m + log Σ<sub>i</sub> exp(a<sub>i</sub> − m) = m + log Σ<sub>i</sub> exp(a<sub>i</sub>) / exp(m)</span>
+                <span class="eq">= m + log (1/exp(m)) + log Σ<sub>i</sub> exp(a<sub>i</sub>) = m − m + log Σ<sub>i</sub> exp(a<sub>i</sub>)</span>
+                <figure class="slide"><img src="bilder/folien/kapitel-04/folie-031.webp" alt="Folie „Stable version“: mx = tf.reduce_max(array); safe_array = array - mx; log_sum_exp = mx + tf.log(tf.reduce_sum(exp(safe_array))); eingebaute Fassung tf.reduce_logsumexp" loading="lazy"><figcaption><b>Folie 31</b>: der stabile Log-Sum-Exp in drei Zeilen TensorFlow. Alle Einträge von <code>safe_array</code> sind höchstens 0 (kein Überlauf), mindestens einer ist genau 0 (Summe mindestens 1, <span class="m">log</span> sicher). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Schlechte Konditionierung<span class="oneline">Wie stark eine Funktion kleine Eingabefehler verstärkt, gemessen am Verhältnis der Eigenwerte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Konditionierung</b> <span class="en">(conditioning)</span> beschreibt, wie schnell sich eine Funktion ändert, wenn man ihre Eingabe leicht stört. Funktionen, die bei winziger Störung stark reagieren, sind für wissenschaftliches Rechnen ein Problem: Ein Rundungsfehler in der Eingabe wird zu einer großen Änderung der Ausgabe.</p>
+        <p>Das Beispiel des Buchs ist die Matrixinversion <span class="m">f(x) = A⁻¹x</span>. Hat <span class="m">A ∈ ℝ<sup>n×n</sup></span> eine Eigenzerlegung, dann ist ihre <b>Konditionszahl</b> <span class="en">(condition number)</span></p>
+        <span class="eq">κ(A) = max<sub>i,j</sub> |λ<sub>i</sub> / λ<sub>j</sub>|</span>
+        <p>also das Verhältnis des betragsgrößten zum betragskleinsten Eigenwert. Ist diese Zahl groß, reagiert die Inversion besonders empfindlich auf Fehler in der Eingabe.</p>
+        <div class="note def"><b class="h">Eigenschaft der Matrix, nicht des Algorithmus</b><p>Diese Empfindlichkeit ist eine <b>innere Eigenschaft der Matrix</b>, nicht die Folge von Rundungsfehlern beim Invertieren. Eine schlecht konditionierte Matrix verstärkt bereits vorhandene Fehler, selbst wenn man mit der exakten Inversen multipliziert. In der Praxis kommen die numerischen Fehler des Inversionsverfahrens noch obendrauf.</p></div>
+        <details>
+          <summary><span class="ttl">Zahlenbeispiel: Eigenwerte 100 und 0,01</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">A</span> diagonal mit Eigenwerten 100 und 0,01, also <span class="m">κ = 10⁴</span>. Die Inverse hat die Eigenwerte 0,01 und 100. Eine Eingabe <span class="m">x</span> mit einem Messfehler <span class="m">δ</span> in der zweiten Komponente:</p>
+            <ul>
+              <li><span class="m">x = (1, 1)</span>, <span class="m">A⁻¹x = (0,01; 100)</span></li>
+              <li><span class="m">x + δ = (1; 1,001)</span>, <span class="m">A⁻¹(x + δ) = (0,01; 100,1)</span></li>
+              <li>Fehler in der Eingabe: 0,001 (relativ 0,1 % der Komponente). Fehler in der Ausgabe: 0,1, also hundertfach verstärkt.</li>
+              <li>Derselbe Fehler in der <i>ersten</i> Komponente wird hundertfach <i>gedämpft</i>: Das Verhältnis beider Wirkungen ist 10⁴, die Konditionszahl.</li>
+            </ul>
+            <p>Dasselbe Verhältnis taucht in Abschnitt 4 wieder auf, dann als Konditionszahl der <b>Hesse-Matrix</b>: Dort misst es nicht Fehlerverstärkung, sondern wie verschieden die Krümmung in verschiedenen Richtungen ist. Beide Male zwingt ein großes <span class="m">κ</span> zu kleinen, vorsichtigen Schritten.</p>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Eigene Einordnung: Die Jacobi-Matrix der Kinematik ist nahe einer Singularität (gestreckter Arm) schlecht konditioniert. Eine gelernte Policy, die Gelenkgeschwindigkeiten aus Endeffektor-Zielen ableitet, erbt diese Verstärkung; winzige Zielfehler werden zu großen Gelenkbewegungen.</p></div>
+            <details>
+              <summary><span class="ttl">Code: Konditionszahl messen und die Verstärkung sehen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+A = np.diag([100.0, 0.01])
+print(np.linalg.cond(A))                     # 10000.0 (ratio of singular values; equals |λmax/λmin| here)
+
+x = np.array([1.0, 1.0])
+dx = np.array([0.0, 1e-3])                   # tiny measurement error in the second input
+y, y2 = np.linalg.solve(A, x), np.linalg.solve(A, x + dx)
+print(np.linalg.norm(y2 - y) / np.linalg.norm(dx))    # 100: error amplified by 1/λmin
+
+# the same error in the first component is damped by 1/λmax
+dx1 = np.array([1e-3, 0.0])
+print(np.linalg.norm(np.linalg.solve(A, x + dx1) - y) / np.linalg.norm(dx1))   # 0.01</code></pre>
+                <p><code>np.linalg.cond</code> nutzt Singulärwerte; für symmetrische Matrizen stimmt das mit dem Eigenwertverhältnis des Buchs überein. Für nicht-symmetrische Matrizen ist die Singulärwert-Fassung die üblichere Definition.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Gradientenabstieg<span class="oneline">Ableitung, Gradient, Richtungsableitung, kritische Punkte, und warum ein tiefer Wert reicht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Optimierung überall:</b> Fast jeder Deep-Learning-Algorithmus <b>minimiert</b> oder <b>maximiert</b> eine Funktion <span class="m">f(x)</span>, indem er <span class="m">x</span> verändert. Man formuliert alles als Minimierung; Maximieren ist Minimieren von −<span class="m">f(x)</span>.</p>
+        <p><b>Viele Namen, eine Sache:</b> <b>Zielfunktion</b> <span class="en">(objective function)</span> oder <b>Kriterium</b>; beim Minimieren auch <b>Kostenfunktion</b>, <b>Verlustfunktion</b> oder <b>Fehlerfunktion</b> <span class="en">(cost, loss, error function)</span>. Das Buch benutzt sie austauschbar. Den optimalen Wert markiert ein Stern:</p>
+        <span class="eq">x* = arg min f(x)</span>
+        <div class="cols">
+          <div class="tile"><h4>Ableitung</h4><p>Für <span class="m">y = f(x)</span> mit reellen <span class="m">x</span>, <span class="m">y</span> ist <span class="m">f′(x)</span> die Steigung bei <span class="m">x</span>: <span class="m">f(x + ε) ≈ f(x) + ε f′(x)</span>. Sie sagt, wie man <span class="m">x</span> ändern muss, um <span class="m">y</span> ein wenig zu verbessern.</p></div>
+          <div class="tile"><h4>Gradient</h4><p>Für <span class="m">f</span>: <span class="m">ℝⁿ → ℝ</span> enthält der <b>Gradient</b> <span class="m">∇<sub>x</sub> f(x)</span> alle partiellen Ableitungen <span class="m">∂f/∂x<sub>i</sub></span>. Es muss eine einzige skalare Ausgabe geben, sonst ergibt „minimieren“ keinen Sinn.</p></div>
+          <div class="tile"><h4>Kritischer Punkt</h4><p>Wo <span class="m">f′(x) = 0</span> (oder jeder Eintrag des Gradienten null ist), sagt die Ableitung nicht mehr, wohin. <b>Lokales Minimum</b>, <b>lokales Maximum</b> oder <b>Sattelpunkt</b> <span class="en">(saddle point)</span>.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-1.png" alt="Diagramm von f(x) = ½x² (gestrichelt) und f′(x) = x (durchgezogen) auf dem Bereich −2 bis 2; Anmerkungen: links negative Ableitung, also nach rechts gehen; rechts positive Ableitung, also nach links; bei x = 0 hält der Gradientenabstieg" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 4.1</b> aus dem Buch: Gradientenabstieg an <span class="m">f(x) = x²/2</span>. Für <span class="m">x &lt; 0</span> ist <span class="m">f′(x) &lt; 0</span>, man geht nach rechts; für <span class="m">x &gt; 0</span> nach links; bei <span class="m">x = 0</span> ist <span class="m">f′ = 0</span>, und das Verfahren hält an. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Die Idee des <b>Gradientenabstiegs</b> <span class="en">(gradient descent, Cauchy 1847)</span>: Für kleines <span class="m">ε</span> ist <span class="m">f(x − ε sign(f′(x)))</span> kleiner als <span class="m">f(x)</span>. Man verkleinert <span class="m">f</span>, indem man <span class="m">x</span> in kleinen Schritten entgegen dem Vorzeichen der Ableitung bewegt. In mehreren Dimensionen lautet der Schritt</p>
+        <span class="eq">x′ = x − ε ∇<sub>x</sub> f(x)</span>
+        <p>mit der <b>Lernrate</b> <span class="en">(learning rate)</span> <span class="m">ε</span>, einem positiven Skalar für die Schrittweite. Das Verfahren konvergiert, wenn jeder Eintrag des Gradienten null ist (praktisch: sehr nahe null). Manchmal kann man die Iteration überspringen und <span class="m">∇<sub>x</sub> f(x) = 0</span> direkt nach <span class="m">x</span> auflösen.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-2.png" alt="Drei kleine Kurvenbilder mit je einem markierten Punkt: ein Minimum (Kurve biegt nach oben), ein Maximum (Kurve biegt nach unten) und ein Sattelpunkt (Kurve mit waagerechter Tangente, die danach weiter steigt)" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 4.2</b> aus dem Buch: die drei Arten kritischer Punkte in einer Dimension. Alle drei haben Steigung null; nur das Minimum ist niedriger als seine Nachbarn, das Maximum höher, der Sattelpunkt hat Nachbarn auf beiden Seiten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Deep-Learning-Haltung: tief genug reicht</b><ul>
+          <li><b>Globales Minimum:</b> der absolut kleinste Wert; es kann mehrere geben, dazu lokale Minima, die nicht global optimal sind.</li>
+          <li><b>Beim Deep Learning:</b> viele nicht-optimale lokale Minima und viele Sattelpunkte in sehr flachen Regionen, besonders in hohen Dimensionen.</li>
+          <li><b>Deshalb genügt</b> ein Wert von <span class="m">f</span>, der sehr niedrig ist, ohne in einem formalen Sinn minimal zu sein.</li>
+          <li><b>Die Vorlesung geht weiter:</b> Oft erreicht man nicht einmal ein lokales Minimum, sondern bleibt aus numerischen Gründen stecken, und das Modell ist trotzdem brauchbar (Folie 7).</li>
+        </ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-3.png" alt="Eine wellige Kurve f(x) mit drei Pfeilen: das globale Minimum links („ideal, aber vielleicht nicht erreichbar“), ein fast ebenso tiefes lokales Minimum in der Mitte („akzeptabler Haltepunkt“) und ein flaches, hohes lokales Minimum rechts („schlecht, vermeiden“)" loading="lazy" style="max-width:330px"><figcaption><b>Abbildung 4.3</b> aus dem Buch: näherungsweise Minimierung. Mehrere lokale Minima und Plateaus; beim Deep Learning akzeptiert man das mittlere, weil sein Kostenwert deutlich niedrig ist, und will das rechte vermeiden. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Warum ausgerechnet der negative Gradient? Die Richtungsableitung<span class="oneline">Die Herleitung, dass der Gradient bergauf zeigt und sein Negatives bergab.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>Richtungsableitung</b> <span class="en">(directional derivative)</span> in Richtung eines Einheitsvektors <span class="m">u</span> ist die Steigung von <span class="m">f</span> in dieser Richtung, also die Ableitung von <span class="m">f(x + αu)</span> nach <span class="m">α</span> bei <span class="m">α = 0</span>. Mit der Kettenregel:</p>
+            <span class="eq">∂/∂α f(x + αu) |<sub>α=0</sub> = uᵀ ∇<sub>x</sub> f(x)</span>
+            <p>Gesucht ist die Richtung, in der <span class="m">f</span> am schnellsten fällt:</p>
+            <span class="eq">min<sub>u, ‖u‖=1</sub> uᵀ ∇<sub>x</sub> f(x) = min<sub>u, ‖u‖=1</sub> ‖u‖<sub>2</sub> ‖∇<sub>x</sub> f(x)‖<sub>2</sub> cos θ</span>
+            <p>mit <span class="m">θ</span> als Winkel zwischen <span class="m">u</span> und dem Gradienten. Mit ‖<span class="m">u</span>‖ = 1 und ohne die Faktoren, die nicht von <span class="m">u</span> abhängen, bleibt <span class="m">min<sub>u</sub> cos θ</span>, minimal bei <span class="m">θ = π</span>: <span class="m">u</span> zeigt genau entgegen dem Gradienten. Der Gradient zeigt direkt bergauf, der negative Gradient direkt bergab. Das ist das <b>Verfahren des steilsten Abstiegs</b> <span class="en">(steepest descent)</span>.</p>
+            <div class="cols">
+              <div class="tile"><h4>Lernrate wählen</h4><p>Drei Wege: eine <b>kleine Konstante</b>; die Schrittweite, bei der die Richtungsableitung verschwindet; oder <b>Liniensuche</b> <span class="en">(line search)</span>: <span class="m">f(x − ε∇f)</span> für mehrere <span class="m">ε</span> auswerten und das beste nehmen.</p></div>
+              <div class="tile"><h4>Diskrete Räume</h4><p>Gradientenabstieg braucht stetige Räume. Die Idee „wiederholt den ungefähr besten kleinen Schritt machen“ überträgt sich auf diskrete Parameter als <b>Hill Climbing</b> <span class="en">(hill climbing)</span>.</p></div>
+              <div class="tile"><h4>Gradientnorm</h4><p>Aus der Vorlesung: ‖<span class="m">∇f</span>‖ sagt, wie steil es ist. Sie kann beim Training <i>wachsen</i>, wenn das Verfahren in eine steilere Region läuft oder die Lernrate zu groß ist; das Netz ist nicht konvex.</p></div>
+            </div>
+            <details>
+              <summary><span class="ttl">Code: Gradientenabstieg mit Liniensuche auf einer 2D-Funktion</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def f(x):      return 0.5 * (x[0]**2 + 5.0 * x[1]**2)      # quadratic bowl, Hessian diag(1, 5)
+def grad(x):   return np.array([x[0], 5.0 * x[1]])
+
+x = np.array([-20.0, 20.0])
+for it in range(50):
+    g = grad(x)
+    if np.linalg.norm(g) &lt; 1e-6: break                  # converged: every gradient entry ~ 0
+    # line search: try several step sizes, keep the one with the smallest f
+    eps = min((0.02, 0.05, 0.1, 0.2, 0.4), key=lambda e: f(x - e * g))
+    x = x - eps * g
+print(it, x, f(x))</code></pre>
+                <p>Mit fester Lernrate 0,4 würde die Richtung <span class="m">x<sub>2</sub></span> (Krümmung 5, Faktor |1 − 0,4 · 5| = 1) nie konvergieren; die Liniensuche weicht automatisch auf kleinere Schritte aus. Das Zickzack, das dabei entsteht, erklärt Abschnitt 4.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Krümmung: Jacobi- und Hesse-Matrix, Konditionszahl<span class="oneline">Zweite Ableitungen sagen, ob ein Gradientenschritt hält, was er verspricht, und wie groß die Lernrate sein darf.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Jacobi-Matrix</b> <span class="en">(Jacobian matrix)</span>: alle partiellen Ableitungen einer Funktion, deren Ein- und Ausgabe Vektoren sind. Für <span class="m">f</span>: <span class="m">ℝᵐ → ℝⁿ</span> ist <span class="m">J ∈ ℝ<sup>n×m</sup></span> mit <span class="m">J<sub>i,j</sub> = ∂f<sub>i</sub>(x)/∂x<sub>j</sub></span>.</p>
+        <p><b>Zweite Ableitung</b> <span class="en">(second derivative)</span>: die Ableitung einer Ableitung, in einer Dimension <span class="m">f″(x)</span>. Sie sagt, wie sich die erste Ableitung ändert, wenn man die Eingabe verändert, also ob ein Gradientenschritt so viel bringt, wie der Gradient allein verspricht. Man liest sie als <b>Krümmung</b> <span class="en">(curvature)</span>.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-4.png" alt="Drei Teilbilder quadratischer Funktionen: negative Krümmung (Kurve fällt unter die gestrichelte Tangente), keine Krümmung (Kurve ist die Gerade) und positive Krümmung (Kurve biegt über die Tangente nach oben und steigt wieder an)" loading="lazy" style="max-width:334px"><figcaption><b>Abbildung 4.4</b> aus dem Buch: Die gestrichelte Linie ist der Kostenwert, den der Gradient allein vorhersagt. Bei negativer Krümmung fällt die Funktion schneller als vorhergesagt, ohne Krümmung genau wie vorhergesagt, bei positiver Krümmung langsamer, und irgendwann steigt sie wieder: Zu große Schritte erhöhen die Kosten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Bei einer quadratischen Funktion (viele Funktionen sind zumindest lokal gut quadratisch näherbar) mit Gradient 1 und Schritt <span class="m">ε</span> entlang des negativen Gradienten fällt die Kostenfunktion um genau <span class="m">ε</span>, wenn die zweite Ableitung null ist, um <b>mehr</b> als <span class="m">ε</span> bei negativer und um <b>weniger</b> als <span class="m">ε</span> bei positiver zweiter Ableitung.</p>
+        <div class="note def"><b class="h">Die Hesse-Matrix</b><p>In mehreren Dimensionen gibt es viele zweite Ableitungen. Die <b>Hesse-Matrix</b> <span class="en">(Hessian matrix)</span> sammelt sie:</p>
+        <span class="eq">H(f)(x)<sub>i,j</sub> = ∂² f(x) / ∂x<sub>i</sub> ∂x<sub>j</sub></span>
+        <p><b>Gleichwertig:</b> Die Hesse-Matrix ist die Jacobi-Matrix des Gradienten.</p>
+        <ul>
+          <li><b>Symmetrisch:</b> Wo die zweiten partiellen Ableitungen stetig sind, vertauschen die Ableitungsoperatoren, also <span class="m">H<sub>i,j</sub> = H<sub>j,i</sub></span>. Das gilt für fast alle Funktionen des Deep Learning fast überall.</li>
+          <li><b>Folge:</b> Als reelle symmetrische Matrix hat sie reelle Eigenwerte und eine orthogonale Eigenvektorbasis.</li>
+        </ul></div>
+        <p><b>Richtungskrümmung:</b> Die zweite Ableitung in Richtung eines Einheitsvektors <span class="m">d</span> ist <span class="m">dᵀ H d</span>.</p>
+        <ul>
+          <li><b>Eigenvektor:</b> Ist <span class="m">d</span> ein Eigenvektor, ist das der zugehörige Eigenwert.</li>
+          <li><b>Andere Richtungen:</b> ein gewichtetes Mittel aller Eigenwerte mit Gewichten zwischen 0 und 1; Eigenvektoren, die <span class="m">d</span> näher liegen, wiegen mehr.</li>
+          <li><b>Extreme:</b> Der größte Eigenwert ist die größte zweite Ableitung, der kleinste die kleinste.</li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-013.webp" alt="Folie „Directional Second Derivatives“: links ein Einheitskreis mit Eigenvektoren v1 und v2, rechts die zur Ellipse gestreckte Figur nach Multiplikation mit der Matrix; darunter Q = [v1, …, vn], H = QΛQᵀ, und die zweite Ableitung in Richtung d als Summe über λi cos²∠(vi, d)" loading="lazy"><figcaption><b>Folie 13</b>: ein Bild aus Kapitel 2 neu gelesen. Die Multiplikation mit <span class="m">H</span> streckt den Kreis entlang der Eigenvektoren um die Eigenwerte; <span class="m">dᵀ H d</span> misst, wie stark <span class="m">d</span> gestreckt wird, und die Formel unten zeigt die Gewichte <span class="m">cos²</span> des Winkels zwischen <span class="m">d</span> und jedem Eigenvektor. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Die optimale Schrittweite aus der Taylor-Näherung<span class="oneline">Drei Terme, und der dritte kann einen Schritt bergauf schicken.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine Taylor-Näherung zweiter Ordnung um den aktuellen Punkt <span class="m">x⁽⁰⁾</span> mit Gradient <span class="m">g</span> und Hesse-Matrix <span class="m">H</span>:</p>
+            <span class="eq">f(x) ≈ f(x⁽⁰⁾) + (x − x⁽⁰⁾)ᵀ g + ½ (x − x⁽⁰⁾)ᵀ H (x − x⁽⁰⁾)</span>
+            <p>Setzt man den Gradientenschritt <span class="m">x = x⁽⁰⁾ − εg</span> ein:</p>
+            <span class="eq">f(x⁽⁰⁾ − εg) ≈ f(x⁽⁰⁾) − ε gᵀg + ½ ε² gᵀHg</span>
+            <p><b>Drei Terme:</b> der ursprüngliche Wert, die erwartete Verbesserung durch die Steigung, und die Korrektur für die Krümmung. Ist der letzte Term zu groß, geht der Schritt tatsächlich <b>bergauf</b>.</p>
+            <ul>
+              <li><b>Krümmung null oder negativ:</b> Ist <span class="m">gᵀ H g</span> null oder negativ, sagt die Näherung, dass ein beliebig großes <span class="m">ε</span> immer weiter senkt. Das stimmt in der Praxis nicht lange, und man wählt <span class="m">ε</span> heuristisch.</li>
+              <li><b>Krümmung positiv:</b> Ist <span class="m">gᵀ H g</span> positiv, liefert die Ableitung nach <span class="m">ε</span> die optimale Schrittweite:</li>
+            </ul>
+            <span class="eq">ε* = gᵀg / gᵀHg</span>
+            <p>Im schlechtesten Fall zeigt <span class="m">g</span> entlang des Eigenvektors zum größten Eigenwert <span class="m">λ<sub>max</sub></span>; dann ist <span class="m">ε* = 1/λ<sub>max</sub></span>. Soweit die Funktion quadratisch näherbar ist, bestimmen also die Eigenwerte der Hesse-Matrix die Skala der Lernrate.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-04/folie-014.webp" alt="Folie „Predicting optimal step size using Taylor series“: Gleichung 4.9 und ε* = gᵀg / gᵀHg mit zwei Anmerkungen: Zähler „Big gradients speed you up“, Nenner „Big eigenvalues slow you down if you align with their eigenvectors“" loading="lazy"><figcaption><b>Folie 14</b>: die Lesart der Formel. Zähler: Große Gradienten erlauben große Schritte. Nenner: Zeigt der Gradient entlang eines Eigenvektors mit großem Eigenwert, muss man bremsen. In der Praxis wächst <span class="m">gᵀ H g</span> bei Netzen gegen Ende so stark, dass man trotz großem Gradienten kaum noch vorankommt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+            <p><b>Zahlenbeispiel</b> mit <span class="m">H</span> = diag(1, 25):</p>
+            <ul>
+              <li>Gradient <span class="m">g = (1, 0)</span> (flache Richtung): <span class="m">ε* = 1/1 = 1</span></li>
+              <li>Gradient <span class="m">g = (0, 1)</span> (steile Richtung): <span class="m">ε* = 1/25 = 0,04</span></li>
+              <li>Gradient <span class="m">g = (1, 1)</span>: <span class="m">gᵀg = 2</span>, <span class="m">gᵀ H g = 1 + 25 = 26</span>, <span class="m">ε* = 2/26 ≈ 0,077</span></li>
+              <li>Eine feste Lernrate muss für die steile Richtung passen, also höchstens etwa 0,08; in der flachen Richtung ist sie dann zwölfmal zu klein.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Der Zweite-Ableitungs-Test und der Sattelpunkt<span class="oneline">Minimum, Maximum, Sattel oder unentschieden: Was die Eigenwerte an einem kritischen Punkt verraten.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Zweite-Ableitungs-Test</b> <span class="en">(second derivative test)</span>: An einem kritischen Punkt ist <span class="m">f′(x) = 0</span>; das Vorzeichen von <span class="m">f″(x)</span> entscheidet.</p>
+            <ul>
+              <li><b>Positiv:</b> Ist <span class="m">f″(x) &gt; 0</span>, wächst die Steigung nach rechts und fällt nach links, also <span class="m">f′(x − ε) &lt; 0</span> und <span class="m">f′(x + ε) &gt; 0</span>. Nach beiden Seiten geht es bergauf, <span class="m">x</span> ist ein <b>lokales Minimum</b>.</li>
+              <li><b>Negativ:</b> Bei <span class="m">f″(x) &lt; 0</span> ein <b>lokales Maximum</b>.</li>
+              <li><b>Null:</b> unentschieden, Sattelpunkt oder flache Region.</li>
+            </ul>
+            <div class="tbl"><table>
+              <thead><tr><th>Eigenwerte der Hesse-Matrix am kritischen Punkt</th><th>Befund</th></tr></thead>
+              <tbody>
+                <tr><td>alle positiv (positiv definit)</td><td>lokales Minimum: in jeder Richtung positive zweite Ableitung</td></tr>
+                <tr><td>alle negativ (negativ definit)</td><td>lokales Maximum</td></tr>
+                <tr><td>mindestens einer positiv und mindestens einer negativ</td><td><b>Sattelpunkt</b>: Maximum in einem Querschnitt, Minimum in einem anderen. In mehreren Dimensionen gibt es also positive Belege für Sattelpunkte.</td></tr>
+                <tr><td>alle Nicht-Null-Eigenwerte gleichen Vorzeichens, mindestens einer null</td><td>unentschieden, wie der eindimensionale Test im Querschnitt des Null-Eigenwerts</td></tr>
+              </tbody>
+            </table></div>
+            <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-5.png" alt="Drahtgitter einer Sattelfläche f(x1, x2) = x1² − x2² über dem Bereich −15 bis 15; entlang x1 biegt die Fläche nach oben, entlang x2 nach unten, Werte von −500 bis 500" loading="lazy" style="max-width:280px"><figcaption><b>Abbildung 4.5</b> aus dem Buch: der Sattelpunkt von <span class="m">f(x) = x<sub>1</sub>² − x<sub>2</sub>²</span>. Entlang <span class="m">x<sub>1</sub></span> positiver Eigenwert (biegt nach oben), entlang <span class="m">x<sub>2</sub></span> negativer (biegt nach unten). In mehr als einer Dimension braucht ein Sattelpunkt keinen Eigenwert null, nur beide Vorzeichen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <div class="note def"><b class="h">Aus der Vorlesung: Sattelpunkte und Newton</b><p>Bei neuronalen Netzen gibt es viel mehr Sattelpunkte als lokale Minima. Für Gradientenabstieg sind sie kein großes Problem, solange man nicht genau darauf startet; der Gradient zeigt nicht zu ihnen hin. Newtons Verfahren dagegen löst „Gradient gleich null“ und <b>teleportiert sich</b> auf Sattelpunkte. Abschnitt 5 zeigt das im Labor.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Konditionszahl der Hesse-Matrix und das Zickzack im Tal<span class="oneline">Warum Gradientenabstieg in einer langen Schlucht die Wände hinauf- und hinunterläuft.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Viele Richtungen, viele Krümmungen:</b> In mehreren Dimensionen hat jede Richtung ihre eigene zweite Ableitung. Die <b>Konditionszahl der Hesse-Matrix</b> misst, wie sehr sie sich unterscheiden.</p>
+            <ul>
+              <li><b>Große Konditionszahl:</b> Gradientenabstieg arbeitet schlecht. In einer Richtung wächst die Ableitung schnell, in einer anderen langsam.</li>
+              <li><b>Blinder Gradient:</b> Gradientenabstieg weiß davon nichts und sucht nicht bevorzugt dort, wo die Ableitung länger negativ bleibt.</li>
+              <li><b>Schrittweite:</b> klein genug, um in den stark gekrümmten Richtungen nicht über das Minimum hinauszuschießen, und damit zu klein, um in den schwach gekrümmten voranzukommen.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-04/fig-4-6.png" alt="Konturplot einer schräg liegenden, langgestreckten quadratischen Funktion in x1 und x2 von −30 bis 20; ein roter Pfad beginnt oben links bei etwa (−22, 22), läuft im engen Zickzack die Schluchtwände hinauf und hinunter und erreicht langsam das Minimum bei (0, 0)" loading="lazy" style="max-width:205px"><figcaption><b>Abbildung 4.6</b> aus dem Buch: Gradientenabstieg auf einer quadratischen Funktion mit Konditionszahl 5. Die stärkste Krümmung liegt in Richtung [1, 1]ᵀ, die schwächste in [1, −1]ᵀ. Der rote Pfad verschwendet Zeit damit, die Schluchtwände hinabzusteigen, weil sie das Steilste sind; die Schrittweite ist etwas zu groß, er schießt über den Boden hinaus und muss die Gegenwand hinunter. Ein Verfahren mit Hesse-Information könnte vorhersagen, dass die steilste Richtung keine lohnende Suchrichtung ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-04/folie-017.webp" alt="Folie „Neural net visualization“: ein 3D-Drahtgitter einer schmalen, tiefen Schlucht mit einem blauen Pfad am Boden; Text: Am Ende des Lernens ist der Gradient noch groß und die Krümmung riesig" loading="lazy"><figcaption><b>Folie 17</b>: dasselbe bei einem echten Netz mit Millionen Parametern (aus „Qualitatively Characterizing Neural Network Optimization Problems“). Gegen Ende des Trainings läuft der blaue Pfad durch eine enge Schlucht; der Gradient ist noch groß, die Krümmung noch größer. Das Zickzack sieht man in dieser Projektion nicht, es steckt in den weggelassenen Dimensionen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Eigene Einordnung: Die Verlustlandschaft einer Policy, die Gelenkmomente vorhersagt, ist in Richtung der Hüftgelenke anders gekrümmt als in Richtung der Finger. Eine einzige Lernrate ist dann immer ein Kompromiss; Adam (Kapitel 8) skaliert jede Koordinate einzeln und mildert genau diese Konditionszahl.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Gradientenabstieg im schlecht konditionierten Tal<span class="oneline">Stelle Konditionszahl und Lernrate ein und sieh, wie der Pfad zickzackt, kriecht oder explodiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="tal">
+              <div class="controls">
+                <label for="tal-k">Konditionszahl <span class="m">κ = λ<sub>max</sub>/λ<sub>min</sub></span> = <output id="tal-k-out">5</output><input id="tal-k" type="range" min="1" max="40" step="1" value="5"></label>
+                <label for="tal-e">Lernrate <span class="m">ε</span> = <output id="tal-e-out">0,30</output><input id="tal-e" type="range" min="0.02" max="0.9" step="0.01" value="0.3"></label>
+                <label for="tal-n">Schritte = <output id="tal-n-out">25</output><input id="tal-n" type="range" min="1" max="80" step="1" value="25"></label>
+                <label class="toggle" for="tal-rot"><input id="tal-rot" type="checkbox" checked> Tal um 45° drehen wie in Abbildung 4.6</label>
+              </div>
+              <div class="fig"><svg id="tal-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Konturlinien einer quadratischen Funktion und der Pfad des Gradientenabstiegs vom Startpunkt zum Minimum"></svg></div>
+              <div class="readout">
+                <div><b id="tal-dist">–</b><span>Abstand zum Minimum nach allen Schritten</span></div>
+                <div><b id="tal-fac">–</b><span>Schrumpffaktor pro Schritt, steile Richtung <span class="m">|1 − ελ<sub>max</sub>|</span></span></div>
+                <div><b id="tal-fac2">–</b><span>Schrumpffaktor pro Schritt, flache Richtung <span class="m">|1 − ελ<sub>min</sub>|</span></span></div>
+                <div><b id="tal-best">–</b><span>beste feste Lernrate <span class="m">2/(λ<sub>max</sub> + λ<sub>min</sub>)</span></span></div>
+              </div>
+              <p id="tal-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Funktion ist <span class="m">f(x)</span> = ½ <span class="m">xᵀ H x</span> mit Eigenwerten <span class="m">λ<sub>min</sub> = 1</span> und <span class="m">λ<sub>max</sub> = κ</span>, gedreht wie im Buch (stärkste Krümmung entlang [1, 1]). Start bei (−22, 22) auf der flachen Achse plus etwas Versatz.</p>
+            <ul>
+              <li><b>Pro Schritt</b> schrumpft jede Eigenrichtung um den Faktor <span class="m">|1 − ελ|</span>.</li>
+              <li><b>Zu große Lernrate:</b> Ist <span class="m">ελ<sub>max</sub></span> größer als 2, wächst die steile Richtung: Der Pfad explodiert.</li>
+              <li><b>Zu kleine Lernrate:</b> Ist <span class="m">ε</span> klein genug für die steile Richtung, kriecht die flache mit Faktor <span class="m">1 − ε</span>.</li>
+              <li><b>Beste feste Lernrate:</b> gleicht beide Faktoren aus; selbst dann braucht man rund <span class="m">κ</span> Schritte, um den Fehler um einen festen Faktor zu senken.</li>
+              <li><b>Konditionszahl 1:</b> Ein einziger Schritt mit <span class="m">ε = 1</span> trifft das Minimum. Dort ist Gradientenabstieg schon Newtons Verfahren.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: warum der Faktor |1 − ελ| ist</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für <span class="m">f(x)</span> = ½ <span class="m">xᵀ H x</span> ist der Gradient <span class="m">H x</span> und der Schritt</p>
+                <span class="eq">x′ = x − εHx = (I − εH) x</span>
+                <p>Mit der Eigenzerlegung <span class="m">H = QΛQᵀ</span> und Koordinaten <span class="m">y = Qᵀx</span> entlang der Eigenvektoren zerfällt das in unabhängige skalare Rekursionen:</p>
+                <span class="eq">y<sub>i</sub>′ = (1 − ελ<sub>i</sub>) y<sub>i</sub></span>
+                <span class="eq">y<sub>i</sub><sup>(t)</sup> = (1 − ελ<sub>i</sub>)<sup>t</sup> y<sub>i</sub><sup>(0)</sup></span>
+                <p>Konvergenz in jeder Richtung verlangt <span class="m">|1 − ελ<sub>i</sub>| &lt; 1</span>, also <span class="m">0 &lt; ε &lt; 2/λ<sub>max</sub></span>. Der langsamste Faktor bestimmt die Laufzeit. Die beste feste Lernrate macht beide Extremfaktoren gleich groß:</p>
+                <span class="eq">1 − ελ<sub>min</sub> = ελ<sub>max</sub> − 1 ⇒ ε = 2 / (λ<sub>max</sub> + λ<sub>min</sub>)</span>
+                <span class="eq">Faktor = (λ<sub>max</sub> − λ<sub>min</sub>) / (λ<sub>max</sub> + λ<sub>min</sub>) = (κ − 1) / (κ + 1)</span>
+                <p>Für <span class="m">κ = 5</span> ist das 0,67, für <span class="m">κ = 40</span> schon 0,95. Das ist der klassische Satz über den steilsten Abstieg auf quadratischen Funktionen; das Buch gibt nur die Faustregel <span class="m">ε* ≈ 1/λ<sub>max</sub></span>, Kapitel 8 baut darauf Momentum und adaptive Lernraten.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Newtons Verfahren, Verfahren zweiter Ordnung und Garantien<span class="oneline">Mit der Hesse-Matrix in einem Sprung ins Minimum, die Gefahr am Sattel, und was Lipschitz und Konvexität versprechen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Zickzack-Problem lässt sich lösen, indem man die Hesse-Matrix die Suche lenken lässt. Das einfachste solche Verfahren ist <b>Newtons Verfahren</b> <span class="en">(Newton'<span class="m">s</span> method)</span>. Es nimmt die Taylor-Näherung zweiter Ordnung um <span class="m">x⁽⁰⁾</span>:</p>
+        <span class="eq">f(x) ≈ f(x⁽⁰⁾) + (x − x⁽⁰⁾)ᵀ ∇<sub>x</sub> f(x⁽⁰⁾) + ½ (x − x⁽⁰⁾)ᵀ H(f)(x⁽⁰⁾) (x − x⁽⁰⁾)</span>
+        <p>und löst nach dem kritischen Punkt dieser Näherung:</p>
+        <span class="eq">x* = x⁽⁰⁾ − H(f)(x⁽⁰⁾)⁻¹ ∇<sub>x</sub> f(x⁽⁰⁾)</span>
+        <div class="cols">
+          <div class="tile"><h4>Quadratisch, positiv definit</h4><p>Ein einziger Schritt springt <b>direkt ins Minimum</b>. Das Beispiel der kleinsten Quadrate in Abschnitt 6 ist genau so ein Fall.</p></div>
+          <div class="tile"><h4>Lokal quadratisch</h4><p>Man wendet den Schritt mehrfach an: Näherung erneuern, zum Minimum der Näherung springen. Nahe eines Minimums ist das <b>viel schneller</b> als Gradientenabstieg.</p></div>
+          <div class="tile"><h4>Nahe eines Sattelpunkts</h4><p>Dieselbe Eigenschaft wird <b>schädlich</b>: Newton springt zum nächsten kritischen Punkt, auch wenn er ein Sattel ist. Nur angemessen, wenn alle Eigenwerte positiv sind (Abschnitt 8.2.3). Gradientenabstieg wird von Sattelpunkten nicht angezogen, es sei denn, der Gradient zeigt dorthin.</p></div>
+        </div>
+        <div class="note def"><b class="h">Erste und zweite Ordnung</b><ul>
+          <li><b>Erste Ordnung</b> <span class="en">(first-order optimization algorithms)</span>: Verfahren, die nur den Gradienten nutzen.</li>
+          <li><b>Zweite Ordnung</b> <span class="en">(second-order)</span>: Verfahren, die auch die Hesse-Matrix nutzen. Das Buch verweist auf Nocedal und Wright (2006).</li>
+          <li><b>Warum fast immer erste Ordnung:</b> Die Hesse-Matrix eines Netzes mit <span class="m">n</span> Parametern hat <span class="m">n²</span> Einträge; bei Millionen Parametern ist das nicht mehr handhabbar.</li>
+        </ul></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Newton gegen Gradientenabstieg an einer Doppelmulde<span class="oneline">Wähle den Startpunkt und beobachte, wer das Minimum findet und wer am Sattel landet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="newton">
+              <div class="controls">
+                <label for="newton-x0">Startpunkt <span class="m">x₀</span> = <output id="newton-x0-out">0,40</output><input id="newton-x0" type="range" min="-2.5" max="2.5" step="0.05" value="0.4"></label>
+                <label for="newton-a">Muldentiefe <span class="m">a</span> = <output id="newton-a-out">1,0</output><input id="newton-a" type="range" min="0.2" max="2.5" step="0.1" value="1"></label>
+                <label for="newton-e">Lernrate <span class="m">ε</span> des Gradientenabstiegs = <output id="newton-e-out">0,20</output><input id="newton-e" type="range" min="0.02" max="0.6" step="0.01" value="0.2"></label>
+                <label for="newton-n">Schritte = <output id="newton-n-out">6</output><input id="newton-n" type="range" min="1" max="20" step="1" value="6"></label>
+              </div>
+              <div class="fig"><svg id="newton-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Kurve der Doppelmulde f(x) = x⁴/4 − a x²/2 mit den Iterierten von Newtons Verfahren und des Gradientenabstiegs vom gemeinsamen Startpunkt"></svg></div>
+              <div class="readout">
+                <div><b id="newton-f2">–</b><span><span class="m">f″(x₀)</span> am Start</span></div>
+                <div><b id="newton-xn">–</b><span>Newton nach allen Schritten</span></div>
+                <div><b id="newton-xg">–</b><span>Gradientenabstieg nach allen Schritten</span></div>
+                <div><b id="newton-min">–</b><span>Minima bei ±<span class="m">√a</span></span></div>
+              </div>
+              <p id="newton-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> <span class="m">f(x) = x⁴/4 − a·x²/2</span> hat zwei Minima bei ±<span class="m">√a</span> und ein lokales Maximum bei 0, in einer Dimension der Stellvertreter des Sattelpunkts (zweite Ableitung −<span class="m">a &lt; 0</span>).</p>
+            <ul>
+              <li><b>Newtons Schritt</b> <span class="m">x − f′(x)/f″(x)</span> springt dorthin, wo die quadratische Näherung ihren kritischen Punkt hat.</li>
+              <li><b>Start nahe null</b> <span class="m">(f″ &lt; 0)</span>: Die Näherung ist eine nach unten offene Parabel, ihr kritischer Punkt das Maximum. Newton landet bei 0 und bleibt dort, weil <span class="m">f′(0) = 0</span>.</li>
+              <li><b>Gradientenabstieg dagegen</b> geht von 0 weg, weil der Gradient vom Maximum wegzeigt, und erreicht die Mulde.</li>
+              <li><b>Start außerhalb der Wendepunkte</b> ±<span class="m">√(a/3) (f″ &gt; 0)</span>: Newton trifft in wenigen Schritten das Minimum, Gradientenabstieg mit kleiner Lernrate kriecht.</li>
+              <li><b>Zu große Lernrate:</b> Der Gradientenabstieg springt zwischen den Mulden hin und her.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: beide Verfahren auf der Doppelmulde</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+a = 1.0
+f   = lambda x: x**4 / 4 - a * x**2 / 2
+df  = lambda x: x**3 - a * x            # first derivative
+d2f = lambda x: 3 * x**2 - a            # second derivative ("Hessian" in 1-D)
+
+def newton(x, steps=6):
+    for _ in range(steps):
+        x = x - df(x) / d2f(x)          # jump to the critical point of the quadratic model
+    return x
+
+def gradient_descent(x, eps=0.2, steps=6):
+    for _ in range(steps):
+        x = x - eps * df(x)
+    return x
+
+for x0 in (0.4, 1.5):
+    print(x0, newton(x0), gradient_descent(x0))
+# 0.4 -&gt; Newton ends at 0.0 (the maximum), gradient descent moves toward +1
+# 1.5 -&gt; Newton converges to 1.0 in a few steps, gradient descent needs more</code></pre>
+                <p><b>Rechnung bei</b> <span class="m">x₀ = 0,4</span> und <span class="m">a = 1</span>: <span class="m">f′ = 0,064 − 0,4 = −0,336</span>, <span class="m">f″ = 0,48 − 1 = −0,52</span>, Newton-Schritt 0,4 − (−0,336)/(−0,52) = 0,4 − 0,646 = −0,246.</p>
+                <p><b>Danach:</b> Mit wechselndem Vorzeichen geht es immer näher an die 0; die Iteration konvergiert gegen das Maximum. Eine Dämpfung oder der Vorzeichentest der Hesse-Matrix (Kapitel 8: Sattelpunkt-freie Newton-Verfahren) vermeidet das.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Garantien: Lipschitz-Stetigkeit und konvexe Optimierung<span class="oneline">Was man über die Funktionsfamilie annehmen muss, damit Optimierung etwas verspricht, und warum Deep Learning das selten tut.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Verfahren in diesem Buch gelten für viele Funktionen, aber fast ohne Garantien. Deep-Learning-Algorithmen haben keine, weil die Funktionsfamilie zu kompliziert ist. In anderen Feldern ist der übliche Weg umgekehrt: Man entwirft Verfahren für eine <b>eingeschränkte Familie</b> von Funktionen und bekommt dafür Zusagen.</p>
+            <div class="note def"><b class="h">Lipschitz-stetig</b><p>Eine Funktion ist <b>Lipschitz-stetig</b> <span class="en">(Lipschitz continuous)</span>, wenn ihre Änderungsrate durch eine Konstante <span class="m">L</span> beschränkt ist:</p>
+            <span class="eq">∀x, ∀y: |f(x) − f(y)| ≤ L ‖x − y‖<sub>2</sub></span>
+            <p>Damit lässt sich die Annahme quantifizieren, dass eine kleine Änderung der Eingabe (ein Gradientenschritt) nur eine kleine Änderung der Ausgabe bewirkt. Die Bedingung ist schwach; viele Deep-Learning-Probleme lassen sich mit kleinen Änderungen Lipschitz-stetig machen oder haben Lipschitz-stetige Ableitungen.</p></div>
+            <div class="note def"><b class="h">Konvexe Optimierung</b><p><b>Konvexe Optimierung</b> <span class="en">(convex optimization)</span> ist das erfolgreichste Feld spezialisierter Optimierung. Sie gilt nur für <b>konvexe Funktionen</b>, deren Hesse-Matrix überall positiv semidefinit ist.</p>
+            <ul>
+              <li><b>Eigenschaft:</b> keine Sattelpunkte, jedes lokale Minimum ist global.</li>
+              <li><b>Deep Learning:</b> Die meisten Probleme lassen sich nicht konvex formulieren; konvexe Optimierung taucht nur als Teilroutine auf, ihre Analyseideen helfen bei Konvergenzbeweisen.</li>
+              <li><b>Literatur:</b> Boyd und Vandenberghe (2004), Rockafellar (1997).</li>
+            </ul></div>
+            <div class="note robot"><b class="h">Am Humanoiden</b><p>Eigene Einordnung: Die Lipschitz-Konstante einer Policy ist auch ein Sicherheitsmaß: Sie beschränkt, wie stark eine kleine Störung der Beobachtung (Sensorrauschen, ein Pixel) das Stellsignal ändern kann. Der Schwesterkurs (<a href="../validierung-kurs/index.html">Validierungskurs</a>, Kapitel zu Erreichbarkeit) nutzt genau solche Schranken, um Fehlersuche und Beweise zu verbinden.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Nebenbedingungen und das Beispiel kleinste Quadrate<span class="oneline">Projektion, Umparametrisierung, die verallgemeinerte Lagrange-Funktion mit KKT-Multiplikatoren, und alles einmal durchgerechnet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Manchmal soll <span class="m">f(x)</span> nicht über alle <span class="m">x</span> minimiert werden, sondern nur über eine Menge S. Das heißt <b>Optimierung mit Nebenbedingungen</b> <span class="en">(constrained optimization)</span>; Punkte in <span class="m">S</span> heißen <b>zulässig</b> <span class="en">(feasible)</span>. Oft will man eine Lösung, die in irgendeinem Sinn klein ist, etwa mit der Normschranke ‖<span class="m">x</span>‖ ≤ 1.</p>
+        <div class="cols">
+          <div class="tile"><h4>Projektion</h4><p><b>Grundform:</b> Gradientenabstieg mit kleiner Schrittweite, nach jedem Schritt das Ergebnis <b>zurück in <span class="m">S</span> projizieren</b>.</p><p><b>Liniensuche:</b> nur über zulässige Schritte suchen oder jeden Punkt der Linie projizieren.</p><p><b>Effizienter:</b> den Gradienten vorher in den Tangentialraum der zulässigen Menge projizieren (Rosen, 1960). Die Vorlesung: In der Praxis macht man fast immer das.</p></div>
+          <div class="tile"><h4>Umparametrisierung</h4><p>Ein anderes, unbeschränktes Problem bauen, dessen Lösung sich zurückübersetzen lässt. Beispiel: <span class="m">x ∈ ℝ²</span> mit ‖<span class="m">x</span>‖ = 1 wird zu <span class="m">g(θ) = f([cos θ, sin θ]ᵀ)</span>. Braucht Kreativität, jedes Mal neu.</p></div>
+          <div class="tile"><h4>KKT</h4><p>Der allgemeine Weg: <b>Karush-Kuhn-Tucker</b>. Eine neue Funktion, die <b>verallgemeinerte Lagrange-Funktion</b>, deren unbeschränktes Min-Max dieselbe Lösung hat wie das beschränkte Problem. Im Buch vor allem für Theorie, etwa den Beweis, dass die Gaußverteilung maximale Entropie hat.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die verallgemeinerte Lagrange-Funktion</b><p>Zuerst beschreibt man <span class="m">S</span> durch m Gleichungen <span class="m">g⁽ⁱ⁾(x) = 0</span> (<b>Gleichheitsbedingungen</b>) und <span class="m">n</span> Ungleichungen <span class="m">h⁽ʲ⁾(x) ≤ 0</span> (<b>Ungleichheitsbedingungen</b>). Für jede Bedingung kommt ein <b>KKT-Multiplikator</b> <span class="m">λ<sub>i</sub></span> bzw. <span class="m">α<sub>j</sub></span> hinzu:</p>
+        <span class="eq">L(x, λ, α) = f(x) + Σ<sub>i</sub> λ<sub>i</sub> g⁽ⁱ⁾(x) + Σ<sub>j</sub> α<sub>j</sub> h⁽ʲ⁾(x)</span>
+        <p>Solange mindestens ein zulässiger Punkt existiert und <span class="m">f</span> nicht <span class="m">∞</span> wird, hat</p>
+        <span class="eq">min<sub>x</sub> max<sub>λ</sub> max<sub>α, α≥0</sub> L(x, λ, α)</span>
+        <p>denselben optimalen Wert und dieselben optimalen Punkte wie <span class="m">min<sub>x∈S</sub> f(x)</span>. Grund: Sind die Bedingungen erfüllt, ist das innere Maximum gleich <span class="m">f(x)</span>; ist eine verletzt, ist es <span class="m">∞</span>. Kein unzulässiger Punkt kann also optimal sein, und innerhalb der zulässigen Punkte ändert sich nichts.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-04/folie-019.webp" alt="Folie „KKT Multipliers“: Gleichung 4.19 mit min über x, max über λ, max über α ≥ 0 von −f(x) plus Summen der Multiplikatoren; links „In this book, mostly used for theory (e.g. show Gaussian is highest entropy distribution)“, rechts „In practice, we usually just project back to the constraint region after each step“" loading="lazy"><figcaption><b>Folie 19</b>: die ganze Haltung des Kapitels zu Nebenbedingungen auf einer Folie. Links die Theorie (Maximierung als Minimierung von −<span class="m">f</span>, Gleichung 4.19), rechts die Praxis. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 4 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Aktive Bedingungen, komplementärer Schlupf, KKT-Bedingungen<span class="oneline">Warum ein Multiplikator null wird, wenn seine Bedingung nicht anliegt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Für Maximierung bildet man die Lagrange-Funktion von −<span class="m">f(x)</span>; man kann das Problem auch mit Maximierung außen schreiben, wobei das Vorzeichen des Gleichheitsterms egal ist, weil die Optimierung jedes Vorzeichen für <span class="m">λ<sub>i</sub></span> wählen darf:</p>
+            <span class="eq">max<sub>x</sub> min<sub>λ</sub> min<sub>α, α≥0</sub> f(x) + Σ<sub>i</sub> λ<sub>i</sub> g⁽ⁱ⁾(x) − Σ<sub>j</sub> α<sub>j</sub> h⁽ʲ⁾(x)</span>
+            <p><b>Aktive Bedingung</b> <span class="en">(active)</span>: Eine Ungleichung <span class="m">h⁽ⁱ⁾</span> heißt aktiv, wenn <span class="m">h⁽ⁱ⁾(x*) = 0</span>.</p>
+            <ul>
+              <li><b>Inaktiv:</b> Die gefundene Lösung bleibt zumindest lokal eine Lösung, wenn man die Bedingung streicht.</li>
+              <li><b>Aber:</b> Sie kann andere, bessere Lösungen ausgeschlossen haben (eine flache Region globaler Optima bei konvexen Problemen, bessere stationäre Punkte bei nicht-konvexen).</li>
+            </ul>
+            <p><b>Multiplikator null:</b> Weil eine inaktive <span class="m">h⁽ⁱ⁾</span> negativ ist, setzt das Min-Max ihren Multiplikator auf <span class="m">α<sub>i</sub> = 0</span>. An der Lösung gilt also</p>
+            <span class="eq">α ⊙ h(x) = 0</span>
+            <p>Für jedes <span class="m">i</span> ist mindestens eine der Bedingungen <span class="m">α<sub>i</sub> ≥ 0</span> oder <span class="m">h⁽ⁱ⁾(x) ≤ 0</span> aktiv: Entweder liegt die Lösung auf dem Rand, und der Multiplikator drückt sie dorthin, oder die Ungleichung hat keinen Einfluss, und ihr Multiplikator ist null. Das heißt <b>komplementärer Schlupf</b> <span class="en">(complementary slackness)</span>.</p>
+            <div class="note def"><b class="h">Die KKT-Bedingungen (Karush 1939, Kuhn und Tucker 1951)</b><p>Notwendige, nicht immer hinreichende Bedingungen für einen optimalen Punkt:</p>
+            <ul>
+              <li>Der Gradient der verallgemeinerten Lagrange-Funktion ist null.</li>
+              <li>Alle Bedingungen an <span class="m">x</span> und an die KKT-Multiplikatoren sind erfüllt.</li>
+              <li>Komplementärer Schlupf: <span class="m">α</span> ⊙ <span class="m">h(x) = 0</span>.</li>
+            </ul>
+            <p>Der KKT-Ansatz verallgemeinert die Methode der <b>Lagrange-Multiplikatoren</b>, die nur Gleichheitsbedingungen erlaubt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Beispiel 4.5: lineare kleinste Quadrate, einmal frei und einmal mit Normschranke<span class="oneline">Gradient, Algorithmus 4.1, Newton in einem Schritt, dann die Lagrange-Funktion für xᵀx ≤ 1.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Gesucht ist das <span class="m">x</span>, das</p>
+            <span class="eq">f(x) = ½ ‖Ax − b‖<sub>2</sub>²</span>
+            <p>minimiert. Spezialisierte Verfahren der linearen Algebra lösen das effizient; hier dient es als Vorführung der Gradientenverfahren. Der Gradient:</p>
+            <span class="eq">∇<sub>x</sub> f(x) = Aᵀ(Ax − b) = AᵀAx − Aᵀb</span>
+            <div class="note def"><b class="h">Algorithmus 4.1</b><p>Schrittweite <span class="m">ε</span> und Toleranz <span class="m">δ</span> klein und positiv wählen. Solange ‖<span class="m">Aᵀ A x − Aᵀb</span>‖ &gt; <span class="m">δ</span>: <span class="m">x</span> ← <span class="m">x − ε (Aᵀ A x − Aᵀb)</span>. Weil die Funktion exakt quadratisch ist, trifft Newtons Verfahren das globale Minimum in <b>einem</b> Schritt: Die quadratische Näherung ist die Funktion selbst.</p></div>
+            <p>Nun dieselbe Funktion unter der Bedingung <span class="m">xᵀx ≤ 1</span>. Die Lagrange-Funktion lautet</p>
+            <span class="eq">L(x, λ) = f(x) + λ (xᵀx − 1)</span>
+            <span class="eq">min<sub>x</sub> max<sub>λ, λ≥0</sub> L(x, λ)</span>
+            <p>Die Lösung kleinster Norm des freien Problems liefert die Moore-Penrose-Pseudoinverse, <span class="m">x = A⁺b</span>. Ist dieser Punkt zulässig, ist er die Lösung; sonst liegt die Lösung dort, wo die Bedingung aktiv ist. Ableiten nach <span class="m">x</span>:</p>
+            <span class="eq">AᵀAx − Aᵀb + 2λx = 0</span>
+            <span class="eq">x = (AᵀA + 2λI)⁻¹ Aᵀb</span>
+            <p>Die Größe von <span class="m">λ</span> muss so gewählt werden, dass das Ergebnis die Bedingung erfüllt. Man findet sie per <b>Gradientenanstieg auf <span class="m">λ</span></b>:</p>
+            <span class="eq">∂L/∂λ = xᵀx − 1</span>
+            <p><b>Norm zu groß:</b> Ist die Norm von <span class="m">x</span> größer als 1, ist diese Ableitung positiv, also erhöht man <span class="m">λ</span>. Der Koeffizient der Strafe <span class="m">xᵀx</span> wächst, und die nächste Lösung der linearen Gleichung hat eine kleinere Norm.</p>
+            <p><b>Schleife:</b> Lineare Gleichung lösen, <span class="m">λ</span> anpassen, wiederholen, bis <span class="m">x</span> die richtige Norm hat und die Ableitung nach <span class="m">λ</span> null ist.</p>
+            <p><b>Gewichtsabnahme</b> <span class="en">(weight decay)</span> aus Kapitel 7 hat dieselbe Gestalt: Eine Normschranke und eine Normstrafe mit Gewicht <span class="m">2λ</span> sind zwei Seiten derselben Rechnung.</p>
+            <details>
+              <summary><span class="ttl">Zahlenbeispiel und Code</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">A</span> = diag(1, 2) und <span class="m">b = (2, 2)</span>. Frei: <span class="m">x = A⁺b = (2, 1)</span>, Norm <span class="m">√5 ≈ 2,24 &gt; 1</span>, also nicht zulässig. Mit <span class="m">λ</span>:</p>
+                <ul>
+                  <li><span class="m">Aᵀ A</span> = diag(1, 4), <span class="m">Aᵀb = (2, 4)</span></li>
+                  <li><span class="m m-wrap">x(λ) = (2/(1 + 2λ), 4/(4 + 2λ))</span></li>
+                  <li><span class="m">λ = 0</span>: Norm² = 5; <span class="m">λ = 1</span>: <span class="m">x = (0,667; 0,667)</span>, Norm² = 0,889 (zu klein); <span class="m">λ = 0,8</span>: <span class="m">x = (0,769; 0,714)</span>, Norm² = 1,10 (zu groß)</li>
+                  <li>Dazwischen, bei <span class="m">λ ≈ 0,89</span>: <span class="m">x ≈ (0,719; 0,692)</span>, Norm² ≈ 0,996 ≈ 1. Die Bedingung ist aktiv, <span class="m">λ &gt; 0</span>, komplementärer Schlupf erfüllt.</li>
+                </ul>
+<pre><code>import numpy as np
+
+A = np.diag([1.0, 2.0]); b = np.array([2.0, 2.0])
+x_free = np.linalg.pinv(A) @ b                      # (2, 1): norm^2 = 5 &gt; 1, infeasible
+
+lam, step = 0.0, 0.05
+for _ in range(200):
+    x = np.linalg.solve(A.T @ A + 2 * lam * np.eye(2), A.T @ b)   # eq. 4.26
+    lam = max(0.0, lam + step * (x @ x - 1))                       # gradient ascent on λ, λ ≥ 0
+print(lam, x, x @ x)                                 # λ ≈ 0.89, norm^2 ≈ 1
+
+# the practical alternative from the lecture: project after each gradient step
+x = np.zeros(2)
+for _ in range(500):
+    x = x - 0.1 * (A.T @ A @ x - A.T @ b)
+    n = np.linalg.norm(x)
+    if n &gt; 1: x = x / n                               # project back onto the unit ball
+print(x, x @ x)                                      # same point</code></pre>
+                <p>Beide Wege landen am selben Punkt auf dem Rand der Einheitskugel. Der Lagrange-Weg liefert zusätzlich <span class="m">λ</span>, also den Preis der Bedingung; der Projektionsweg ist zwei Zeilen kürzer.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Am Humanoiden</b><p>Eigene Einordnung: Gelenkgrenzen, Drehmomentgrenzen und Kontaktbedingungen sind Ungleichungen <span class="m">h(x) ≤ 0</span>. Modellprädiktive Regler lösen genau das KKT-Problem in jedem Takt; gelernte Policies tun es nicht, sondern lernen, meist innerhalb der Grenzen zu bleiben, und ein Sicherheitsfilter projiziert zur Not zurück (Robotik-Brücke).</p></div>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch, Vorlesung und der Praxis seit 2016.</p>
+    <div class="note limit"><b class="h">Das Kapitel nennt Symptome, keine Analyse</b><ul>
+      <li><b>Im Buch:</b> zwei Beispiele für Rundungsfehler (Softmax, Log-Softmax); der Rest wird an Bibliotheken delegiert.</li>
+      <li><b>Was fehlt:</b> Wie sich Fehler über tausende Schichten und Millionen Schritte ansammeln, also die eigentliche Fehleranalyse, steht nirgends.</li>
+      <li><b>Die Vorlesung</b> ersetzt sie durch Faustregeln und Bug-Jagd; die funktionieren, aber sie sind Erfahrung, keine Theorie.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">Die Konditionszahl ist nur für Quadratisches scharf</b><p>Die Analyse mit Eigenwerten der Hesse-Matrix gilt für quadratische Funktionen. Bei einem Netz ändert sich die Hesse-Matrix mit jedem Schritt, hat teils negative Eigenwerte und ist nie ganz berechenbar. Die Formel <span class="m">ε* = 1/λ<sub>max</sub></span> ist deshalb eine lokale Faustregel, keine Garantie; Folie 17 zeigt, dass die Praxis trotzdem gut dazu passt.</p></div>
+    <div class="note limit"><b class="h">Newton bleibt Theorie</b><ul>
+      <li><b>Größe:</b> Die Hesse-Matrix hat <span class="m">n²</span> Einträge. Bei einer Milliarde Parameter ist sie nicht einmal speicherbar, geschweige denn invertierbar.</li>
+      <li><b>Im Kapitel:</b> Das steht nicht ausdrücklich; Newton wird als Lösung des Zickzacks vorgestellt, die Einwände kommen in Kapitel 8.</li>
+      <li><b>Näherungen dort:</b> konjugierte Gradienten, L-BFGS, Hessian-free, die in der Praxis trotzdem selten gewinnen.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">Sattelpunkte: mehr Behauptung als Beweis</b><ul>
+      <li><b>Herkunft:</b> „Bei Netzen gibt es viel mehr Sattelpunkte als lokale Minima“ stammt aus Arbeiten um 2014 (Dauphin et al., Choromanska et al.) und gilt für bestimmte Modellannahmen.</li>
+      <li><b>Entkommen:</b> braucht Rauschen oder eine Startabweichung; auf flachen Plateaus um einen Sattel kann Gradientenabstieg sehr lange verharren.</li>
+      <li><b>Im Buch:</b> nur mit „sehr flache Regionen“ angedeutet.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">KKT ohne Praxis</b><ul>
+      <li><b>Allgemeinster Abschnitt,</b> am wenigsten gebraucht: Die Vorlesung sagt es offen, man projiziert.</li>
+      <li><b>Fehlende Brücke</b> zu dem, was Deep Learning tatsächlich tut: Normstrafen als Ersatz für Normschranken (Kapitel 7), Gradient Clipping als Ersatz für Schrittweitenbedingungen, Softmax als Ersatz für „summiert zu eins“.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Drei Dinge</b> haben sich geändert, eines nicht.</p><ul>
+      <li><b>Präzision:</b> Das Buch rechnet mit float32; heute trainiert man in bfloat16 oder FP8 mit float32-Akkumulatoren, Verlustskalierung und stochastischem Runden. Unterlauf ist damit Alltag, nicht Ausnahme.</li>
+      <li><b>Softmax-Verschiebung:</b> in jedem Attention-Kernel fest eingebaut; FlashAttention rechnet den Max-Abzug blockweise online.</li>
+      <li><b>Optimierer:</b> Statt der festen Lernrate des Kapitels sind Adam/AdamW mit Warmup und Cosine-Abfall Standard; sie skalieren jede Koordinate einzeln und mildern so die Konditionszahl.</li>
+      <li><b>Zweite Ordnung heute:</b> Shampoo, Muon und K-FAC sind Näherungen der Hesse-Matrix, nie ihre Inverse.</li>
+      <li><b>Skalierung:</b> Skalierungsgesetze (Kaplan 2020, Chinchilla 2022) und µP-Parametrisierung sagen, wie die Lernrate mit der Modellgröße zu wählen ist; das Buch hatte dafür nur „eine kleine Konstante“.</li>
+      <li><b>Unverändert:</b> Kreuzentropie aus Logits, nie aus Wahrscheinlichkeiten, und der Log-Sum-Exp-Trick, der in jedem Sprachmodell-Verlust steckt.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Was bedeutet das Kapitel für gelernte Policies eines Humanoiden, also für Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle und Sim-to-Real? Alles Folgende ist eigene Einordnung; der Schwesterkurs <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a> behandelt die Prüfseite.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Überlauf und Unterlauf</b></td><td>Policies laufen auf dem Roboter in float16 oder INT8, damit 50 Hz erreichbar sind; die Softmax der Aktions-Tokens eines VLA-Modells braucht den Max-Abzug in jedem Takt</td><td>Quantisierung nach dem Training verschiebt Logits; eine Klasse, die in float32 knapp gewann, kann in INT8 verlieren, und niemand merkt es ohne Vergleichslauf</td></tr>
+        <tr><td><b>Konditionierung</b></td><td>Die Kinematik-Jacobi-Matrix nahe Singularitäten verstärkt Zielfehler; Beobachtungen in verschiedenen Einheiten (rad, <span class="m">A</span>, m/s) brauchen Normierung, sonst dominiert eine Achse den Gradienten</td><td>Normierungsstatistiken stammen aus Demonstrationen; auf dem echten Roboter verschiebt sich die Verteilung, und die Normierung wird falsch (Sim-to-Real)</td></tr>
+        <tr><td><b>Tiefer Wert statt Minimum</b></td><td>Imitationslernen stoppt, wenn der Validierungsfehler flach wird, nicht bei Gradient null; wie Folie 7</td><td>Ein niedriger Verlust auf Demonstrationen heißt nicht niedrige Fehlerrate im Einsatz: Fehler häufen sich entlang der Trajektorie (covariate shift), das misst kein Trainingsverlust</td></tr>
+        <tr><td><b>Krümmung und Lernrate</b></td><td>Diffusion-Policies trainieren mit Adam, EMA der Gewichte und Warmup, genau die Antworten auf Konditionszahl und Zickzack</td><td>Das Rauschniveau der Diffusion ändert die Krümmung mit jedem Schritt; eine Lernrate für alle Rauschstufen bleibt ein Kompromiss</td></tr>
+        <tr><td><b>Sattelpunkte</b></td><td>Multimodale Demonstrationen (links oder rechts um das Hindernis) erzeugen Verlustlandschaften mit Sattel zwischen zwei Moden; Mittelwert-Regression landet genau dort</td><td>Diffusion- und Mischungsmodelle umgehen den Sattel, kosten aber Inferenzzeit, die der Takt des Roboters nicht hat</td></tr>
+        <tr><td><b>Newton und zweite Ordnung</b></td><td>Modellprädiktive Regelung und Trajektorienoptimierung (iLQR) sind Newton-artig: lokale quadratische Modelle, Hesse-Information, wenige Schritte</td><td>Gelernte Weltmodelle liefern Gradienten, aber keine verlässliche Hesse-Matrix; Newton auf einem gelernten Modell springt gern in Modellfehler statt in Minima</td></tr>
+        <tr><td><b>Nebenbedingungen</b></td><td>Gelenk-, Drehmoment- und Kontaktgrenzen als <span class="m">h(x) ≤ 0</span>; der Sicherheitsfilter projiziert die Policy-Aktion zurück in die zulässige Menge, wie im Kapitel empfohlen</td><td>Die Policy weiß nichts vom Filter; projiziert er oft, lernt sie nichts daraus, und die Projektion kann die Absicht der Policy zerstören (minimal eingreifen ist eine Kunst, siehe Schwesterkurs Teil II)</td></tr>
+        <tr><td><b>Lipschitz-Stetigkeit</b></td><td>Eine Schranke <span class="m">L</span> für die Policy sagt, wie stark Sensorrauschen das Stellsignal maximal ändert; Lipschitz-Netze sind ein Weg zu zertifizierter Robustheit</td><td>Enge Schranken machen die Policy träge; die in der Praxis geschätzten <span class="m">L</span> sind obere Schranken, die um Größenordnungen zu groß sind</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Numerik auf dem Roboter: drei konkrete Stellen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Aktions-Tokens und die Softmax</b><ul>
+          <li><b>VLA-Modelle</b> geben Aktionen als Token über ein Vokabular aus. Die Softmax über tausende Logits läuft in bfloat16; ohne Max-Abzug wäre jede Vorhersage NaN.</li>
+          <li><b>Temperatur:</b> Logits durch <span class="m">T</span>; ein kleines <span class="m">T</span> rückt die Logits nach oben, genau der Fall <span class="m">c</span> groß im Labor.</li>
+          <li><b>Sampling</b> auf dem Roboter sollte deshalb immer aus Log-Softmax ziehen, nie aus exponentierten Wahrscheinlichkeiten.</li>
+        </ul></div>
+        <div class="note robot"><b class="h">Varianz in der Normierung der Beobachtungen</b><ul>
+          <li><b>Online-Schätzung:</b> Laufende Mittelwerte und Varianzen der Beobachtungen (Gelenkwinkel, Kräfte) werden im Betrieb geschätzt.</li>
+          <li><b>Die Falle:</b> Die Form <span class="m">E[f²] − E[f]²</span> aus der Vorlesung ist verbreitet, weil sie mit zwei Summen auskommt. Bei fast konstanten Signalen (ein stehender Fuß) wird sie negativ, die Wurzel NaN, und die Policy bekommt NaN als Eingabe.</li>
+          <li><b>Abhilfe:</b> Welford-Algorithmus oder <span class="m">√</span>(ε + Varianz) mit ausreichend großem <span class="m">ε</span>.</li>
+        </ul></div>
+        <div class="note robot"><b class="h">Sim-to-Real und Konditionierung</b><ul>
+          <li><b>Domain Randomization</b> streut Massen, Reibungen und Verzögerungen.</li>
+          <li><b>Schlecht konditioniert:</b> Die Policy muss über Richtungen des Parameterraums mitteln, in denen kleine Reibungsänderungen das Verhalten stark ändern, große Massenänderungen kaum.</li>
+          <li><b>Übertragung:</b> Was das Kapitel für Eingaben einer Matrix sagt, gilt hier für die Dynamik selbst; die Konditionszahl der Sensitivität sagt voraus, welche Parameter man randomisieren muss.</li>
+        </ul></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Konditionszahl der Policy messen</b><ul>
+      <li><b>Messgröße:</b> Die Jacobi-Matrix einer Policy (Aktion nach Beobachtung) hat eine Konditionszahl, die sich pro Zustand berechnen lässt.</li>
+      <li><b>Karte:</b> Über die Arbeitsraum-Zustände eines Humanoiden würde sie zeigen, wo kleine Sensorfehler zu großen Aktionsfehlern werden, und ob diese Orte mit den Stellen übereinstimmen, an denen der Roboter in Tests versagt.</li>
+      <li><b>Offen:</b> Die Verbindung von 4.2 (Konditionierung) mit der Fehlersuche des Schwesterkurses ist noch nicht gezogen.</li>
+    </ul></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Projektion, die die Policy sieht</b><ul>
+      <li><b>Heute:</b> Das Kapitel empfiehlt Projektion nach jedem Schritt; der Sicherheitsfilter macht dasselbe zur Laufzeit. Offen ist, wie die Policy aus den Projektionen lernt.</li>
+      <li><b>Idee:</b> Eine KKT-Fassung, in der die Multiplikatoren des Filters als Signal ins Training zurückfließen (die Lagrange-Funktion als Verlust statt der Projektion), könnte Eingriffe seltener machen.</li>
+      <li><b>Messbar:</b> Zahl der Filtereingriffe pro Stunde vor und nach dem Training mit Multiplikator-Signal.</li>
+    </ul></div>
+    <div class="note idea"><b class="h">Messbare Frage: Welche Präzision braucht eine Policy?</b><ul>
+      <li><b>Versuch:</b> Dieselbe Policy in float32, bfloat16, FP8 und INT8 auf dem Roboter laufen lassen; nicht den Verlust messen, sondern Erfolgsrate und Verteilung der Aktionsabweichung.</li>
+      <li><b>Hypothese</b> aus Abschnitt 1: Die Abweichung ist klein im Mittel, aber groß an den Stellen, wo die Softmax knapp entscheidet.</li>
+      <li><b>Beitrag:</b> eine Vorhersage aus Logit-Abständen allein, welche Zustände präzisionsempfindlich sind, damit man dort gezielt in höherer Präzision rechnet.</li>
+    </ul></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Szenarien aus Training und Roboterlabor, dann fünf Was-wäre-wenn-Fragen; jede Antwort erklärt das Denkmuster dahinter.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Softmax von Hand und die Konditionszahl (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Softmax zweimal:</b> Berechne softmax(x) für <span class="m">x = (1, 2, 3)</span> einmal direkt und einmal nach Abzug des Maximums. Zeige mit zwei Zeilen Algebra, warum beide Ergebnisse übereinstimmen.</li>
+          <li><b>(b) Überlauf:</b> Angenommen, <span class="m">exp</span> liefert in deinem Rechner ab Argument 10 den Wert <span class="m">∞</span>. Was gibt die naive Fassung für <span class="m">x = (11, 12, 13)</span>, was die verschobene?</li>
+          <li><b>(c) Konditionszahl:</b> Die Matrix <span class="m">A</span> = diag(4, 0,5, 2). Welche Komponente eines Eingabefehlers wird bei <span class="m">A⁻¹x</span> am stärksten verstärkt?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a) Direkt:</b> <span class="m m-wrap">exp(1, 2, 3) ≈ (2,72; 7,39; 20,09)</span>, Summe 30,19, also (0,090; 0,245; 0,665). Verschoben: <span class="m m-wrap">exp(−2, −1, 0) ≈ (0,135; 0,368; 1)</span>, Summe 1,503, dieselben Anteile.</li>
+          <li><b>(a) Algebra:</b> <span class="m m-wrap">exp(x<sub>i</sub> − m) / Σ exp(x<sub>j</sub> − m) = exp(−m) exp(x<sub>i</sub>) / (exp(−m) Σ exp(x<sub>j</sub>))</span>, der Faktor kürzt sich.</li>
+          <li><b>(b) Naiv:</b> <span class="m">∞/∞</span>, NaN. Verschoben: <span class="m">exp(−2, −1, 0)</span>, gleiches Ergebnis wie in (a).</li>
+          <li><b>(c) Konditionszahl:</b> <span class="m">κ = 4/0,5 = 8</span>. Die Inverse hat Eigenwert 1/0,5 = 2 in der zweiten Komponente: Ein Fehler dort wird verdoppelt, ein Fehler in der ersten Komponente geviertelt.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Konditionszahl, Lernrate und Newton in NumPy (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(1) Tal bauen:</b> <span class="m">f(x)</span> = ½ <span class="m">xᵀ H x</span> mit <span class="m">H = Rᵀ Λ R</span>, <span class="m">Λ</span> = diag<span class="m">(1, κ)</span>, für eine Drehung <span class="m">R</span> um 45° und <span class="m">κ ∈ {2, 5, 20, 100}</span>.</li>
+          <li><b>(1) Schritte zählen:</b> Starte bei (−22, 22) (im gedrehten System) und zähle für jedes <span class="m">κ</span>, wie viele Gradientenschritte mit der besten festen Lernrate <span class="m">2/(1 + κ)</span> nötig sind, bis ‖<span class="m">x</span>‖ &lt; 10⁻³. Trage Schrittzahl gegen <span class="m">κ</span> auf.</li>
+          <li><b>(2) Newton:</b> Implementiere ihn und zeige, dass ein Schritt reicht, unabhängig von <span class="m">κ</span>.</li>
+          <li><b>(3) Rosenbrock:</b> Ersetze <span class="m">f</span> durch <span class="m">(1 − x<sub>1</sub>)² + 100 (x<sub>2</sub> − x<sub>1</sub>²)²</span>, berechne die Hesse-Matrix per Hand oder mit <code>torch.autograd.functional.hessian</code>, und vergleiche Gradientenabstieg (Lernrate per Liniensuche) mit Newton von (−1,2; 1) aus.</li>
+          <li><b>(4) Zusatz:</b> Implementiere Log-Sum-Exp naiv und stabil in float32 und finde den kleinsten Eintrag, bei dem die naive Fassung versagt.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1) Wächst linear:</b> Der Faktor pro Schritt ist <span class="m">(κ − 1)/(κ + 1)</span>, also <span class="m m-wrap">log(10⁻³/31) / log((κ − 1)/(κ + 1))</span> Schritte, für <span class="m">κ = 100</span> rund 520.</li>
+          <li><b>(2) Newton:</b> <span class="m">x − H⁻¹H x = 0</span> in einem Schritt, für jedes <span class="m">κ</span>.</li>
+          <li><b>(3) Hesse-Matrix:</b> <span class="m m-wrap">[[2 − 400x<sub>2</sub> + 1200x<sub>1</sub>², −400x<sub>1</sub>], [−400x<sub>1</sub>, 200]]</span>. Newton braucht vom Startpunkt aus wenige Dutzend Schritte, Gradientenabstieg tausende, weil die Konditionszahl im Tal über 1000 liegt.</li>
+          <li><b>(3) Dämpfung:</b> Die Hesse-Matrix am Start muss nicht positiv definit sein; Levenberg-Marquardt <span class="m">(H + μI)</span> hilft.</li>
+          <li><b>(4) Grenze:</b> In float32 läuft <span class="m">exp</span> ab etwa 88,7 über; <code>np.float32(89)</code> reicht.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Nebenbedingungen für einen Greifer (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Ein Humanoid soll mit zwei Gelenken <span class="m">q = (q<sub>1</sub>, q<sub>2</sub>)</span> einen Zielpunkt erreichen: minimiere <span class="m">f(q)</span> = ‖<span class="m">p(q) − p*</span>‖² mit der Vorwärtskinematik <span class="m m-wrap">p(q) = (cos q<sub>1</sub> + cos(q<sub>1</sub> + q<sub>2</sub>), sin q<sub>1</sub> + sin(q<sub>1</sub> + q<sub>2</sub>))</span>.</p>
+        <p><b>Grenzen:</b> Gelenkgrenzen <span class="m">|q<sub>i</sub>| ≤ 2</span> und eine Drehmomentgrenze, die du als ‖<span class="m">q − q<sub>0</sub></span>‖ ≤ 1 um die aktuelle Stellung <span class="m">q<sub>0</sub></span> modellierst.</p>
+        <ul>
+          <li><b>(1) Bedingungen:</b> Schreibe alle als <span class="m">h⁽ʲ⁾(q) ≤ 0</span> und die verallgemeinerte Lagrange-Funktion.</li>
+          <li><b>(2) Projizierter Gradientenabstieg:</b> Löse das Problem (Projektion auf Box und Kugel nacheinander) für <span class="m">p* = (1,5; 0,5)</span>, <span class="m">q<sub>0</sub> = (0, 1)</span>.</li>
+          <li><b>(3) Aktive Bedingung:</b> Welche ist an der Lösung aktiv? Was sagt der komplementäre Schlupf über ihren Multiplikator?</li>
+          <li><b>(4) Jacobi-Matrix:</b> Berechne sie für <span class="m">p</span> an der Lösung und ihre Konditionszahl. Was heißt das für eine Policy, die dort Gelenkgeschwindigkeiten aus Zielgeschwindigkeiten ableitet?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1) Bedingungen:</b> <span class="m">h⁽¹⁾…h⁽⁴⁾</span>: ±<span class="m">q<sub>i</sub> − 2 ≤ 0</span>, <span class="m">h⁽⁵⁾</span>: ‖<span class="m">q − q<sub>0</sub></span>‖² − 1 ≤ 0; <span class="m">L = f + Σ α<sub>j</sub> h⁽ʲ⁾</span> mit <span class="m">α ≥ 0</span>.</li>
+          <li><b>(2) Projektion:</b> auf die Box ist Abschneiden, auf die Kugel ist Skalieren des Abstands zu <span class="m">q<sub>0</sub></span>; nacheinander ausgeführt ist das eine Näherung der exakten Projektion auf den Schnitt, für die Übung ausreichend.</li>
+          <li><b>(2) Lösung:</b> liegt auf dem Rand der Kugel, weil der freie Zielpunkt weiter als 1 von <span class="m">q<sub>0</sub></span> entfernt ist.</li>
+          <li><b>(3) Aktiv</b> ist <span class="m">h⁽⁵⁾</span>, also <span class="m">α<sub>5</sub> &gt; 0</span> und <span class="m">α<sub>1..4</sub> = 0</span>.</li>
+          <li><b>(4) Jacobi-Matrix</b> <span class="m">∂p/∂q</span> hat die Determinante <span class="m">sin q<sub>2</sub></span>; nahe <span class="m">q<sub>2</sub> = 0</span> (gestreckter Arm) geht die Konditionszahl gegen unendlich. Eine Policy würde winzige Zielfehler in riesige Gelenkgeschwindigkeiten übersetzen: Abschnitt 4.2 in Hardware.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>der Rundungsfehler</td><td>rounding error</td><td>Abweichung, weil eine reelle Zahl nur mit endlich vielen Bits gespeichert wird</td></tr>
+        <tr><td>der Unterlauf</td><td>underflow</td><td>Zahl nahe null wird auf null gerundet; gefährlich in Nenner und Logarithmus</td></tr>
+        <tr><td>der Überlauf</td><td>overflow</td><td>Zahl großen Betrags wird zu <span class="m">∞</span>; weitere Arithmetik gibt NaN</td></tr>
+        <tr><td>die Softmax-Funktion</td><td>softmax function</td><td><span class="m">exp(x<sub>i</sub>) / Σ exp(x<sub>j</sub>)</span>; stabil nach Abzug des Maximums</td></tr>
+        <tr><td>die Konditionierung, die Konditionszahl</td><td>conditioning, condition number</td><td>wie stark kleine Eingabeänderungen die Ausgabe ändern; <span class="m">max |λ<sub>i</sub>/λ<sub>j</sub>|</span></td></tr>
+        <tr><td>die Zielfunktion, die Kostenfunktion</td><td>objective function, cost function</td><td>die Funktion, die minimiert wird; auch Verlust- oder Fehlerfunktion</td></tr>
+        <tr><td>der Gradientenabstieg</td><td>gradient descent</td><td><span class="m">x′ = x − ε∇f</span>: kleine Schritte entgegen dem Gradienten</td></tr>
+        <tr><td>die Lernrate</td><td>learning rate</td><td>positiver Skalar <span class="m">ε</span>, der die Schrittweite bestimmt</td></tr>
+        <tr><td>der kritische Punkt</td><td>critical point, stationary point</td><td>Punkt mit Gradient null: Minimum, Maximum oder Sattel</td></tr>
+        <tr><td>der Sattelpunkt</td><td>saddle point</td><td>kritischer Punkt mit Nachbarn oberhalb und unterhalb; Hesse-Matrix mit beiden Vorzeichen</td></tr>
+        <tr><td>die Richtungsableitung</td><td>directional derivative</td><td>Steigung in Richtung <span class="m">u</span>: <span class="m">uᵀ∇f</span></td></tr>
+        <tr><td>die Jacobi-Matrix</td><td>Jacobian matrix</td><td>alle partiellen Ableitungen einer vektorwertigen Funktion</td></tr>
+        <tr><td>die Hesse-Matrix</td><td>Hessian matrix</td><td>alle zweiten Ableitungen; Jacobi-Matrix des Gradienten, symmetrisch</td></tr>
+        <tr><td>die Krümmung</td><td>curvature</td><td>zweite Ableitung: ob ein Gradientenschritt mehr oder weniger bringt als vorhergesagt</td></tr>
+        <tr><td>der Zweite-Ableitungs-Test</td><td>second derivative test</td><td>Vorzeichen der Eigenwerte am kritischen Punkt entscheiden Minimum, Maximum, Sattel</td></tr>
+        <tr><td>das Newton-Verfahren</td><td>Newton'<span class="m">s</span> method</td><td><span class="m">x − H⁻¹∇f</span>: Sprung zum kritischen Punkt der quadratischen Näherung</td></tr>
+        <tr><td>die Lipschitz-Stetigkeit</td><td>Lipschitz continuity</td><td>Änderungsrate beschränkt durch <span class="m">L</span>; kleine Eingabeänderung, kleine Ausgabeänderung</td></tr>
+        <tr><td>die konvexe Optimierung</td><td>convex optimization</td><td>Hesse-Matrix überall positiv semidefinit; keine Sattelpunkte, jedes lokale Minimum global</td></tr>
+        <tr><td>die Optimierung mit Nebenbedingungen</td><td>constrained optimization</td><td>Minimum nur über eine zulässige Menge <span class="m">S</span></td></tr>
+        <tr><td>die verallgemeinerte Lagrange-Funktion</td><td>generalized Lagrangian</td><td><span class="m">f + Σλ<sub>ig</sub>⁽ⁱ⁾ + Σα<sub>jh</sub>⁽ʲ⁾</span>; Min-Max ersetzt das beschränkte Problem</td></tr>
+        <tr><td>der KKT-Multiplikator</td><td>KKT multiplier</td><td><span class="m">λ<sub>i</sub></span>, <span class="m">α<sub>j</sub> ≥ 0</span>: Preis jeder Bedingung</td></tr>
+        <tr><td>der komplementäre Schlupf</td><td>complementary slackness</td><td><span class="m">α</span> ⊙ <span class="m">h(x) = 0</span>: aktive Bedingung oder Multiplikator null</td></tr>
+        <tr><td>die Moore-Penrose-Pseudoinverse</td><td>Moore-Penrose pseudoinverse</td><td><span class="m">A⁺b</span>, Lösung kleinster Norm der kleinsten Quadrate (Kapitel 2)</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-05.html">Kapitel 5 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 4 „Numerical Computation“, Seiten 78 bis 95, Online-Fassung · Folien zu Kapitel 4 von Ian Goodfellow (deeplearningbook.org, Stand 2017-10-14) · Vorlesungsvideo „Numerical Computation for Deep Learning“ (YouTube XlYD8jn1ayE, Transkript gelesen) · Robotik-Brücke und Promotionsideen sind eigene Einordnung. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege rechnet die Kreuzentropie als log(softmax(z)) in zwei Schritten: erst die Softmax-Funktion aufrufen, dann den Logarithmus. Bei Logits um 100 steht im Verlust plötzlich −∞ oder NaN. Was ist der Fehler?', opts: ['Die Lernrate ist zu groß, und der Verlust explodiert deshalb nach wenigen Schritten', 'exp läuft über oder unter; log-softmax braucht eine eigene stabile Fassung', 'Die Logits müssen vor der Softmax durch ihre Summe geteilt werden, sonst stimmt nichts', 'Die Kreuzentropie ist nur für zwei Klassen definiert, bei mehr Klassen wird sie NaN'], a: 1, why: 'Denkmuster: Rundungsfehler verketten sich. Erst softmax zu rechnen und dann zu logarithmieren lässt den Zähler der kleinen Klassen unterlaufen, und log(0) ist −∞; bei Logits um 100 läuft in float32 schon exp über. Buch 4.1: log-softmax als eigene Funktion mit demselben Max-Abzug stabilisieren.' },
+  { q: 'Beim Training mit float32 erscheinen NaN im Verlust, obwohl die Lernrate klein ist. In der Verlustschleife steht ein exp(x) mit Werten von x um 120. Was folgt?', opts: ['float32 kann 120 problemlos darstellen; der Fehler liegt in der Datenaufbereitung', 'NaN bei kleiner Lernrate ist normal; die Lernrate weiter senken, bis es verschwindet', 'exp ist in jeder Bibliothek stabil; die NaN kommen aus einer Division durch null', 'exp(120) läuft in float32 über (Grenze bei etwa 89); Argument vor dem exp verschieben'], a: 3, why: 'Denkmuster: Bei NaN sofort exp, log, sqrt und Division verdächtigen. Die größte float32-Zahl ist 3,4 · 10³⁸ ≈ exp(88,7); exp(120) wird ∞, und ∞ wird in der nächsten Rechnung NaN. Die Zahl 120 selbst ist harmlos, ihr Exponential nicht.' },
+  { q: 'Die Zulassungsstelle fragt, ob ein lineares Modell A⁻¹x robust gegen Messrauschen in x ist. Die Matrix A hat die Eigenwerte 100 und 0,01. Was folgt?', opts: ['Konditionszahl 100: die Verstärkung ist der größte Eigenwert allein, also harmlos', 'Die Konditionszahl ist 0,01, also ist die Inversion besonders unempfindlich', 'Konditionszahl 10⁴: kleine Fehler in x werden bis zu zehntausendfach verstärkt', 'Eigenwerte sagen nichts über Empfindlichkeit, nur die Rundung beim Invertieren zählt'], a: 2, why: 'Denkmuster: Empfindlichkeit ist eine Eigenschaft der Matrix, nicht des Algorithmus. Konditionszahl = max |λᵢ/λⱼ| = 100/0,01 = 10⁴ (Gleichung 4.2). Ein Fehler entlang des kleinen Eigenwerts wird mit 1/0,01 = 100 multipliziert, einer entlang des großen mit 1/100; das Verhältnis beider Wirkungen ist 10⁴.' },
+  { q: 'Gradientenabstieg auf einem Netz läuft 200 Epochen. Die Gradientnorm steigt von 0 auf 12, die Fehlerrate fällt auf 15 % und bleibt dort. Ein Kollege sagt: Der Optimierer ist kaputt, die Norm müsste gegen null gehen. Was folgt?', opts: ['Er hat recht: Ein korrekter Gradientenabstieg treibt die Gradientnorm immer gegen null', 'Kein Defekt: Ein tiefer Wert reicht, ein kritischer Punkt wird selten erreicht', 'Die Lernrate muss erhöht werden, damit die Norm wieder sinkt und der Abstieg endet', 'Das Netz ist konvex geworden, deshalb kann die Norm nicht weiter sinken'], a: 1, why: 'Denkmuster: Die Deep-Learning-Haltung ist „f stark senken“, nicht „kritischen Punkt finden“. Folie 7 zeigt genau dieses Bild: wachsende Gradientnorm, fallende Fehlerrate. Das Verfahren landet in einer engen Schlucht, in der die Krümmung große Schritte verbietet, und das Modell ist trotzdem brauchbar.' },
+  { q: 'In einem quadratischen Tal hat die Hesse-Matrix die Eigenwerte 1 und 25. Ein Kollege wählt die Lernrate ε = 0,05 und wundert sich, dass es in der flachen Richtung rund 100 Schritte dauert, bis der Fehler auf ein Prozent fällt. Was folgt?', opts: ['Die Lernrate ist schlecht gewählt; ε = 1 wäre für beide Richtungen zugleich optimal', 'Gradientenabstieg kriecht immer; die Schrittzahl hängt nicht von den Eigenwerten ab', 'Der steile Eigenwert bremst die flache Richtung, weil beide denselben Gradienten teilen', 'Das ist die Konditionszahl 25: ε ist an die steile Richtung gebunden, die flache kriecht'], a: 3, why: 'Denkmuster: Eine Lernrate für alle Richtungen. ε muss unter 2/λmax = 0,08 bleiben, sonst wächst die steile Richtung; in der flachen ist der Faktor pro Schritt dann 1 − 0,05 = 0,95, und 0,95¹⁰⁰ ≈ 0,006. ε = 1 würde in der steilen Richtung mit Faktor 24 explodieren. Abhilfe: Hesse-Information (Newton) oder angepasste Schritte pro Richtung (Kapitel 8).' },
+  { q: 'Ein Kollege setzt Newtons Verfahren auf ein Netz an, weil es bei quadratischen Funktionen in einem Schritt trifft. Nach dem ersten Schritt ist der Verlust höher als vorher, und der Gradient ist fast null. Was folgt?', opts: ['Newton springt zum nächsten kritischen Punkt, auch zu einem Sattel; dort ist der Wert höher', 'Newton ist nur für eindimensionale Funktionen definiert und versagt bei Vektoren x in Rⁿ', 'Die Hesse-Matrix wurde falsch transponiert, denn sonst sinkt der Verlust garantiert', 'Die Lernrate fehlt: Newton braucht zusätzlich ein ε, sonst wird der Schritt zu groß'], a: 0, why: 'Denkmuster: Newton löst „Gradient gleich null“, nicht „Verlust kleiner“. Hat die Hesse-Matrix negative Eigenwerte, ist der kritische Punkt der quadratischen Näherung ein Sattel oder Maximum, und Newton teleportiert dorthin (Vorlesung 10:11, Labor in Abschnitt 5). Nur mit positiv definiter Hesse-Matrix ist der Schritt eine Abstiegsrichtung.' },
+  { q: 'Du implementierst die Varianz als E[f²] − E[f]² in float32 und ziehst danach die Wurzel. Bei fast konstanten Eingaben liefert die Standardabweichung NaN. Was ist der Fehler?', opts: ['Die Wurzel ist in float32 nicht definiert; sqrt braucht immer float64', 'Die Differenz zweier fast gleicher Zahlen rundet negativ, und sqrt(negativ) ist NaN', 'E[f²] läuft bei konstanten Eingaben über, weil das Quadrat zu groß wird', 'Die Varianz muss vor der Wurzel durch n − 1 geteilt werden, sonst wird sie negativ'], a: 1, why: 'Denkmuster: Subtraktion fast gleicher Zahlen ist gefährlich, wenn das Vorzeichen des Ergebnisses zählt. Algebraisch ist E[f²] − E[f]² ≥ 0, numerisch kann es −10⁻⁹ werden. Die Form E[(f − E[f])²] quadriert zuerst und kann nicht negativ werden (Folie 26); dazu ε innerhalb der Wurzel.' },
+  { q: 'Ein Teamkollege schlägt vor, die Lagrange-Funktion L(x, λ, α) für die Nebenbedingung h(x) ≤ 0 zu lösen, und minimiert dabei über x, λ und α zugleich. Das Ergebnis verletzt die Bedingung. Was ist der Fehler?', opts: ['Über alles muss maximiert werden, weil Lagrange-Funktionen immer Sattelpunkte sind', 'Nebenbedingungen mit ≤ sind in der KKT-Fassung nicht zugelassen, nur Gleichungen', 'Über x wird minimiert, über λ und α ≥ 0 maximiert; sonst wählt α einfach null', 'λ und α müssen vorher fest aus den Daten geschätzt werden, nicht mitoptimiert'], a: 2, why: 'Denkmuster: Das innere Maximum über die Multiplikatoren ist die Strafe. Minimiert man auch über α, setzt der Optimierer α = 0 und die Bedingung verschwindet. Richtig ist min über x von max über λ und α ≥ 0 (Gleichung 4.15); bei verletzter Bedingung wird das Maximum ∞, also kann kein unzulässiger Punkt gewinnen.' },
+  { q: 'Kleinste Quadrate ½‖Ax − b‖² mit der Nebenbedingung xᵀx ≤ 1: Die Pseudoinverse liefert x = A⁺b mit ‖x‖ = 0,7. Ein Kollege beginnt trotzdem, λ per Gradientenanstieg zu suchen. Was folgt?', opts: ['Richtig so: λ muss immer bestimmt werden, sonst ist die Lösung nicht zulässig', 'Falsch: λ muss per Gradientenabstieg sinken, weil ‖x‖ unter 1 liegt', 'Unentscheidbar, bis die Konditionszahl von AᵀA bekannt ist', 'Unnötig: Die Nebenbedingung ist inaktiv, x = A⁺b ist schon die Lösung, λ = 0'], a: 3, why: 'Denkmuster: Erst prüfen, ob die freie Lösung zulässig ist. Mit ‖x‖ = 0,7 &lt; 1 liegt sie innerhalb, die Bedingung ist inaktiv, und der komplementäre Schlupf verlangt λ = 0 (Abschnitt 4.5). Der Gradientenanstieg auf λ startet bei xᵀx − 1 &lt; 0 und würde λ ohnehin bei null lassen.' },
+  { q: 'Nach dem Einbau von Batch-Normalisierung explodiert das Training mit NaN. Davor lief alles stabil, Daten und Optimierer sind unverändert. Wo suchst du zuerst?', opts: ['In der Division durch sqrt(Varianz) im neuen Code: Varianz nahe null, ε in die Wurzel', 'In der Datenladeroutine, weil Batch-Normalisierung die Daten in anderer Reihenfolge liest', 'Beim Optimierer, denn Batch-Normalisierung verlangt grundsätzlich eine kleinere Lernrate', 'Im Verlust: Kreuzentropie und Batch-Normalisierung sind nicht gemeinsam verwendbar'], a: 0, why: 'Denkmuster aus der Bug-Jagd der Vorlesung: Immer den zuletzt geänderten Code verdächtigen und darin log, exp, sqrt und Division. Batch-Normalisierung teilt durch √(Varianz + ε); bei nahezu konstanten Aktivierungen und ε außerhalb der Wurzel oder zu klein wird daraus eine Division durch null.' },
+  { q: 'Was wäre, wenn du in der stabilen Softmax statt des Maximums den Mittelwert der Logits abziehst?', opts: ['Der Wert ändert sich, weil softmax nur gegen das Abziehen des Maximums invariant ist', 'Überlauf ist ausgeschlossen, weil der größte Wert nun höchstens gleich null ist', 'Der Wert bleibt gleich, aber Logits weit über dem Mittel lassen exp noch überlaufen', 'Die Summe der Ausgaben ist nicht mehr eins, deshalb ist das Ergebnis keine Verteilung'], a: 2, why: 'Folge: Jede Konstante lässt die Softmax unverändert (Abschnitt 4.1), aber nur das Maximum garantiert, dass das größte Argument von exp null ist. Bei Logits [0, 0, 200] bleibt nach Abzug des Mittelwerts 66,7 noch exp(133) im Zähler, in float32 unendlich. Denkmuster: Die Invarianz sichert den Wert, die Wahl der Konstante sichert die Numerik.' },
+  { q: 'Was wäre, wenn die Lernrate im quadratischen Tal mit λmax = 25 von 0,05 auf ε = 0,1 erhöht wird?', opts: ['Steile Richtung: Faktor |1 − 2,5| = 1,5 pro Schritt, die Iteration schaukelt sich auf', 'Die flache Richtung konvergiert doppelt so schnell, die steile unverändert schnell', 'Beide Richtungen konvergieren schneller, weil ein größeres ε immer größere Schritte macht', 'Nichts ändert sich, weil ε im Gradientenabstieg nur die Richtung, nicht die Länge wählt'], a: 0, why: 'Folge: Konvergenz verlangt |1 − ελ| &lt; 1 in jeder Eigenrichtung, also ε &lt; 2/λmax = 0,08. Mit ε = 0,1 ist der Faktor in der steilen Richtung 1,5: Jeder Schritt überschießt das Tal weiter als der vorige, bis die Werte überlaufen. Denkmuster: Der größte Eigenwert setzt die Obergrenze der Lernrate, egal wie flach der Rest ist.' },
+  { q: 'Was wäre, wenn die Hesse-Matrix an einem kritischen Punkt die Eigenwerte 3, 0 und 0,5 hat?', opts: ['Es ist ein Sattelpunkt, weil ein Eigenwert null ist und null kein Vorzeichen hat', 'Es ist ein lokales Minimum, weil alle Eigenwerte nichtnegativ sind', 'Der Test sagt nichts: ein Eigenwert null, die anderen positiv', 'Es ist ein lokales Maximum, weil der Test die Eigenwerte als Krümmung nach unten liest'], a: 2, why: 'Folge: Der Zweite-Ableitungs-Test ist unentschieden, sobald alle Nicht-Null-Eigenwerte dasselbe Vorzeichen haben und mindestens einer null ist; im Querschnitt des Null-Eigenwerts entscheiden höhere Ableitungen. Ein Sattel bräuchte beide Vorzeichen. Denkmuster: „positiv semidefinit“ reicht nicht für „Minimum“, nur „positiv definit“.' },
+  { q: 'Was wäre, wenn du Newtons Verfahren genau auf einem Punkt startest, an dem die Funktion exakt quadratisch mit positiv definiter Hesse-Matrix ist?', opts: ['Ein Schritt landet im Minimum, weil die quadratische Näherung die Funktion selbst ist', 'Newton braucht trotzdem viele Schritte, weil es nur die erste Ableitung nutzt', 'Der Schritt ist null, weil die Hesse-Matrix positiv definit und damit invertierbar ist', 'Die Iteration divergiert, weil positive Eigenwerte den Schritt in die falsche Richtung drehen'], a: 0, why: 'Folge: Für eine positiv definite quadratische Funktion ist Gleichung 4.12 einmal angewandt schon das globale Minimum, unabhängig von der Konditionszahl; das Beispiel der kleinsten Quadrate (4.5) ist genau dieser Fall. Denkmuster: Newton ist exakt, wo das Modell exakt ist, und nur dort.' },
+  { q: 'Was wäre, wenn du die Gelenkgrenzen eines Humanoiden-Reglers nicht per KKT, sondern per Projektion nach jedem Gradientenschritt in die zulässige Menge zurückholst?', opts: ['Das Verfahren ist unzulässig, weil nur die Lagrange-Fassung zulässige Punkte liefern kann', 'Jeder Iterierte bleibt zulässig; das ist die praktische Wahl, die Vorlesung empfiehlt sie', 'Die Projektion ersetzt den Gradienten, deshalb bewegt sich x gar nicht mehr', 'Die KKT-Multiplikatoren werden dadurch negativ und verletzen die Komplementarität'], a: 1, why: 'Folge: Projizierter Gradientenabstieg ist die erste Methode in Abschnitt 4.4 und laut Vorlesung das, was man in der Praxis fast immer tut; bei konvexer zulässiger Menge konvergiert er gegen dieselbe Lösung wie das KKT-Problem (Code in Abschnitt 6). Man verliert nur die Multiplikatoren, also den „Preis“ jeder Bedingung. Denkmuster: Theorie für Beweise, Projektion für Programme.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: self-contained JS and SVG, no dependencies. Models are deliberately small. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; };
+  const cmp = v => Number.isNaN(v) ? 'NaN' : v === Infinity ? '∞' : v === 0 ? '0' : (Math.abs(v) >= 1e4 || Math.abs(v) < 1e-3) ? v.toExponential(0).replace('e+', 'e') : Number(v.toPrecision(2)).toString().replace('.', ',');
+  const fmt = v => Number.isNaN(v) ? 'NaN' : v === Infinity ? '∞' : v === -Infinity ? '−∞' : Math.abs(v) >= 1e5 || (Math.abs(v) < 1e-4 && v !== 0) ? v.toExponential(2).replace('.', ',').replace('e+', 'e') : de(v, 4);
+
+  /* --- Lab 1: softmax overflow and the max shift, with float32 emulated by Math.fround --- */
+  const soft = $('#soft');
+  if (soft) {
+    const svg = $('#soft-svg'), W = 640, H = 280;
+    let seed = 7, r = [];
+    const roll = () => { const g = mkRng(seed); r = [g(), g(), g()]; const lo = Math.min(...r), hi = Math.max(...r); r = r.map(v => (v - lo) / (hi - lo)); };
+    const draw = () => {
+      const c = +$('#soft-c').value, s = +$('#soft-s').value, f32 = $('#soft-f32').checked;
+      $('#soft-c-out').textContent = c; $('#soft-s-out').textContent = de(s, 1);
+      const F = f32 ? Math.fround : v => v;
+      const exp = x => F(Math.exp(F(x)));
+      const x = r.map(v => F(c + s * v));
+      // naive: exp of the raw logits
+      const eN = x.map(exp); let sumN = 0; eN.forEach(v => { sumN = F(sumN + v); });
+      const pN = eN.map(v => F(v / sumN));
+      // stable: shift by the maximum first
+      const m = Math.max(...x), z = x.map(v => F(v - m));
+      const eS = z.map(exp); let sumS = 0; eS.forEach(v => { sumS = F(sumS + v); });
+      const pS = eS.map(v => F(v / sumS));
+      const kmin = x.indexOf(Math.min(...x));
+      const logNaive = F(Math.log(pN[kmin]));
+      const logStable = F(z[kmin] - F(Math.log(sumS)));
+      svg.replaceChildren();
+      const panels = [['Logits x', x, null], ['naive Softmax', pN, eN], ['stabile Softmax (x − max)', pS, eS]];
+      const PW = 200, L0 = 12, T = 44, B = 46, bw = 46, mid = T + (H - T - B) / 2;
+      panels.forEach(([title, vals, es], p) => {
+        const L = L0 + p * (PW + 10);
+        svg.append(el('text', { x: L + PW / 2, y: 16, 'text-anchor': 'middle', class: 't-sm t-b' }, title));
+        svg.append(el('line', { x1: L, x2: L + PW, y1: H - B, y2: H - B, class: 'axis' }));
+        vals.forEach((v, i) => {
+          const cx = L + 30 + i * 62;
+          let h, label, bad = false;
+          if (p === 0) { h = (H - T - B) * Math.min(1, Math.abs(v) / 140); label = de(v, 1); }
+          else { bad = !Number.isFinite(v); h = bad ? 0 : (H - T - B) * Math.max(0, Math.min(1, v)); label = fmt(v); }
+          if (p === 0) { svg.append(el('rect', { x: cx - bw / 2, y: v >= 0 ? mid - h / 2 : mid, width: bw, height: h / 2, fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1 })); svg.append(el('text', { x: cx, y: v >= 0 ? mid - h / 2 - 5 : mid + h / 2 + 13, 'text-anchor': 'middle', class: 't-sm' }, label)); }
+          else svg.append(el('rect', { x: cx - bw / 2, y: H - B - h, width: bw, height: h, fill: bad ? 'var(--fail-soft)' : 'var(--accent-soft)', stroke: bad ? 'var(--fail)' : 'var(--accent)', 'stroke-width': 1 }));
+          if (p > 0 && bad) svg.append(el('text', { x: cx, y: H - B - 10, 'text-anchor': 'middle', class: 't-b', fill: 'var(--fail)' }, label));
+          else if (p > 0) svg.append(el('text', { x: cx, y: H - B - h - 5, 'text-anchor': 'middle', class: 't-sm' }, label));
+          svg.append(el('text', { x: cx, y: H - B + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, (p === 0 ? 'x' : 'p') + (i + 1)));
+          if (es) svg.append(el('text', { x: cx, y: H - B + 30, 'text-anchor': 'middle', class: 't-sm', fill: Number.isFinite(es[i]) && es[i] !== 0 ? 'var(--muted)' : 'var(--fail)' }, cmp(es[i])));
+        });
+        if (p === 0) { svg.append(el('line', { x1: L, x2: L + PW, y1: mid, y2: mid, class: 'axis' })); svg.append(el('text', { x: L + PW, y: H - B + 30, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x = c + s · r;  unten: exp(x)')); }
+      });
+      svg.append(el('text', { x: W - 8, y: H - 4, 'text-anchor': 'end', class: 't-sm s-muted' }, f32 ? 'float32: exp überläuft ab 88,7, unterläuft unter −103' : 'float64: exp überläuft erst ab 709'));
+      $('#soft-naive').textContent = fmt(pN.reduce((a, b) => a + b, 0)); $('#soft-stable').textContent = fmt(pS.reduce((a, b) => a + b, 0));
+      $('#soft-lognaive').textContent = fmt(logNaive); $('#soft-logstable').textContent = fmt(logStable);
+      const anyInf = eN.some(v => v === Infinity), allZero = eN.every(v => v === 0);
+      $('#soft-msg').textContent = anyInf ? 'Überlauf: exp(' + de(Math.max(...x), 1) + ') ist ' + (f32 ? 'in float32' : 'in float64') + ' unendlich, und ∞/∞ ist NaN. Die stabile Fassung rechnet exp(0) = 1 für die größte Klasse und bleibt richtig.'
+        : allZero ? 'Unterlauf: Alle exp(x) sind exakt null, der Nenner ist null, 0/0 ist NaN. Nach dem Abzug des Maximums ist mindestens ein Summand exp(0) = 1.'
+          : !Number.isFinite(logNaive) ? 'Softmax selbst ist noch in Ordnung, aber der Zähler der kleinsten Klasse ist unterlaufen: log(0) = −∞. Die stabile log-softmax liefert ' + fmt(logStable) + '.'
+            : 'Beide Fassungen stimmen überein. Schiebe c über 88 (float32) oder unter −103, oder setze c = −30 und die Spannweite über 103, um die naive Log-Softmax kippen zu sehen.';
+    };
+    roll();
+    ['c', 's'].forEach(i => $('#soft-' + i).addEventListener('input', draw));
+    $('#soft-f32').addEventListener('change', draw);
+    $('#soft-new').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: gradient descent in an ill-conditioned quadratic valley f = ½ yᵀ diag(1, κ) y, optionally rotated by 45° --- */
+  const tal = $('#tal');
+  if (tal) {
+    const svg = $('#tal-svg'), W = 640, H = 300, CX = 170, CY = 150, S = 135 / 35;   // plot: square of ±35 units centred at (170, 150)
+    const draw = () => {
+      const k = +$('#tal-k').value, e = +$('#tal-e').value, n = +$('#tal-n').value, rot = $('#tal-rot').checked;
+      $('#tal-k-out').textContent = k; $('#tal-e-out').textContent = de(e, 2); $('#tal-n-out').textContent = n;
+      const c = rot ? Math.SQRT1_2 : 1, s = rot ? Math.SQRT1_2 : 0;
+      // eigen coords y = (flat, steep); plot coords x = R y with flat axis along (1, −1), steep along (1, 1) when rotated
+      const toPlot = y => rot ? [c * (y[0] + y[1]), c * (-y[0] + y[1])] : [y[0], y[1]];
+      const P = y => { const q = toPlot(y); return [CX + q[0] * S, CY - q[1] * S]; };
+      let y = [-29.7, 5.66]; const path = [y]; let blew = false;
+      for (let t = 0; t < n; t++) { y = [(1 - e) * y[0], (1 - e * k) * y[1]]; if (Math.abs(y[0]) > 1e6 || Math.abs(y[1]) > 1e6) { blew = true; break; } path.push(y); }
+      svg.replaceChildren();
+      svg.append(el('rect', { x: CX - 140, y: CY - 140, width: 280, height: 280, class: 's-box' }));
+      // contour ellipses ½(y1² + κ y2²) = f0
+      [2, 8, 32, 128, 450].forEach(f0 => {
+        const pts = []; for (let a = 0; a <= 360; a += 4) { const th = a * Math.PI / 180; const yy = [Math.sqrt(2 * f0) * Math.cos(th), Math.sqrt(2 * f0 / k) * Math.sin(th)]; pts.push(P(yy)); }
+        svg.append(el('polyline', { points: pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.7, 'clip-path': 'inset(0)' }));
+      });
+      svg.append(el('circle', { cx: CX, cy: CY, r: 3, fill: 'var(--ink)' }));
+      const pts = path.map(P).filter(q => Math.abs(q[0] - CX) < 160 && Math.abs(q[1] - CY) < 160);
+      svg.append(el('polyline', { points: pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '), fill: 'none', stroke: 'var(--fail)', 'stroke-width': 1.6 }));
+      pts.forEach((q, i) => svg.append(el('circle', { cx: q[0], cy: q[1], r: i === 0 ? 4 : 2.2, fill: 'var(--fail)' })));
+      svg.append(el('text', { x: CX + 136, y: CY + 134, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x₁'), el('text', { x: CX - 136, y: CY - 126, class: 't-sm s-muted' }, 'x₂'));
+      // right side: per-step error in both eigen directions
+      const RX = 350, RW = 270, RT = 40, RB = 60, RH = H - RT - RB;
+      svg.append(el('text', { x: RX, y: 18, class: 't-sm t-b' }, 'Abstand zum Minimum je Richtung (log-Skala)'));
+      const yv = v => RT + RH * (1 - (Math.log10(Math.max(1e-3, Math.min(1e3, v))) + 3) / 6);
+      [1e-3, 1, 1e3].forEach(v => { svg.append(el('line', { x1: RX, x2: RX + RW, y1: yv(v), y2: yv(v), class: 'axis' }), el('text', { x: RX - 4, y: yv(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v === 1e-3 ? '0,001' : v === 1 ? '1' : '1000')); });
+      const xs = t => RX + RW * t / Math.max(1, n);
+      const line = (idx, col) => svg.append(el('polyline', { points: path.map((p, t) => xs(t).toFixed(1) + ',' + yv(Math.abs(p[idx])).toFixed(1)).join(' '), fill: 'none', stroke: col, 'stroke-width': 2 }));
+      line(0, 'var(--accent)'); line(1, 'var(--fail)');
+      svg.append(el('text', { x: RX, y: H - RB + 16, class: 't-sm', fill: 'var(--accent)' }, 'flache Richtung, λ = 1'), el('text', { x: RX + 150, y: H - RB + 16, class: 't-sm', fill: 'var(--fail)' }, 'steile Richtung, λ = ' + k));
+      svg.append(el('text', { x: RX + RW, y: H - RB + 34, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Schritte 0 bis ' + n));
+      const last = path[path.length - 1], dist = Math.hypot(last[0], last[1]);
+      $('#tal-dist').textContent = blew ? '∞' : dist >= 100 ? de(dist, 0) : de(dist, 2);
+      $('#tal-fac').textContent = de(Math.abs(1 - e * k), 2); $('#tal-fac2').textContent = de(Math.abs(1 - e), 2); $('#tal-best').textContent = de(2 / (k + 1), 3);
+      const f1 = Math.abs(1 - e * k), f2 = Math.abs(1 - e);
+      $('#tal-msg').textContent = blew || f1 > 1 ? 'Divergenz: ε · λmax = ' + de(e * k, 2) + ' ist größer als 2, die steile Richtung wächst mit Faktor ' + de(f1, 2) + ' pro Schritt. Senke ε unter ' + de(2 / k, 3) + '.'
+        : f1 > 0.6 && f1 < 1 ? 'Zickzack wie in Abbildung 4.6: Die steile Richtung wechselt bei jedem Schritt das Vorzeichen (Faktor −' + de(f1, 2) + ') und schrumpft nur langsam; die Lernrate ist für diese Richtung zu groß.'
+          : f2 > f1 ? 'Die steile Richtung ist schnell erledigt (Faktor ' + de(f1, 2) + '), die flache kriecht mit Faktor ' + de(f2, 2) + ' pro Schritt. Das ist die Konditionszahl ' + k + ' bei der Arbeit; die beste feste Lernrate wäre ' + de(2 / (k + 1), 3) + '.'
+            : 'Beide Richtungen schrumpfen ähnlich schnell; ε liegt nahe der besten festen Lernrate ' + de(2 / (k + 1), 3) + '. Schneller geht es nur mit Krümmungsinformation (Newton, Abschnitt 5) oder Momentum (Kapitel 8).';
+    };
+    ['k', 'e', 'n'].forEach(i => $('#tal-' + i).addEventListener('input', draw));
+    $('#tal-rot').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 3: Newton versus gradient descent on the double well f = x⁴/4 − a x²/2 --- */
+  const nw = $('#newton');
+  if (nw) {
+    const svg = $('#newton-svg'), W = 640, H = 300, L = 44, R = 14, T = 16, B = 34, XM = 2.6;
+    const draw = () => {
+      const x0 = +$('#newton-x0').value, a = +$('#newton-a').value, e = +$('#newton-e').value, n = +$('#newton-n').value;
+      $('#newton-x0-out').textContent = de(x0, 2); $('#newton-a-out').textContent = de(a, 1); $('#newton-e-out').textContent = de(e, 2); $('#newton-n-out').textContent = n;
+      const f = x => x ** 4 / 4 - a * x * x / 2, d1 = x => x ** 3 - a * x, d2 = x => 3 * x * x - a;
+      const nwt = [x0], gd = [x0]; let stuck = false, blewG = false;
+      for (let t = 0; t < n; t++) {
+        const xn = nwt[nwt.length - 1]; const h = d2(xn);
+        if (Math.abs(h) < 1e-9) { stuck = true; } else if (!stuck) { const next = xn - d1(xn) / h; nwt.push(Math.abs(next) > 50 ? 50 * Math.sign(next) : next); }
+        const xg = gd[gd.length - 1]; const ng = xg - e * d1(xg);
+        if (Math.abs(ng) > 50) { blewG = true; gd.push(50 * Math.sign(ng)); } else if (!blewG) gd.push(ng);
+      }
+      const fmin = -a * a / 4, ytop = Math.max(f(XM), 0.6), ybot = fmin - 0.12 * (ytop - fmin);
+      const X = x => L + (W - L - R) * (x + XM) / (2 * XM), Y = v => T + (H - T - B) * (1 - (Math.min(ytop, Math.max(ybot, v)) - ybot) / (ytop - ybot));
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'axis' }), el('line', { x1: X(0), x2: X(0), y1: T, y2: H - B, class: 'axis' }));
+      [-2, -1, 0, 1, 2].forEach(v => svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x'), el('text', { x: L - 30, y: T + 10, class: 't-sm s-muted' }, 'f(x)'));
+      const pts = []; for (let i = 0; i <= 200; i++) { const x = -XM + 2 * XM * i / 200; pts.push(X(x).toFixed(1) + ',' + Y(f(x)).toFixed(1)); }
+      svg.append(el('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.6 }));
+      // inflection band where f'' < 0 (Newton is attracted to the maximum there)
+      const w = Math.sqrt(a / 3);
+      svg.append(el('rect', { x: X(-w), y: T, width: X(w) - X(-w), height: H - T - B, class: 's-fail' }));
+      svg.append(el('text', { x: X(0), y: T + 12, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--fail)' }, 'f″ < 0'));
+      [[-Math.sqrt(a), 'Minimum'], [Math.sqrt(a), 'Minimum'], [0, 'Maximum']].forEach(([x, t]) => svg.append(el('circle', { cx: X(x), cy: Y(f(x)), r: 3.5, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.5 }), el('text', { x: X(x), y: Y(f(x)) + (x === 0 ? -8 : 28), 'text-anchor': 'middle', class: 't-sm s-muted' }, t)));
+      const trace = (arr, col, dy) => {
+        const q = arr.map(x => [X(Math.max(-XM, Math.min(XM, x))), Y(f(x))]);
+        svg.append(el('polyline', { points: q.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), fill: 'none', stroke: col, 'stroke-width': 1.4, 'stroke-dasharray': '4 3', opacity: 0.8 }));
+        q.forEach((p, i) => { svg.append(el('circle', { cx: p[0], cy: p[1], r: i === 0 ? 5 : 3.2, fill: col })); if (i < 4 || i === q.length - 1) svg.append(el('text', { x: p[0] + 7, y: p[1] + dy, class: 't-sm', fill: col }, String(i))); });
+      };
+      trace(nwt, 'var(--accent)', -6); trace(gd, 'var(--safe)', 14);
+      svg.append(el('rect', { x: W - 172, y: T + 2, width: 160, height: 40, rx: 6, class: 's-box' }), el('circle', { cx: W - 158, cy: T + 15, r: 4, fill: 'var(--accent)' }), el('text', { x: W - 148, y: T + 19, class: 't-sm' }, 'Newton x − f′/f″'), el('circle', { cx: W - 158, cy: T + 32, r: 4, fill: 'var(--safe)' }), el('text', { x: W - 148, y: T + 36, class: 't-sm' }, 'Gradient x − ε f′'));
+      const xn = nwt[nwt.length - 1], xg = gd[gd.length - 1];
+      $('#newton-f2').textContent = de(d2(x0), 2); $('#newton-xn').textContent = stuck && nwt.length === 1 ? 'f″ = 0, kein Schritt' : de(xn, 3); $('#newton-xg').textContent = blewG ? 'explodiert' : de(xg, 3); $('#newton-min').textContent = '±' + de(Math.sqrt(a), 3);
+      const nearMax = Math.abs(xn) < 0.02, nearMinN = Math.abs(Math.abs(xn) - Math.sqrt(a)) < 0.02, nearMinG = Math.abs(Math.abs(xg) - Math.sqrt(a)) < 0.02;
+      $('#newton-msg').textContent = stuck && nwt.length === 1 ? 'Am Wendepunkt ist f″ = 0: Newton teilt durch null und kann keinen Schritt machen. Verschiebe x₀ ein wenig.'
+        : nearMax ? 'Newton sitzt bei x = 0, dem Maximum: Vom Start mit f″(x₀) = ' + de(d2(x0), 2) + ' < 0 ist die quadratische Näherung eine nach unten offene Parabel, ihr kritischer Punkt ist der Gipfel. Gradientenabstieg ' + (nearMinG ? 'hat derweil das Minimum erreicht' : 'läuft vom Gipfel weg Richtung ' + de(xg, 2)) + '.'
+          : blewG ? 'Gradientenabstieg explodiert: Bei |x| groß ist f′ = x³ − ax riesig, und ε · f″ > 2 schaukelt die Schritte auf. Newton ' + (nearMinN ? 'trifft das Minimum trotzdem, weil er den Schritt an die Krümmung anpasst.' : 'ist bei ' + de(xn, 2) + '.')
+            : nearMinN && !nearMinG ? 'Newton hat das Minimum ±√a nach wenigen Schritten getroffen; Gradientenabstieg ist erst bei ' + de(xg, 3) + ' und braucht mehr Schritte oder ein größeres ε.'
+              : nearMinN && nearMinG ? 'Beide im Minimum. Mit weniger Schritten oder kleinerem ε sieht man den Unterschied: Newton konvergiert quadratisch, Gradientenabstieg linear.'
+                : 'Newton bei ' + de(xn, 3) + ', Gradientenabstieg bei ' + de(xg, 3) + '. Im roten Band ist f″ < 0; wer dort startet, erlebt Newtons Anziehung durch den Gipfel.';
+    };
+    ['x0', 'a', 'e', 'n'].forEach(i => $('#newton-' + i).addEventListener('input', draw));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

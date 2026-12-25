@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 18 · Die Zustandssumme</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="18">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-17.html">← Kapitel 17</a> · <span class="eyebrow">Kapitel 18 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Die Zustandssumme</h1>
+    <p class="lead">Viele Wahrscheinlichkeitsmodelle sagen nur, wie <i>plausibel</i> ein Zustand im Vergleich zu anderen ist, nicht, wie wahrscheinlich er absolut ist. Die fehlende Zahl, die alles auf „Summe eins“ bringt, heißt Zustandssumme, und sie ist meist unberechenbar. Dieses Kapitel zeigt, wie man solche Modelle trotzdem trainiert und bewertet: mit Stichproben, mit Umwegen, die die Zahl wegkürzen, und mit Schätzern, die sich an sie herantasten.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein ungerichtetes Modell liefert nur eine <b>unnormierte Wahrscheinlichkeit</b> <span class="en">(unnormalized probability)</span> <span class="m">p̃(x; θ)</span>. Die <b>Zustandssumme</b> <span class="en">(partition function)</span> <span class="m">Z(θ)</span> ist die Summe oder das Integral über alle Zustände und für die interessanten Modelle unberechenbar.</span></li>
+      <li><span class="n">2</span><span>Der Gradient der Log-Likelihood zerfällt in eine <b>positive Phase</b> <span class="en">(positive phase)</span>, die Daten hochdrückt, und eine <b>negative Phase</b> <span class="en">(negative phase)</span>, die Stichproben des Modells herunterdrückt. Die negative Phase ist ein Erwartungswert unter dem Modell, also ein Fall für Monte Carlo.</span></li>
+      <li><span class="n">3</span><span><b>Contrastive Divergence</b> startet die Markov-Ketten bei den Daten und ist billig, übersieht aber <b>Scheinmoden</b> <span class="en">(spurious modes)</span> fern der Daten. <b>Persistent CD</b> (stochastische Maximum-Likelihood) lässt die Ketten über Trainingsschritte hinweg weiterlaufen und findet sie.</span></li>
+      <li><span class="n">4</span><span>Umwege ohne <span class="m">Z</span>: <b>Pseudolikelihood</b> nutzt, dass sich <span class="m">Z</span> in Verhältnissen wegkürzt; <b>Score Matching</b> vergleicht Ableitungen nach <span class="m">x</span>, in denen <span class="m">Z</span> gar nicht vorkommt; <b>Noise-Contrastive Estimation</b> macht aus dem Schätzproblem eine Klassifikation „Daten gegen Rauschen“ und lernt −<span class="m">log Z</span> als Parameter mit.</span></li>
+      <li><span class="n">5</span><span>Zum Bewerten eines Modells braucht man <span class="m">Z</span> doch: <b>Importance Sampling</b> schätzt das Verhältnis zweier Zustandssummen, <b>Annealed Importance Sampling</b> überbrückt große Abstände mit Zwischenverteilungen, <b>Bridge Sampling</b> mit einer Brückenverteilung.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: oben das Problem Zustandssumme, darunter drei Wege: Monte Carlo für den Gradienten, Umwege ohne Z, Schätzer für Z selbst">
+        <defs><marker id="a18" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="250" y="14" width="300" height="58" rx="8" class="s-acc"/><text x="400" y="38" text-anchor="middle" class="t-b">p(x; θ) = p̃(x; θ) / Z(θ)</text><text x="400" y="58" text-anchor="middle" class="t-sm">Z = Summe über alle Zustände, unberechenbar</text>
+        <path d="M330 72 L150 108" class="s-line" marker-end="url(#a18)"/><path d="M400 72 L400 108" class="s-line" marker-end="url(#a18)"/><path d="M470 72 L650 108" class="s-line" marker-end="url(#a18)"/>
+        <rect x="20" y="110" width="250" height="100" rx="8" class="s-box"/><text x="145" y="134" text-anchor="middle" class="t-b">Gradient von log Z schätzen</text><text x="145" y="154" text-anchor="middle" class="t-sm">positive Phase hoch, negative Phase runter</text><text x="145" y="174" text-anchor="middle" class="t-sm">CD-k, PCD/SML, Fast PCD</text><text x="145" y="196" text-anchor="middle" class="t-sm s-muted">Abschnitt 18.1 und 18.2</text>
+        <rect x="285" y="110" width="230" height="100" rx="8" class="s-box"/><text x="400" y="134" text-anchor="middle" class="t-b">Z umgehen</text><text x="400" y="154" text-anchor="middle" class="t-sm">Pseudolikelihood, Score Matching</text><text x="400" y="174" text-anchor="middle" class="t-sm">Ratio Matching, NCE</text><text x="400" y="196" text-anchor="middle" class="t-sm s-muted">Abschnitt 18.3 bis 18.6</text>
+        <rect x="530" y="110" width="250" height="100" rx="8" class="s-safe"/><text x="655" y="134" text-anchor="middle" class="t-b">Z schätzen (Bewertung)</text><text x="655" y="154" text-anchor="middle" class="t-sm">Importance Sampling, AIS</text><text x="655" y="174" text-anchor="middle" class="t-sm">Bridge Sampling</text><text x="655" y="196" text-anchor="middle" class="t-sm s-muted">Abschnitt 18.7</text>
+        <text x="400" y="226" text-anchor="middle" class="t-sm s-muted">links fürs Training per Maximum-Likelihood, Mitte für Training ohne Z, rechts fürs Vergleichen fertiger Modelle</text>
+      </svg>
+      </div>
+      <figcaption>Drei Wege um dieselbe Hürde: Entweder man schätzt den Gradienten von <span class="m">log Z</span> mit Stichproben, oder man wählt ein Lernziel, in dem <span class="m">Z</span> nicht vorkommt, oder man schätzt <span class="m">Z</span> selbst, um Modelle zu vergleichen.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellows Foliensatz zu Kapitel 18 ist kurz, neun Folien, und steht unter <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Er ordnet das Kapitel in drei Fragen: Wie sieht der Gradient aus, wie umgeht man <span class="m">Z</span>, wie schätzt man Z. Zu diesem Kapitel gibt es kein Vorlesungsvideo.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-18/folie-002.webp" alt="Folie Unnormalized models: Gleichung 18.1 p(x; θ) = p̃(x; θ) / Z(θ), darunter Z als Integral (18.2) oder Summe (18.3) über p̃" loading="lazy"><figcaption><b>Folie 2</b>: das ganze Problem in einer Zeile. <span class="m">Z</span> ist ein Integral oder eine Summe über alle Zustände, und genau diese Summe hat exponentiell viele Glieder. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-18/folie-003.webp" alt="Folie Gradient of log-likelihood: Gleichung 18.4 mit zwei Pfeilen, links positive phase push up on data points, rechts negative phase push down model samples" loading="lazy"><figcaption><b>Folie 3</b>: Gleichung 18.4 mit den zwei Pfeilen, die das Kapitel tragen. Links die positive Phase, die Datenpunkte hochdrückt, rechts die negative Phase, die Modellstichproben herunterdrückt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+    <p class="en">Buch: Kapitel 18, Seiten 603 bis 628. Die Folien lassen Pseudolikelihood, Score Matching und Ratio Matching nur als Stichworte stehen und überspringen Bridge Sampling ganz; dafür gehen die Inhaltsboxen unten.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Die Zustandssumme und der Gradient der Log-Likelihood<span class="oneline">Warum Z stört, und wie der Gradient in positive und negative Phase zerfällt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein ungerichtetes Modell (Kapitel 16) ist meist über eine <b>Energiefunktion</b> <span class="en">(energy function)</span> definiert: <span class="m">p̃(x) = exp(−E(x))</span>. Das ist bequem, weil man Energie frei aus Faktoren zusammensetzen kann. Der Preis: <span class="m">p̃</span> summiert sich nicht zu eins. Erst die Division durch die Zustandssumme macht daraus eine Verteilung.</p>
+        <span class="eq">p(x; θ) = p̃(x; θ) / Z(θ)</span>
+        <span class="eq">Z(θ) = ∫ p̃(x; θ) dx   oder   Z(θ) = Σ<sub>x</sub> p̃(x; θ)</span>
+        <p>Für ein binäres Modell mit <span class="m">n</span> Variablen hat die Summe 2^<span class="m">n</span> Glieder. Bei 784 Pixeln eines MNIST-Bildes ist das mehr als die Zahl der Atome im Universum. Kapitel 20 stellt Modelle vor, die <span class="m">Z</span> von vornherein umgehen; dieses Kapitel nimmt den Kampf auf.</p>
+        <div class="cols">
+          <div class="tile"><h4>Was <span class="m">Z</span> tut</h4><p>Sie hängt von <span class="m">θ</span> ab. Jeder Parameterschritt verändert die Summe über alle Zustände, also müsste man sie bei jedem Gradientenschritt neu berechnen.</p></div>
+          <div class="tile"><h4>Was ohne <span class="m">Z</span> geht</h4><p>Verhältnisse <span class="m">p(x)/p(y) = p̃(x)/p̃(y)</span>, denn <span class="m">Z</span> kürzt sich weg. Darauf bauen Pseudolikelihood und Ratio Matching (Abschnitt 3 und 4).</p></div>
+          <div class="tile"><h4>Was <span class="m">Z</span> braucht</h4><p>Die absolute Log-Likelihood eines Testdatensatzes, also der Vergleich zweier Modelle. Dafür gibt es die Schätzer in Abschnitt 6.</p></div>
+        </div>
+        <p>Der Gradient der Log-Likelihood nach <span class="m">θ</span> hat zwei Teile, das ist die Zerlegung in <b>positive Phase</b> und <b>negative Phase</b>:</p>
+        <span class="eq">∇<sub>θ</sub> log p(x; θ) = ∇<sub>θ</sub> log p̃(x; θ) − ∇<sub>θ</sub> log Z(θ)</span>
+        <p>Der erste Term ist für Modelle ohne latente Variablen (oder mit bedingt unabhängigen, wie beim RBM) leicht. Der zweite ist das Problem. Die Rechnung im Ebene-3-Kasten zeigt, dass er ein Erwartungswert unter dem Modell ist:</p>
+        <span class="eq">∇<sub>θ</sub> log Z = E<sub>x∼p(x)</sub> [∇<sub>θ</sub> log p̃(x)]</span>
+        <div class="note def"><b class="h">Die Identität in einem Satz</b><p>Der Gradient der Log-Zustandssumme ist der mittlere Gradient von <span class="m">log p̃</span> über Stichproben <i>des Modells</i>. Die positive Phase erhöht <span class="m">log p̃</span> bei Datenpunkten, die negative Phase senkt <span class="m">log p̃</span> bei Modellstichproben. In Energiesprache: Energie der Daten runter, Energie der Fantasien rauf.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-18/fig-18-1.png" alt="Zwei Diagramme p(x) über x: links positive Phase, grüne Datenverteilung mit Pfeilen nach oben an Datenpunkten auf der blauen Modellkurve; rechts negative Phase, Pfeile nach unten an Stichproben des Modells" loading="lazy" style="max-width:378px"><figcaption><b>Abbildung 18.1</b> aus dem Buch: Links die positive Phase, Punkte aus der Datenverteilung (grün gepunktet) drücken die unnormierte Wahrscheinlichkeit des Modells (blau) hoch, wo Daten dicht liegen, am stärksten. Rechts die negative Phase, Stichproben des Modells drücken herunter, vor allem dort, wo das Modell viel Masse hat. Sind beide Verteilungen gleich, heben sich Hoch- und Runterdrücken im Mittel auf, und das Training steht still. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-18/folie-005.webp" alt="Folie Basic learning algorithm for undirected models: für jedes Minibatch Modellstichproben erzeugen, positive Phase mit Datenstichproben, negative Phase mit Modellstichproben, beide kombinieren und einen Gradientenschritt machen" loading="lazy"><figcaption><b>Folie 5</b>: das Grundrezept für ungerichtete Modelle in vier Zeilen. Der teure Schritt ist der erste: Modellstichproben erzeugen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Energiefunktion über Roboterzuständen („wie plausibel ist diese Haltung“) lässt sich leicht aufschreiben; der Gradient braucht Stichproben plausibler Haltungen aus dem Modell, und genau die zu ziehen ist das Problem dieses Kapitels.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: positive und negative Phase am 1-D-Energiemodell<span class="oneline">Mache Gradientenschritte und sieh, wo die Daten hoch- und die Modellstichproben herunterdrücken.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="phase">
+              <div class="controls">
+                <label for="phase-eta">Lernrate <span class="m">η</span> = <output id="phase-eta-out">0,50</output><input id="phase-eta" type="range" min="0.05" max="1.5" step="0.05" value="0.5"></label>
+                <label for="phase-w">Breite der Merkmale <span class="m">σ</span> = <output id="phase-w-out">0,60</output><input id="phase-w" type="range" min="0.3" max="1.5" step="0.05" value="0.6"></label>
+              </div>
+              <div class="fig"><svg id="phase-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Datenverteilung als Punkte, Modellverteilung als Kurve, darunter Pfeile für positive Phase, negative Phase und ihre Differenz je Merkmal"></svg></div>
+              <div class="readout">
+                <div><b id="phase-ll">0</b><span>mittlere Log-Likelihood der Daten</span></div>
+                <div><b id="phase-g">0</b><span>größter Gradientenbetrag</span></div>
+                <div><b id="phase-steps">0</b><span>Gradientenschritte</span></div>
+              </div>
+              <div class="row"><button type="button" id="phase-step">Ein Schritt</button><button type="button" id="phase-step10">10 Schritte</button><button type="button" id="phase-reset">Zurücksetzen</button></div>
+              <p id="phase-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Das Modell ist <span class="m">log p̃(x) = Σ<sub>j</sub> θ<sub>j</sub> φ<sub>j</sub>(x)</span> mit zwölf Glockenmerkmalen <span class="m">φ<sub>j</sub></span> auf einer Achse, die Daten sind eine zweigipflige Verteilung.</p>
+            <ul>
+              <li><b>Gradient je Merkmal:</b> die Differenz zweier Erwartungswerte, <span class="m">E<sub>data</sub>[φ<sub>j</sub>] − E<sub>model</sub>[φ<sub>j</sub>]</span>. Grüne Pfeile sind die positive Phase, rote die negative.</li>
+              <li><b>Dunkle Balken:</b> Differenz mal Lernrate, also der tatsächliche Schritt. Nach einigen Schritten wird das Modell zweigipflig, und die Pfeile heben sich auf.</li>
+              <li><b>Zu große Lernrate:</b> Das Modell schwingt über, die Balken wechseln von Schritt zu Schritt das Vorzeichen.</li>
+              <li><b>Was hier geschummelt ist:</b> <span class="m">Z</span> wird auf dem Gitter exakt gerechnet. In hohen Dimensionen geht das nicht, und die negative Phase wird zur Stichprobe (Abschnitt 2).</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung hinter der Identität</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Für diskrete <span class="m">x</span> (Summe) und ein Modell mit <span class="m">p(x) &gt; 0</span> überall:</p>
+            <span class="eq">∇<sub>θ</sub> log Z = ∇<sub>θ</sub> Z / Z</span>
+            <span class="eq">= Σ<sub>x</sub> ∇<sub>θ</sub> p̃(x) / Z</span>
+            <span class="eq">= Σ<sub>x</sub> ∇<sub>θ</sub> exp(log p̃(x)) / Z</span>
+            <span class="eq">= Σ<sub>x</sub> p̃(x) ∇<sub>θ</sub> log p̃(x) / Z</span>
+            <span class="eq">= Σ<sub>x</sub> p(x) ∇<sub>θ</sub> log p̃(x) = E<sub>x∼p</sub> [∇<sub>θ</sub> log p̃(x)]</span>
+            <p><b>Der Trick:</b> <span class="m">p̃ = exp(log p̃)</span> und die Kettenregel ziehen <span class="m">p̃</span> vor die Ableitung (dritte Zeile).</p>
+            <ul>
+              <li><b>Kontinuierliche <span class="m">x</span>:</b> Dafür braucht man die Leibniz-Regel, Ableitung unters Integral ziehen.</li>
+              <li><b>Drei Bedingungen:</b> <span class="m">p̃</span> integrierbar für jedes <span class="m">θ</span>, der Gradient existiert fast überall, und eine integrierbare Schranke <span class="m">R(x)</span> deckelt den Gradienten. Für die üblichen Modelle gilt das.</li>
+            </ul>
+            <p>Beispiel RBM mit Gewicht <span class="m">W<sub>ij</sub></span>: <span class="m">∇ log p̃ = v<sub>i</sub> h<sub>j</sub></span>, also wird die Lernregel</p>
+            <span class="eq">ΔW<sub>ij</sub> = η (E<sub>data</sub>[v<sub>i</sub> h<sub>j</sub>] − E<sub>model</sub>[v<sub>i</sub> h<sub>j</sub>])</span>
+            <p>Die erste Korrelation ist billig (die <span class="m">h</span> sind gegeben <span class="m">v</span> unabhängig), die zweite braucht Stichproben aus dem Modell.</p>
+            <details>
+              <summary><span class="ttl">Code: positive und negative Phase in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def grad_log_likelihood(theta, x_data, x_model, feats):
+    """Gradient of mean log p(x) for log p~(x) = theta . feats(x).
+
+    x_data:  samples from the data set (positive phase)
+    x_model: samples from the current model (negative phase, from MCMC)
+    feats:   function x -&gt; feature vector phi(x)
+    """
+    pos = feats(x_data).mean(axis=0)     # E_data[phi]
+    neg = feats(x_model).mean(axis=0)    # E_model[phi]  (the only hard part)
+    return pos - neg
+
+# one ascent step on the log-likelihood
+theta = theta + eta * grad_log_likelihood(theta, x_batch, fantasy, feats)</code></pre>
+                <p>Alles, was dieses Kapitel an Algorithmen anbietet, ist eine Antwort auf die Frage, woher <code>fantasy</code> kommt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Stochastische Maximum-Likelihood und Contrastive Divergence<span class="oneline">Ketten bei den Daten starten (CD) oder weiterlaufen lassen (PCD), und was Scheinmoden damit zu tun haben.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Der naive Weg (Algorithmus 18.1):</b> Bei jedem Gradientenschritt m Markov-Ketten zufällig starten, <span class="m">k</span> Gibbs-Schritte einbrennen lassen, dann die negative Phase aus den Endzuständen berechnen.</p>
+        <ul>
+          <li><b>Die Kosten:</b> vielleicht 100 Schritte für ein RBM auf einem kleinen Bildausschnitt, und das in der inneren Schleife. Korrekt, aber unbezahlbar.</li>
+          <li><b>Alle Näherungen:</b> Jedes praktische Verfahren nähert dieses Rezept an und drückt dafür an den falschen Stellen herunter.</li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-18/folie-007.webp" alt="Folie Challenge: model samples are slow. Ungerichtete Modelle brauchen Markov-Ketten; naiv lange Kette ab Zufallsstart je Minibatch; Beschleunigungen: Contrastive Divergence startet die Kette bei den Daten, Persistent CD setzt die Kette vom vorigen Minibatch fort" loading="lazy"><figcaption><b>Folie 7</b>: die beiden Beschleunigungen des Kapitels in je einem Satz. CD: Kette bei den Daten starten. PCD: Kette dort fortsetzen, wo sie beim vorigen Minibatch stand. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Contrastive Divergence (CD-k)</h4><p>Hinton 2000. Ketten starten bei den Datenpunkten des Minibatches, laufen <span class="m">k</span> Gibbs-Schritte (1 bis 20). Anfangs ist das Modell weit von den Daten, die negative Phase also ungenau; die positive Phase zieht trotzdem in die richtige Richtung, und mit der Zeit wird die Näherung besser.</p></div>
+          <div class="tile"><h4>Persistent CD (PCD-k) = SML</h4><p>Younes 1998 als <i>stochastic maximum likelihood</i>, Tieleman 2008 als PCD. Die Ketten werden nicht neu gestartet, sondern behalten ihren Zustand vom vorigen Gradientenschritt. Weil sich das Modell pro Schritt nur wenig ändert, sind die alten Stichproben fast faire Stichproben des neuen Modells.</p></div>
+          <div class="tile"><h4>Fast PCD</h4><p>Tieleman und Hinton 2009: <span class="m">θ = θ<sub>slow</sub> + θ<sub>fast</sub></span>. Die schnelle Kopie bekommt eine große Lernrate und starken Weight Decay, reagiert heftig auf die negative Phase und jagt die Ketten in neue Gebiete. Mischen wird besser, aber nur während des Lernens.</p></div>
+        </div>
+        <div class="note def"><b class="h">Scheinmoden</b><p>Eine <b>Scheinmode</b> <span class="en">(spurious mode)</span> ist ein Gipfel im Modell, den die Daten nicht haben. CD findet sie nicht: Die Ketten starten bei Daten und kommen in wenigen Schritten nicht weit weg, also drückt die negative Phase dort nie herunter.</p><p><b>Die Folge:</b> Das Modell verschwendet Masse auf den Scheingipfel und hat weniger für die echten Moden. PCD-Ketten wandern über viele Gradientenschritte frei und finden alle Moden des Modells.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-18/fig-18-2.png" alt="Diagramm p(x) über x: grüne gepunktete Datenverteilung mit einem Gipfel links, blaue Modellkurve mit einem Gipfel nahe den Daten und einem zweiten Gipfel weit rechts; Pfeile nach unten nur nahe den Datenpunkten" loading="lazy" style="max-width:378px"><figcaption><b>Abbildung 18.2</b> aus dem Buch: eine Scheinmode. Die Modellkurve (blau) hat rechts einen Gipfel ohne Daten. Die CD-Ketten starten bei den grünen Datenpunkten und drücken nur in deren Nähe herunter (Pfeile); der rechte Gipfel bleibt unberührt. Das Buch warnt, dass die Achse hier eine vereinfachte Vorstellung von Abstand ist: Bei Gibbs-Sampling zählt eher die Zahl der Variablen, die man ändern muss (Editierdistanz), als die euklidische Entfernung. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p><b>Was die Forschung über CD weiß:</b></p>
+        <ul>
+          <li><b>Verzerrt:</b> Carreira-Perpiñán und Hinton 2005 zeigen experimentell, dass CD zu anderen Punkten konvergiert als Maximum-Likelihood; die Verzerrung ist klein, CD taugt als billige Initialisierung.</li>
+          <li><b>Erklärung der Verzerrung:</b> Bengio und Delalleau 2009: CD lässt die kleinsten Terme des korrekten MCMC-Updates weg.</li>
+          <li><b>Kein Gradient:</b> Sutskever und Tieleman 2010: Die CD-Richtung ist der Gradient keiner Funktion; CD könnte im Kreis laufen, tut es in der Praxis aber kaum.</li>
+          <li><b>Varianz:</b> Berglund und Raiko 2013: CD hat kleinere Varianz als exaktes Sampling, weil dieselben Datenpunkte in beiden Phasen auftauchen; SML hat größere.</li>
+        </ul>
+        <div class="note limit"><b class="h">Wann SML kippt</b><p>Bewegt der Gradientenschritt das Modell schneller, als die Kette mischt (zu großes <span class="m">η</span> oder zu kleines <span class="m">k</span>), wird SML ungenau. Es gibt keinen formalen Test dafür.</p><p><b>Das Symptom:</b> Die negativen Stichproben schwanken von Schritt zu Schritt stärker als zwischen den Ketten. Auf MNIST liefert das Modell in einem Schritt nur Siebenen, drückt die Siebener-Mode herunter und liefert im nächsten Schritt nur Neunen.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein persistentes Fantasieteilchen ist wie ein Roboter, der nachts im Simulator weiterläuft: Er findet Haltungen, die das Modell für plausibel hält, obwohl kein Mensch sie je gezeigt hat, und genau die muss das Training abwerten.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: CD-k gegen Persistent CD an einer Scheinmode<span class="oneline">Das Modell startet mit einem Gipfel, den die Daten nicht haben. Welches Verfahren räumt ihn weg?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="cd">
+              <div class="controls">
+                <label class="toggle" for="cd-pcd"><input type="checkbox" id="cd-pcd"> Persistent CD (Ketten laufen weiter)</label>
+                <label for="cd-k">Gibbs-Schritte <span class="m">k</span> = <output id="cd-k-out">3</output><input id="cd-k" type="range" min="1" max="60" step="1" value="3"></label>
+                <label for="cd-eta">Lernrate <span class="m">η</span> = <output id="cd-eta-out">0,30</output><input id="cd-eta" type="range" min="0.05" max="1" step="0.05" value="0.3"></label>
+              </div>
+              <div class="fig"><svg id="cd-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Datenverteilung als Balken, Modellverteilung als Kurve mit Scheinmode rechts, Kettenzustände als Punkte"></svg></div>
+              <div class="readout">
+                <div><b id="cd-spur">0</b><span>Masse des Modells in der Scheinmode</span></div>
+                <div><b id="cd-ll">0</b><span>mittlere Log-Likelihood der Daten</span></div>
+                <div><b id="cd-far">0</b><span>Ketten in der Scheinmode</span></div>
+                <div><b id="cd-dmax">0</b><span>größter Schritt <span class="m">η·|g|</span></span></div>
+                <div><b id="cd-steps">0</b><span>Gradientenschritte</span></div>
+              </div>
+              <div class="row"><button type="button" id="cd-step">10 Schritte</button><button type="button" id="cd-step50">50 Schritte</button><button type="button" id="cd-reset">Zurücksetzen</button></div>
+              <p id="cd-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Eine Achse mit 64 Zuständen. Die Daten (graue Balken) haben zwei Gipfel links; das Modell (blaue Kurve) startet mit denselben zwei Gipfeln und einem dritten rechts, der Scheinmode.</p>
+            <ul>
+              <li><b>Die Kette:</b> lokale Metropolis-Schritte um höchstens ein Feld. Die Punkte zeigen die 24 Ketten nach <span class="m">k</span> Schritten ab dem aktuellen Start, ohne das Modell zu ändern; die Knöpfe machen die Schritte wirklich.</li>
+              <li><b>CD:</b> Die Ketten starten bei Datenpunkten und kommen in <span class="m">k</span> Schritten nicht bis zur Scheinmode. Ihre Masse bleibt fast unverändert, obwohl die Log-Likelihood steigt.</li>
+              <li><b>Persistent CD:</b> Die Ketten wandern über die Schritte hinweg nach rechts, finden den Gipfel und drücken ihn herunter.</li>
+              <li><b>Das Kippen:</b> Mit großem <span class="m">η</span> und kleinem <span class="m">k</span> klumpen die Ketten auf einer Mode, und das Modell schwingt, wie in der Hinweisbox beschrieben.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: CD-k und PCD-k für ein RBM in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+
+def gibbs_step(v, W, b, c):
+    """One block Gibbs sweep v -&gt; h -&gt; v for a binary RBM."""
+    h = torch.bernoulli(torch.sigmoid(v @ W + c))
+    v = torch.bernoulli(torch.sigmoid(h @ W.t() + b))
+    return v
+
+def negative_phase(v_data, W, b, c, k, persistent=None):
+    v = v_data.clone() if persistent is None else persistent   # CD starts at data, PCD at old chain
+    for _ in range(k):
+        v = gibbs_step(v, W, b, c)
+    return v                                                  # caller stores it for PCD
+
+def update(W, b, c, v_data, v_model, eta):
+    h_data  = torch.sigmoid(v_data  @ W + c)                  # mean-field h is fine for the stats
+    h_model = torch.sigmoid(v_model @ W + c)
+    W += eta * (v_data.t() @ h_data - v_model.t() @ h_model) / len(v_data)
+    b += eta * (v_data - v_model).mean(0)
+    c += eta * (h_data - h_model).mean(0)</code></pre>
+                <p>Der einzige Unterschied zwischen CD und PCD ist, womit <code>v</code> beginnt. Nach dem Training darf man die persistenten Ketten nicht als Stichproben des fertigen Modells zeigen: Sie wurden von mehreren Modellversionen geformt und lassen das Modell besser aussehen, als es ist. Frische Ketten ab Zufallsstart sind Pflicht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Warum CD für tiefe Modelle nicht reicht, und was es trotzdem kann</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Tiefe Modelle.</b> CD initialisiert nur die sichtbaren Einheiten aus den Daten. Die verborgenen Einheiten eines DBM muss man trotzdem per Kette einbrennen, denn sie stehen in keinem Datensatz.</li>
+              <li><b>SML dagegen</b> speichert den Zustand aller Variablen, sichtbar und verborgen, und kommt deshalb mit tiefen Modellen zurecht. Marlin et al. 2010: SML gibt die beste Test-Log-Likelihood für ein RBM und die besten SVM-Merkmale.</li>
+              <li><b>Nebenwirkung Autoencoder.</b> CD bestraft Modelle, deren Markov-Kette die Eingabe schnell verändert, wenn sie bei Daten startet. Das ähnelt einem Autoencoder-Ziel und lässt untere Schichten eines Stapels mehr Information nach oben kopieren; das Buch nennt das einen Nebeneffekt, keinen Entwurfsvorteil.</li>
+              <li><b>Beliebige MCMC-Verfahren.</b> Alles, was Kapitel 17 an besseren Samplern anbietet (etwa Parallel Tempering, Desjardins et al. 2010), kann die negative Phase von SML verbessern.</li>
+              <li><b>Kombinierbar mit Schranken.</b> Die MCMC-Verfahren liefern einen Gradienten von <span class="m">log Z</span>, den man auf jeden anderen Gradienten für <span class="m">log p̃</span> addieren kann, auch wenn der nur aus einer unteren Schranke stammt (Variationsinferenz, Kapitel 19). Die meisten anderen Verfahren dieses Kapitels können das nicht.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Pseudolikelihood: Z kürzt sich in Verhältnissen weg<span class="oneline">Statt der gemeinsamen Verteilung lernt man jede Variable gegeben alle anderen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Monte-Carlo-Verfahren stellen sich der Zustandssumme. Die nächsten drei Abschnitte weichen ihr aus: Sie wählen ein Lernziel, in dem <span class="m">Z</span> gar nicht vorkommt. Der gemeinsame Hebel ist, dass Verhältnisse von Wahrscheinlichkeiten in einem ungerichteten Modell billig sind:</p>
+        <span class="eq">p(x) / p(y) = (p̃(x)/Z) / (p̃(y)/Z) = p̃(x) / p̃(y)</span>
+        <p>Bedingte Wahrscheinlichkeiten sind solche Verhältnisse. Teilt man <span class="m">x</span> in <span class="m">a</span> (gesucht), <span class="m">b</span> (gegeben) und <span class="m">c</span> (Rest), dann gilt</p>
+        <span class="eq">p(a | b) = p̃(a, b) / Σ<sub>a,c</sub> p̃(a, b, c)</span>
+        <p>Die Summe läuft nur noch über <span class="m">a</span> und <span class="m">c</span>. Ist <span class="m">a</span> eine einzelne Variable und <span class="m">c</span> leer, braucht man so viele Auswertungen von <span class="m">p̃</span>, wie die Variable Werte hat.</p>
+        <div class="note def"><b class="h">Das Lernziel</b><p>Die exakte Log-Likelihood per Kettenregel, <span class="m m-wrap">log p(x) = log p(x<sub>1</sub>) + log p(x<sub>2</sub> | x<sub>1</sub>) + …</span>, hätte ein riesiges <span class="m">c</span>. Die <b>Pseudolikelihood</b> <span class="en">(pseudolikelihood)</span>, Besag 1975, schiebt <span class="m">c</span> einfach in <span class="m">b</span>: Jede Variable wird gegeben <i>alle anderen</i> vorhergesagt.</p></div>
+        <span class="eq">Σ<sub>i=1</sub><sup>n</sup> log p(x<sub>i</sub> | x<sub>−i</sub>)</span>
+        <ul>
+          <li>Kosten: <span class="m">k · n</span> Auswertungen von <span class="m">p̃</span> bei <span class="m">n</span> Variablen mit je <span class="m">k</span> Werten, statt <span class="m">k<sup>n</sup></span> für Z. Bei 784 binären Pixeln: 1568 statt 2^784.</li>
+          <li>Der Schätzer ist asymptotisch konsistent (Mase 1995); bei kleinen Datensätzen weicht er von Maximum-Likelihood ab.</li>
+          <li>Pro Gradientenschritt deutlich teurer als SML, weil alle Bedingten explizit berechnet werden. Abhilfe: pro Beispiel nur eine zufällig gewählte Bedingte (Goodfellow et al. 2013b), dann liegen die Kosten bei denen von SML.</li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-18/folie-008.webp" alt="Folie Sidestep the problem: andere Kriterien als die Likelihood, damit Z und sein Gradient nicht gebraucht werden: Pseudolikelihood, Score matching, Ratio matching, Noise contrastive estimation" loading="lazy"><figcaption><b>Folie 8</b>: die vier Umwege. Alle vier vermeiden <span class="m">Z</span> und seinen Gradienten, und alle vier scheitern, sobald von <span class="m">p̃</span> nur eine untere Schranke bekannt ist. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Beispiel: Pseudolikelihood an drei binären Pixeln</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Drei binäre Variablen, Beobachtung <span class="m">x = (1, 0, 1)</span>. Für die exakte Likelihood braucht man <span class="m">Z</span> als Summe über alle 2^3 = 8 Zustände. Für die Pseudolikelihood braucht man drei Bedingte, und jede ist ein Verhältnis zweier Zahlen:</p>
+            <span class="eq">p(x<sub>1</sub> = 1 | x<sub>2</sub> = 0, x<sub>3</sub> = 1) = p̃(1,0,1) / (p̃(0,0,1) + p̃(1,0,1))</span>
+            <span class="eq">p(x<sub>2</sub> = 0 | x<sub>1</sub> = 1, x<sub>3</sub> = 1) = p̃(1,0,1) / (p̃(1,0,1) + p̃(1,1,1))</span>
+            <span class="eq">p(x<sub>3</sub> = 1 | x<sub>1</sub> = 1, x<sub>2</sub> = 0) = p̃(1,0,1) / (p̃(1,0,0) + p̃(1,0,1))</span>
+            <p><b>Die Bilanz:</b> sechs Auswertungen von <span class="m">p̃</span>, genauer vier verschiedene, und keine davon ist <span class="m">Z</span>.</p>
+            <p><b>Verborgene negative Phase:</b> Jeder Nenner drückt die Nachbarzustände herunter, die sich in genau einer Variablen vom Beispiel unterscheiden. Bei 784 Pixeln sind das 784 Nachbarn pro Bild, alle in Hamming-Distanz 1.</p>
+            <p><b>Verallgemeinerte Pseudolikelihood</b> (Huang und Ogata 2002) nimmt statt einzelner Variablen Mengen <span class="m">S<sup>(i)</sup></span> auf die linke Seite des Bedingungsstrichs:</p>
+            <span class="eq">Σ<sub>i=1</sub><sup>m</sup> log p(x<sub>S<sup>(i)</sup></sub> | x<sub>−S<sup>(i)</sup></sub>)</span>
+            <p>Mit <span class="m">m = 1</span> und <span class="m">S = {1, …, n}</span> ist das die Log-Likelihood, mit <span class="m">m = n</span> und <span class="m">S<sup>(i)</sup> = {i}</span> die Pseudolikelihood. Für Bilder nimmt man kleine räumliche Fenster: Weit entfernte Pixel sind ohnehin schwach korreliert.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Wofür Pseudolikelihood taugt und wofür nicht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Aufgabe</th><th>Pseudolikelihood</th><th>Warum</th></tr></thead>
+              <tbody>
+                <tr><td>Dichteschätzung, Sampling</td><td>eher schlecht</td><td>braucht ein gutes Modell der ganzen gemeinsamen Verteilung, nicht nur der Bedingten</td></tr>
+                <tr><td>Wenige fehlende Werte ergänzen</td><td>oft besser als Maximum-Likelihood</td><td>genau die Bedingten, die trainiert wurden, werden abgefragt</td></tr>
+                <tr><td>Tiefe Boltzmann-Maschinen</td><td>ungeeignet</td><td><span class="m">p̃</span> steht im Nenner; eine untere Schranke auf den Nenner ist eine obere Schranke aufs Ganze, und die zu maximieren hilft nicht</td></tr>
+                <tr><td>Einschichtige Modelle, Inferenz ohne Schranken</td><td>brauchbar</td><td>dort ist <span class="m">p̃</span> direkt auswertbar</td></tr>
+              </tbody>
+            </table></div>
+            <p>Marlin und de Freitas 2011 analysieren die asymptotische Effizienz; das Buch verweist darauf, ohne die Zahlen zu nennen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Score Matching, Ratio Matching, Denoising Score Matching<span class="oneline">Ableitungen nach x statt nach θ: In ∇ₓ log p kommt Z nicht vor.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <b>Score</b> <span class="en">(score)</span> einer Dichte ist ihre Ableitung nach dem Argument, <span class="m">∇<sub>x</sub> log p(x)</span>. Weil <span class="m">Z</span> nicht von <span class="m">x</span> abhängt, gilt <span class="m">∇<sub>x</sub> log p = ∇<sub>x</sub> log p̃</span>: Der Score kennt die Zustandssumme nicht. <b>Score Matching</b> <span class="en">(score matching)</span>, Hyvärinen 2005, gleicht den Score des Modells an den Score der Daten an:</p>
+        <span class="eq">L(x, θ) = ½ ‖∇<sub>x</sub> log p<sub>model</sub>(x; θ) − ∇<sub>x</sub> log p<sub>data</sub>(x)‖<sub>2</sub><sup>2</sup></span>
+        <span class="eq">J(θ) = ½ E<sub>p<sub>data</sub></sub> [L(x, θ)],   θ* = argmin<sub>θ</sub> J(θ)</span>
+        <p>Scheinbar braucht das den unbekannten Score der Daten. Partielle Integration beseitigt ihn; minimiert wird stattdessen</p>
+        <span class="eq">L̃(x, θ) = Σ<sub>j=1</sub><sup>n</sup> [ ∂²/∂x<sub>j</sub>² log p<sub>model</sub>(x; θ) + ½ (∂/∂x<sub>j</sub> log p<sub>model</sub>(x; θ))² ]</span>
+        <p>Nur das Modell, seine erste und seine zweite Ableitung nach jeder Koordinate. In Worten: Die Dichte soll an den Datenpunkten flach (Score klein) und nach unten gekrümmt sein (zweite Ableitung negativ), also dort Gipfel haben.</p>
+        <div class="cols">
+          <div class="tile"><h4>Voraussetzungen</h4><p>Kontinuierliche <span class="m">x</span> (Ableitung nach den Daten), latente Variablen dürfen diskret sein. <span class="m">log p̃</span> und seine Ableitungen müssen direkt auswertbar sein; eine untere Schranke sagt nichts über Ableitungen. Daher nicht für Sparse Coding oder DBMs.</p></div>
+          <div class="tile"><h4>Verborgene negative Phase</h4><p>Hyvärinen 2007a: Score Matching ist CD mit einer besonderen Markov-Kette, die lokale, gradientengeführte Schritte macht, im Grenzfall verschwindend kleiner Schritte.</p></div>
+          <div class="tile"><h4>Ratio Matching</h4><p>Hyvärinen 2007b, die Fassung für binäre Daten. Nutzt wie die Pseudolikelihood Verhältnisse, in denen <span class="m">Z</span> wegfällt, und drückt alle Zustände in Hamming-Distanz 1 herunter.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Ratio Matching und das Denoising-Regularisieren</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Ratio Matching</b> minimiert pro Beispiel</p>
+            <span class="eq">L<sup>(RM)</sup>(x, θ) = Σ<sub>j=1</sub><sup>n</sup> ( 1 / (1 + p<sub>model</sub>(x; θ) / p<sub>model</sub>(f(x, j); θ)) )²</span>
+            <p>Dabei kippt <span class="m">f(x, j)</span> das Bit an Stelle <span class="m">j</span>. Jeder Summand ist klein, wenn das Beispiel viel wahrscheinlicher ist als sein Nachbar mit einem gekippten Bit; das Verhältnis ist ein <span class="m">p</span>̃-Verhältnis, also frei von <span class="m">Z</span>.</p>
+            <ul>
+              <li><b>Kosten:</b> <span class="m">n</span> Auswertungen pro Datenpunkt, etwa n-mal so viel wie SML.</li>
+              <li><b>Befund von Marlin et al. 2010:</b> Beim Entrauschen von Testbildern schlägt Ratio Matching SML, Pseudolikelihood und das verallgemeinerte Score Matching (das in hochdimensionalen diskreten Räumen scheitert, weil viele Ereignisse nie beobachtet werden).</li>
+              <li><b>Dünn besetzte Daten:</b> Für Wortzählvektoren gibt es eine unverzerrte stochastische Näherung (Dauphin und Bengio 2013), die nur zufällige Summanden auswertet und keine vollständigen Fantasien erzeugt.</li>
+            </ul>
+            <p><b>Denoising Score Matching</b> ersetzt die Datenverteilung durch eine geglättete:</p>
+            <span class="eq">p<sub>smoothed</sub>(x) = ∫ p<sub>data</sub>(y) q(x | y) dy</span>
+            <p><span class="m">q(x | y)</span> ist ein Verrauschen, meist Gauß-Rauschen auf <span class="m">y</span>.</p>
+            <ul>
+              <li><b>Warum glätten:</b> In der Praxis hat man nicht <span class="m">p<sub>data</sub></span>, sondern endlich viele Punkte, und ein konsistenter Schätzer mit genug Kapazität legt auf jeden Punkt eine Dirac-Spitze. Glätten verhindert das, kostet aber die Konsistenz.</li>
+              <li><b>Variante mit Gauß-Rauschen:</b> Kingma und LeCun 2010.</li>
+              <li><b>Brücke zu Kapitel 14:</b> Mehrere Autoencoder-Ziele sind genau Score Matching oder Denoising Score Matching, also ebenfalls ein Weg um die Zustandssumme herum.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: Score Matching an einer 1-D-Gaußverteilung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Modell <span class="m m-wrap">log p̃(x) = −(x − μ)² / (2σ²)</span>. Dann</p>
+                <span class="eq">∂/∂x log p̃ = −(x − μ)/σ²,   ∂²/∂x² log p̃ = −1/σ²</span>
+                <span class="eq">L̃(x) = −1/σ² + (x − μ)² / (2σ⁴)</span>
+                <p>Der Erwartungswert über Daten mit Mittel m und Varianz <span class="m">s²</span> ist −<span class="m m-wrap">1/σ² + (s² + (m − μ)²) / (2σ⁴)</span>. Ableiten nach <span class="m">μ</span> gibt <span class="m">μ = m</span>, Ableiten nach <span class="m">σ²</span> gibt <span class="m">σ² = s²</span>: dieselbe Lösung wie Maximum-Likelihood, ohne je <span class="m">Z = σ√(2π)</span> anzufassen.</p>
+<pre><code>import torch
+
+def score_matching_loss(log_p_tilde, x):
+    """Hyvarinen's objective (18.25) for a batch x of shape (m, n)."""
+    x = x.detach().requires_grad_(True)
+    logp = log_p_tilde(x).sum()
+    score = torch.autograd.grad(logp, x, create_graph=True)[0]     # d log p~ / dx
+    loss = 0.5 * (score ** 2).sum(1)
+    for j in range(x.shape[1]):                                    # trace of the Hessian
+        loss = loss + torch.autograd.grad(score[:, j].sum(), x, create_graph=True)[0][:, j]
+    return loss.mean()</code></pre>
+                <p>Die Schleife über <span class="m">n</span> Koordinaten ist der Preis der zweiten Ableitung; moderne Fassungen schätzen die Spur der Hesse-Matrix stochastisch (Hutchinson-Trick) oder nehmen gleich Denoising Score Matching, das nur erste Ableitungen braucht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Noise-Contrastive Estimation: Daten von Rauschen unterscheiden<span class="oneline">−log Z wird ein Parameter c, und das Lernen wird eine logistische Regression.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die bisherigen Umwege liefern keine Schätzung von <span class="m">Z</span>: SML und CD schätzen nur seinen Gradienten, Score Matching und Pseudolikelihood vermeiden es ganz. <b>Noise-Contrastive Estimation</b> <span class="en">(noise-contrastive estimation, NCE)</span>, Gutmann und Hyvärinen 2010, schreibt die Normierung als eigenen Parameter:</p>
+        <span class="eq">log p<sub>model</sub>(x) = log p̃<sub>model</sub>(x; θ) + c</span>
+        <p><span class="m">c</span> soll −<span class="m">log Z(θ)</span> annähern und wird zusammen mit <span class="m">θ</span> gelernt. Mit Maximum-Likelihood ginge das nicht: Die Likelihood würde <span class="m">c</span> einfach ins Unendliche schieben. NCE braucht deshalb ein anderes Lernziel, und das ist eine <b>Klassifikation</b>.</p>
+        <div class="note def"><b class="h">Die Konstruktion</b><p>Man wählt eine <b>Rauschverteilung</b> <span class="en">(noise distribution)</span> <span class="m">p<sub>noise</sub>(x)</span>, die leicht auszuwerten und zu ziehen ist, und einen Schalter <span class="m">y</span>: mit Wahrscheinlichkeit ½ kommt <span class="m">x</span> aus den Daten <span class="m">(y = 1)</span>, sonst aus dem Rauschen <span class="m">(y = 0)</span>.</p><p><b>Das Lernziel:</b> Das Modell behauptet dasselbe mit <span class="m">p<sub>model</sub></span> statt <span class="m">p<sub>data</sub></span>. Trainiert wird der überwachte Klassifikator <span class="m">p<sub>joint</sub>(y | x)</span> per Maximum-Likelihood, asymptotisch ein konsistenter Schätzer des ursprünglichen Problems.</p></div>
+        <span class="eq">p<sub>joint</sub>(y = 1 | x) = p<sub>model</sub>(x) / (p<sub>model</sub>(x) + p<sub>noise</sub>(x))</span>
+        <span class="eq">= σ( log p<sub>model</sub>(x) − log p<sub>noise</sub>(x) )</span>
+        <p>Das ist eine logistische Regression auf der Differenz der Log-Wahrscheinlichkeiten. Weil <span class="m">log p<sub>model</sub> = log p̃ + c</span>, wird <span class="m">c</span> schlicht der Bias des Klassifikators. NCE ist einfach, solange sich durch <span class="m">log p̃</span> rückwärts differenzieren lässt und <span class="m">p<sub>noise</sub></span> auswertbar und ziehbar ist.</p>
+        <div class="cols">
+          <div class="tile"><h4>Wo es glänzt</h4><p>Wenige Zufallsvariablen mit vielen Werten: ein Wort gegeben seinen Kontext aus einem großen Vokabular (Mnih und Kavukcuoglu 2013). Ein Wort, viele Werte.</p></div>
+          <div class="tile"><h4>Wo es stockt</h4><p>Viele Variablen: Der Klassifikator lehnt Rauschen ab, sobald eine einzige Variable unplausibel ist. Hat das Modell Augen gelernt, erkennt es Gauß-Rauschen an den Augen, lange bevor es Münder kann. Nach den Randstatistiken wird das Lernen sehr langsam.</p></div>
+          <div class="tile"><h4>Wo es nicht geht</h4><p>Mit unteren Schranken auf <span class="m">p̃</span>: Die liefern eine untere Schranke auf <span class="m">p(y = 1 | x)</span>, aber nur eine obere auf <span class="m">p(y = 0 | x)</span>, und die steckt in der Hälfte der Terme.</p></div>
+        </div>
+        <div class="note idea"><b class="h">Von NCE zu GANs</b><p><b>Self-Contrastive Estimation:</b> Kopiert man vor jedem Gradientenschritt das Modell als neue Rauschverteilung, ist der erwartete Gradient der von Maximum-Likelihood (Goodfellow 2014). Maximum-Likelihood zwingt das Modell, Wirklichkeit von den eigenen Überzeugungen zu unterscheiden; NCE unterscheidet nur gegen ein festes Rauschen.</p><p><b>Der Schritt zu GANs:</b> Die verwandte Idee, dass <i>kein</i> Klassifikator Stichproben von Daten unterscheiden können soll, führt zu generativen adversarialen Netzen (Kapitel 20).</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>NCE an Roboterdaten heißt: echte Demonstrationen gegen synthetisch verrauschte Trajektorien unterscheiden. Wählt man das Rauschen zu grob (zittrige Gelenke), lernt der Klassifikator nur „zittert nicht“ und nichts über die Aufgabe.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: NCE als Klassifikation<span class="oneline">Verschiebe die Rauschverteilung und sieh, ob der Klassifikator noch etwas zu lernen hat.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="nce">
+              <div class="controls">
+                <label for="nce-nm">Rauschen: Mittel <span class="m">μ<sub>n</sub></span> = <output id="nce-nm-out">0,0</output><input id="nce-nm" type="range" min="-5" max="5" step="0.25" value="0"></label>
+                <label for="nce-ns">Rauschen: Streuung <span class="m">σ<sub>n</sub></span> = <output id="nce-ns-out">2,0</output><input id="nce-ns" type="range" min="0.3" max="4" step="0.1" value="2"></label>
+              </div>
+              <div class="fig"><svg id="nce-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Oben Daten, Rauschen und Modell als Dichten, unten die Entscheidungskurve des Klassifikators p(y=1|x)"></svg></div>
+              <div class="readout">
+                <div><b id="nce-c">0</b><span>gelerntes <span class="m">c</span></span></div>
+                <div><b id="nce-ctrue">0</b><span>wahres −<span class="m">log Z</span></span></div>
+                <div><b id="nce-mu">0</b><span>gelerntes <span class="m">μ</span> (Daten: 1,5)</span></div>
+                <div><b id="nce-sure">0</b><span>Rauschproben trivial erkannt</span></div>
+              </div>
+              <div class="row"><button type="button" id="nce-step">50 Schritte</button><button type="button" id="nce-step500">500 Schritte</button><button type="button" id="nce-reset">Zurücksetzen</button></div>
+              <p id="nce-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Daten (graue Punkte) kommen aus <span class="m">N(1,5; 1²)</span>. Das Modell ist eine Gaußglocke mit unbekanntem Mittel <span class="m">μ</span>, Breite <span class="m">s</span> und der Normierungskonstante <span class="m">c</span>, die als Bias der logistischen Regression mitgelernt wird.</p>
+            <ul>
+              <li><b>Rauschen über den Daten:</b> Der Klassifikator muss Form und Höhe des Modells genau lernen, und <span class="m">c</span> nähert sich dem wahren −<span class="m">log Z = −log(s√(2π))</span>.</li>
+              <li><b>Rauschen weit weg:</b> Fast alle Rauschproben sind „trivial erkannt“, die Entscheidungskurve ist schon fast perfekt, der Gradient verschwindet, und <span class="m">c</span> bleibt falsch, obwohl die Klassifikation stimmt.</li>
+              <li><b>Die Lehre:</b> Genau deshalb stockt NCE bei vielen Variablen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: NCE-Verlust in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn.functional as F
+
+def nce_loss(log_p_tilde, c, log_p_noise, x_data, x_noise):
+    """Binary logistic regression: data (y=1) against noise (y=0)."""
+    g_data  = log_p_tilde(x_data)  + c - log_p_noise(x_data)    # logit for real samples
+    g_noise = log_p_tilde(x_noise) + c - log_p_noise(x_noise)   # logit for noise samples
+    return (F.softplus(-g_data).mean() + F.softplus(g_noise).mean()) / 2
+
+c = torch.zeros((), requires_grad=True)         # learned stand-in for -log Z
+opt = torch.optim.Adam(list(model.parameters()) + [c], lr=1e-2)
+for x in loader:
+    x_noise = noise.sample((len(x),))
+    loss = nce_loss(model.log_p_tilde, c, noise.log_prob, x, x_noise)
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+                <p><code>softplus(−g)</code> ist −<span class="m">log σ(g)</span>, <code>softplus(g)</code> ist −<span class="m">log(1 − σ(g))</span>; so bleibt die Rechnung numerisch stabil.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Die Zustandssumme schätzen: Importance Sampling, AIS, Bridge Sampling<span class="oneline">Für den Modellvergleich braucht man Z doch, zumindest Verhältnisse davon.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Zwei Modelle <span class="m">M<sub>A</sub></span> und <span class="m">M<sub>B</sub></span> vergleicht man über die Log-Likelihood eines Testdatensatzes. Umgestellt braucht die Differenz nur das <i>Verhältnis</i> der Zustandssummen:</p>
+        <span class="eq">Σ<sub>i</sub> log p<sub>A</sub>(x<sup>(i)</sup>) − Σ<sub>i</sub> log p<sub>B</sub>(x<sup>(i)</sup>) = Σ<sub>i</sub> log [p̃<sub>A</sub>(x<sup>(i)</sup>) / p̃<sub>B</sub>(x<sup>(i)</sup>)] − m log [Z(θ<sub>A</sub>) / Z(θ<sub>B</sub>)]</span>
+        <p>Und kennt man das Verhältnis <span class="m">r = Z<sub>B</sub>/Z<sub>A</sub></span> sowie eine der beiden Zustandssummen, hat man die andere: <span class="m">Z<sub>B</sub> = r Z<sub>A</sub></span>. Alles läuft also auf Verhältnisse hinaus.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-18/folie-009.webp" alt="Folie Estimating the Partition Function: zur Bewertung eines Modells braucht man die Likelihood; das verlangt eine Schätzung von Z, auch wenn das Training Z nie differenziert hat; Schätzung per annealed importance sampling" loading="lazy"><figcaption><b>Folie 9</b>: Auch wer mit Score Matching oder Pseudolikelihood trainiert hat, braucht für die Bewertung eine Schätzung von Z. Das Werkzeug der Wahl heißt Annealed Importance Sampling. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 18 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Einfaches Importance Sampling</b><p>Mit einer Vorschlagsverteilung <span class="m">p<sub>0</sub> = p̃<sub>0</sub>/Z<sub>0</sub></span>, aus der man ziehen kann und deren <span class="m">Z<sub>0</sub></span> bekannt ist, wird <span class="m">Z<sub>1</sub></span> = ∫ <span class="m">p̃<sub>1</sub></span> dx = <span class="m">Z<sub>0</sub></span> ∫ <span class="m">p<sub>0</sub>(x) p̃<sub>1</sub>(x)/p̃<sub>0</sub>(x)</span> dx. Der Monte-Carlo-Schätzer ist der Mittelwert der Gewichte.</p></div>
+        <span class="eq">Ẑ<sub>1</sub> = (Z<sub>0</sub>/K) Σ<sub>k=1</sub><sup>K</sup> p̃<sub>1</sub>(x<sup>(k)</sup>) / p̃<sub>0</sub>(x<sup>(k)</sup>),   x<sup>(k)</sup> ∼ p<sub>0</sub></span>
+        <p>Das funktioniert, wenn <span class="m">p<sub>0</sub></span> nahe an <span class="m">p<sub>1</sub></span> liegt (Minka 2005). Meist ist <span class="m">p<sub>1</sub></span> aber vielgipflig und hochdimensional, und fast alle Stichproben aus einem einfachen <span class="m">p<sub>0</sub></span> fallen in Gebiete mit winziger <span class="m">p̃<sub>1</sub></span>. Dann tragen nur wenige Gewichte, und die Varianz explodiert:</p>
+        <span class="eq">Var̂[Ẑ<sub>1</sub>] = (Z<sub>0</sub>/K)² Σ<sub>k</sub> ( p̃<sub>1</sub>(x<sup>(k)</sup>)/p̃<sub>0</sub>(x<sup>(k)</sup>) − Ẑ<sub>1</sub> )²</span>
+        <div class="cols">
+          <div class="tile"><h4>Annealed Importance Sampling</h4><p>Jarzynski 1997, Neal 2001. Eine Kette von Zwischenverteilungen <span class="m">p<sub>η<sub>0</sub></sub> … p<sub>η<sub>n</sub></sub></span> von <span class="m">p<sub>0</sub></span> bis <span class="m">p<sub>1</sub></span>; jeder Nachbarschritt ist klein genug für einfaches Importance Sampling. Das Verhältnis wird zum Produkt der Nachbarverhältnisse.</p></div>
+          <div class="tile"><h4>Bridge Sampling</h4><p>Bennett 1976. Eine einzige Brückenverteilung <span class="m">p<sub>*</sub></span>, die mit beiden überlappt; das Verhältnis ist der Quotient zweier Importance-Mittelwerte. Optimal ist <span class="m">p<sub>*</sub></span> ∝ <span class="m">p̃<sub>0</sub> p̃<sub>1</sub> / (r p̃<sub>0</sub> + p̃<sub>1</sub>)</span>, was <span class="m">r</span> selbst enthält, also iteriert man (Neal 2005).</p></div>
+          <div class="tile"><h4>Linked Importance Sampling</h4><p>Neal 2005: Bridge Sampling zwischen den AIS-Zwischenverteilungen. Bridge Sampling gewinnt, wenn <span class="m">p<sub>0</sub></span> und <span class="m">p<sub>1</sub></span> nicht zu weit auseinander liegen; AIS, wenn keine einzelne Brücke reicht.</p></div>
+        </div>
+        <p><b>Stand der Technik:</b> AIS ist das Standardverfahren für ungerichtete Modelle, vor allem wegen Salakhutdinov und Murray 2008, die es auf RBMs und tiefe Glaubensnetze anwandten.</p>
+        <p><b>Während des Trainings:</b> Dafür ist AIS zu teuer. Desjardins et al. 2011 verfolgen <span class="m">Z</span> eines RBM über das Training mit Bridge Sampling zwischen den Temperaturen von Parallel Tempering, kurzen AIS-Ketten über die Zeit und einer Schätzung pro Temperatur.</p>
+
+        <details>
+          <summary><span class="ttl">AIS Schritt für Schritt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Zwischenverteilungen mit <span class="m m-wrap">0 = η<sub>0</sub> &lt; η<sub>1</sub> &lt; … &lt; η<sub>n</sub> = 1</span>, meist als gewichtetes geometrisches Mittel:</p>
+            <span class="eq">p<sub>η<sub>j</sub></sub>(x) ∝ p<sub>1</sub>(x)<sup>η<sub>j</sub></sup> p<sub>0</sub>(x)<sup>1−η<sub>j</sub></sup></span>
+            <span class="eq">Z<sub>1</sub>/Z<sub>0</sub> = Π<sub>j=0</sub><sup>n−1</sup> Z<sub>η<sub>j+1</sub></sub>/Z<sub>η<sub>j</sub></sub></span>
+            <p>Für jede Zwischenverteilung braucht man einen Übergangsoperator <span class="m">T<sub>η<sub>j</sub></sub>(x′ | x)</span>, der <span class="m">p<sub>η<sub>j</sub></sub></span> invariant lässt (Metropolis-Hastings, Gibbs, auch mehrere Durchläufe). Dann läuft für jede der <span class="m">K</span> Stichproben:</p>
+            <ol>
+              <li>Ziehe <span class="m">x<sub>η<sub>1</sub></sub></span> ∼ <span class="m">p<sub>0</sub></span>.</li>
+              <li>Für <span class="m">j = 1 … n−1</span>: ziehe <span class="m">x<sub>η<sub>j+1</sub></sub></span> ∼ <span class="m">T<sub>η<sub>j</sub></sub>(· | x<sub>η<sub>j</sub></sub>)</span>.</li>
+              <li>Gewicht: <span class="m m-wrap">w = Π<sub>j</sub> p̃<sub>η<sub>j+1</sub></sub>(x<sub>η<sub>j+1</sub></sub>) / p̃<sub>η<sub>j</sub></sub>(x<sub>η<sub>j+1</sub></sub>)</span>, in der Praxis als Summe von Log-Differenzen gegen Überlauf.</li>
+            </ol>
+            <span class="eq">Z<sub>1</sub>/Z<sub>0</sub> ≈ (1/K) Σ<sub>k=1</sub><sup>K</sup> w<sup>(k)</sup></span>
+            <p>Für RBMs: Start ist ein RBM mit Gewichten null (Zustandssumme bekannt, Produkt unabhängiger Einheiten), Ziel das gelernte RBM, dazwischen RBMs mit Gewichten zwischen null und den gelernten.</p>
+            <div class="note def"><b class="h">Warum das gültig ist</b><p><b>Neal 2001:</b> AIS ist einfaches Importance Sampling auf dem erweiterten Raum <span class="m">[x<sub>η<sub>1</sub></sub>, …, x<sub>η<sub>n−1</sub></sub>, x<sub>1</sub>]</span>. Die Zielverteilung dort ist <span class="m">p̃<sub>1</sub>(x<sub>1</sub>)</span> mal die rückwärts laufenden Übergänge <span class="m">T̃</span> (über die Bayes-Regel), die Vorschlagsverteilung ist <span class="m">p<sub>0</sub></span> mal die vorwärts laufenden <span class="m">T</span>.</p><p><b>Der Quotient:</b> genau das Produkt der Gewichte oben; die Übergangskerne kürzen sich weg. Die Gültigkeit erbt AIS vom gewöhnlichen Importance Sampling.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Annealed Importance Sampling über Zwischenverteilungen<span class="oneline">Schätze log Z einer zweigipfligen Verteilung mit 1 bis 60 Zwischenschritten und beobachte die Streuung der Gewichte.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="ais">
+              <div class="controls">
+                <label for="ais-n">Zwischenverteilungen <span class="m">n</span> = <output id="ais-n-out">8</output><input id="ais-n" type="range" min="1" max="60" step="1" value="8"></label>
+                <label for="ais-k">Stichproben <span class="m">K</span> = <output id="ais-k-out">200</output><input id="ais-k" type="range" min="20" max="1000" step="20" value="200"></label>
+                <label for="ais-s0">Breite des Vorschlags <span class="m">σ<sub>0</sub></span> = <output id="ais-s0-out">1,0</output><input id="ais-s0" type="range" min="0.5" max="4" step="0.1" value="1"></label>
+              </div>
+              <div class="fig"><svg id="ais-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links Vorschlagsverteilung, Zielverteilung und Zwischenverteilungen, rechts die sortierten Log-Gewichte der Stichproben"></svg></div>
+              <div class="readout">
+                <div><b id="ais-est">0</b><span>geschätztes <span class="m">log Z<sub>1</sub></span></span></div>
+                <div><b id="ais-true">0</b><span>wahres <span class="m">log Z<sub>1</sub></span> (Gitter)</span></div>
+                <div><b id="ais-ess">0</b><span>effektive Stichprobenzahl</span></div>
+                <div><b id="ais-top">0</b><span>Anteil des größten Gewichts</span></div>
+              </div>
+              <div class="row"><button type="button" id="ais-again">Neu würfeln</button></div>
+              <p id="ais-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Zielverteilung <span class="m">p<sub>1</sub></span> hat zwei Gipfel bei −3 und 2,5 mit ungleicher Höhe, der Vorschlag <span class="m">p<sub>0</sub></span> ist eine Gaußglocke um null.</p>
+            <ul>
+              <li><b><span class="m">n = 1</span>:</b> gewöhnliches Importance Sampling. Fast alle Gewichte sind winzig, eines dominiert, die effektive Stichprobenzahl liegt nahe 1, und die Schätzung von <span class="m">log Z<sub>1</sub></span> ist meist zu klein.</li>
+              <li><b>Mehr Zwischenverteilungen:</b> Die Stichproben wandern per Metropolis-Schritt mit, die Log-Gewichte rücken zusammen, und die Schätzung trifft den Gitterwert.</li>
+              <li><b>Breiterer Vorschlag:</b> hilft dem reinen Importance Sampling, ersetzt aber die Zwischenschritte nicht.</li>
+              <li><b>Je Zwischenverteilung:</b> ein Metropolis-Schritt; „Neu würfeln“ zeigt die Streuung von Lauf zu Lauf.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: AIS in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def ais_log_ratio(log_p0, sample_p0, log_p1_tilde, n_steps=50, K=500, step=0.5, rng=np.random):
+    """log(Z1/Z0) by annealed importance sampling, 1-D, one Metropolis move per level."""
+    etas = np.linspace(0, 1, n_steps + 1)
+    x = sample_p0(K)                      # x ~ p_0
+    logw = np.zeros(K)
+    f = lambda x, eta: (1 - eta) * log_p0(x) + eta * log_p1_tilde(x)   # log p~_eta (geometric path)
+    for j in range(n_steps):
+        logw += f(x, etas[j + 1]) - f(x, etas[j])        # weight for the jump eta_j -&gt; eta_j+1
+        prop = x + step * rng.standard_normal(K)         # Metropolis step leaving p_eta_{j+1} invariant
+        acc = np.log(rng.random(K)) &lt; f(prop, etas[j + 1]) - f(x, etas[j + 1])
+        x = np.where(acc, prop, x)
+    m = logw.max()
+    return m + np.log(np.mean(np.exp(logw - m)))        # log-mean-exp, overflow-safe</code></pre>
+                <p>Die Zeile <code>logw += …</code> ist Gleichung 18.52 in Logarithmen. Der Log-Sum-Exp-Trick am Ende ist das, was das Buch mit „Log-Wahrscheinlichkeiten addieren statt Wahrscheinlichkeiten multiplizieren“ meint.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch und Folien; die Robotik-Übertragungen sind meine, nicht die der Autoren.</p>
+    <div class="note limit"><b class="h">Niemand weiß, ob die Kette mischt</b><p>SML verlangt, dass die Markov-Kette zwischen zwei Gradientenschritten mischt. Das Buch sagt offen: Es gibt keinen formalen Test, nur das Auge des Menschen, der die negativen Stichproben über die Schritte beobachtet. Der zulässige Bereich von <span class="m">k</span> und <span class="m">η</span> hängt stark vom Problem ab.</p></div>
+    <div class="note limit"><b class="h">Jede Näherung drückt an der falschen Stelle</b><p>CD übersieht Scheinmoden, Pseudolikelihood und Ratio Matching drücken nur Nachbarn in Hamming-Distanz 1 herunter, Score Matching nur in verschwindend kleiner Umgebung.</p><p><b>Der Preis:</b> Alle sind billiger als die wahre negative Phase, und alle lernen ein anderes Modell als Maximum-Likelihood. Welches „anders“ man sich leisten kann, hängt von der Aufgabe ab (Dichteschätzung gegen Lückenfüllen).</p></div>
+    <div class="note limit"><b class="h">Untere Schranken verderben die Umwege</b><p>Pseudolikelihood, Score Matching und NCE brauchen <span class="m">p̃</span> oder seine Ableitungen exakt. Sobald ein tiefes Modell seine latenten Variablen nur per Variationsinferenz (Kapitel 19) ausintegriert, also nur eine untere Schranke liefert, fallen alle drei aus.</p><p><b>Die Folge:</b> Nur die MCMC-Verfahren vertragen Schranken; tiefe Boltzmann-Maschinen bleiben auf SML angewiesen.</p></div>
+    <div class="note limit"><b class="h">Die Bewertung ist selbst ein Schätzer</b><p>AIS liefert eine Zahl für <span class="m">log Z</span>, aber eine mit Varianz, und im Logarithmus eine stochastische <i>untere</i> Schranke (Jensen: der Erwartungswert von <span class="m">log</span> ŵ liegt unter <span class="m">log E</span>[ŵ]).</p><p><b>Die Falle:</b> Modelle mit „besserer Test-Log-Likelihood“ können einfach Modelle mit gnädigerem Schätzer sein. Das Labor zeigt, wie leicht ein einzelnes Gewicht die Schätzung dominiert.</p></div>
+    <div class="note limit"><b class="h">NCE und die Wahl des Rauschens</b><p>Die Rauschverteilung muss ziehbar und auswertbar sein, also einfach, und einfaches Rauschen ist leicht zu erkennen. Dann stockt das Lernen, bevor das Modell Feinheiten gelernt hat. Das Buch nennt keine Regel, wie man das Rauschen wählt; die Praxis lief auf gelernte Rauschverteilungen hinaus, also auf GANs.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p>Das Kapitel ist für Boltzmann-Maschinen geschrieben, die heute kaum jemand trainiert. Seine Ideen leben an anderen Stellen weiter:</p><ul>
+      <li><b>Denoising Score Matching</b> ist der Kern der Diffusionsmodelle (Song und Ermon 2019, Ho et al. 2020): eine Leiter aus geglätteten Verteilungen wie bei AIS, nur fürs Erzeugen.</li>
+      <li><b>NCE</b> steckt in Word2Vec und in InfoNCE, dem Verlust hinter CLIP und dem kontrastiven Vortraining von Bildern und Text.</li>
+      <li><b>Energiebasierte Modelle</b> kamen um 2019 mit Langevin-Dynamik als Sampler und persistenten Replay-Puffern zurück (Du und Mordatch): PCD mit Gradientenschritten statt Gibbs.</li>
+      <li><b>Verschwunden:</b> Pseudolikelihood und Ratio Matching als Trainingsziele.</li>
+      <li><b>Transformer</b> umgehen die Zustandssumme, indem sie die Verteilung als Produkt bedingter Softmax-Verteilungen schreiben; deren <span class="m">Z</span> ist eine Summe über das Vokabular, also berechenbar. Bei großen Vokabularen half früher NCE oder Sampled Softmax, heute reicht die Hardware.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Gelernte Policies eines Humanoiden (Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real) tragen die Ideen dieses Kapitels an mehreren Stellen, auch wenn dort selten jemand von Zustandssummen spricht.</p>
+    <p><b>Eigene Einordnung:</b> Die Zuordnungen stammen von mir, nicht aus dem Buch. Zum Prüfen gelernter Policies gehört der Schwesterkurs <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Energiebasiertes Modell</b></td><td>Implicit Behavior Cloning (Florence et al. 2021): Die Policy ist eine Energie <span class="m">E(o, a)</span> über Beobachtung und Aktion, die Aktion wird per Optimierung gefunden; vielgipflige Aktionsverteilungen werden ausdrückbar</td><td>Training braucht die negative Phase über Aktionen, in der Praxis per Gegenbeispielen; genau die Scheinmoden aus Abschnitt 2 sind dort unerklärte Aktionen</td></tr>
+        <tr><td><b>Negative Phase als Fantasie</b></td><td>Weltmodell-Training mit „Träumen“: Das Modell erzeugt Rollouts, und die werden gegen echte Daten abgewertet</td><td>Fantasien werden vom Modell geformt, nicht von der Physik; was die Kette nie besucht, wird nie korrigiert (Sim-to-Real-Lücke)</td></tr>
+        <tr><td><b>Denoising Score Matching</b></td><td>Diffusion-Policies (Chi et al. 2023): Aktionsfolgen werden aus Rauschen entrauscht; das Lernziel ist genau das aus Abschnitt 4 über mehrere Rauschstufen</td><td>Bewertung: Die Likelihood einer Demonstration unter der Policy ist nicht direkt lesbar; man vergleicht Erfolgsraten statt <span class="m">log p</span></td></tr>
+        <tr><td><b>NCE / kontrastive Ziele</b></td><td>Vortraining der Bildencoder in VLA-Modellen (CLIP-artig): echte Bild-Text-Paare gegen vertauschte als „Rauschen“</td><td>Die Gegenbeispiele sind zu leicht, sobald das Modell grobe Merkmale kennt; feine Unterschiede (Griff offen oder zu) lernt es spät</td></tr>
+        <tr><td><b>Pseudolikelihood</b></td><td>Maskiertes Vortraining von Trajektorien: ein Gelenk oder Zeitschritt gegeben alle anderen vorhersagen</td><td>Gute Bedingte heißen nicht gute Rollouts; Dichteschätzung und Sampling bleiben schwach (Tabelle in Abschnitt 3)</td></tr>
+        <tr><td><b>Zustandssumme schätzen</b></td><td>Vergleich zweier gelernter Demonstrationsmodelle über ihre Test-Log-Likelihood; AIS für Modelle mit Energie</td><td>Varianz des Schätzers; Erfolgsrate am Roboter ist am Ende das einzige Maß, das zählt</td></tr>
+        <tr><td><b>Mischen zwischen Schritten</b></td><td>Replay-Puffer persistenter Stichproben beim Training energiebasierter Policies</td><td>Keine formale Prüfung, ob der Puffer die Policy abdeckt; dasselbe Problem wie bei SML</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Scheinmoden sind unerklärte Aktionen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Was eine Scheinmode am Roboter ist</b><p>Ein energiebasiertes Aktionsmodell, das nur mit Gegenbeispielen nahe den Demonstrationen trainiert wurde (das ist CD-k mit kleinem <span class="m">k</span>), kann weit weg von allen Demonstrationen tiefe Energietäler haben: Aktionen, die niemand gezeigt hat und die das Modell trotzdem für plausibel hält.</p><p><b>Im Einsatz:</b> Bei Optimierung über Aktionen ab zufälligem Start landet man genau dort. Persistente Gegenbeispiele (PCD) oder Langevin-Sampler, die weit laufen dürfen, sind das Gegenmittel; der Schwesterkurs würde dieselben Täler als Fehlersuche per Optimierung finden.</p></div>
+        <div class="note robot"><b class="h">Der Mischtest aus dem Buch, am Roboter</b><p>Das Symptom „in einem Schritt nur Siebenen, im nächsten nur Neunen“ hat ein Gegenstück: Ein Weltmodell, das in einer Trainingsphase nur Stürze erträumt und in der nächsten nur Stillstand. Wer die negativen Stichproben nicht protokolliert, sieht das nicht. Ein Histogramm der Fantasien pro Trainingsschritt gehört deshalb ins Monitoring.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Bewertung ohne Likelihood</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Warum Robotik selten <span class="m">log Z</span> schätzt</b><p>Für Diffusion-Policies und VLA-Modelle wird fast nie eine Test-Log-Likelihood berichtet, sondern eine Erfolgsrate aus Rollouts. Das ist ehrlich, aber grob: 50 Versuche geben ein Konfidenzintervall von gut ±14 Prozentpunkten.</p><p><b>Feinerer Maßstab:</b> AIS für Energie-Policies, exakte Likelihood bei Diffusionsmodellen über die Wahrscheinlichkeitsfluss-ODE; beides misst auf Demonstrationen statt auf dem Roboter.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Scheinmoden in Aktionsenergien messen</b><p>Trainiere ein energiebasiertes Aktionsmodell für eine Greifaufgabe einmal mit CD-k, einmal mit persistenten Gegenbeispielen, und miss die Masse des Modells fern der Demonstrationen (das Labor „CD gegen PCD“ in groß). Die Frage: Wie viel Scheinmasse übersetzt sich in wie viele unerklärte Griffe am Roboter?</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: die negative Phase als Fehlersuche</b><p>Die negativen Stichproben sind die Überzeugungen des Modells, die nicht aus Daten stammen. Protokolliert man sie während des Trainings, erhält man Zustände, die das Modell für plausibel hält und die niemand geprüft hat: ein Startpunkt für die Falsifikation aus dem Schwesterkurs.</p><p><b>Messbar:</b> Anteil der negativen Stichproben, die eine Sicherheitsspezifikation verletzen, über die Trainingszeit.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Wie gut ist die Log-Likelihood als Maßstab?</b><p>Für Diffusion-Policies lässt sich die Likelihood einer Demonstration exakt berechnen, für Energie-Policies per AIS schätzen. Korreliert diese Zahl mit der Erfolgsrate am Roboter, und ab welcher AIS-Varianz kippt die Rangfolge zweier Modelle?</p><p><b>Das Experiment:</b> zehn Policies, je 100 Rollouts, AIS mit 10 bis 10 000 Zwischenverteilungen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Fragen: zehn Situationen aus Training und Robotik, dann fünf Fragen „Was wäre, wenn“.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Zustandssumme und Pseudolikelihood von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p>Drei binäre Variablen mit <span class="m">log p̃(x) = 2·x₁·x₂ + x₂·x₃</span>. (a) Berechne <span class="m">Z</span> als Summe über alle acht Zustände. (b) Berechne die Pseudolikelihood des Beispiels <span class="m">x = (1, 1, 1)</span> als Summe dreier Bedingter. (c) Zähle, wie viele Auswertungen von <span class="m">p̃ (a)</span> und (b) je brauchen, und verallgemeinere auf <span class="m">n</span> Variablen.</p>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(a)</b> Die acht Werte von <span class="m">log p̃</span> sind 0, 0, 0, 1, 0, 0, 2, 3 (für <span class="m">x</span> von 000 bis 111), also <span class="m m-wrap">Z = 5 + e + e² + e³ ≈ 5 + 2,72 + 7,39 + 20,09 = 35,2</span>.</li>
+        <li><b>(b)</b> <span class="m m-wrap">p(x<sub>1</sub> = 1 | 1, 1) = e³/(e + e³) ≈ 0,881</span>, <span class="m m-wrap">p(x<sub>2</sub> = 1 | 1, 1) = e³/(1 + e³) ≈ 0,953</span>, <span class="m m-wrap">p(x<sub>3</sub> = 1 | 1, 1) = e³/(e² + e³) ≈ 0,731</span>; Summe der Logarithmen ≈ −0,127 − 0,049 − 0,313 = −0,489.</li>
+        <li><b>(c)</b> 8 gegen 6 Auswertungen; allgemein 2^<span class="m">n</span> gegen 2n.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · CD-1 gegen PCD-1 an einem RBM auf MNIST (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p>Trainiere mit dem PyTorch-Code aus Abschnitt 2 ein RBM mit 784 sichtbaren und 128 verborgenen Einheiten auf binarisiertem MNIST, einmal mit CD-1, einmal mit PCD-1 (100 persistente Ketten), je 10 Epochen.</p>
+        <ol>
+          <li><b>Fantasien zeichnen:</b> alle 500 Schritte die negativen Stichproben als Bildraster.</li>
+          <li><b>Frische Ketten:</b> nach dem Training ab Zufallsstart 1000 Gibbs-Schritte laufen lassen und die Bilder mit den persistenten Ketten vergleichen.</li>
+          <li><b><span class="m">log Z</span> schätzen:</b> mit dem AIS-Code aus Abschnitt 6 (Start: RBM mit Gewichten null, 1000 Zwischenverteilungen, 100 Stichproben), dann die mittlere Test-Log-Likelihood beider Modelle berechnen.</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>CD-1-Fantasien</b> sehen fast wie leicht verrauschte Trainingsbilder aus (sie starten dort); PCD-Fantasien wandern über Ziffernklassen.</li>
+        <li><b>Zu große Lernrate:</b> Bei PCD siehst du das Siebenen-Neunen-Symptom, ganze Raster einer Klasse.</li>
+        <li><b>Frische Ketten</b> liefern beim CD-Modell oft Scheinmoden (verschmierte Nicht-Ziffern), beim PCD-Modell seltener.</li>
+        <li><b>AIS schwankt:</b> dreimal wiederholen und die Spanne berichten. Für 128 verborgene Einheiten sind Werte um −100 nats pro Bild üblich.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Energie-Policy mit Gegenbeispielen für einen Greifer (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p>Ein Humanoid soll aus Demonstrationen lernen, eine Tasse von links oder von rechts zu greifen (zwei gleich gute Aktionen, also eine zweigipflige Aktionsverteilung). Entwirf eine energiebasierte Policy <span class="m">E(o, a)</span> und ihr Training.</p>
+        <ol>
+          <li><b>Phasen:</b> Schreibe positive und negative Phase für diesen Fall hin; woher kommen die negativen Aktionen?</li>
+          <li><b>Scheinmode:</b> Was ist hier eine, und welches Verfahren aus dem Kapitel findet sie?</li>
+          <li><b>Vergleich:</b> Wie würdest du zwei trainierte Policies vergleichen, ohne den Roboter zu bemühen?</li>
+          <li><b>Sicherheit:</b> Welche Werkzeuge des Schwesterkurses prüfen die gefundenen Scheinmoden?</li>
+        </ol>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Positive Phase: Energie der demonstrierten Aktion senken. Negative Phase: Energie von Aktionen heben, die aus <span class="m">exp(−E(o, ·))</span> gezogen werden, per Langevin- oder Metropolis-Schritten im Aktionsraum.</li>
+        <li><b>(2)</b> Ein tiefes Energietal bei einer Aktion, die niemand gezeigt hat, etwa „von oben greifen mit verdrehtem Handgelenk“. Persistente Sampler (PCD) oder lange Langevin-Ketten finden es, CD mit wenigen Schritten ab den Demonstrationen nicht.</li>
+        <li><b>(3)</b> Test-Log-Likelihood gehaltener Demonstrationen, mit AIS über Aktionen pro Beobachtung geschätzt, oder Erfolgsrate im Simulator.</li>
+        <li><b>(4)</b> Falsifikation per Optimierung mit den negativen Stichproben als Startpunkten, STL-Robustheit der entstehenden Trajektorien.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Zustandssumme</td><td>partition function</td><td>Summe oder Integral von <span class="m">p̃</span> über alle Zustände; macht aus <span class="m">p̃</span> eine Verteilung</td></tr>
+        <tr><td>die unnormierte Wahrscheinlichkeit</td><td>unnormalized probability</td><td><span class="m">p̃(x; θ)</span>, oft <span class="m">exp(−E(x))</span>; summiert sich nicht zu eins</td></tr>
+        <tr><td>die Energiefunktion</td><td>energy function</td><td><span class="m">E(x) = −log p̃(x)</span>; niedrige Energie heißt plausibel</td></tr>
+        <tr><td>die positive Phase</td><td>positive phase</td><td>Gradientenanteil, der <span class="m">log p̃</span> an Datenpunkten erhöht</td></tr>
+        <tr><td>die negative Phase</td><td>negative phase</td><td>Gradientenanteil, der <span class="m">log p̃</span> an Modellstichproben senkt; Erwartungswert unter dem Modell</td></tr>
+        <tr><td>das Fantasieteilchen</td><td>fantasy particle</td><td>Stichprobe aus dem Modell für die negative Phase; „Halluzination“</td></tr>
+        <tr><td>die Contrastive Divergence</td><td>contrastive divergence (CD-k)</td><td>Ketten starten bei den Daten, <span class="m">k</span> Gibbs-Schritte; verzerrt, übersieht Scheinmoden</td></tr>
+        <tr><td>die persistente Contrastive Divergence</td><td>persistent contrastive divergence (PCD), stochastic maximum likelihood (SML)</td><td>Ketten laufen über Gradientenschritte hinweg weiter; findet alle Moden, braucht Mischen zwischen Schritten</td></tr>
+        <tr><td>die Scheinmode</td><td>spurious mode</td><td>Gipfel im Modell ohne Gegenstück in den Daten</td></tr>
+        <tr><td>die Pseudolikelihood</td><td>pseudolikelihood</td><td>Summe der Log-Bedingten jeder Variable gegeben alle anderen; <span class="m">Z</span> kürzt sich</td></tr>
+        <tr><td>der Score</td><td>score</td><td><span class="m">∇<sub>x</sub> log p(x)</span>, Ableitung nach dem Argument, unabhängig von <span class="m">Z</span></td></tr>
+        <tr><td>das Score Matching</td><td>score matching</td><td>Score des Modells an den der Daten angleichen; nur erste und zweite Ableitungen nötig</td></tr>
+        <tr><td>das Ratio Matching</td><td>ratio matching</td><td>Score Matching für binäre Daten über Verhältnisse zu Nachbarn mit einem gekippten Bit</td></tr>
+        <tr><td>das Denoising Score Matching</td><td>denoising score matching</td><td>Score Matching an einer verrauschten Datenverteilung; Kern der Diffusionsmodelle</td></tr>
+        <tr><td>die Noise-Contrastive Estimation</td><td>noise-contrastive estimation (NCE)</td><td>Klassifikation Daten gegen Rauschen; −<span class="m">log Z</span> wird als Parameter <span class="m">c</span> gelernt</td></tr>
+        <tr><td>die Rauschverteilung</td><td>noise distribution</td><td>bei NCE die Quelle der Gegenbeispiele; muss ziehbar und auswertbar sein</td></tr>
+        <tr><td>das Importance Sampling</td><td>importance sampling</td><td><span class="m">Z<sub>1</sub></span> als gewichteter Mittelwert über Stichproben einer Vorschlagsverteilung</td></tr>
+        <tr><td>das Annealed Importance Sampling</td><td>annealed importance sampling (AIS)</td><td>Importance Sampling über eine Leiter von Zwischenverteilungen; Standard für <span class="m">Z</span> von RBMs</td></tr>
+        <tr><td>das Bridge Sampling</td><td>bridge sampling</td><td>Verhältnis zweier Zustandssummen über eine Brückenverteilung, die mit beiden überlappt</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-19.html">Kapitel 19 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 18 „Confronting the Partition Function“, Seiten 603 bis 628, Online-Fassung; Folien von Ian Goodfellow zu Kapitel 18 (deeplearningbook.org, Stand 2017-12-29); kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Eine Kollegin trainiert ein Energiemodell und meldet nach 1000 Schritten: „log p̃ ist an allen Datenpunkten deutlich gestiegen, aber die Log-Likelihood der Daten hat sich keinen Deut bewegt.“ Was ist der Fehler?', opts: ['Die Lernrate war zu klein, deshalb hat sich die normierte Verteilung noch nicht sichtbar bewegt', 'Die positive Phase wurde auf Modellstichproben statt auf den Datenpunkten gerechnet', 'Die negative Phase fehlt: Allein hebt die positive Phase nur eine Konstante auf log p̃', 'Die Zustandssumme wurde mit zu wenigen Gibbs-Schritten geschätzt und ist daher zu klein'], a: 2, why: 'Denkmuster: p = p̃/Z. Hebt man log p̃ überall, wächst Z mit, und p bleibt gleich. Erst die negative Phase drückt Modellstichproben herunter und verhindert, dass das Training nur eine Konstante addiert (Abbildung 18.1).' },
+  { q: 'Ein RBM wurde mit CD-1 trainiert. Frische Markov-Ketten ab Zufallsstart liefern nach 1000 Gibbs-Schritten verschmierte Bilder, die keiner Ziffer gleichen; die Stichproben nahe den Trainingsbildern sehen gut aus. Was folgt?', opts: ['Scheinmoden: CD-Ketten starten bei Daten und erreichen diese Gebiete nie; PCD würde sie herunterdrücken', 'Die frische Kette ist zu kurz gelaufen; nach ausreichend vielen weiteren Gibbs-Schritten zeigt sie nur noch Ziffern', 'Die Bilder sind korrekt, denn ein RBM soll Stichproben zwischen den Ziffernklassen erzeugen und nicht nur Ziffern', 'Das Modell hat zu wenige verborgene Einheiten, um alle zehn Ziffernklassen gleichzeitig darzustellen'], a: 0, why: 'Denkmuster: Die negative Phase drückt nur dort herunter, wo die Ketten hinkommen. CD-Ketten starten bei Daten und bleiben in deren Nähe; Masse fern der Daten bleibt stehen (Abbildung 18.2). Persistente Ketten wandern weiter und finden solche Gipfel.' },
+  { q: 'Beim PCD-Training eines RBM auf MNIST hast du die Lernrate verdreifacht. Jetzt zeigen die negativen Stichproben in einem Schritt fast nur Siebenen, im nächsten fast nur Neunen, dann wieder Siebenen. Was folgt?', opts: ['Das Modell hat die Siebenen fertig gelernt und wendet sich jetzt nacheinander den anderen Klassen zu', 'Die Ketten mischen ordnungsgemäß, weil sie regelmäßig zwischen zwei Moden hin- und herwechseln', 'Die Zahl der persistenten Ketten ist zu klein; mehr Ketten beheben das unabhängig von der Lernrate', 'Das Modell bewegt sich schneller, als die Ketten mischen: Lernrate senken oder k erhöhen'], a: 3, why: 'Denkmuster: SML setzt voraus, dass die Kette zwischen zwei Gradientenschritten mischt. Schwanken die negativen Stichproben über die Schritte stärker als zwischen den Ketten, ist genau das verletzt. Das Buch nennt dieses Symptom wörtlich als Warnzeichen.' },
+  { q: 'Ein Kollege will eine tiefe Boltzmann-Maschine mit Pseudolikelihood trainieren und die verborgenen Schichten per Variationsinferenz ausintegrieren, die eine untere Schranke auf p̃ liefert. Was ist der Fehler?', opts: ['Pseudolikelihood ist nur für kontinuierliche Daten definiert, und tiefe Boltzmann-Maschinen sind binär', 'p̃ steht im Nenner der Bedingten: Eine untere Schranke darauf ist eine obere Schranke aufs Ganze', 'Die Bedingten einer DBM sind unabhängig, deshalb ist die Pseudolikelihood dort exakt die Likelihood', 'Pseudolikelihood braucht Gibbs-Sampling für die Bedingten, und das mischt in tiefen Modellen nicht'], a: 1, why: 'Denkmuster: Eine Schranke in die falsche Richtung ist wertlos. Die Nenner der Bedingten enthalten p̃; aus einer unteren Schranke wird eine obere Schranke auf das Lernziel, und eine obere Schranke zu maximieren bringt nichts. Deshalb bleiben DBMs bei SML.' },
+  { q: 'Für ein Modell über binarisierte MNIST-Pixel schlägt jemand Score Matching vor, weil es Z vermeidet. Was ist der Fehler?', opts: ['Ableitungen nach x gibt es bei binären Daten nicht; Ratio Matching ist dafür die passende Fassung', 'Score Matching ist für Bilder zu teuer, weil die Zustandssumme für jedes Pixel einzeln geschätzt wird', 'Score Matching klappt erst, wenn man die Pixel vorher auf das Intervall von null bis eins normiert hat', 'Score Matching braucht die wahre Datendichte und ihre Ableitung, die für Bilder niemand kennt'], a: 0, why: 'Denkmuster: Der Score ist eine Ableitung nach dem Argument. Für diskrete x existiert sie nicht; Ratio Matching überträgt die Idee auf binäre Daten über Verhältnisse zu Nachbarn mit einem gekippten Bit. Die Datendichte braucht Score Matching dank partieller Integration nicht.' },
+  { q: 'Du trainierst ein Bildmodell mit NCE und unstrukturiertem Gauß-Rauschen. Nach 100 Schritten erkennt der Klassifikator 99,9 % der Rauschproben, aber Stichproben des Modells sehen weiterhin schlecht aus. Was folgt?', opts: ['Das Modell ist fertig gelernt; die schlechten Stichproben liegen am Sampler und nicht am Modell', 'Das Rauschen muss noch weiter von den Daten weg, damit der Klassifikator nicht überanpasst', 'Das Rauschen ist zu leicht zu erkennen: Der Gradient versiegt, bevor das Modell Feinheiten kennt', 'Die Konstante c wurde nicht mitgelernt, deshalb ist die Genauigkeit des Klassifikators zu hoch'], a: 2, why: 'Denkmuster: NCE lernt nur, solange der Klassifikator Fehler macht. Hat das Modell grobe Randstatistiken (etwa Augen), lehnt es Gauß-Rauschen sicher ab, und das Lernziel liefert kaum noch Gradient für den Rest (Münder). Das Rauschen müsste näher an die Daten, nicht weiter weg.' },
+  { q: 'Ein Kollege schlägt vor: „Wir behandeln −log Z einfach als Parameter c und maximieren die Log-Likelihood log p̃(x) + c nach θ und c gemeinsam.“ Was ist der Fehler?', opts: ['c muss gleich log Z sein, nicht −log Z, sonst kippt das Vorzeichen des Gradienten nach θ', 'Maximum-Likelihood schiebt c ins Unendliche; nur ein Klassifikationsziel wie NCE hält c fest', 'c lässt sich nicht lernen, weil es von θ abhängt und in jedem Schritt exakt neu berechnet werden muss', 'Das klappt nur, wenn die Daten vorher standardisiert wurden, damit c beschränkt bleibt'], a: 1, why: 'Denkmuster: Ein freier Parameter wird dorthin geschoben, wo das Ziel ihn belohnt. Die Likelihood wächst mit jedem größeren c ohne Grenze. NCE belohnt stattdessen die Unterscheidung von Daten und Rauschen, und dafür muss c die wahre Normierung treffen.' },
+  { q: 'Zwei RBMs sollen auf einem Testdatensatz verglichen werden. Ein Kollege winkt ab: „Wir kennen weder Z_A noch Z_B, also können wir die Log-Likelihoods nicht vergleichen.“ Was folgt?', opts: ['Er hat recht; ohne beide Zustandssummen ist kein Vergleich der Test-Log-Likelihoods möglich', 'Die Zustandssummen kürzen sich in der Differenz der Log-Likelihoods vollständig weg', 'Man vergleicht stattdessen die Pseudolikelihoods beider Modelle, die auch ohne Z berechenbar sind', 'Das Verhältnis Z_A/Z_B reicht, und das schätzt Importance Sampling, wenn beide Modelle ähnlich sind'], a: 3, why: 'Denkmuster: Umstellen, bis nur Verhältnisse übrig bleiben. Gleichung 18.39 enthält die Zustandssummen nur als m·log(Z_A/Z_B), und dieses Verhältnis liefert Importance Sampling mit p_B als Vorschlag, bei großem Abstand AIS oder Bridge Sampling.' },
+  { q: 'Du schätzt log Z eines Modells mit einfachem Importance Sampling: K = 1000 Stichproben, effektive Stichprobenzahl 1,3, und der Wert liegt deutlich unter dem, den AIS mit 100 Zwischenverteilungen liefert. Was folgt?', opts: ['Ein Gewicht dominiert und die Schätzung ist zu klein; mehr Zwischenverteilungen helfen, mehr K nicht', 'Die Schätzung mit einem Schritt ist die genauere, weil sie keine verzerrenden Metropolis-Schritte enthält', 'K auf 100 000 erhöhen; Importance Sampling konvergiert mit 1/√K, unabhängig vom Vorschlag', 'Der Vorschlag war zu breit; ein schmalerer Vorschlag erhöht die effektive Stichprobenzahl'], a: 0, why: 'Denkmuster: Die effektive Stichprobenzahl sagt, wie viele Gewichte wirklich zählen. Bei 1,3 trägt ein einziges Gewicht; log eines Mittelwerts aus fast nur winzigen Gewichten unterschätzt log Z. AIS schließt die Lücke zwischen Vorschlag und Ziel mit Zwischenverteilungen.' },
+  { q: 'Eine energiebasierte Greif-Policy wurde mit negativen Aktionen trainiert, die nur kleine Störungen der Demonstrationen waren. Im Einsatz startet die Aktionsoptimierung zufällig und findet oft verdrehte Griffe mit niedriger Energie. Was folgt?', opts: ['Die Demonstrationen enthalten verdrehte Griffe, die man vor dem Training herausfiltern muss', 'Die Optimierung über Aktionen muss bei einer Demonstration starten, dann ist das Problem vollständig gelöst', 'Das ist CD mit kleinem k: Die negative Phase war nie in fernen Tälern; persistente Sampler helfen', 'Die Energie ist zu glatt; mehr Schichten im Netz beseitigen die fernen Täler von selbst'], a: 2, why: 'Denkmuster: Scheinmoden entstehen, wo die negative Phase nie hinkommt. Gegenbeispiele nur nahe den Demonstrationen sind CD-k mit kleinem k; Täler fern davon bleiben. Persistente Sampler oder lange Langevin-Ketten besuchen sie und drücken sie herunter.' },
+  { q: 'Was wäre, wenn du im Labor „CD gegen PCD“ bei CD die Gibbs-Schritte k auf 60 stellst und sehr lange trainierst?', opts: ['Nichts ändert sich, weil CD unabhängig von k gegen dieselbe verzerrte Lösung läuft', 'Die Log-Likelihood der Daten sinkt, weil die Ketten die Datenpunkte verlassen und Masse mitnehmen', 'Die Scheinmode wächst, weil längere Ketten mehr Wahrscheinlichkeitsmasse nach rechts tragen', 'Die Ketten erreichen die Scheinmode; CD nähert sich dem naiven MCMC-Verfahren mit Einbrennen'], a: 3, why: 'Folge: Mit großem k kommen auch Ketten ab den Daten bis zur Scheinmode und drücken sie herunter; im Grenzfall ist CD-k das naive Verfahren aus Algorithmus 18.1, nur mit besserem Start. Die Verzerrung von CD ist ein Effekt kleiner k.' },
+  { q: 'Was wäre, wenn im NCE-Labor die Rauschverteilung genau gleich der Datenverteilung wäre?', opts: ['Der Klassifikator wird perfekt, weil Daten und Rauschen denselben Score haben und das Modell ihn kopiert', 'Das Modell lernt trotzdem; am Optimum gibt der Klassifikator überall ½ aus, weil p_model = p_data', 'c konvergiert sofort gegen −log Z, weil die Rauschverteilung die Normierung bereits enthält', 'Das Lernziel hat keine Information mehr, weil Daten und Rauschen nicht unterscheidbar sind'], a: 1, why: 'Folge: NCE ist für jede Rauschverteilung mit vollem Träger konsistent; die Lösung ist p_model = p_data, und dann ist p(y = 1 | x) = ½ überall. Rauschen nahe den Daten ist sogar das Beste, was NCE passieren kann, denn dann muss das Modell jede Feinheit lernen.' },
+  { q: 'Was wäre, wenn du im Labor „positive und negative Phase“ nur die positive Phase anwendest und die negative weglässt?', opts: ['Das Modell konvergiert langsamer, aber zum selben Optimum, weil die positive Phase die Daten enthält', 'Das Modell wird immer breiter, weil keine Kraft mehr die Modellstichproben herunterdrückt', 'Die θ wachsen ohne Ende, und das Modell schrumpft zu einer Spitze auf dem dichtesten Datengebiet', 'Nichts ändert sich sichtbar, weil Z im Labor exakt gerechnet wird und die Konstante schluckt'], a: 2, why: 'Folge: Die positive Phase addiert in jedem Schritt η·E_data[φ_j] auf jedes θ_j, ohne Gegenkraft. Das Modell exp(θ·φ) wird dadurch immer spitzer um das Maximum von Σ E_data[φ_j] φ_j(x). Erst die negative Phase stoppt das, sobald Modell und Daten übereinstimmen.' },
+  { q: 'Was wäre, wenn im AIS-Labor der Vorschlag p₀ exakt gleich der Zielverteilung p₁ wäre?', opts: ['Alle Gewichte sind gleich; schon n = 1 liefert log Z₁ exakt, mit effektiver Stichprobenzahl K', 'AIS bricht ab, weil sich zwischen zwei gleichen Verteilungen keine Zwischenverteilungen bilden lassen', 'Die Schätzung wird unbrauchbar, weil der Vorschlag keine eigene bekannte Zustandssumme mehr hat', 'Die Metropolis-Schritte lehnen jeden Vorschlag ab, weil die Zielverteilung sich nicht mehr bewegt'], a: 0, why: 'Folge: Das Gewicht p̃₁/p̃₀ ist dann für jede Stichprobe dieselbe Konstante Z₁/Z₀, die Varianz ist null, und einfaches Importance Sampling genügt. AIS ist nur deshalb nötig, weil ein ziehbarer Vorschlag in der Praxis weit vom Ziel liegt.' },
+  { q: 'Was wäre, wenn man bei der verallgemeinerten Pseudolikelihood alle Variablen in eine einzige Menge S legt, also m = 1 wählt?', opts: ['Die Kosten sinken auf eine einzige Auswertung von p̃ pro Beispiel, weil nur ein Term übrig bleibt', 'Das Ziel wird zur Summe der Randverteilungen und ignoriert alle Abhängigkeiten zwischen Variablen', 'Das ist Ratio Matching, weil nur noch ein Verhältnis pro Beispiel übrig bleibt', 'Man ist zurück bei der Log-Likelihood, und der Nenner ist wieder die volle Zustandssumme'], a: 3, why: 'Folge: p(x_S | x_−S) mit S = alle Variablen ist p(x) selbst, der Nenner die Summe über alle Zustände. Die Leiter von m = n (Pseudolikelihood) bis m = 1 (Likelihood) tauscht Rechenaufwand gegen Nähe zu Maximum-Likelihood.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: own simplified 1-D models, plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const gauss = (x, m, s) => Math.exp(-(x - m) * (x - m) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI));
+  const logMeanExp = a => { const m = Math.max(...a); return m + Math.log(a.reduce((s, v) => s + Math.exp(v - m), 0) / a.length); };
+  const path = (pts, attrs) => el('path', Object.assign({ d: pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' '), fill: 'none' }, attrs));
+
+  /* --- Lab 1: positive and negative phase on a 1-D feature model, Z computed exactly on the grid --- */
+  const phase = $('#phase');
+  if (phase) {
+    const svg = $('#phase-svg'), W = 640, L = 36, R = 14, N = 241, XMIN = -6, XMAX = 6, J = 12;
+    const xs = Array.from({ length: N }, (_, i) => XMIN + (XMAX - XMIN) * i / (N - 1)), dx = (XMAX - XMIN) / (N - 1);
+    const centers = Array.from({ length: J }, (_, j) => -5 + 10 * j / (J - 1));
+    let pdata = xs.map(x => 0.6 * gauss(x, -2, 0.7) + 0.4 * gauss(x, 2.5, 0.9)); { const z = pdata.reduce((s, v) => s + v, 0) * dx; pdata = pdata.map(v => v / z); }
+    let theta = new Array(J).fill(0), steps = 0;
+    const X = x => L + (W - L - R) * (x - XMIN) / (XMAX - XMIN);
+    const feats = sg => xs.map(x => centers.map(c => Math.exp(-(x - c) * (x - c) / (2 * sg * sg))));
+    const stats = sg => {
+      const F = feats(sg), lp = xs.map((_, i) => F[i].reduce((s, f, j) => s + f * theta[j], 0));
+      const m = Math.max(...lp), un = lp.map(v => Math.exp(v - m)), Z = un.reduce((s, v) => s + v, 0) * dx, pm = un.map(v => v / Z);
+      const Ed = centers.map((_, j) => xs.reduce((s, _, i) => s + pdata[i] * F[i][j], 0) * dx);
+      const Em = centers.map((_, j) => xs.reduce((s, _, i) => s + pm[i] * F[i][j], 0) * dx);
+      const ll = xs.reduce((s, _, i) => s + pdata[i] * (lp[i] - m - Math.log(Z)), 0) * dx;
+      return { pm, Ed, Em, g: Ed.map((v, j) => v - Em[j]), ll };
+    };
+    const draw = () => {
+      const eta = +$('#phase-eta').value, sg = +$('#phase-w').value;
+      $('#phase-eta-out').textContent = de(eta, 2); $('#phase-w-out').textContent = de(sg, 2);
+      const st = stats(sg), T = 18, B0 = 170, ymax = Math.max(...pdata, ...st.pm) * 1.08, Y = v => B0 - (B0 - T) * v / ymax;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: W - R, y1: B0, y2: B0, class: 'axis' }));
+      [-4, -2, 0, 2, 4].forEach(v => svg.append(el('text', { x: X(v), y: B0 + 13, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))));
+      svg.append(el('text', { x: W - R, y: B0 + 13, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x'));
+      xs.forEach((x, i) => { if (i % 3 === 0) svg.append(el('circle', { cx: X(x), cy: Y(pdata[i]), r: 2, fill: 'var(--safe)', opacity: 0.8 })); });
+      svg.append(path(xs.map((x, i) => [X(x), Y(st.pm[i])]), { stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('text', { x: L + 6, y: T + 10, class: 't-sm', fill: 'var(--safe)' }, 'Daten p_data (Punkte)'), el('text', { x: L + 6, y: T + 26, class: 't-sm', fill: 'var(--accent)' }, 'Modell p(x; θ) (Kurve)'));
+      /* lower strip: positive phase up (green), negative phase down (red), net step eta*g (dark bar) */
+      const base = 232, amp = 34, sc = amp / Math.max(...st.Ed, ...st.Em, 1e-9), gm = Math.max(...st.g.map(Math.abs)), gsc = amp / 0.6;
+      svg.append(el('line', { x1: L, x2: W - R, y1: base, y2: base, class: 'axis' }));
+      svg.append(el('text', { x: L, y: 193, class: 't-sm s-muted' }, 'je Merkmal: positive Phase E_data[φ] hoch, negative Phase E_model[φ] runter, Balken = η · Differenz'));
+      centers.forEach((c, j) => {
+        const x = X(c), hh = Math.max(-amp, Math.min(amp, eta * st.g[j] * gsc));
+        svg.append(el('line', { x1: x - 7, x2: x - 7, y1: base, y2: base - st.Ed[j] * sc, stroke: 'var(--safe)', 'stroke-width': 3 }));
+        svg.append(el('line', { x1: x, x2: x, y1: base, y2: base + st.Em[j] * sc, stroke: 'var(--fail)', 'stroke-width': 3 }));
+        svg.append(el('rect', { x: x + 4, y: hh > 0 ? base - hh : base, width: 7, height: Math.abs(hh), fill: 'var(--ink)', opacity: 0.75 }));
+      });
+      [[X(-4) - 2, 'E_data[φ]', 'var(--safe)'], [X(0) - 2, 'E_model[φ]', 'var(--fail)'], [X(4) - 2, 'η·g', 'var(--ink)']].forEach(([x, t, f]) => svg.append(el('text', { x, y: 284, class: 't-sm', fill: f }, t)));
+      $('#phase-ll').textContent = de(st.ll, 3); $('#phase-g').textContent = de(gm, 3); $('#phase-steps').textContent = steps;
+      $('#phase-msg').textContent = steps === 0 ? 'Start: Alle θ sind null, das Modell ist flach. Grün zeigt, wo die Daten hochdrücken, Rot, wo das flache Modell herunterdrückt. Die Balken sind der erste Schritt mit η = ' + de(eta, 2) + '.'
+        : gm < 0.01 ? 'Gleichgewicht nach ' + steps + ' Schritten: Positive und negative Phase heben sich an jedem Merkmal auf (größter Gradient ' + de(gm, 3) + '). Das ist der Endpunkt aus Abbildung 18.1.'
+          : eta > 1 && steps > 3 ? 'Mit η = ' + de(eta, 2) + ' überschießt das Modell: Die Balken wechseln das Vorzeichen von Schritt zu Schritt, die Log-Likelihood springt. Kleinere Lernrate.'
+            : 'Nach ' + steps + ' Schritten: mittlere Log-Likelihood ' + de(st.ll, 3) + '. Wo die Modellkurve über den Datenpunkten liegt, zeigt der Balken nach unten; wo sie darunter liegt, nach oben.';
+    };
+    const step = n => { for (let i = 0; i < n; i++) { const st = stats(+$('#phase-w').value), eta = +$('#phase-eta').value; theta = theta.map((t, j) => t + eta * st.g[j]); steps++; } draw(); };
+    ['eta', 'w'].forEach(i => $('#phase-' + i).addEventListener('input', draw));
+    $('#phase-step').addEventListener('click', () => step(1)); $('#phase-step10').addEventListener('click', () => step(10));
+    $('#phase-reset').addEventListener('click', () => { theta = new Array(J).fill(0); steps = 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: CD-k versus persistent CD on a 64-state line with a spurious mode --- */
+  const cd = $('#cd');
+  if (cd) {
+    const svg = $('#cd-svg'), W = 640, L = 36, R = 14, G = 64, M = 24, SPUR = 46;
+    const g1 = (i, m, s) => Math.exp(-(i - m) * (i - m) / (2 * s * s));
+    const norm = a => { const z = a.reduce((s, v) => s + v, 0); return a.map(v => v / z); };
+    const pdata = norm(Array.from({ length: G }, (_, i) => 0.6 * g1(i, 12, 3) + 0.4 * g1(i, 30, 4)));
+    const cdf = []; pdata.reduce((s, v) => { cdf.push(s + v); return s + v; }, 0);
+    const sampleData = r => { const u = r(); for (let i = 0; i < G; i++) if (u <= cdf[i]) return i; return G - 1; };
+    const theta0 = norm(Array.from({ length: G }, (_, i) => 0.42 * g1(i, 12, 3) + 0.28 * g1(i, 30, 4) + 0.30 * g1(i, 54, 3))).map(v => Math.log(v + 1e-6));
+    let theta = theta0.slice(), steps = 0, persistent = null, seed = 7;
+    const pmodel = () => { const m = Math.max(...theta); return norm(theta.map(v => Math.exp(v - m))); };
+    const chain = (x, k, r) => { for (let t = 0; t < k; t++) { const y = Math.min(G - 1, Math.max(0, x + (r() < 0.5 ? -1 : 1))); if (Math.log(r()) < theta[y] - theta[x]) x = y; } return x; };
+    const starts = (pcd, r) => { if (pcd) { if (!persistent) persistent = Array.from({ length: M }, () => Math.floor(r() * G)); return persistent.slice(); } return Array.from({ length: M }, () => sampleData(r)); };
+    const negPhase = (pcd, k, r) => starts(pcd, r).map(x => chain(x, k, r));
+    const X = i => L + (W - L - R) * (i + 0.5) / G;
+    const draw = () => {
+      const pcd = $('#cd-pcd').checked, k = +$('#cd-k').value, eta = +$('#cd-eta').value;
+      $('#cd-k-out').textContent = k; $('#cd-eta-out').textContent = de(eta, 2);
+      const sd = seed + steps * 131 + k * 7 + (pcd ? 3 : 0), pm = pmodel(), st = starts(pcd, mkRng(sd)), ends = negPhase(pcd, k, mkRng(sd));
+      const cnt = new Array(G).fill(0); ends.forEach(x => cnt[x]++);
+      const g = pdata.map((v, i) => v - cnt[i] / M), dmax = eta * Math.max(...g.map(Math.abs));
+      const T = 18, B0 = 200, ymax = Math.max(...pdata, ...pm) * 1.1, Y = v => B0 - (B0 - T) * v / ymax, bw = (W - L - R) / G;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: X(SPUR) - bw / 2, y: T - 4, width: X(G - 1) + bw / 2 - X(SPUR) + bw / 2, height: B0 - T + 4, fill: 'var(--warn-soft)' }));
+      svg.append(el('text', { x: X(G - 1), y: T + 8, 'text-anchor': 'end', class: 't-sm', fill: 'var(--warn)' }, 'Scheinmode'));
+      pdata.forEach((v, i) => svg.append(el('rect', { x: X(i) - bw / 2 + 0.5, y: Y(v), width: bw - 1, height: B0 - Y(v), fill: 'var(--muted)', opacity: 0.35 })));
+      svg.append(path(pm.map((v, i) => [X(i), Y(v)]), { stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('line', { x1: L, x2: W - R, y1: B0, y2: B0, class: 'axis' }));
+      svg.append(el('text', { x: L + 6, y: T + 8, class: 't-sm s-muted' }, 'Daten (Balken)'), el('text', { x: L + 6, y: T + 24, class: 't-sm', fill: 'var(--accent)' }, 'Modell p(x; θ)'));
+      const rj = mkRng(99);
+      st.forEach(x => svg.append(el('circle', { cx: X(x), cy: 226 + rj() * 8, r: 2.2, fill: 'var(--muted)', opacity: 0.6 })));
+      ends.forEach(x => svg.append(el('circle', { cx: X(x), cy: 252 + rj() * 10, r: 3.2, fill: x >= SPUR ? 'var(--warn)' : 'var(--accent)' })));
+      svg.append(el('text', { x: L, y: 219, class: 't-sm s-muted' }, 'Start der ' + M + ' Ketten (' + (pcd ? 'persistenter Zustand' : 'Datenpunkte') + ')'), el('text', { x: L, y: 245, class: 't-sm s-muted' }, 'Zustand nach k = ' + k + ' Metropolis-Schritten'));
+      [0, 16, 32, 48, 63].forEach(i => svg.append(el('text', { x: X(i), y: 284, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(i))));
+      const spur = pm.slice(SPUR).reduce((s, v) => s + v, 0), ll = pdata.reduce((s, v, i) => s + v * Math.log(pm[i] + 1e-12), 0), far = ends.filter(x => x >= SPUR).length;
+      $('#cd-spur').textContent = de(spur, 3); $('#cd-ll').textContent = de(ll, 3); $('#cd-far').textContent = far + ' von ' + M; $('#cd-dmax').textContent = de(dmax, 3); $('#cd-steps').textContent = steps;
+      const clumped = Math.max(...cnt) >= M * 0.6;
+      $('#cd-msg').textContent = steps === 0 ? 'Start: Das Modell trägt ' + de(spur, 2) + ' seiner Masse in der Scheinmode rechts. ' + (pcd ? 'Die persistenten Ketten starten gleichverteilt und finden sie.' : 'Die CD-Ketten starten bei Datenpunkten; mit k = ' + k + ' erreichen ' + far + ' davon die Scheinmode.')
+        : clumped && eta >= 0.5 ? 'Die Ketten klumpen (' + Math.max(...cnt) + ' von ' + M + ' auf einem Zustand): Das Modell bewegt sich schneller, als die Kette mischt. η senken oder k erhöhen.'
+          : spur < 0.03 ? 'Scheinmode beseitigt: nur noch ' + de(spur, 3) + ' Masse rechts nach ' + steps + ' Schritten. ' + (pcd ? 'Die persistenten Ketten haben sie gefunden und heruntergedrückt.' : 'Mit k = ' + k + ' reichen die CD-Ketten bis dorthin; mit kleinem k bliebe sie stehen.')
+            : (pcd ? 'PCD nach ' + steps + ' Schritten: ' + far + ' Ketten sitzen in der Scheinmode und drücken sie herunter, Masse dort ' + de(spur, 3) + '.' : 'CD-' + k + ' nach ' + steps + ' Schritten: Die Log-Likelihood steigt (' + de(ll, 3) + '), aber die Scheinmode behält ' + de(spur, 3) + ' Masse, weil nur ' + far + ' Ketten dorthin kommen.');
+    };
+    const step = n => {
+      const pcd = $('#cd-pcd').checked, k = +$('#cd-k').value, eta = +$('#cd-eta').value;
+      for (let s = 0; s < n; s++) {
+        const r = mkRng(seed + 1000 + steps * 17), ends = negPhase(pcd, k, r), cnt = new Array(G).fill(0); ends.forEach(x => cnt[x]++);
+        theta = theta.map((t, i) => t + eta * (pdata[i] - cnt[i] / M)); if (pcd) persistent = ends; steps++;
+      }
+      draw();
+    };
+    ['k', 'eta'].forEach(i => $('#cd-' + i).addEventListener('input', draw));
+    $('#cd-pcd').addEventListener('change', draw);
+    $('#cd-step').addEventListener('click', () => step(10)); $('#cd-step50').addEventListener('click', () => step(50));
+    $('#cd-reset').addEventListener('click', () => { theta = theta0.slice(); steps = 0; persistent = null; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: noise-contrastive estimation as logistic regression, 1-D Gaussian model with learned c --- */
+  const nce = $('#nce');
+  if (nce) {
+    const svg = $('#nce-svg'), W = 640, L = 36, R = 14, ND = 300, XMIN = -8, XMAX = 8, DM = 1.5, DS = 1;
+    const rz = mkRng(42), zd = Array.from({ length: ND }, () => rz.g()), zn = Array.from({ length: ND }, () => rz.g());
+    const xd = zd.map(z => DM + DS * z);
+    let mu = 0, ls = 0, c = 0, steps = 0;
+    const X = x => L + (W - L - R) * (x - XMIN) / (XMAX - XMIN);
+    const sig = v => 1 / (1 + Math.exp(-v));
+    const draw = () => {
+      const nm = +$('#nce-nm').value, ns = +$('#nce-ns').value;
+      $('#nce-nm-out').textContent = de(nm, 1); $('#nce-ns-out').textContent = de(ns, 1);
+      const xn = zn.map(z => nm + ns * z), s = Math.exp(ls);
+      const lpn = x => -(x - nm) * (x - nm) / (2 * ns * ns) - Math.log(ns * Math.sqrt(2 * Math.PI));
+      const lpt = x => -(x - mu) * (x - mu) / (2 * s * s);
+      const Gf = x => lpt(x) + c - lpn(x);
+      const ctrue = -Math.log(s * Math.sqrt(2 * Math.PI));
+      const sure = xn.filter(x => sig(Gf(x)) < 0.01).length / ND;
+      const T = 18, B0 = 160, grid = Array.from({ length: 161 }, (_, i) => XMIN + (XMAX - XMIN) * i / 160);
+      const pdat = grid.map(x => gauss(x, DM, DS)), pnoi = grid.map(x => gauss(x, nm, ns)), pmod = grid.map(x => Math.exp(lpt(x) + c));
+      const ymax = Math.max(...pdat, ...pnoi, Math.min(1.2, Math.max(...pmod))) * 1.1, Y = v => B0 - (B0 - T) * Math.min(v, ymax) / ymax;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: W - R, y1: B0, y2: B0, class: 'axis' }));
+      grid.forEach((x, i) => { if (i % 2 === 0) svg.append(el('circle', { cx: X(x), cy: Y(pdat[i]), r: 2, fill: 'var(--muted)', opacity: 0.8 })); });
+      svg.append(path(grid.map((x, i) => [X(x), Y(pnoi[i])]), { stroke: 'var(--warn)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4' }));
+      svg.append(path(grid.map((x, i) => [X(x), Y(pmod[i])]), { stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('text', { x: L + 6, y: T + 8, class: 't-sm s-muted' }, 'Daten (Punkte)'), el('text', { x: L + 6, y: T + 24, class: 't-sm', fill: 'var(--warn)' }, 'Rauschen (gestrichelt)'), el('text', { x: L + 6, y: T + 40, class: 't-sm', fill: 'var(--accent)' }, 'Modell exp(log p̃ + c)'));
+      const T2 = 185, B2 = 265, Y2 = v => B2 - (B2 - T2) * v;
+      svg.append(el('rect', { x: L, y: T2, width: W - L - R, height: B2 - T2, fill: 'var(--sunk)' }));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y2(0.5), y2: Y2(0.5), class: 'axis', 'stroke-dasharray': '3 3' }));
+      svg.append(path(grid.map(x => [X(x), Y2(sig(Gf(x)))]), { stroke: 'var(--ink)', 'stroke-width': 2 }));
+      xd.forEach(x => svg.append(el('line', { x1: X(x), x2: X(x), y1: B2 - 6, y2: B2, stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.6 })));
+      xn.forEach(x => svg.append(el('line', { x1: X(x), x2: X(x), y1: T2, y2: T2 + 6, stroke: 'var(--warn)', 'stroke-width': 1, opacity: 0.7 })));
+      svg.append(el('text', { x: L + 6, y: T2 + 18, class: 't-sm' }, 'p(y = 1 | x): „ist das ein Datenpunkt?“'), el('text', { x: W - R, y: Y2(0.5) - 3, 'text-anchor': 'end', class: 't-sm s-muted' }, '½'));
+      [-6, -3, 0, 3, 6].forEach(v => svg.append(el('text', { x: X(v), y: 282, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))));
+      $('#nce-c').textContent = de(c, 2); $('#nce-ctrue').textContent = de(ctrue, 2); $('#nce-mu').textContent = de(mu, 2); $('#nce-sure').textContent = Math.round(sure * 100) + ' %';
+      $('#nce-msg').textContent = steps === 0 ? 'Start: μ = 0, s = 1, c = 0. Das Modell behauptet eine Dichte mit Höhe 1 am Mittel, das wahre −log Z wäre ' + de(ctrue, 2) + '. Die Entscheidungskurve kommt allein aus der Differenz der Log-Dichten.'
+        : sure > 0.9 ? 'Nach ' + steps + ' Schritten: ' + Math.round(sure * 100) + ' % der Rauschproben sind trivial erkannt, aber c = ' + de(c, 2) + ' gegen wahr ' + de(ctrue, 2) + '. Ohne schwierige Gegenbeispiele kein Gradient: Schiebe das Rauschen über die Daten.'
+          : Math.abs(c - ctrue) < 0.1 && Math.abs(mu - DM) < 0.1 ? 'Nach ' + steps + ' Schritten stimmt alles: μ ≈ ' + de(mu, 2) + ', c ≈ ' + de(c, 2) + ' ≈ −log Z. Das Modell ist fast normiert, obwohl nie ein Z berechnet wurde.'
+            : 'Nach ' + steps + ' Schritten: μ = ' + de(mu, 2) + ' (Ziel 1,5), c = ' + de(c, 2) + ' (Ziel ' + de(ctrue, 2) + '). Rauschen, das die Daten überlappt, zwingt den Klassifikator, Form und Höhe des Modells zu lernen.';
+    };
+    const step = n => {
+      const nm = +$('#nce-nm').value, ns = +$('#nce-ns').value, xn = zn.map(z => nm + ns * z), lr = 0.08;
+      for (let t = 0; t < n; t++) {
+        const s = Math.exp(ls), s2 = s * s; let gmu = 0, gls = 0, gc = 0;
+        const acc = (x, w) => { const d = x - mu, G = -d * d / (2 * s2) + c + (x - nm) * (x - nm) / (2 * ns * ns) + Math.log(ns * Math.sqrt(2 * Math.PI)); const e = w - sig(G); gmu += e * d / s2; gls += e * d * d / s2; gc += e; };
+        xd.forEach(x => acc(x, 1)); xn.forEach(x => acc(x, 0));
+        mu += lr * gmu / ND; ls += lr * gls / ND; c += lr * gc / ND; steps++;
+      }
+      draw();
+    };
+    ['nm', 'ns'].forEach(i => $('#nce-' + i).addEventListener('input', draw));
+    $('#nce-step').addEventListener('click', () => step(50)); $('#nce-step500').addEventListener('click', () => step(500));
+    $('#nce-reset').addEventListener('click', () => { mu = 0; ls = 0; c = 0; steps = 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 4: annealed importance sampling on a bimodal 1-D target, proposal N(0, s0^2) --- */
+  const ais = $('#ais');
+  if (ais) {
+    const svg = $('#ais-svg'), W = 640, L = 36, SPLIT = 400, RX = 428, R = 14, XMIN = -8, XMAX = 8;
+    let seed = 3;
+    const lp1 = x => Math.log(0.65 * Math.exp(-(x + 3) * (x + 3) / (2 * 0.25)) + 0.35 * Math.exp(-(x - 2.5) * (x - 2.5) / (2 * 0.64)));
+    const grid = Array.from({ length: 201 }, (_, i) => XMIN + (XMAX - XMIN) * i / 200), dg = (XMAX - XMIN) / 200;
+    const logZ1 = Math.log(grid.reduce((s, x) => s + Math.exp(lp1(x)), 0) * dg);
+    const X = x => L + (SPLIT - L) * (x - XMIN) / (XMAX - XMIN);
+    const draw = () => {
+      const n = +$('#ais-n').value, K = +$('#ais-k').value, s0 = +$('#ais-s0').value;
+      $('#ais-n-out').textContent = n; $('#ais-k-out').textContent = K; $('#ais-s0-out').textContent = de(s0, 1);
+      const lp0 = x => -x * x / (2 * s0 * s0), logZ0 = Math.log(s0 * Math.sqrt(2 * Math.PI));
+      const f = (x, e) => (1 - e) * lp0(x) + e * lp1(x);
+      const r = mkRng(seed);
+      const xs = Array.from({ length: K }, () => s0 * r.g()), logw = new Array(K).fill(0);
+      for (let j = 0; j < n; j++) {
+        const e0 = j / n, e1 = (j + 1) / n;
+        for (let k = 0; k < K; k++) {
+          logw[k] += f(xs[k], e1) - f(xs[k], e0);
+          const prop = xs[k] + 0.8 * r.g(); if (Math.log(r()) < f(prop, e1) - f(xs[k], e1)) xs[k] = prop;
+        }
+      }
+      const est = logZ0 + logMeanExp(logw), mx = Math.max(...logw), w = logw.map(v => Math.exp(v - mx)), sw = w.reduce((s, v) => s + v, 0), ess = sw * sw / w.reduce((s, v) => s + v * v, 0), top = Math.max(...w) / sw;
+      const T = 18, B0 = 250, dens = e => { const u = grid.map(x => Math.exp(f(x, e))); const z = u.reduce((s, v) => s + v, 0) * dg; return u.map(v => v / z); };
+      const d0 = dens(0), d1 = dens(1), ymax = Math.max(...d0, ...d1) * 1.1, Y = v => B0 - (B0 - T) * v / ymax;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: SPLIT, y1: B0, y2: B0, class: 'axis' }));
+      if (n >= 2) [0.25, 0.5, 0.75].forEach(e => { const d = dens(e); svg.append(path(grid.map((x, i) => [X(x), Y(d[i])]), { stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0.45 })); });
+      svg.append(path(grid.map((x, i) => [X(x), Y(d0[i])]), { stroke: 'var(--warn)', 'stroke-width': 1.8, 'stroke-dasharray': '5 4' }));
+      svg.append(path(grid.map((x, i) => [X(x), Y(d1[i])]), { stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      xs.slice(0, 200).forEach(x => svg.append(el('line', { x1: X(x), x2: X(x), y1: B0 - 8, y2: B0, stroke: 'var(--accent)', opacity: 0.35 })));
+      svg.append(el('text', { x: SPLIT - 4, y: T + 8, 'text-anchor': 'end', class: 't-sm', fill: 'var(--warn)' }, 'Vorschlag p₀ (gestrichelt)'), el('text', { x: SPLIT - 4, y: T + 24, 'text-anchor': 'end', class: 't-sm', fill: 'var(--accent)' }, 'Ziel p₁'), el('text', { x: SPLIT - 4, y: T + 40, 'text-anchor': 'end', class: 't-sm s-muted' }, n >= 2 ? 'grau: Zwischenverteilungen η = ¼, ½, ¾' : 'n = 1: einfaches Importance Sampling'));
+      [-6, -3, 0, 3, 6].forEach(v => svg.append(el('text', { x: X(v), y: B0 + 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))));
+      svg.append(el('text', { x: L, y: 282, class: 't-sm s-muted' }, 'Striche: Endpunkte der Stichproben'));
+      const sorted = logw.slice().sort((a, b) => a - b), lo = Math.min(sorted[0], mx - 1e-9), span = Math.max(mx - lo, 1e-9), RW = W - RX - R, bw = RW / K;
+      const RT = 30, RB = 250, RY = v => RB - (RB - RT) * (v - lo) / span;
+      svg.append(el('line', { x1: RX, x2: W - R, y1: RB, y2: RB, class: 'axis' }));
+      sorted.forEach((v, i) => svg.append(el('rect', { x: RX + i * bw, y: RY(v), width: Math.max(0.5, bw - 0.3), height: RB - RY(v), fill: v > mx - 2 ? 'var(--fail)' : 'var(--accent)', opacity: 0.8 })));
+      svg.append(el('text', { x: RX, y: T + 8, class: 't-sm s-muted' }, 'log w je Stichprobe, sortiert'), el('text', { x: RX, y: T + 24, class: 't-sm', fill: 'var(--fail)' }, 'rot: nahe am Maximum'));
+      svg.append(el('text', { x: W - R, y: RB + 14, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Spanne ' + de(span, 1) + ' nats'));
+      $('#ais-est').textContent = de(est, 3); $('#ais-true').textContent = de(logZ1, 3); $('#ais-ess').textContent = de(ess, 1) + ' von ' + K; $('#ais-top').textContent = Math.round(top * 100) + ' %';
+      const err = est - logZ1;
+      $('#ais-msg').textContent = ess < 5 ? 'Nur ' + de(ess, 1) + ' effektive Stichproben: Ein Gewicht trägt ' + Math.round(top * 100) + ' % der Summe. Die Schätzung liegt ' + de(Math.abs(err), 2) + ' nats ' + (err < 0 ? 'unter' : 'über') + ' dem Gitterwert; „Neu würfeln“ zeigt, wie stark sie springt. Mehr Zwischenverteilungen, nicht mehr K.'
+        : ess > 0.5 * K ? 'Die Log-Gewichte liegen eng beieinander (Spanne ' + de(span, 1) + ' nats), ' + de(ess, 0) + ' von ' + K + ' Stichproben zählen. Abweichung vom Gitterwert ' + de(err, 3) + ' nats: Die Leiter aus ' + n + ' Zwischenverteilungen hat den Abstand überbrückt.'
+          : 'Mit n = ' + n + ' Zwischenverteilungen tragen ' + de(ess, 0) + ' von ' + K + ' Stichproben. Abweichung ' + de(err, 3) + ' nats. Erhöhe n, und die rote Gruppe der dominierenden Gewichte wächst, bis fast alle Balken gleich hoch sind.';
+    };
+    ['n', 'k', 's0'].forEach(i => $('#ais-' + i).addEventListener('input', draw));
+    $('#ais-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

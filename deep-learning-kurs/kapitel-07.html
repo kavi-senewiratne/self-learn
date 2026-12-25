@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 7 · Regularisierung</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="7">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-06.html">← Kapitel 6</a> · <span class="eyebrow">Kapitel 7 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Regularisierung</h1>
+    <p class="lead">Ein großes Netz kann den Trainingssatz auswendig lernen und auf neuen Daten trotzdem versagen. Dieses Kapitel sammelt die Tricks, mit denen man ein Modell absichtlich ein bisschen schlechter auf den Trainingsdaten macht, damit es auf neuen Daten besser wird: Strafen auf die Gewichte, mehr oder verrauschte Daten, rechtzeitig aufhören, Modelle mitteln, Einheiten zufällig abschalten.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Regularisierung</b> <span class="en">(regularization)</span> ist jede Änderung am Lernverfahren, die den Fehler auf neuen Daten senken soll, nicht den Trainingsfehler. Sie tauscht etwas mehr <b>Verzerrung</b> gegen deutlich weniger <b>Varianz</b>; ein großes, gut regularisiertes Modell gewinnt fast immer gegen ein kleines, genau passendes.</span></li>
+      <li><span class="n">2</span><span>Eine <b>Normstrafe</b> <span class="en">(parameter norm penalty)</span> hängt <span class="m">αΩ(w)</span> an die Kosten. <b>L2</b> (Weight Decay) schrumpft jedes Gewicht um einen Faktor, am stärksten dort, wo die Kosten flach sind. <b>L1</b> verschiebt um einen festen Betrag und setzt kleine Gewichte exakt auf null: Sparsität, Merkmalsauswahl.</span></li>
+      <li><span class="n">3</span><span>Mehr Daten helfen am meisten. Wenn es sie nicht gibt: <b>Datenaugmentation</b> (verschieben, drehen, Rauschen), <b>Label Smoothing</b> gegen überscharfe Ziele, <b>Multitask-Lernen</b> und <b>Parameter-Sharing</b> (die Faltung in Kapitel 9), damit dieselben Gewichte von mehr Beispielen lernen.</span></li>
+      <li><span class="n">4</span><span><b>Early Stopping</b> speichert die Parameter mit dem besten Validierungsfehler und hört auf, wenn er <span class="m">p</span> Prüfungen lang nicht mehr besser wird. Für ein quadratisches Modell entspricht das L2-Regularisierung mit <span class="m">α ≈ 1/(ετ)</span>, nur dass die Stärke von selbst gewählt wird.</span></li>
+      <li><span class="n">5</span><span><b>Bagging</b> mittelt Modelle, deren Fehler nicht gleich sind; <b>Dropout</b> macht das mit exponentiell vielen Teilnetzen eines Netzes; beim Testen genügt ein Durchlauf mit halbierten Gewichten. <b>Adversariales Training</b> zeigt, dass Netze zu linear sind, und hält sie nahe der Daten lokal konstant.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: Ein zu großes Modell wird durch Regularisierung in ein Modell überführt, das generalisiert; darunter sechs Werkzeugfamilien">
+        <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="200" height="76" rx="8" class="s-box"/><text x="110" y="48" text-anchor="middle" class="t-b">Zu großes Modell</text><text x="110" y="68" text-anchor="middle" class="t-sm">Trainingsfehler fast null,</text><text x="110" y="86" text-anchor="middle" class="t-sm">Testfehler hoch: Varianz dominiert</text>
+        <rect x="290" y="14" width="220" height="92" rx="8" class="s-acc"/><text x="400" y="42" text-anchor="middle" class="t-b">Regularisierung</text><text x="400" y="62" text-anchor="middle" class="t-sm">Verzerrung ein wenig hoch,</text><text x="400" y="80" text-anchor="middle" class="t-sm">Varianz deutlich herunter</text><text x="400" y="98" text-anchor="middle" class="t-sm s-muted">J̃ = J + αΩ, Daten, Stopp, Ensemble</text>
+        <rect x="590" y="22" width="200" height="76" rx="8" class="s-safe"/><text x="690" y="48" text-anchor="middle" class="t-b">Modell, das generalisiert</text><text x="690" y="68" text-anchor="middle" class="t-sm">Trainingsfehler etwas höher,</text><text x="690" y="86" text-anchor="middle" class="t-sm">Testfehler niedriger</text>
+        <path d="M210 60 L288 60" class="s-line" marker-end="url(#a7)"/>
+        <path d="M510 60 L588 60" class="s-line" marker-end="url(#a7)"/>
+        <text x="400" y="128" text-anchor="middle" class="t-sm s-muted">sechs Werkzeugfamilien, von der Formel bis zum Zufall</text>
+        <rect x="10" y="142" width="122" height="66" rx="8" class="s-box"/><text x="71" y="164" text-anchor="middle" class="t-b">Normstrafen</text><text x="71" y="182" text-anchor="middle" class="t-sm">L2 schrumpft,</text><text x="71" y="198" text-anchor="middle" class="t-sm">L1 nullt (7.1–7.3)</text>
+        <rect x="142" y="142" width="122" height="66" rx="8" class="s-box"/><text x="203" y="164" text-anchor="middle" class="t-b">Daten</text><text x="203" y="182" text-anchor="middle" class="t-sm">Augmentation,</text><text x="203" y="198" text-anchor="middle" class="t-sm">Rauschen (7.4–7.5)</text>
+        <rect x="274" y="142" width="122" height="66" rx="8" class="s-acc"/><text x="335" y="164" text-anchor="middle" class="t-b">Early Stopping</text><text x="335" y="182" text-anchor="middle" class="t-sm">bestes θ merken,</text><text x="335" y="198" text-anchor="middle" class="t-sm">Geduld p (7.8)</text>
+        <rect x="406" y="142" width="122" height="66" rx="8" class="s-box"/><text x="467" y="164" text-anchor="middle" class="t-b">Teilen</text><text x="467" y="182" text-anchor="middle" class="t-sm">Multitask, Sharing,</text><text x="467" y="198" text-anchor="middle" class="t-sm">Sparsität (7.6–7.10)</text>
+        <rect x="538" y="142" width="122" height="66" rx="8" class="s-acc"/><text x="599" y="164" text-anchor="middle" class="t-b">Ensembles</text><text x="599" y="182" text-anchor="middle" class="t-sm">Bagging,</text><text x="599" y="198" text-anchor="middle" class="t-sm">Dropout (7.11–7.12)</text>
+        <rect x="670" y="142" width="120" height="66" rx="8" class="s-rob"/><text x="730" y="164" text-anchor="middle" class="t-b">Störungen</text><text x="730" y="182" text-anchor="middle" class="t-sm">adversarial,</text><text x="730" y="198" text-anchor="middle" class="t-sm">Tangenten (7.13–7.14)</text>
+      </svg>
+      </div>
+      <figcaption>Oben der Zweck: vom überangepassten Modell zum Modell, das auf neuen Daten hält. Unten die sechs Werkzeugfamilien des Kapitels mit den Abschnitten des Buchs. Violett markiert, was in der Robotik-Brücke die Hauptrolle spielt.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellow hat zu jedem Kapitel einen kurzen Foliensatz veröffentlicht: <a href="https://www.deeplearningbook.org/lecture_slides.html">Lecture slides auf deeplearningbook.org</a>. Zu Kapitel 7 sind es 13 Folien, die meisten zeigen die Buchfiguren. Zwei Folien zeigen etwas, was im Buch nur als Text steht; weitere stecken unten in den Inhaltsboxen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-07/folie-002.webp" alt="Folie Definition: Regularisierung ist jede Änderung am Lernalgorithmus, die den Generalisierungsfehler senken soll, aber nicht den Trainingsfehler" loading="lazy"><figcaption><b>Folie 2</b>: die Definition des Buchs in einem Satz. Alles in diesem Kapitel ist ein Sonderfall davon, auch Dinge, die nicht nach Regularisierung aussehen, etwa früher aufhören oder mehr Daten erfinden. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-07/folie-005.webp" alt="Folie Dataset Augmentation: ein Schmetterlingsbild wird zu sechs Varianten: affine Verzerrung, Rauschen, elastische Verformung, horizontale Spiegelung, zufällige Verschiebung, Farbtonverschiebung" loading="lazy"><figcaption><b>Folie 5</b>: ein Bild, sechs Abwandlungen, die alle noch denselben Schmetterling zeigen: affine Verzerrung, Rauschen, elastische Verformung, Spiegelung, Verschiebung, Farbton. Das Buch beschreibt das nur im Text (Abschnitt 7.4). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was Regularisierung ist und warum große Modelle sie brauchen<span class="oneline">Verzerrung gegen Varianz tauschen, drei Regime, und warum „das richtige kleine Modell“ meist nicht existiert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Definition aus Kapitel 5:</b> Regularisierung ist jede Änderung am Lernverfahren, die den <b>Generalisierungsfehler</b> <span class="en">(generalization error)</span> senken soll, nicht den Trainingsfehler.</p>
+        <p><b>Der Tausch:</b> Die meisten Verfahren dieses Kapitels regularisieren einen <b>Schätzer</b>. Sie nehmen etwas mehr Verzerrung in Kauf und bekommen dafür weniger Varianz; ein guter Regularisierer macht einen profitablen Tausch.</p>
+        <div class="cols">
+          <div class="tile"><h4>Regime 1: zu klein</h4><p>Die Modellfamilie enthält den wahren Prozess nicht. Unteranpassung, Verzerrung dominiert.</p></div>
+          <div class="tile"><h4>Regime 2: passend</h4><p>Die Familie trifft den wahren Prozess. Hier will man hin.</p></div>
+          <div class="tile"><h4>Regime 3: zu groß</h4><p>Die Familie enthält den wahren Prozess und viele andere. Überanpassung, Varianz dominiert. Regularisierung holt das Modell von hier in Regime 2.</p></div>
+        </div>
+        <div class="note def"><b class="h">Die eigentliche Pointe des Kapitels</b><p><b>Der wahre Prozess ist unerreichbar:</b> Bei Bildern, Sprache und Audio liegt er fast sicher außerhalb jeder Modellfamilie; ihn zu erzeugen hieße, das Universum zu simulieren. Man passt immer einen eckigen Klotz in ein rundes Loch.</p><p><b>Die Folge:</b> Komplexität kontrollieren heißt nicht, die richtige Parameterzahl zu suchen. Das beste Modell ist fast immer ein <b>großes, passend regularisiertes</b>.</p></div>
+        <p>Die Werkzeuge kommen in vier Formen: harte <b>Beschränkungen</b> der Parameter, weiche <b>Strafterme</b> in der Zielfunktion, Verfahren, die ein unterbestimmtes Problem erst lösbar machen, und <b>Ensembles</b>, die mehrere Hypothesen mitteln. Manche kodieren Vorwissen (Bilder bleiben Bilder, wenn man sie verschiebt), andere nur die Vorliebe für Einfachheit.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Greif-Policy aus 200 Demonstrationen lebt tief in Regime 3: Millionen Parameter, wenige Beispiele. Alles in diesem Kapitel ist dort Pflicht, nicht Kür (eigene Einordnung).</p></div>
+        <details>
+          <summary><span class="ttl">Verzerrung und Varianz in einem Zahlenbeispiel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der erwartete quadratische Fehler eines Schätzers zerlegt sich (Kapitel 5) in Verzerrung² plus Varianz. Ein Beispiel, das die Größenordnung zeigt:</p>
+            <ul>
+              <li>Ohne Regularisierung: Verzerrung 0, Varianz 0,40, Fehler 0,40.</li>
+              <li>Mit Weight Decay: Verzerrung 0,10 (Quadrat 0,01), Varianz 0,12, Fehler 0,13.</li>
+              <li>Zu stark regularisiert: Verzerrung 0,50 (Quadrat 0,25), Varianz 0,02, Fehler 0,27.</li>
+            </ul>
+            <p>Der mittlere Fall gewinnt: Die Verzerrung geht nur quadratisch ein, die Varianz direkt. Die U-Kurve, die daraus über der Regularisierungsstärke entsteht, ist dieselbe wie die U-Kurve des Validierungsfehlers über der Kapazität in Kapitel 5; Early Stopping in Abschnitt 4 läuft genau diese Kurve ab.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Normstrafen: L2 schrumpft, L1 nullt<span class="oneline">Weight Decay als Faktor auf jedes Gewicht, L1 als fester Abzug, und beides als Nebenbedingung gelesen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die älteste Form der Regularisierung hängt eine <b>Normstrafe</b> <span class="en">(parameter norm penalty)</span> an die Kosten:</p>
+        <span class="eq">J̃(θ; X, y) = J(θ; X, y) + αΩ(θ)</span>
+        <p><span class="m">α ≥ 0</span> gewichtet die Strafe; <span class="m">α = 0</span> heißt keine Regularisierung. Bei Netzen bestraft man nur die <b>Gewichte</b> <span class="m">w</span>, nicht die Bias-Terme: Ein Gewicht beschreibt, wie zwei Variablen zusammenwirken, und braucht viele Beispiele; ein Bias steuert eine Variable allein. Bias-Strafen bringen kaum weniger Varianz, aber deutlich mehr Unteranpassung.</p>
+        <div class="cols">
+          <div class="tile"><h4>L2, Weight Decay</h4><p><span class="m">Ω</span> = ½‖<span class="m">w</span>‖²₂. Jeder Gradientenschritt schrumpft <span class="m">w</span> erst um den Faktor <span class="m">(1 − εα)</span>, dann kommt der gewöhnliche Schritt. Auch Ridge-Regression oder Tichonow-Regularisierung genannt.</p></div>
+          <div class="tile"><h4>L1</h4><p><span class="m">Ω</span> = ‖<span class="m">w</span>‖₁ = <span class="m">Σ|w<sub>i</sub>|</span>. Der Beitrag zum Gradienten ist <span class="m">α·sign(w)</span>, ein konstanter Betrag, egal wie groß das Gewicht ist. Kleine Gewichte landen exakt auf null: <b>Sparsität</b>, Basis von LASSO und Merkmalsauswahl.</p></div>
+          <div class="tile"><h4>Als Bayes-Sicht</h4><p>L2 ist MAP-Schätzung mit Gauß-Prior auf <span class="m">w</span>, L1 mit Laplace-Prior. Die Strafe ist der negative Log-Prior.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-1.png" alt="Zwei Koordinatenachsen w1, w2: durchgezogene Ellipsen um w* als Höhenlinien der Kosten, gestrichelte Kreise um den Ursprung als Höhenlinien der L2-Strafe; w̃ liegt dort, wo sich beide berühren, nahe der w2-Achse" loading="lazy" style="max-width:190px"><figcaption><b>Abbildung 7.1</b> aus dem Buch: Die Ellipsen sind Höhenlinien der unregularisierten Kosten, die Kreise die der L2-Strafe. Das Gleichgewicht <span class="m">w̃</span> liegt dort, wo beide sich berühren. Entlang <span class="m">w₁</span> sind die Kosten flach (kleiner Eigenwert), also zieht die Strafe <span class="m">w₁</span> fast auf null; entlang <span class="m">w₂</span> sind sie steil, dort ändert sich wenig. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Der Kern in einem Satz</b><p>Weight Decay skaliert <span class="m">w*</span> entlang der Eigenvektoren der Hesse-Matrix <span class="m">H</span> mit dem Faktor <span class="m">λ<sub>i</sub>/(λ<sub>i</sub> + α)</span>: Richtungen mit großer Krümmung (λ_i ≫ <span class="m">α</span>) bleiben fast erhalten, Richtungen mit kleiner Krümmung (λ_i ≪ <span class="m">α</span>), die die Kosten kaum senken, werden weggedämpft.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-004.webp" alt="Folie Norm Penalties: L1 fördert Sparsität und entspricht MAP mit Laplace-Prior; quadratisches L2 fördert kleine Gewichte und entspricht MAP mit Gauß-Prior" loading="lazy"><figcaption><b>Folie 4</b>: die zwei Strafen in zwei Zeilen, jeweils mit ihrem Prior. Mehr sagt der Foliensatz zu den Normstrafen nicht; die Rechnung dahinter steht in Ebene 3. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: L2 gegen L1 an einer 2-D-Kostenfläche<span class="oneline">Schiebe α und die Krümmungen und sieh, wo die Strafe das Optimum hinzieht: auf einen Kreis oder in die Ecke einer Raute.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pen">
+              <div class="controls">
+                <label for="pen-a">Stärke <span class="m">α</span> = <output id="pen-a-out">0,50</output><input id="pen-a" type="range" min="0" max="3" step="0.05" value="0.5"></label>
+                <label for="pen-h1">Krümmung entlang <span class="m">w₁</span> = <output id="pen-h1-out">0,30</output><input id="pen-h1" type="range" min="0.1" max="5" step="0.1" value="0.3"></label>
+                <label for="pen-h2">Krümmung entlang <span class="m">w₂</span> = <output id="pen-h2-out">3,0</output><input id="pen-h2" type="range" min="0.1" max="5" step="0.1" value="3"></label>
+                <label class="toggle" for="pen-l1"><input id="pen-l1" type="checkbox">L1 statt L2</label>
+              </div>
+              <div class="fig"><svg id="pen-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links Höhenlinien der Kosten um w*, die Nebenbedingungsregion der Strafe und das regularisierte Optimum; rechts Balken für die beiden Gewichte vor und nach der Strafe"></svg></div>
+              <div class="readout">
+                <div><b id="pen-w1">0</b><span><span class="m">w̃₁</span> (vorher 1,6)</span></div>
+                <div><b id="pen-w2">0</b><span><span class="m">w̃₂</span> (vorher 1,2)</span></div>
+                <div><b id="pen-zero">0</b><span>Gewichte exakt null</span></div>
+                <div><b id="pen-om">0</b><span>Strafe <span class="m">Ω(w̃)</span></span></div>
+              </div>
+              <p id="pen-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Kosten sind eine quadratische Schüssel um <span class="m">w* = (1,6; 1,2)</span> mit getrennten Krümmungen <span class="m">h₁</span> und <span class="m">h₂</span>.</p>
+            <ul>
+              <li><b>L2 skaliert:</b> Jede Komponente wird mit <span class="m">h<sub>i</sub>/(h<sub>i</sub> + α)</span> multipliziert. Die flache Richtung (kleines <span class="m">h₁</span>) gibt zuerst nach, der Punkt wandert auf einen Kreis um den Ursprung, die Nebenbedingung.</li>
+              <li><b>L1 verschiebt:</b> Jede Komponente rückt um <span class="m">α/h<sub>i</sub></span> zum Ursprung und wird bei null abgeschnitten. Die Region ist eine Raute, das Optimum landet gern in einer Ecke, also auf einer Achse.</li>
+              <li><b>Probe:</b> Mache <span class="m">α</span> groß. L2 wird nie exakt null, L1 schon.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Nebenbedingung statt Strafe, und wann man die Projektion vorzieht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Mit der verallgemeinerten Lagrange-Funktion aus Kapitel 4 lässt sich die Strafe als <b>Nebenbedingung</b> <span class="m">Ω(θ) &lt; k</span> lesen:</p>
+            <span class="eq">L(θ, α; X, y) = J(θ; X, y) + α(Ω(θ) − k)</span>
+            <span class="eq">θ* = arg min<sub>θ</sub> max<sub>α, α ≥ 0</sub> L(θ, α)</span>
+            <p>Hält man das optimale <span class="m">α*</span> fest, ist das genau das regularisierte Problem. Eine L2-Strafe sperrt die Gewichte also in eine Kugel, eine L1-Strafe in eine Region beschränkter L1-Norm. Welches <span class="m">k</span> zu welchem <span class="m">α</span> gehört, weiß man nicht; größeres <span class="m">α</span> heißt nur: kleinere Region.</p>
+            <p>Manchmal will man die Bedingung <b>explizit</b>: einen Schritt bergab auf <span class="m">J</span>, dann <span class="m">θ</span> auf den nächsten Punkt mit <span class="m">Ω(θ) &lt; k</span> zurückprojizieren. Das Buch nennt drei Gründe:</p>
+            <ul>
+              <li><b>Man kennt <span class="m">k</span></b> und will nicht nach dem passenden <span class="m">α</span> suchen.</li>
+              <li><b>Strafen erzeugen tote Einheiten.</b> Bei nichtkonvexen Problemen bleibt die Optimierung gern in lokalen Minima mit winzigen Gewichten hängen; die Projektion drückt nicht zum Ursprung, sie wirkt erst, wenn Gewichte die Region verlassen wollen.</li>
+              <li><b>Stabilität bei hoher Lernrate.</b> Große Gewichte geben große Gradienten geben größere Gewichte, bis zum Überlauf. Die Projektion unterbricht die Schleife; Hinton et al. (2012) empfehlen sie zusammen mit hohen Lernraten.</li>
+            </ul>
+            <div class="note def"><b class="h">Spaltennorm statt Frobeniusnorm</b><p>Die übliche Umsetzung (Srebro und Shraibman 2005) beschränkt die Norm jeder <b>Spalte</b> der Gewichtsmatrix einer Schicht, nicht der ganzen Matrix. So kann keine einzelne verdeckte Einheit sehr große Gewichte bekommen. Als Strafe gelesen wäre das L2 mit einem eigenen KKT-Multiplikator pro Einheit; in der Praxis ist es immer eine Projektion.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Unterbestimmte Probleme: wenn ohne Regularisierung gar nichts definiert ist</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Lineare Regression und PCA invertieren <span class="m">XᵀX</span>. Das geht nicht, wenn die Matrix singulär ist: wenn die Daten in einer Richtung keine Varianz haben oder wenn es weniger Beispiele als Merkmale gibt. Weight Decay invertiert stattdessen <span class="m">XᵀX + αI</span>, und das ist immer möglich:</p>
+            <span class="eq">w = (XᵀX + αI)<sup>−1</sup> Xᵀy</span>
+            <p>Die Moore-Penrose-Pseudoinverse aus Kapitel 2 ist genau der Grenzfall:</p>
+            <span class="eq">X<sup>+</sup> = lim<sub>α→0</sub> (XᵀX + αI)<sup>−1</sup> Xᵀ</span>
+            <p>Man kann die Pseudoinverse also als lineare Regression mit verschwindend kleinem Weight Decay lesen: Regularisierung stabilisiert ein unterbestimmtes Problem.</p>
+            <p><b>Linear trennbare Klassen:</b> ein zweites Beispiel ohne geschlossene Lösung, logistische Regression. Erreicht <span class="m">w</span> perfekte Trennung, dann erreicht 2w sie auch, mit höherer Likelihood.</p>
+            <p><b>Die Folge:</b> Gradientenabstieg vergrößert <span class="m">w</span> ohne Ende, bis zum numerischen Überlauf. Weight Decay hält ihn an, sobald die Steigung der Likelihood gleich dem Decay-Koeffizienten ist.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Eigenwerte, geschlossene Lösungen, ein Zahlenbeispiel</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p><b>L2.</b> Ohne Bias ist die Zielfunktion und ihr Gradient:</p>
+            <span class="eq">J̃(w) = (α/2) wᵀw + J(w)</span>
+            <span class="eq">∇<sub>w</sub> J̃ = αw + ∇<sub>w</sub> J</span>
+            <span class="eq">w ← (1 − εα) w − ε ∇<sub>w</sub> J(w)</span>
+            <p>Die letzte Zeile ist der Grund für den Namen: Vor jedem Schritt zerfällt das Gewicht um den Faktor <span class="m">(1 − εα)</span>. Für den ganzen Trainingslauf nähert man <span class="m">J</span> um das unregularisierte Optimum <span class="m">w*</span> quadratisch an, mit Hesse-Matrix <span class="m">H</span>:</p>
+            <span class="eq">Ĵ(w) = J(w*) + ½ (w − w*)ᵀ H (w − w*)</span>
+            <span class="eq">α w̃ + H (w̃ − w*) = 0</span>
+            <span class="eq">w̃ = (H + αI)<sup>−1</sup> H w*</span>
+            <p>Mit der Eigenzerlegung <span class="m">H = QΛQᵀ</span> wird daraus:</p>
+            <span class="eq">w̃ = Q (Λ + αI)<sup>−1</sup> Λ Qᵀ w*</span>
+            <p><b>Lesart:</b> Die Komponente von <span class="m">w*</span> entlang des i-ten Eigenvektors wird mit <span class="m">λ<sub>i</sub>/(λ<sub>i</sub> + α)</span> skaliert.</p>
+            <p><b>Lineare Regression:</b> Mit quadratischem Fehler ist die Näherung exakt, und in der Normalengleichung steht <span class="m">XᵀX + αI</span> statt <span class="m">XᵀX</span>. Der Algorithmus „sieht“ die Eingaben mit um <span class="m">α</span> erhöhter Varianz und schrumpft Gewichte von Merkmalen, deren Kovarianz mit dem Ziel klein dagegen ist.</p>
+            <p><b>L1.</b> Mit diagonalem <span class="m">H</span> (etwa nach PCA) zerfällt die Näherung in eine Summe über Komponenten, und jede hat eine Lösung in geschlossener Form:</p>
+            <span class="eq">Ĵ(w) = J(w*) + Σ<sub>i</sub> [ ½ H<sub>i,i</sub> (w<sub>i</sub> − w*<sub>i</sub>)² + α|w<sub>i</sub>| ]</span>
+            <span class="eq">w<sub>i</sub> = sign(w*<sub>i</sub>) · max(|w*<sub>i</sub>| − α/H<sub>i,i</sub>, 0)</span>
+            <p><b>Die Fallunterscheidung:</b> Ist der Betrag von <span class="m">w<sub>i</sub>*</span> höchstens <span class="m">α/H<sub>i,i</sub></span>, überwältigt die Strafe die Kosten in dieser Richtung, und das Gewicht wird null. Sonst wird es nur um <span class="m">α/H<sub>i,i</sub></span> verschoben.</p>
+            <p><b>L2 dagegen</b> liefert unter derselben Annahme <span class="m">w̃<sub>i</sub> = H<sub>i,i</sub>/(H<sub>i,i</sub> + α) · w<sub>i</sub>*</span>: Was ungleich null war, bleibt ungleich null.</p>
+            <p><b>Zahlenbeispiel</b> mit <span class="m">H</span> = diag(10; 0,1), <span class="m">w* = (1; 1)</span>, <span class="m">α = 1</span>:</p>
+            <ul>
+              <li>L2: <span class="m">w̃₁ = 10/11 ≈ 0,91</span>, <span class="m">w̃₂ = 0,1/1,1 ≈ 0,09</span></li>
+              <li>L1: <span class="m">α/H₁₁ = 0,1</span>, also <span class="m">w̃₁ = 0,9</span>; <span class="m">α/H₂₂ = 10 &gt; 1</span>, also <span class="m">w̃₂ = 0</span></li>
+            </ul>
+            <p>Beide Strafen schonen die steile Richtung. Nur L1 setzt die flache Richtung exakt auf null.</p>
+            <p><b>Prior-Sicht.</b> Die L1-Strafe ist der Log-Prior einer isotropen Laplace-Verteilung:</p>
+            <span class="eq">log p(w) = Σ<sub>i</sub> log Laplace(w<sub>i</sub>; 0, 1/α) = −α‖w‖₁ + n log α − n log 2</span>
+            <p>Die beiden letzten Terme hängen nicht von <span class="m">w</span> ab und fallen beim Maximieren weg.</p>
+            <details>
+              <summary><span class="ttl">Code: Weight Decay und L1 in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+
+model = torch.nn.Sequential(torch.nn.Linear(64, 128), torch.nn.ReLU(), torch.nn.Linear(128, 10))
+# L2 only on weights, not on biases (book, section 7.1)
+weights = [p for n, p in model.named_parameters() if n.endswith("weight")]
+biases  = [p for n, p in model.named_parameters() if n.endswith("bias")]
+opt = torch.optim.SGD([{"params": weights, "weight_decay": 1e-3},
+                       {"params": biases,  "weight_decay": 0.0}], lr=0.1)
+
+def l1_penalty(alpha=1e-4):            # add to the loss for L1 instead
+    return alpha * sum(w.abs().sum() for w in weights)
+
+for x, y in loader:
+    loss = torch.nn.functional.cross_entropy(model(x), y) + l1_penalty()
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+                <p>Das Argument <code>weight_decay</code> von SGD setzt genau <span class="m">w</span> ← <span class="m">(1 − εα)w</span> um. Bei Adam ist das nicht dasselbe wie eine L2-Strafe im Verlust; dazu mehr in den Grenzen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Mehr Daten, verrauschte Daten, weichere Ziele<span class="oneline">Datenaugmentation, Rauschen auf Eingaben und Gewichte, Label Smoothing, und die Falle beim Benchmark-Vergleich.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Mehr Daten</b> sind der beste Weg zu besserer Generalisierung. Wenn es sie nicht gibt, erfindet man welche: <b>Datenaugmentation</b> <span class="en">(dataset augmentation)</span> wandelt die Eingaben <span class="m">x</span> des Trainingssatzes so ab, dass das Label gleich bleibt.</p>
+        <p><b>Wo es geht:</b> Bei der Klassifikation ist das leicht, denn ein Klassifikator soll gegen genau solche Veränderungen unempfindlich sein. Bei der Dichteschätzung geht es nicht, bevor man das Problem schon gelöst hat.</p>
+        <div class="cols">
+          <div class="tile"><h4>Bilder</h4><p>Um wenige Pixel verschieben, drehen, skalieren: hilft bei der Objekterkennung stark, auch wenn Faltung und Pooling (Kapitel 9) schon teilweise verschiebungsinvariant sind.</p></div>
+          <div class="tile"><h4>Die Falle</h4><p>Die Transformation darf die Klasse nicht ändern. Bei Ziffern und Buchstaben sind Spiegelungen und 180°-Drehungen verboten: <b><span class="m">b</span></b> wird <b><span class="m">d</span></b>, <b>6</b> wird <b>9</b>.</p></div>
+          <div class="tile"><h4>Was nicht geht</h4><p>Drehungen aus der Bildebene heraus lassen sich nicht als Pixeloperation ausführen, obwohl man Invarianz dagegen gern hätte.</p></div>
+        </div>
+        <p><b>Rauschen ist auch Augmentation.</b> Je nachdem, wo man es einspeist, wirkt es anders:</p>
+        <ul>
+          <li><b>Auf die Eingabe:</b> Netze sind von sich aus nicht sehr robust dagegen, also trainiert man sie mit Rauschen.</li>
+          <li><b>Auf verdeckte Einheiten:</b> Augmentation auf mehreren Abstraktionsstufen zugleich. Dropout in Abschnitt 6 ist der wichtigste Fall, multiplikatives Rauschen.</li>
+          <li><b>Auf die Gewichte</b> (vor allem bei rekurrenten Netzen): treibt das Modell in Regionen, in denen kleine Gewichtsänderungen die Ausgabe wenig ändern, Minima mit flacher Umgebung.</li>
+        </ul>
+        <div class="note limit"><b class="h">Beim Vergleichen von Algorithmen</b><p>Schlägt Algorithmus <span class="m">B</span> mit aufwendiger Augmentation den Algorithmus <span class="m">A</span> ohne, dann hat vermutlich die Augmentation gewonnen, nicht B. Beide müssen dieselben Transformationen bekommen. Konvention des Buchs: Allgemeine Operationen (Gauß-Rauschen) zählen zum Algorithmus, domänenspezifische (zufälliger Bildausschnitt) zur Vorverarbeitung.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Für Imitationslernen heißt Augmentation: Kamerabilder verschieben und einfärben, Trajektorien leicht verrauschen, Startposen variieren. Aber die Aktion muss mit: Ein gespiegeltes Bild braucht eine gespiegelte Aktion, sonst lernt die Policy die Hand falsch herum (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Label Smoothing: harte Ziele, die nie erreichbar sind</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Auch Labels sind verrauscht; fast jeder Datensatz enthält falsche <span class="m">y</span>. Statt Rauschen zu ziehen, modelliert man es im Ziel: Mit Wahrscheinlichkeit <span class="m">1 − ε</span> ist das Label richtig, sonst irgendeine andere Klasse. <b>Label Smoothing</b> <span class="en">(label smoothing)</span> ersetzt bei <span class="m">k</span> Klassen die Ziele 0 und 1 durch:</p>
+            <span class="eq">falsche Klassen: ε/(k − 1), richtige Klasse: 1 − ε</span>
+            <ul>
+              <li>Beispiel <span class="m">k = 10</span>, <span class="m">ε = 0,1</span>: richtige Klasse 0,9, jede der neun anderen 0,1/9 ≈ 0,011.</li>
+            </ul>
+            <p><b>Der Grund:</b> Ein Softmax kann nie exakt 0 oder 1 ausgeben. Maximum-Likelihood mit harten Zielen konvergiert nie; die Gewichte wachsen immer weiter, die Vorhersagen werden immer extremer.</p>
+            <p><b>Warum nicht einfach Weight Decay:</b> Das würde es auch verhindern, aber Label Smoothing tut es, ohne die richtige Klassifikation zu entmutigen. Die Idee stammt aus den 1980ern und steckt bis heute in modernen Netzen (Szegedy et al. 2015).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Gewichtsrauschen als Strafe auf die Empfindlichkeit</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p><b>Regression</b> mit quadratischem Fehler, trainiert auf Paaren aus Eingabe und Zielwert:</p>
+            <span class="eq">J = E<sub>p(x,y)</sub>[(ŷ(x) − y)²]</span>
+            <p>Bei jeder Präsentation wird zu den Gewichten ein Rauschen <span class="m">ε<sub>W</sub> ~ N(0, ηI)</span> addiert. Für kleines <span class="m">η</span> entspricht das Minimieren des verrauschten Ziels dem Minimieren von <span class="m">J</span> plus einem Zusatzterm:</p>
+            <span class="eq">η E<sub>p(x,y)</sub>[ ‖∇<sub>W</sub> ŷ(x)‖² ]</span>
+            <p><b>Was der Term tut:</b> Er bestraft, wie stark die Ausgabe auf Gewichtsänderungen reagiert, und bevorzugt Minima in flachen Regionen (Hochreiter und Schmidhuber 1995).</p>
+            <ul>
+              <li><b>Lineare Regression</b> ŷ = <span class="m">wᵀx + b</span>: Der Term wird zu <span class="m">η E[xᵀ x]</span>, hängt nicht mehr von den Parametern ab und tut nichts.</li>
+              <li><b>Rauschen auf Eingaben</b> mit infinitesimaler Varianz ist für manche Modelle dasselbe wie eine Normstrafe auf die Gewichte (Bishop 1995).</li>
+              <li><b>Rauschen auf verdeckte Einheiten</b> kann viel mehr als nur Gewichte schrumpfen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Augmentation mit Label-Konsistenz</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def augment(img, rng, max_shift=2, noise=0.05):
+    """Shift by a few pixels and add Gaussian noise; the label stays valid."""
+    dy, dx = rng.integers(-max_shift, max_shift + 1, size=2)
+    out = np.roll(img, (dy, dx), axis=(0, 1))
+    return np.clip(out + noise * rng.standard_normal(img.shape), 0, 1)
+
+def smooth_targets(y, k, eps=0.1):
+    """Label smoothing: 1 - eps for the true class, eps / (k - 1) elsewhere."""
+    t = np.full((len(y), k), eps / (k - 1))
+    t[np.arange(len(y)), y] = 1 - eps
+    return t
+
+rng = np.random.default_rng(0)
+x_aug = np.stack([augment(im, rng) for im in x_train])   # no flips for digits
+t = smooth_targets(y_train, k=10)</code></pre>
+                <p>Kein <code>np.flip</code> bei Ziffern: Das ist die Regel aus dem Buch. Bei Bildern von Katzen wäre die horizontale Spiegelung erlaubt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Early Stopping: der häufigste Regularisierer<span class="oneline">Bestes Modell merken, nach p Verschlechterungen aufhören, und warum das dasselbe wie Weight Decay ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die U-Kurve:</b> Trainiert man ein Modell mit genug Kapazität, sinkt der Trainingsfehler stetig, aber der <b>Validierungsfehler</b> fällt, bleibt und steigt wieder. Das passiert zuverlässig.</p>
+        <p><b>Early Stopping</b> <span class="en">(early stopping)</span> nutzt es aus: Jedes Mal, wenn der Validierungsfehler sich verbessert, speichert man eine Kopie der Parameter. Hört er <span class="m">p</span> Prüfungen lang auf, besser zu werden (die <b>Geduld</b>, <span class="en">patience</span>), gibt man die gespeicherte Kopie zurück, nicht die letzte.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-3.png" alt="Lernkurven über 250 Epochen: der Trainingsverlust (blau, mit Punkten) fällt stetig gegen null, der Validierungsverlust (grün) fällt bis etwa Epoche 20 auf 0,065 und steigt danach langsam auf etwa 0,075" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 7.3</b> aus dem Buch: ein Maxout-Netz auf MNIST. Der Trainingsverlust (negative Log-Likelihood) geht gegen null, der Validierungsverlust erreicht sein Minimum früh und kriecht danach wieder nach oben. Dort, am Minimum, will man aufhören. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Als Hyperparameter-Suche</h4><p>Die Anzahl der Trainingsschritte ist ein Hyperparameter mit U-förmiger Validierungskurve, wie die Kapazität in Kapitel 5. Early Stopping ist die einzige Suche, die alle Werte in <b>einem</b> Lauf probiert.</p></div>
+          <div class="tile"><h4>Kosten</h4><p>Periodische Auswertung auf dem Validierungssatz, am besten parallel auf anderer Hardware, und eine Kopie der besten Parameter im langsamen Speicher. Beides fast gratis.</p></div>
+          <div class="tile"><h4>Unaufdringlich</h4><p>Ändert weder Zielfunktion noch Parameterraum noch Dynamik. Anders als Weight Decay, bei dem zu viel das Netz in ein Minimum mit krankhaft kleinen Gewichten sperrt.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-007.webp" alt="Folie Learning Curves: dieselben Lernkurven wie Abbildung 7.3 mit einem Pfeil auf das frühe Minimum der Validierungskurve und dem Hinweis, dort aufzuhören, solange die Validierung noch besser ist" loading="lazy"><figcaption><b>Folie 7</b>: Goodfellows einzige Ergänzung zur Figur ist der Pfeil: anhalten, solange der Validierungssatz noch besser ist. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: Early Stopping an Trainings- und Validierungskurve<span class="oneline">Verändere Lernrate, Rauschen im Trainingssatz und Geduld; das Labor führt Algorithmus 7.1 aus und zeigt, wo es anhält.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="stop">
+              <div class="controls">
+                <label for="stop-eps">Lernrate <span class="m">ε</span> = <output id="stop-eps-out">0,30</output><input id="stop-eps" type="range" min="0.02" max="1.2" step="0.02" value="0.3"></label>
+                <label for="stop-d">Rauschanteil im Trainingssatz = <output id="stop-d-out">1,5</output><input id="stop-d" type="range" min="0" max="3" step="0.1" value="1.5"></label>
+                <label for="stop-p">Geduld <span class="m">p</span> = <output id="stop-p-out">10</output><input id="stop-p" type="range" min="1" max="60" step="1" value="10"></label>
+              </div>
+              <div class="fig"><svg id="stop-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Trainings- und Validierungsverlust über 300 Schritten mit markiertem besten Schritt und dem Schritt, an dem Early Stopping aufgibt"></svg></div>
+              <div class="readout">
+                <div><b id="stop-best">0</b><span>bester Schritt <span class="m">i*</span></span></div>
+                <div><b id="stop-at">0</b><span>Abbruch bei Schritt</span></div>
+                <div><b id="stop-vbest">0</b><span>Validierung bei <span class="m">i*</span></span></div>
+                <div><b id="stop-vend">0</b><span>Validierung nach 300 Schritten</span></div>
+                <div><b id="stop-alpha">0</b><span>äquivalentes <span class="m">α ≈ 1/(ε i*)</span></span></div>
+              </div>
+              <div class="row"><button type="button" id="stop-again">Neu würfeln</button></div>
+              <p id="stop-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ein quadratisches Modell mit zwei Richtungen, einer steilen <span class="m">(λ₁ = 1)</span> und einer flachen <span class="m">(λ₂ = 0,1)</span>. Der Trainingssatz verschiebt das Optimum der flachen Richtung um den Rauschanteil weg vom wahren Wert.</p>
+            <ul>
+              <li><b>Warum die Validierung steigt:</b> Die steile Richtung lernt schnell und ist echt; die flache lernt langsam und passt zunehmend Rauschen an.</li>
+              <li><b>Markierungen:</b> Der grüne Kreis ist <span class="m">θ*</span>, die gestrichelte Linie der Schritt, an dem die Geduld aufgebraucht ist.</li>
+              <li><b>Regler:</b> Kleine Geduld stoppt an einer Zufallsdelle zu früh. Große Lernrate macht denselben Schritt mehr wert, der beste Schritt rückt nach vorn.</li>
+              <li><b>Annahme:</b> Modell und Rauschen sind fürs Labor erfunden.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-4.png" alt="Zwei Diagramme w1, w2: links Höhenlinien der Kosten um w* und eine gestrichelte SGD-Trajektorie vom Ursprung, die bei w̃ stoppt; rechts dieselben Höhenlinien mit gestrichelten Kreisen der L2-Strafe und w̃ an fast derselben Stelle" loading="lazy" style="max-width:240px"><figcaption><b>Abbildung 7.4</b> aus dem Buch: Links die SGD-Trajektorie vom Ursprung aus, die vor <span class="m">w*</span> bei <span class="m">w̃</span> angehalten wird; rechts zum Vergleich L2-Regularisierung, deren Minimum ebenfalls näher am Ursprung liegt. Die flache Richtung <span class="m">w₁</span> ist in beiden Fällen die, die nicht fertig gelernt wird. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die drei Meta-Algorithmen des Buchs</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Algorithmus 7.1</b> (Early Stopping) mit <span class="m">n</span> Schritten zwischen zwei Prüfungen und Geduld <span class="m">p</span>:</p>
+            <ol>
+              <li>Start: <span class="m">θ</span> ← <span class="m">θ₀</span>, <span class="m">i</span> ← 0, <span class="m">j</span> ← 0, bester Fehler <span class="m">v</span> ← <span class="m">∞</span>, <span class="m">θ*</span> ← <span class="m">θ</span>, <span class="m">i*</span> ← <span class="m">i</span>.</li>
+              <li>Solange <span class="m">j &lt; p</span>: <span class="m">n</span> Schritte trainieren, <span class="m">i</span> ← <span class="m">i + n</span>, <span class="m">v′</span> = Validierungsfehler.</li>
+              <li>Ist <span class="m">v′ &lt; v</span>: <span class="m">j</span> ← 0, <span class="m">θ*</span> ← <span class="m">θ</span>, <span class="m">i*</span> ← <span class="m">i</span>, <span class="m">v</span> ← <span class="m">v′</span>. Sonst <span class="m">j</span> ← <span class="m">j + 1</span>.</li>
+              <li>Ergebnis: <span class="m">θ*</span> und die beste Schrittzahl <span class="m">i*</span>.</li>
+            </ol>
+            <p>Early Stopping braucht einen Validierungssatz, also fehlen dem Modell Daten. Zwei Wege, sie nachträglich zu nutzen:</p>
+            <ul>
+              <li><b>Algorithmus 7.2:</b> Neu initialisieren und auf <b>allen</b> Daten genau <span class="m">i*</span> Schritte trainieren. Unklar bleibt, ob <span class="m">i*</span> Parameterschritte oder Epochen gemeint sind; mit mehr Daten hat eine Epoche mehr Schritte.</li>
+              <li><b>Algorithmus 7.3:</b> Die Parameter aus Runde 1 behalten und auf allen Daten weitertrainieren, bis der Verlust auf dem Validierungssatz unter den Trainingsverlust <span class="m">ε</span> fällt, den Early Stopping zuletzt hatte. Billiger, aber nicht garantiert endlich: Der Wert wird vielleicht nie erreicht.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Early Stopping ist L2 mit α ≈ 1/(ετ)</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p><b>Die Idee</b> (Bishop 1995; Sjöberg und Ljung 1995): Early Stopping beschränkt die Optimierung auf ein kleines Volumen um den Startpunkt <span class="m">θ₀</span>.</p>
+            <p><b>Effektive Kapazität:</b> Mit <span class="m">τ</span> Schritten und Lernrate <span class="m">ε</span> ist <span class="m">ετ</span> ihr Maß und verhält sich wie der Kehrwert des Weight-Decay-Koeffizienten. Für ein quadratisches Modell wird das exakt: Start im Ursprung, <span class="m">w = 0</span>, Gradientenschritt auf der quadratischen Näherung.</p>
+            <span class="eq">w<sup>(τ)</sup> − w* = (I − εH)(w<sup>(τ−1)</sup> − w*)</span>
+            <p>In der Eigenbasis <span class="m">H = QΛQᵀ</span>, unter der Bedingung <span class="m">|1 − ελ<sub>i</sub>| &lt; 1</span>:</p>
+            <span class="eq">Qᵀ w<sup>(τ)</sup> = [I − (I − εΛ)<sup>τ</sup>] Qᵀ w*</span>
+            <p>Die L2-Lösung aus Abschnitt 2 lässt sich genauso schreiben:</p>
+            <span class="eq">Qᵀ w̃ = [I − (Λ + αI)<sup>−1</sup> α] Qᵀ w*</span>
+            <p>Beide Formeln sind gleich, wenn gilt:</p>
+            <span class="eq">(I − εΛ)<sup>τ</sup> = (Λ + αI)<sup>−1</sup> α</span>
+            <p>Logarithmieren und die Reihe von <span class="m">log(1 + x)</span> ergibt für kleine <span class="m">ελ<sub>i</sub></span> und <span class="m">λ<sub>i</sub>/α</span>:</p>
+            <span class="eq">τ ≈ 1/(εα), also α ≈ 1/(ετ)</span>
+            <ul>
+              <li>Beispiel: <span class="m">ε = 0,01</span>, <span class="m">τ = 1000</span> Schritte entsprechen <span class="m">α ≈ 0,1</span>.</li>
+              <li>Verdoppelt man die Lernrate bei gleicher Schrittzahl, halbiert sich das äquivalente <span class="m">α</span>.</li>
+            </ul>
+            <p>Richtungen mit großer Krümmung werden in beiden Fällen weniger regularisiert; bei Early Stopping heißt das: Sie lernen früher. Der Unterschied: Weight Decay braucht viele Läufe für das richtige <span class="m">α</span>, Early Stopping findet die Stärke von allein, weil es die Validierung beobachtet.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Wissen teilen: Multitask, Parameter-Sharing, dünne Darstellungen<span class="oneline">Dieselben Gewichte von mehr Beispielen lernen lassen, und Strafen auf Aktivierungen statt auf Parameter.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Strafen und Beschränkungen müssen sich nicht auf einen festen Punkt wie null beziehen. Oft weiß man nur, dass Parameter <b>zueinander</b> in Beziehung stehen sollten: Zwei Modelle für ähnliche Aufgaben sollten ähnliche Gewichte haben, oder ein Katzendetektor sollte an jeder Bildstelle derselbe sein.</p>
+        <div class="cols">
+          <div class="tile"><h4>Multitask-Lernen</h4><p>Mehrere Aufgaben teilen Eingabe und untere Schichten; obere Schichten sind aufgabenspezifisch. Die geteilten Parameter sehen die Beispiele aller Aufgaben und werden stärker eingeschränkt. Annahme: Ein Teil der erklärenden Faktoren ist gemeinsam.</p></div>
+          <div class="tile"><h4>Parameter-Bindung</h4><p>Strafe auf den Abstand der Gewichte zweier Modelle, damit sie nahe beieinander bleiben:</p><span class="eq">Ω(w<sup>(A)</sup>, w<sup>(B)</sup>) = ‖w<sup>(A)</sup> − w<sup>(B)</sup>‖²₂</span><p>Lasserre et al. 2006 banden so einen Klassifikator an ein unüberwachtes Modell (Lasserre et al. 2006: Klassifikator nahe an einem unüberwachten Modell).</p></div>
+          <div class="tile"><h4>Parameter-Sharing</h4><p>Die härtere Form: Parameter werden <b>gleich</b> gesetzt. Nur ein Satz muss gespeichert werden. Das Faltungsnetz (Kapitel 9) ist der wichtigste Fall: derselbe Merkmalsdetektor an allen Bildpositionen, dramatisch weniger eindeutige Parameter.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-2.png" alt="Graph: unten x, darüber h(shared), davon drei Pfeile zu h(1), h(2), h(3); h(1) führt zu y(1), h(2) zu y(2), h(3) zu keiner Ausgabe" loading="lazy" style="max-width:178px"><figcaption><b>Abbildung 7.2</b> aus dem Buch: Multitask-Lernen mit gemeinsamer Eingabe <span class="m">x</span> und gemeinsamer Darstellung <span class="m">h<sub>shared</sub></span>. <span class="m">h<sub>1</sub></span> und <span class="m">h<sub>2</sub></span> sind aufgabenspezifisch; <span class="m">h<sub>3</sub></span> erklärt Variation der Eingabe, die für keine der Ausgaben zählt, sinnvoll im unüberwachten Fall. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Halbüberwachtes Lernen</b><p><b>Idee:</b> Ungelabelte Beispiele aus <span class="m">P(x)</span> und gelabelte aus <span class="m">P(x, y)</span> zusammen nutzen, meist über eine gemeinsame Darstellung <span class="m">h = f(x)</span>.</p><ul><li><b>Nähe erhalten:</b> Beispiele, die im Eingaberaum dicht beieinander liegen, sollen ähnliche Darstellungen bekommen; ein linearer Klassifikator darauf generalisiert besser.</li><li><b>Geteilte Parameter:</b> Ein generatives Modell von <span class="m">P(x)</span> teilt sich Parameter mit dem diskriminativen von <span class="m">P(y | x)</span>. Der Mischungsanteil ist ein Regler zwischen rein generativ und rein diskriminativ.</li></ul></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein VLA-Modell ist Multitask im Großen: ein geteilter Bild-Sprach-Rumpf, darauf Köpfe für verschiedene Aufgaben oder Roboterkörper. Die Annahme „gemeinsame Faktoren“ ist dort genau die Hoffnung, dass Greifen und Übergeben dieselben Sehmerkmale brauchen (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Dünne Parameter gegen dünne Darstellungen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Aktivierungen statt Parameter:</b> Weight Decay bestraft Parameter. Man kann stattdessen die <b>Aktivierungen</b> bestrafen und so die Darstellung dünn machen, was indirekt eine komplizierte Strafe auf die Parameter ist.</p>
+            <p><b>Das Bild im Buch:</b> zwei lineare Regressionen nebeneinander. Links eine Gewichtsmatrix mit vielen Nullen, rechts eine volle Matrix und ein Darstellungsvektor <span class="m">h</span> mit vielen Nullen.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-07/folie-009.webp" alt="Folie Sparse Representations: Gleichung 7.47, ein Vektor y mit fünf Einträgen gleich einer vollen 5×6-Matrix B mal einem Vektor h, in dem nur zwei von sechs Einträgen ungleich null sind (2 und −3)" loading="lazy"><figcaption><b>Folie 9</b>: Gleichung 7.47 des Buchs. Die Matrix <span class="m">B</span> ist voll besetzt, die Darstellung <span class="m">h = (0, 2, 0, 0, −3, 0)</span> ist dünn: Nur zwei Spalten von <span class="m">B</span> erklären <span class="m">y</span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+            <span class="eq">J̃(θ; X, y) = J(θ; X, y) + αΩ(h)</span>
+            <p><b>L1 auf die Darstellung:</b> Mit <span class="m">Ω(h)</span> = ‖<span class="m">h</span>‖₁ entsteht Darstellungssparsität wie Parametersparsität bei L1 auf <span class="m">w</span>.</p>
+            <ul>
+              <li><b>Andere Strafen:</b> aus einem Student-t-Prior, KL-Divergenz für Aktivierungen im Einheitsintervall, oder die mittlere Aktivierung über Beispiele auf einen Zielwert wie 0,01 ziehen.</li>
+              <li><b>Harte Variante:</b> <b>Orthogonal Matching Pursuit</b> (OMP-k) sucht die Darstellung mit höchstens <span class="m">k</span> Nicht-Null-Einträgen, die ‖<span class="m">x</span> − Wh‖² minimiert. Schon OMP-1 ist ein guter Merkmalsextraktor (Coates und Ng 2011).</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Bagging und Dropout: Modelle mitteln, Einheiten abschalten<span class="oneline">Warum Mittelung hilft, wie Dropout exponentiell viele Teilnetze trainiert, und die Gewichtsskalierung beim Testen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Bagging</b> <span class="en">(bootstrap aggregating)</span> trainiert mehrere Modelle getrennt und lässt sie über die Ausgabe abstimmen: <b>Modellmittelung</b>, der Grundfall der <b>Ensemble-Methoden</b>. Es funktioniert, weil verschiedene Modelle meist nicht dieselben Fehler machen.</p>
+        <p><b>Die Datensätze:</b> Jedes Modell bekommt einen eigenen, der durch Ziehen mit Zurücklegen aus dem Original entsteht. Gleich groß, aber mit Dubletten und Lücken.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-5.png" alt="Ein Originaldatensatz mit den Ziffern 9, 6, 8; zwei neu gezogene Datensätze (8, 6, 8 und 9, 9, 8); der erste Detektor lernt die obere Schleife als Merkmal für 8, der zweite die untere" loading="lazy" style="max-width:379px"><figcaption><b>Abbildung 7.5</b> aus dem Buch: ein 8-Detektor. Der erste Datensatz lässt die 9 weg und wiederholt die 8, also lernt das Modell „Schleife oben = 8“; der zweite lässt die 6 weg, also „Schleife unten = 8“. Jede Regel allein ist brüchig, der Mittelwert verlangt beide Schleifen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Rechnung dahinter</b><p><span class="m">k</span> Regressionsmodelle mit Fehlervarianz <span class="m">v</span> und Fehlerkovarianz <span class="m">c</span>. Der erwartete quadratische Fehler des Mittels ist <span class="m">v/k + c(k − 1)/k</span>. Perfekt korreliert <span class="m">(c = v)</span>: Fehler bleibt <span class="m">v</span>, nichts gewonnen. Unkorreliert <span class="m">(c = 0)</span>: Fehler <span class="m">v/k</span>. Das Ensemble ist nie schlechter als ein Mitglied und bei unabhängigen Fehlern viel besser.</p></div>
+        <ul>
+          <li><b>Netze brauchen nicht einmal verschiedene Daten:</b> Zufällige Initialisierung, Minibatch-Reihenfolge und Hyperparameter reichen für teilweise unabhängige Fehler.</li>
+          <li><b>Wettbewerbe und Benchmarks:</b> Wettbewerbe werden meist mit Dutzenden gemittelten Modellen gewonnen (Netflix-Preis). Bei Benchmarks verbietet man Mittelung, weil sie jedem Algorithmus hilft.</li>
+          <li><b>Boosting</b> ist das Gegenstück: Es baut ein Ensemble mit <b>mehr</b> Kapazität als die Mitglieder.</li>
+        </ul>
+        <p><b>Dropout</b> (Srivastava et al. 2014) macht Bagging für sehr viele große Netze bezahlbar. Fünf bis zehn Netze im Ensemble sind üblich (Szegedy et al. gewannen ILSVRC mit sechs), mehr wird unhandlich.</p>
+        <p><b>Das Ensemble aller Teilnetze:</b> Dropout trainiert alle Netze, die man durch Entfernen von Nicht-Ausgabe-Einheiten aus einem Grundnetz bilden kann. Eine Einheit entfernen heißt, ihre Ausgabe mit null zu multiplizieren.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-6.png" alt="Links ein Grundnetz mit Eingaben x1, x2, verdeckten Einheiten h1, h2 und Ausgabe y; rechts ein 4×4-Raster mit allen 16 Teilnetzen, die durch Weglassen von Einheiten entstehen, viele davon ohne Weg von der Eingabe zur Ausgabe" loading="lazy" style="max-width:393px"><figcaption><b>Abbildung 7.6</b> aus dem Buch: zwei sichtbare und zwei verdeckte Einheiten, also 16 Teilmengen und 16 Teilnetze. In diesem Spielzeug haben viele Teilnetze keinen Pfad von der Eingabe zur Ausgabe; bei breiten Schichten wird das unwahrscheinlich. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Training</h4><p>Für jedes Beispiel im Minibatch eine binäre Maske µ ziehen, unabhängig je Einheit. Eingabeeinheit bleibt mit Wahrscheinlichkeit 0,8, verdeckte mit 0,5. Dann Vorwärts-, Rückwärtsrechnung und Update wie immer. Minimiert wird <span class="m">E<sub>µ</sub> J</span>(θ, µ), geschätzt durch Ziehen von µ.</p></div>
+          <div class="tile"><h4>Anders als Bagging</h4><p>Die Modelle teilen Parameter; jedes erbt eine Teilmenge des Elternnetzes. Fast kein Teilnetz wird je explizit trainiert, ein winziger Bruchteil bekommt je einen Schritt, und das Teilen sorgt dafür, dass die anderen trotzdem gute Werte bekommen. Sonst folgt Dropout dem Bagging-Rezept.</p></div>
+          <div class="tile"><h4>Testen</h4><p>Arithmetisches Mittel über alle Masken ist unlösbar. Zehn bis zwanzig gezogene Masken reichen oft. Noch besser: <b>Gewichtsskalierung</b>, ein Durchlauf mit allen Einheiten, deren ausgehende Gewichte mit der Beibehaltungswahrscheinlichkeit multipliziert sind, bei 0,5 also halbiert.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-7.png" alt="Oben ein kleines Netz x1, x2 zu h1, h2 zu y; unten dasselbe Netz, in dem jede Eingabe- und verdeckte Einheit mit einer Maskenvariable µ multipliziert wird und die maskierten Werte x̂ und ĥ weitergereicht werden" loading="lazy" style="max-width:234px"><figcaption><b>Abbildung 7.7</b> aus dem Buch: Vorwärtsrechnung mit Dropout. Jede Eingabe- und verdeckte Einheit wird mit ihrem Maskeneintrag µ multipliziert; das entspricht dem Ziehen eines Teilnetzes aus Abbildung 7.6 und dem gewöhnlichen Vorwärtslauf darin. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Dropout zur Testzeit eingeschaltet lassen und über 20 Masken streuen (MC-Dropout) ist die billigste Unsicherheitsschätzung, die eine Policy haben kann: Streuen die Aktionen stark, ist das ein Signal, den Griff abzubrechen (eigene Einordnung; der Schwesterkurs behandelt Laufzeitüberwachung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Dropout als Ensemble<span class="oneline">Würfle Masken, vergleiche das Monte-Carlo-Mittel mit dem exakten Mittel über alle 128 Teilnetze und mit der Gewichtsskalierung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="drop">
+              <div class="controls">
+                <label for="drop-p">Beibehaltungswahrscheinlichkeit <span class="m">p</span> = <output id="drop-p-out">0,50</output><input id="drop-p" type="range" min="0.2" max="1" step="0.05" value="0.5"></label>
+                <label for="drop-k">gezogene Masken <span class="m">k</span> = <output id="drop-k-out">8</output><input id="drop-k" type="range" min="1" max="64" step="1" value="8"></label>
+                <label for="drop-x">Eingabe <span class="m">x</span> = <output id="drop-x-out">0,50</output><input id="drop-x" type="range" min="-2" max="2" step="0.05" value="0.5"></label>
+              </div>
+              <div class="fig"><svg id="drop-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links die Ausgabe eines kleinen Netzes über der Eingabe: Grundnetz, exaktes Dropout-Ensemble, Gewichtsskalierung und die gezogenen Masken an der gewählten Eingabe; rechts das Netz mit der ersten gezogenen Maske, abgeschaltete Einheiten leer"></svg></div>
+              <div class="readout">
+                <div><b id="drop-mc">0</b><span>Mittel über <span class="m">k</span> Masken</span></div>
+                <div><b id="drop-ex">0</b><span>exaktes Ensemble, 128 Masken</span></div>
+                <div><b id="drop-ws">0</b><span>Gewichtsskalierung, 1 Durchlauf</span></div>
+                <div><b id="drop-sd">0</b><span>Streuung der <span class="m">k</span> Masken</span></div>
+              </div>
+              <div class="row"><button type="button" id="drop-again">Masken neu würfeln</button></div>
+              <p id="drop-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ein festes Netz mit einer Eingabe, vier und drei ReLU-Einheiten in zwei verdeckten Schichten, einer Ausgabe. Sieben Einheiten können abgeschaltet werden, also 128 Teilnetze.</p>
+            <ul>
+              <li><b>Graue Kurve:</b> das volle Netz ohne Dropout.</li>
+              <li><b>Grüne Kurve:</b> das exakte Ensemble-Mittel über alle 128 Masken, gewichtet mit ihrer Wahrscheinlichkeit.</li>
+              <li><b>Gestrichelte blaue Kurve:</b> die Gewichtsskalierung mit einem Durchlauf.</li>
+              <li><b>Violette Punkte:</b> die Ausgaben der <span class="m">k</span> gezogenen Masken bei <span class="m">x</span>, der Balken ihr Mittel. Mit wachsendem <span class="m">k</span> rückt es an das exakte Mittel heran.</li>
+              <li><b>Nur eine Näherung:</b> Bei einem nichtlinearen Netz liegt die Gewichtsskalierung nahe am exakten Mittel, nicht drauf; bei <span class="m">p = 1</span> fallen alle drei zusammen. Gewichte sind fürs Labor erfunden, nicht trainiert.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Was Dropout noch ist: adaptive Zerstörung, multiplikatives Rauschen, Grenzen</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Billig.</b> <span class="m">O(n)</span> Zufallszahlen pro Beispiel und Update, Inferenz kostet wie ohne. Funktioniert mit fast jedem Modell, das verteilte Darstellungen hat und mit SGD trainiert wird: Vorwärtsnetze, RBMs, rekurrente Netze.</li>
+              <li><b>Nicht gratis im Ganzen.</b> Dropout senkt die effektive Kapazität, also braucht man ein größeres Modell und mehr Iterationen. Bei sehr großen Datensätzen bringt Regularisierung wenig, dann lohnt es nicht.</li>
+              <li><b>Zu wenige Beispiele:</b> Unter 5000 Beispielen (Alternative-Splicing-Datensatz) schlagen Bayes-Netze Dropout; mit ungelabelten Zusatzdaten gewinnt unüberwachtes Merkmalslernen.</li>
+              <li><b>Für lineare Regression</b> ist Dropout L2 mit einem eigenen Koeffizienten pro Merkmal, bestimmt durch dessen Varianz (Wager et al. 2013). Für tiefe Modelle gilt das nicht.</li>
+              <li><b>Zufall ist nicht nötig:</b> Fast Dropout (Wang und Manning 2013) nähert die Marginalisierung analytisch und konvergiert schneller.</li>
+              <li><b>Zufall ist nicht hinreichend:</b> Dropout Boosting (Warde-Farley et al. 2014) nutzt dieselben Masken, trainiert aber das ganze Ensemble gemeinsam, und regularisiert fast nicht. Der Effekt kommt davon, dass die Mitglieder <b>unabhängig</b> gut sein müssen.</li>
+              <li><b>Verallgemeinerung.</b> Jede zufällige Veränderung mit Vektor µ definiert ein Ensemble. Multiplikation mit µ ~ <span class="m">N(1, I)</span> schlägt binäre Masken manchmal, und weil der Erwartungswert von µ gleich 1 ist, braucht das Netz dann keine Gewichtsskalierung.</li>
+            </ul>
+            <div class="note def"><b class="h">Warum verdeckte Einheiten, warum multiplikativ</b><ul><li><b>Information statt Rohwerte:</b> Die Maske trifft <b>verdeckte</b> Einheiten. Erkennt <span class="m">h<sub>i</sub></span> ein Gesicht an der Nase, dann löscht das Abschalten von <span class="m">h<sub>i</sub></span> die Nase aus dem Bild, und das Netz muss den Mund dazulernen.</li><li><b>Additives Rauschen am Eingang</b> könnte das nie, ohne fast alles zu zerstören.</li><li><b>Multiplikativ:</b> Gegen additives Rauschen fester Größe könnte eine ReLU-Einheit einfach riesig werden; gegen Multiplikation mit null hilft das nicht.</li><li><b>Hintons Bild:</b> Sexuelle Fortpflanzung tauscht Gene zwischen Organismen und zwingt sie, nicht nur gut, sondern in vielen Umgebungen gut zu sein.</li></ul></div>
+            <p>Verwandte Verfahren: <b>DropConnect</b> (jedes einzelne Gewicht-Einheit-Produkt kann ausfallen), stochastisches Pooling in Faltungsnetzen, und <b>Batch-Normalisierung</b> (Kapitel 8), die zur Optimierung gedacht ist, aber additives und multiplikatives Rauschen auf verdeckte Einheiten einführt und Dropout manchmal überflüssig macht.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik: Ensemble-Fehler, geometrisches Mittel, und warum Halbieren beim Softmax exakt ist</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p><b>Ensemble-Fehler.</b> Fehler <span class="m">ε<sub>i</sub></span> mit <span class="m">E[ε<sub>i</sub>²] = v</span> und <span class="m">E[ε<sub>i</sub>ε<sub>j</sub>] = c</span>:</p>
+            <span class="eq">E[ (1/k Σ<sub>i</sub> ε<sub>i</sub>)² ] = 1/k² E[ Σ<sub>i</sub> ε<sub>i</sub>² + Σ<sub>j≠i</sub> ε<sub>i</sub>ε<sub>j</sub> ] = v/k + c(k − 1)/k</span>
+            <ul>
+              <li><span class="m">k = 5</span>, <span class="m">v = 1</span>, <span class="m">c = 0</span>: Fehler 0,2.</li>
+              <li><span class="m">k = 5</span>, <span class="m">v = 1</span>, <span class="m">c = 0,9</span>: Fehler 0,2 + 0,8 · 0,9 = 0,92. Fast nichts gewonnen.</li>
+              <li>Anteil der Beispiele, die beim Ziehen mit Zurücklegen fehlen: für großes m etwa <span class="m">1/e ≈ 0,368</span>, siehe die Zeile darunter.</li>
+            </ul>
+            <span class="eq">(1 − 1/m)<sup>m</sup> → 1/e ≈ 0,368 für m → ∞</span>
+            <ul>
+            </ul>
+            <p><b>Inferenz.</b> Bagging mittelt arithmetisch, Dropout muss über exponentiell viele Masken summieren:</p>
+            <span class="eq">p<sub>ensemble</sub>(y | x) = Σ<sub>µ</sub> p(µ) p(y | x, µ)</span>
+            <p>Statt des arithmetischen nimmt man das <b>geometrische Mittel</b> (Warde-Farley et al. 2014: empirisch gleichwertig), mit <span class="m">d</span> abschaltbaren Einheiten und gleichverteilten Masken, danach renormieren:</p>
+            <span class="eq">p̃<sub>ensemble</sub>(y | x) = ( Π<sub>µ</sub> p(y | x, µ) )<sup>1/2<sup>d</sup></sup></span>
+            <span class="eq">p<sub>ensemble</sub>(y | x) = p̃<sub>ensemble</sub>(y | x) / Σ<sub>y′</sub> p̃<sub>ensemble</sub>(y′ | x)</span>
+            <p><b>Gewichtsskalierung exakt beim Softmax.</b> Für einen Softmax-Klassifikator <span class="m">P(y | v)</span> mit Gewichten <span class="m">W</span> und binären Masken <span class="m">d</span> auf der Eingabe <span class="m">v</span>:</p>
+            <span class="eq">P̃<sub>ensemble</sub>(y | v) ∝ ( Π<sub>d</sub> exp(Wᵀ<sub>y,:</sub>(d ⊙ v) + b<sub>y</sub>) )<sup>1/2<sup>n</sup></sup></span>
+            <span class="eq">= exp( 1/2<sup>n</sup> Σ<sub>d</sub> Wᵀ<sub>y,:</sub>(d ⊙ v) + b<sub>y</sub> ) = exp( ½ Wᵀ<sub>y,:</sub> v + b<sub>y</sub> )</span>
+            <p><b>Warum das klappt:</b> Das geometrische Mittel der Exponentialfunktionen ist die Exponentialfunktion des Mittels, und jedes <span class="m">d<sub>i</sub></span> ist im Mittel ½. Nach Renormierung bleibt ein Softmax mit Gewichten ½<span class="m">W</span>: Die Halbierung ist exakt.</p>
+            <ul>
+              <li><b>Auch exakt:</b> Regression mit bedingt normaler Ausgabe und tiefe Netze ohne Nichtlinearität.</li>
+              <li><b>Nur Näherung:</b> mit Nichtlinearitäten, empirisch aber gut. Goodfellow et al. (2013) fanden sie sogar besser als Monte-Carlo-Mittelung mit bis zu 1000 Teilnetzen.</li>
+              <li><b>Gegenbefund:</b> Gal und Ghahramani (2015) sahen für manche Modelle das Gegenteil mit zwanzig Stichproben; es hängt vom Problem ab.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Dropout von Hand mit invertierter Skalierung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+
+def dropout(h, p_keep, training):
+    """Inverted dropout: scale by 1/p_keep during training, so test time needs no change."""
+    if not training or p_keep == 1.0:
+        return h
+    mask = (torch.rand_like(h) &lt; p_keep).float()
+    return h * mask / p_keep
+
+def forward(x, W1, b1, W2, b2, training, p_in=0.8, p_hid=0.5):
+    x = dropout(x, p_in, training)
+    h = torch.relu(x @ W1 + b1)
+    h = dropout(h, p_hid, training)
+    return h @ W2 + b2
+
+def mc_predict(x, params, n_masks=20):
+    """Monte-Carlo inference: average over sampled sub-networks instead of weight scaling."""
+    return torch.stack([forward(x, *params, training=True) for _ in range(n_masks)]).mean(0)</code></pre>
+                <p>Das Buch beschreibt die Skalierung beim Testen (Gewichte halbieren). Bibliotheken skalieren stattdessen beim Training mit <span class="m">1/p</span>, dann bleibt das Testnetz unverändert; der erwartete Eingang jeder Einheit ist in beiden Fällen gleich.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Adversariales Training und Tangenten<span class="oneline">Ein Panda wird mit unsichtbarer Störung zum Gibbon; was das über Linearität sagt, und wie man Invarianz entlang der Mannigfaltigkeit erzwingt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Verstehen Netze die Aufgabe?</b> Auf unabhängig gezogenen Testsätzen erreichen sie menschliche Genauigkeit. Szegedy et al. (2014) suchten mit einem Optimierer nach Eingaben <span class="m">x′</span> nahe an <span class="m">x</span>, bei denen die Ausgabe ganz anders ist, und fanden sie fast immer.</p>
+        <p><b>Adversariale Beispiele</b> <span class="en">(adversarial examples)</span> sind für Menschen ununterscheidbar vom Original, für das Netz eine andere Klasse mit hoher Sicherheit.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-07/folie-012.webp" alt="Folie Adversarial Examples: Pandabild (57,7 % Panda) plus 0,007 mal das Vorzeichen des Gradienten (als Rauschbild, 8,2 % Nematode) ergibt ein optisch gleiches Bild, das als Gibbon mit 99,3 % klassifiziert wird; darunter der Satz, dass adversariales Training vor allem der Sicherheit dient und manchmal allgemein regularisiert" loading="lazy"><figcaption><b>Folie 12</b> mit Abbildung 7.8 des Buchs: GoogLeNet auf ImageNet. Die Störung <span class="m">ε·sign(g)</span> mit <span class="m">g</span> als Gradient der Kosten nach der Eingabe und <span class="m">ε = 0,007</span> macht aus „Panda, 57,7 %“ ein „Gibbon, 99,3 %“. Goodfellows Zusatz auf der Folie: Training auf solchen Beispielen ist vor allem für die Sicherheit gedacht, regularisiert aber manchmal auch allgemein. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 7 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Ursache: zu viel Linearität</b><p><b>Lineare Bausteine:</b> Netze bestehen daraus, und die Gesamtfunktion ist oft fast linear. Eine lineare Funktion mit vielen Eingängen ändert sich stark, wenn man jeden um <span class="m">ε</span> verschiebt: bis zu <span class="m">ε</span>‖<span class="m">w</span>‖₁, bei hoher Dimension sehr viel.</p><p><b>Adversariales Training</b> trainiert auf solchen gestörten Beispielen und verlangt, dass das Netz um die Trainingsdaten herum <b>lokal konstant</b> ist. Eine rein lineare logistische Regression kann das nicht, ein Netz schon, weil es zwischen fast linear und fast lokal konstant wählen kann.</p></div>
+        <p><b>Virtuelle adversariale Beispiele</b> (Miyato et al. 2015) machen daraus halbüberwachtes Lernen: An einem ungelabelten <span class="m">x</span> nimmt man das Label ŷ des Modells, sucht ein <span class="m">x′</span> mit anderem Label und trainiert, beiden dasselbe zu geben.</p>
+        <p><b>Annahme dahinter:</b> Klassen liegen auf getrennten Mannigfaltigkeiten, ein kleiner Schritt springt nicht von einer zur anderen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Tangentenabstand</h4><p>Nächste-Nachbarn-Klassifikation, aber der Abstand zweier Punkte ist der Abstand ihrer Mannigfaltigkeiten, lokal genähert durch Tangentialebenen. Braucht vorgegebene Tangentenvektoren.</p></div>
+          <div class="tile"><h4>Tangent Prop</h4><p>Strafe, damit der Gradient der Ausgabe nach der Eingabe senkrecht auf den bekannten Tangentenvektoren steht: Die Ausgabe soll sich entlang der Mannigfaltigkeit nicht ändern. Auch im Reinforcement-Lernen benutzt (Thrun 1995).</p></div>
+          <div class="tile"><h4>Manifold Tangent Classifier</h4><p>Dasselbe, aber die Tangenten lernt ein Autoencoder (Kapitel 14) aus den Daten, auch objektspezifische wie bewegte Körperteile, nicht nur Verschiebung und Drehung.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-07/fig-7-9.png" alt="Quadrat mit Achsen x1, x2; eine blaue und eine grüne Kurve als eindimensionale Klassenmannigfaltigkeiten; an einem Punkt der grünen Kurve ein Tangentenpfeil entlang der Kurve und ein Normalenpfeil senkrecht dazu" loading="lazy" style="max-width:192px"><figcaption><b>Abbildung 7.9</b> aus dem Buch: jede Kurve die Mannigfaltigkeit einer Klasse. Entlang der Tangente soll der Klassifikator sich nicht ändern, entlang der Normalen schnell. Tangent Prop verlangt die Tangenten vom Nutzer, der Manifold Tangent Classifier schätzt sie mit einem Autoencoder. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Policy aus Kamerabildern erbt die Verwundbarkeit: Ein Aufkleber auf der Kiste kann die Aktion kippen. Adversariales Training ist dafür das Gegenstück zu Domain Randomization in der Simulation (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Vier Verwandte in einer Tabelle</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Buch ordnet die Verfahren nach zwei Fragen: Gegen <b>welche</b> Richtungen soll das Modell unempfindlich sein, und ist die Störung <b>infinitesimal</b> oder endlich?</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Verfahren</th><th>Richtungen</th><th>Störung</th><th>Mechanismus</th></tr></thead>
+              <tbody>
+                <tr><td>Datenaugmentation</td><td>vorgegebene (Verschiebung, Drehung)</td><td>endlich</td><td>neue Eingaben erzeugen und mit gleichem Label trainieren</td></tr>
+                <tr><td>Tangent Prop</td><td>vorgegebene</td><td>infinitesimal</td><td>Strafe auf die Richtungsableitung entlang der Tangenten</td></tr>
+                <tr><td>Double Backprop</td><td>alle</td><td>infinitesimal</td><td>Jacobi-Matrix klein halten</td></tr>
+                <tr><td>Adversariales Training</td><td>alle</td><td>endlich</td><td>gestörte Eingaben in der Nähe finden, gleiche Ausgabe verlangen</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Verwandtschaft:</b> Augmentation ist die nicht-infinitesimale Fassung von Tangent Prop, adversariales Training die von Double Backprop.</p>
+            <ul>
+              <li><b>Nachteil 1 der infinitesimalen Verfahren:</b> Sie schützen nur gegen winzige Störungen.</li>
+              <li><b>Nachteil 2:</b> Sie vertragen sich schlecht mit ReLU-Einheiten, die ihre Ableitung nur durch Abschalten oder Schrumpfen der Gewichte verkleinern können, nicht durch Sättigung wie Sigmoid oder tanh.</li>
+              <li><b>Augmentation mit ReLU</b> funktioniert gut, weil für jede transformierte Version andere Einheiten aktiv sein dürfen.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik und Code: die Tangent-Prop-Strafe und die Schnellstörung</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <span class="eq">Ω(f) = Σ<sub>i</sub> ( (∇<sub>x</sub> f(x))ᵀ v<sup>(i)</sup> )²</span>
+            <p>Die Richtungsableitung von <span class="m">f</span> entlang jedes Tangentenvektors soll klein sein. Für Netze mit vielen Ausgaben summiert man über die Ausgaben; die Strafe bekommt einen eigenen Hyperparameter. Die Tangenten kommen aus formalem Wissen über Transformationen (Verschiebung, Drehung, Skalierung) oder aus einem Autoencoder.</p>
+            <p>Die adversariale Störung der Abbildung ist die <b>Fast-Gradient-Sign-Methode</b>: ein Schritt in Richtung des Vorzeichens des Eingabegradienten.</p>
+            <span class="eq">x′ = x + ε · sign(∇<sub>x</sub> J(θ, x, y))</span>
+<pre><code>import torch
+
+def fgsm(model, x, y, eps=0.007):
+    """One adversarial example per input: a step along the sign of the input gradient."""
+    x = x.clone().requires_grad_(True)
+    loss = torch.nn.functional.cross_entropy(model(x), y)
+    loss.backward()
+    return (x + eps * x.grad.sign()).detach().clamp(0, 1)
+
+for x, y in loader:                       # adversarial training: mix clean and perturbed batches
+    x_adv = fgsm(model, x, y)
+    loss = 0.5 * (torch.nn.functional.cross_entropy(model(x), y)
+                  + torch.nn.functional.cross_entropy(model(x_adv), y))
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+            <p>Bei Bildern im Bereich [0, 1] ist <span class="m">ε = 0,007</span> weniger als ein Graustufenschritt von 1/255 ≈ 0,0039 mal zwei: unsichtbar, aber bei 150 000 Pixelwerten summiert sich <span class="m">ε</span>‖<span class="m">w</span>‖₁.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchs, der Folien und dessen, was sich seither in der Praxis durchgesetzt hat.</p>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Gut gealtert, mit Verschiebungen:</b> Das Kapitel ist das haltbarste des Buchs, aber die Praxis hat sich an sechs Stellen bewegt.</p><ul><li><b>AdamW statt L2 im Verlust:</b> Bei Adam ist Weight Decay nicht dasselbe wie eine L2-Strafe; fast jedes Transformer-Training nutzt AdamW (Loshchilov und Hutter 2017), das den Zerfall vom adaptiven Schritt entkoppelt.</li><li><b>Dropout:</b> in Faltungsnetzen weitgehend der Batch-Normalisierung gewichen, lebt in Transformern weiter (Attention-Dropout, Stochastic Depth, DropPath).</li><li><b>Label Smoothing</b> ist Standard in der Bildklassifikation.</li><li><b>Augmentation</b> wurde zur eigenen Disziplin (Mixup, CutMix, RandAugment) und zum Fundament des selbstüberwachten Lernens, das zwei Augmentationen desselben Bildes zusammenzieht.</li><li><b>Early Stopping</b> braucht man bei großen Sprachmodellen selten: eine Epoche über die Daten, und die Skalierungsgesetze sagen, dass bei genug Daten Regularisierung kaum hilft, wie das Buch für sehr große Datensätze vorhersagt.</li><li><b>Neu und nicht im Buch:</b> <b>Double Descent</b> (der Testfehler fällt jenseits der Interpolationsschwelle wieder) und <b>Grokking</b> (Weight Decay löst lange nach dem Auswendiglernen plötzlich Generalisierung aus). Die U-Kurve aus Kapitel 5 ist nicht die ganze Geschichte.</li></ul></div>
+    <div class="note limit"><b class="h">Die Stärke <span class="m">α</span> hat keine Einheit</b><p>Das Buch sagt ehrlich, dass man die Nebenbedingungsregion <span class="m">k</span> zu einem <span class="m">α</span> nicht kennt. In der Praxis heißt das: <span class="m">α</span> wird per Suche gewählt, und der Wert überträgt sich nicht zwischen Architekturen, Lernraten oder Datengrößen. Early Stopping umgeht das, aber nur für einen Hyperparameter.</p></div>
+    <div class="note limit"><b class="h">Die quadratische Näherung ist eine Näherung</b><p>Alle sauberen Ergebnisse (Skalierung mit <span class="m">λ<sub>i</sub>/(λ<sub>i</sub> + α)</span>, Sparsität von L1, Early Stopping gleich L2) gelten um ein Minimum einer quadratischen Schüssel mit diagonalem oder zerlegbarem H. Tiefe Netze haben viele Minima, Sattelpunkte und nicht-diagonale Hesse-Matrizen; die Intuition hält, die Formeln nicht.</p></div>
+    <div class="note limit"><b class="h">Gewichtsskalierung ohne Theorie</b><p>Für Softmax-Regression ist die Halbierung exakt; für tiefe Netze mit Nichtlinearitäten gibt es bis heute keine theoretische Garantie, nur empirische Erfolge, und die Antwort „MC-Mittel oder Skalierung?“ hängt vom Problem ab. Wer Dropout zur Unsicherheitsschätzung nutzt, erbt diese Lücke.</p></div>
+    <div class="note limit"><b class="h">Adversariale Robustheit bleibt offen</b><p>Das Buch nennt Linearität als Ursache und FGSM-Training als Mittel. Seither ist klar: FGSM-Training schützt nicht gegen stärkere Angriffe (PGD), robuste Modelle sind auf sauberen Daten schlechter, und zertifizierte Robustheit gibt es nur für winzige <span class="m">ε</span>. Für Roboter mit Kamera ist das ungelöst.</p></div>
+    <div class="note limit"><b class="h">Augmentation setzt Wissen voraus, das man oft nicht hat</b><p>„Welche Transformation ändert das Label nicht?“ ist bei Ziffern klar und bei Robotertrajektorien nicht: Ein verschobenes Bild braucht eine verschobene Aktion, ein verrauschter Gelenkwinkel eine physikalisch mögliche Fortsetzung. Der Manifold Tangent Classifier verspricht, die Richtungen zu lernen, ist aber nie zur Praxis geworden.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Was dieses Kapitel für gelernte Policies eines Humanoiden bedeutet: Imitationslernen aus wenigen Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real. Alle Zuordnungen sind eigene Einordnung; die Prüfseite dazu ist der Schwesterkurs <a href="../validierung-kurs/index.html">Sicherheit prüfen und einbauen</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Weight Decay, L2</b></td><td>Standard in jedem Policy-Training (AdamW); hält die Aktionsköpfe klein, wenn 200 Demos auf Millionen Parameter treffen</td><td>Die Stärke überträgt sich nicht zwischen Aufgaben; zu viel Decay ergibt zögerliche, glatte Aktionen, die den Griff verfehlen</td></tr>
+        <tr><td><b>Datenaugmentation</b></td><td>Bildverschiebung und Farbton für die Kamera, Rauschen auf Gelenkwinkel, Startpose variieren; Domain Randomization in der Simulation ist Augmentation im Großen</td><td>Aktionen müssen mittransformiert werden; eine gespiegelte Szene ohne gespiegelte Aktion lehrt die falsche Hand</td></tr>
+        <tr><td><b>Label Smoothing, Rauschen auf Ziele</b></td><td>Demonstrationen sind verrauscht (Zittern des Teleoperators); Diffusion-Policies modellieren das Rauschen explizit statt es wegzuglätten</td><td>Zu weiche Ziele mitteln über mehrere gültige Griffe und landen zwischen ihnen</td></tr>
+        <tr><td><b>Early Stopping</b></td><td>Validierung auf zurückgehaltenen Demos oder in der Simulation; die besten Gewichte sichern</td><td>Der Validierungsverlust auf Demos sagt wenig über den Erfolg am Roboter; die U-Kurve, die zählt, ist die Erfolgsrate, und die ist teuer zu messen</td></tr>
+        <tr><td><b>Multitask, Parameter-Sharing</b></td><td>VLA-Modelle: ein Bild-Sprach-Rumpf, viele Aufgaben und Körper; Faltung und Attention teilen Gewichte über Positionen</td><td>Negative Übertragung: Eine Aufgabe mit vielen Daten dominiert die geteilten Schichten, seltene Aufgaben verlieren</td></tr>
+        <tr><td><b>Ensembles, Dropout</b></td><td>Mehrere Policies oder MC-Dropout als Unsicherheitsmaß; Uneinigkeit löst den Stopp oder die Übergabe an den Menschen aus</td><td>Fehler der Mitglieder sind korreliert (gleiche Demos), die Varianz unterschätzt die Unsicherheit außerhalb der Daten</td></tr>
+        <tr><td><b>Adversariales Training</b></td><td>Störungen am Kamerabild oder an der Beobachtung, gegen die die Aktion stabil bleiben soll; lokale Konstanz als Sicherheitsprior</td><td>Welche Störungen physisch vorkommen (Licht, Verdeckung, Aufkleber), ist nicht die <span class="m">L∞</span>-Kugel, die FGSM abdeckt</td></tr>
+        <tr><td><b>Tangenten, Invarianz</b></td><td>Weltmodelle lernen die Mannigfaltigkeit der Beobachtungen; Invarianzen entlang ihr sind lernbar statt vorgegeben</td><td>Entlang welcher Richtungen eine Aktion invariant sein darf, ist aufgabenabhängig: Verschiebung der Kiste ändert den Griff</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Regularisierung als Sicherheitswerkzeug</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Lokale Konstanz ist ein Sicherheitsversprechen</b><p><b>Was adversariales Training verlangt:</b> Die Ausgabe bleibt in einer Umgebung der Trainingsdaten konstant. Für eine Policy ist das genau die Eigenschaft, die ein Prüfer im Schwesterkurs mit Störungen sucht: Wie weit darf die Beobachtung wandern, bis die Aktion kippt?</p><p><b>Rollenverteilung:</b> Regularisierung baut die Eigenschaft ein, Validierung misst, ob es gelungen ist.</p></div>
+        <div class="note robot"><b class="h">Dropout-Streuung als Laufzeitmonitor</b><p><b>Zwanzig Masken, zwanzig Aktionen:</b> Ihre Streuung ist ein Unsicherheitsmaß, das ohne zweites Modell auskommt.</p><p><b>Die Warnung des Buchs:</b> Die Gewichtsskalierung ist nur eine Näherung, und die Mitglieder teilen alle Parameter, also auch alle blinden Flecken. Ein Monitor auf dieser Streuung muss außerhalb der Trainingsverteilung kalibriert werden.</p></div>
+        <div class="note robot"><b class="h">Early Stopping auf der falschen Kurve</b><p><b>Zwei Kurven:</b> Die Validierung auf Demonstrationen misst, wie gut die Policy Aktionen nachsagt; die Erfolgsrate am Roboter ist eine andere Kurve, und beide haben ihr Minimum nicht an derselben Stelle.</p><p><b>Die Folge:</b> Wer nach der Demo-Kurve stoppt, regularisiert das falsche Ziel. Wer nach Erfolgsrate stoppt, braucht Rollouts, das Validierungsproblem aus dem Schwesterkurs.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Sim-to-Real als Regularisierung gelesen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Domain Randomization = Augmentation</b><p>Texturen, Lichter, Massen und Reibung zufällig variieren ist Datenaugmentation mit einem Simulator als Transformationsfamilie. Die Regel des Buchs gilt wörtlich: Die Transformation darf das richtige Verhalten nicht ändern. Zufällige Reibung ist erlaubt, zufällige Objektgrößen nur, solange der Griff noch passt.</p></div>
+        <div class="note robot"><b class="h">Rauschen auf Gewichte und flache Minima</b><p><b>Die Strafe aus Abschnitt 3</b> (Erwartungswert des quadrierten Gewichtsgradienten der Ausgabe) bevorzugt Parameter, bei denen kleine Änderungen die Ausgabe wenig ändern.</p><p><b>Für Sim-to-Real</b> ist das die erwünschte Eigenschaft: Die wahre Dynamik ist eine kleine Störung des Simulators, und die Policy soll in einem flachen Minimum sitzen, das die Störung aushält.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Augmentation mit mitlaufenden Aktionen</b><p><b>Die Regel des Buchs:</b> Augmentation braucht Transformationen, die das Label erhalten. Für Policies heißt das Label „Aktion“, und Spiegelung, Kamerabewegung oder Objektverschiebung müssen sie konsistent mitführen.</p><p><b>Der Beitrag:</b> eine Familie solcher paarweisen Transformationen für Humanoiden, mit gemessenem Gewinn pro Demonstration. Die Tangent-Prop-Sicht liefert die infinitesimale Variante gleich mit.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: lokale Konstanz als prüfbare Eigenschaft</b><p><b>Die Idee:</b> Adversariales Training erzwingt, dass die Aktion in einer Umgebung der Beobachtung stabil bleibt. Man könnte diese Umgebung an physikalisch mögliche Störungen binden (Lichtwechsel, Verdeckung, Sensorrauschen) statt an eine <span class="m">L∞</span>-Kugel.</p><p><b>Die Messung:</b> Findet der Prüfer aus dem Schwesterkurs in dieser Umgebung noch Fehler? Regularisierer und Validierer würden dasselbe Störmodell teilen.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Wie korreliert sind die Fehler eines Policy-Ensembles?</b><p><b>Die Formel</b> <span class="m">v/k + c(k − 1)/k</span> sagt, dass der Gewinn eines Ensembles an der Kovarianz <span class="m">c</span> hängt. Für Policies aus denselben Demos ist <span class="m">c</span> vermutlich hoch, außerhalb der Daten aber unbekannt.</p><p><b>Die Messung:</b> <span class="m">c</span> über Rollouts bestimmen, getrennt nach „in der Verteilung“ und „außerhalb“. Das sagt, ob Ensemble-Uneinigkeit als Sicherheitsmonitor taugt oder ob alle Mitglieder gemeinsam falsch liegen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Robotik, dann fünf Was-wäre-wenn-Fragen; jede Antwort nennt das Denkmuster.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · L2, L1 und Ensemble von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Zwei Strafen:</b> <span class="m">H</span> = diag(4; 0,25), <span class="m">w* = (2; 2)</span>, <span class="m">α = 1</span>. Berechne <span class="m">w̃</span> für L2 und für L1.</li>
+          <li><b>(b) Alles null:</b> Ab welchem <span class="m">α</span> setzt L1 beide Gewichte auf null?</li>
+          <li><b>(c) Ensemble:</b> Fünf Modelle mit Fehlervarianz 1 und paarweiser Kovarianz 0,5. Erwarteter quadratischer Fehler des Mittels, und bei Kovarianz 0?</li>
+          <li><b>(d) Äquivalenz:</b> Ein Training mit <span class="m">ε = 0,05</span> stoppt nach <span class="m">i* = 400</span> Schritten. Welchem Weight Decay entspricht das ungefähr?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) L2: <span class="m">w̃₁ = 4/5 · 2 = 1,6</span>, <span class="m">w̃₂ = 0,25/1,25 · 2 = 0,4</span>. L1: <span class="m">α/H₁₁ = 0,25</span>, also 1,75; <span class="m">α/H₂₂ = 4 &gt; 2</span>, also 0. (b) Beide null, sobald <span class="m">α ≥ H<sub>ii</sub> · |w<sub>i</sub>*|</span> für beide, also <span class="m">α ≥ 8</span>. (c) 1/5 + 4/5 · 0,5 = 0,6; bei Kovarianz 0: 0,2. (d) <span class="m">α ≈ 1/(0,05 · 400) = 0,05</span>.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Vier Regularisierer gegen Überanpassung (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Erzeuge 60 Punkte <span class="m">y = sin(2πx) + 0,3</span>·Rauschen und 1000 Testpunkte ohne Rauschen. Das Modell ist ein MLP mit zwei Schichten zu je 256 ReLU-Einheiten.</p>
+        <ul>
+          <li><b>(1) Ohne Regularisierung:</b> 5000 Schritte.</li>
+          <li><b>(2) Weight Decay:</b> <span class="m">α</span> ∈ {10^(−4), 10^(−3), 10^(−2)}.</li>
+          <li><b>(3) Dropout 0,5</b> auf den verdeckten Schichten, einmal mit Gewichtsskalierung und einmal mit 20 Masken beim Testen.</li>
+          <li><b>(4) Early Stopping</b> (Geduld 50) auf 15 zurückgehaltenen Punkten.</li>
+          <li><b>Auswertung:</b> Zeichne für jeden Lauf Trainings- und Testfehler über die Schritte und die gelernte Kurve. Zusatz: Verdopple die Lernrate bei (4) und beobachte <span class="m">i*</span>.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Ohne Regularisierung:</b> Der Trainingsfehler geht gegen null, die Kurve zackt durch jeden Punkt.</li><li><b>Weight Decay</b> glättet mit wachsendem <span class="m">α</span>; bei 10<sup>−2</sup> wird die Kurve zu flach (Unteranpassung).</li><li><b>Dropout:</b> Skalierung und 20 Masken liegen nah beieinander; die 20 Masken streuen zwischen den Punkten mehr als auf ihnen.</li><li><b>Early Stopping</b> findet ein <span class="m">i*</span> weit vor 5000. Mit doppelter Lernrate halbiert es sich ungefähr, wie <span class="m">τ ≈ 1/(εα)</span> vorhersagt.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Regularisierungsplan für eine Greif-Policy (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Ein Humanoid soll aus 200 teleoperierten Demonstrationen (Kamerabild plus Gelenkwinkel, Ausgabe: Zielgelenkwinkel) eine Kiste greifen. Das Netz hat 50 Millionen Parameter.</p>
+        <ul>
+          <li><b>(1) Werkzeugplan:</b> Wähle für jede Werkzeugfamilie des Kapitels ein konkretes Verfahren oder begründe, warum nicht.</li>
+          <li><b>(2) Augmentation:</b> Welche Transformationen erhalten das „Label“ Aktion, welche nicht?</li>
+          <li><b>(3) Early Stopping:</b> Wie betreibst du es, wenn eine Validierung am Roboter 20 Minuten kostet?</li>
+          <li><b>(4) Dropout-Streuung:</b> Wie nutzt du sie als Abbruchsignal, und was spricht laut Buch dagegen?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1) Plan:</b> AdamW mit kleinem Decay, Bildaugmentation und Winkelrauschen, Label Smoothing nur bei diskretisierten Aktionen, Early Stopping auf zurückgehaltenen Demos, Multitask mit Hilfszielen (Objektposition), Dropout im Aktionskopf, FGSM auf das Bild.</li><li><b>(2) Erlaubt:</b> Farbton, leichtes Rauschen, kleine Kameraverschiebung mit korrigierter Zielpose. Spiegelung nur mit gespiegelter Aktion und Seitenvertauschung der Hände; große Drehungen nicht.</li><li><b>(3) Zwei Stufen:</b> Demo-Validierung jeden Schritt als Vorfilter, Robotervalidierung nur für die drei besten Kandidaten, Geduld in Roboterläufen klein halten.</li><li><b>(4) Abbruchsignal:</b> 20 Masken, Streuung über Schwelle heißt Stopp. Dagegen: Die Mitglieder teilen Parameter und Demos, ihre Fehler sind korreliert, und die Gewichtsskalierung garantiert nicht, dass die Streuung die Ensemble-Unsicherheit trifft.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Regularisierung</td><td>regularization</td><td>jede Änderung am Lernverfahren, die den Generalisierungsfehler senken soll, nicht den Trainingsfehler</td></tr>
+        <tr><td>die Normstrafe</td><td>parameter norm penalty</td><td>Zusatzterm <span class="m">αΩ(θ)</span> in der Zielfunktion</td></tr>
+        <tr><td>der Gewichtszerfall</td><td>weight decay, L2 regularization</td><td><span class="m">Ω</span> = ½‖<span class="m">w</span>‖²₂; schrumpft jedes Gewicht um einen Faktor pro Schritt</td></tr>
+        <tr><td>die L1-Regularisierung</td><td>L1 regularization</td><td><span class="m">Ω</span> = ‖<span class="m">w</span>‖₁; fester Abzug, erzeugt exakte Nullen</td></tr>
+        <tr><td>die Sparsität</td><td>sparsity</td><td>viele Parameter oder Aktivierungen sind exakt null</td></tr>
+        <tr><td>die Datenaugmentation</td><td>dataset augmentation</td><td>neue Trainingsbeispiele durch labelerhaltende Transformationen</td></tr>
+        <tr><td>die Label-Glättung</td><td>label smoothing</td><td>Ziele <span class="m">1 − ε</span> und <span class="m">ε/(k − 1)</span> statt 1 und 0</td></tr>
+        <tr><td>das Multitask-Lernen</td><td>multitask learning</td><td>geteilte untere Schichten für mehrere Aufgaben</td></tr>
+        <tr><td>das Parameter-Sharing</td><td>parameter sharing</td><td>Parameter gleich setzen statt nur nahe beieinander halten</td></tr>
+        <tr><td>das frühe Anhalten</td><td>early stopping</td><td>Parameter mit bestem Validierungsfehler zurückgeben, nach <span class="m">p</span> Verschlechterungen aufhören</td></tr>
+        <tr><td>die Geduld</td><td>patience</td><td>Zahl der Prüfungen ohne Verbesserung, bevor Early Stopping aufgibt</td></tr>
+        <tr><td>das Bagging</td><td>bagging, bootstrap aggregating</td><td>Modelle auf neu gezogenen Datensätzen trainieren und mitteln</td></tr>
+        <tr><td>die Modellmittelung</td><td>model averaging, ensemble method</td><td>mehrere Modelle stimmen über die Ausgabe ab</td></tr>
+        <tr><td>der Dropout</td><td>dropout</td><td>Einheiten zufällig abschalten; Ensemble aller Teilnetze mit geteilten Parametern</td></tr>
+        <tr><td>die Gewichtsskalierung</td><td>weight scaling inference rule</td><td>ein Testdurchlauf mit Gewichten mal Beibehaltungswahrscheinlichkeit</td></tr>
+        <tr><td>das adversariale Beispiel</td><td>adversarial example</td><td>minimal gestörte Eingabe, die die Vorhersage kippt</td></tr>
+        <tr><td>das adversariale Training</td><td>adversarial training</td><td>Training auf gestörten Beispielen; erzwingt lokale Konstanz</td></tr>
+        <tr><td>die Tangentenausbreitung</td><td>tangent prop</td><td>Strafe auf die Richtungsableitung entlang bekannter Tangenten der Mannigfaltigkeit</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-08.html">Kapitel 8 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 7 „Regularization for Deep Learning“, Seiten 224 bis 270, Online-Fassung · Folien von Ian Goodfellow zu Kapitel 7 (2016-09-27) · kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege setzt Weight Decay α = 0,01 auf alle Parameter, auch auf die Bias-Terme. Das Netz passt den Trainingssatz schlechter an als erwartet, obwohl es groß ist. Was ist der Fehler?', opts: ['Die Bias-Terme werden mitbestraft; sie brauchen wenig Daten und ihre Strafe erzeugt vor allem Unteranpassung', 'Weight Decay darf nur auf die Ausgabeschicht wirken, in den verdeckten Schichten stört es die ReLU-Einheiten', 'α = 0,01 ist zu klein; bei großen Netzen muss α mindestens so groß sein wie die Lernrate', 'Weight Decay und Minibatch-SGD vertragen sich nicht; die Strafe müsste als Projektion umgesetzt werden'], a: 0, why: 'Denkmuster: Ein Gewicht beschreibt das Zusammenspiel zweier Variablen und braucht viele Beispiele, ein Bias nur eine Variable. Bias-Strafen senken die Varianz kaum, erzeugen aber deutliche Unteranpassung; das Buch regularisiert darum nur w, nicht θ.' },
+  { q: 'Trainingsverlust 0,02 und fallend; der Validierungsverlust ist seit Epoche 40 von 0,065 auf 0,075 gestiegen. Der Kollege will weitertrainieren, „bis der Trainingsverlust null ist“. Was folgt?', opts: ['Weitertrainieren ist richtig, weil der Trainingsverlust noch nicht null ist und die Validierung erst danach sinkt', 'Die Parameter von Epoche 40 zurückholen; danach lernt das Modell Rauschen, die U-Kurve ist überschritten', 'Die Lernrate verdoppeln, damit auch der Validierungsverlust wieder schneller fällt', 'Den Validierungssatz zum Trainingssatz schlagen, dann fällt die Validierung zwangsläufig mit'], a: 1, why: 'Denkmuster: Early Stopping. Die Validierungskurve ist asymmetrisch U-förmig; nach ihrem Minimum passt das Modell Rauschen des Trainingssatzes an. Man gibt die gespeicherte Kopie mit dem besten Validierungsfehler zurück, nicht die letzten Parameter.' },
+  { q: 'Lineare Regression mit 2000 Merkmalen auf 300 Beispielen: XᵀX ist singulär, die Normalengleichung scheitert. Ein Kollege schlägt vor, einfach die Pseudoinverse zu nehmen. Was folgt?', opts: ['Die Pseudoinverse ist hier undefiniert, weil sie eine quadratische Matrix voller Rang verlangt', 'Man muss erst 1700 Merkmale per L2-Strafe entfernen, weil L2 Merkmale auf null setzt', 'Der Vorschlag ist falsch, weil Regularisierung nur bei nichtlinearen Modellen definiert ist', 'Weight Decay macht XᵀX + αI invertierbar; die Pseudoinverse ist genau der Grenzfall α gegen 0'], a: 3, why: 'Denkmuster: Regularisierung macht unterbestimmte Probleme bestimmt. X⁺ = lim (XᵀX + αI)⁻¹Xᵀ für α gegen 0 ist lineare Regression mit verschwindendem Weight Decay; jedes positive α garantiert Invertierbarkeit. Nullen erzeugt L1, nicht L2.' },
+  { q: 'Für eine Ziffernerkennung augmentiert ein Kollege den Trainingssatz mit horizontalen Spiegelungen und 180°-Drehungen, „wie bei Katzenbildern“. Die Genauigkeit sinkt. Was ist der Fehler?', opts: ['Augmentation hilft nur bei Faltungsnetzen; bei vollverbundenen Netzen verwirrt sie das Modell', 'Die Transformationen ändern das Label: Eine gedrehte 6 ist eine 9, ein gespiegeltes b ein d', 'Augmentation muss vor dem Teilen in Training und Validierung geschehen, sonst wirkt sie nicht', 'Drehungen erzeugen Pixel außerhalb des Bildes, und die Nullen am Rand verfälschen den Gradienten'], a: 1, why: 'Denkmuster: Eine Augmentation darf die richtige Klasse nicht ändern. Bei Ziffern und Buchstaben sind Spiegelung und 180°-Drehung labelverändernd; kleine Verschiebungen und Skalierungen sind erlaubt. Das Vorwissen über die Aufgabe entscheidet, nicht die Modellklasse.' },
+  { q: 'Hesse-Matrix H = diag(10; 0,1), unregularisiertes Optimum w* = (1; 1), L2-Strafe mit α = 1. Ein Kollege erwartet, dass beide Gewichte etwa gleich stark schrumpfen. Was folgt?', opts: ['Beide schrumpfen gleich auf 0,5, weil α = 1 jedes Gewicht halbiert', 'w̃ = (0,09; 0,91): Die steile Richtung wird gedämpft, weil dort der Gradient größer ist', 'w̃ = (0,91; 0,09): Die flache Richtung mit kleinem Eigenwert wird fast ganz weggedämpft', 'w̃ = (0,9; 0): Die L2-Strafe setzt die flache Richtung exakt auf null'], a: 2, why: 'Denkmuster: Weight Decay skaliert jede Eigenrichtung mit λᵢ/(λᵢ + α). 10/11 ≈ 0,91 und 0,1/1,1 ≈ 0,09. Richtungen, die die Kosten kaum senken, werden geopfert; exakte Nullen liefert nur L1.' },
+  { q: 'Ein Netz wurde mit Dropout (verdeckte Einheiten mit 0,5 behalten, ohne Skalierung im Training) trainiert. Beim Testen schaltet der Kollege Dropout ab und ändert sonst nichts. Die Vorhersagen sind überscharf. Was fehlt?', opts: ['Beim Testen muss Dropout aktiv bleiben, sonst sieht das Netz ein Teilnetz, das nie trainiert wurde', 'Die Eingabeeinheiten müssen beim Testen ebenfalls mit 0,5 abgeschaltet werden', 'Die ausgehenden Gewichte der verdeckten Einheiten müssen halbiert werden: Gewichtsskalierung', 'Die Ausgabe muss durch 2 geteilt werden, weil doppelt so viele Einheiten aktiv sind'], a: 2, why: 'Denkmuster: Der erwartete Gesamteingang jeder Einheit soll beim Testen so groß sein wie im Training. Mit allen Einheiten aktiv ist er doppelt so groß, also Gewichte mal Beibehaltungswahrscheinlichkeit. Alternativ 20 Masken mitteln; abschalten ohne Skalierung ist keine Option.' },
+  { q: 'Fünf Modelle, jedes mit Fehlervarianz v = 1; die Fehler haben paarweise Kovarianz c = 0,9, weil alle auf denselben Demos trainiert wurden. Der Kollege erwartet vom Mittel einen Fehler von 0,2. Was folgt?', opts: ['0,2 stimmt: Der Ensemble-Fehler ist immer v/k, unabhängig von der Korrelation', 'Der Fehler wird 0,9·0,2 = 0,18, weil Korrelation den Gewinn leicht vergrößert', 'Der Fehler ist unbestimmt, weil die Formel nur für unabhängige Fehler definiert ist', 'Der Fehler wird 0,92 = v/k + c(k − 1)/k; fast gleiche Fehler mitteln sich kaum weg'], a: 3, why: 'Denkmuster: Modellmittelung hilft genau so viel, wie die Fehler verschieden sind. 1/5 + 4/5 · 0,9 = 0,92. Darum braucht Bagging verschiedene Datensätze und darum verlangt Dropout, dass die Teilnetze unabhängig gut sind.' },
+  { q: 'Im Paper-Entwurf: „Unser Algorithmus B (mit Zufallsausschnitten und Farbjitter) schlägt Algorithmus A (ohne Augmentation) um 4 Punkte.“ Was ist der Fehler?', opts: ['Keiner; Augmentation ist Teil von B und darf als Vorteil zählen', 'Unkontrolliert: Beide Algorithmen brauchen dieselbe Augmentation', 'Augmentation ist bei Benchmarks verboten, weil sie den Testsatz indirekt verändert', 'Vier Punkte liegen innerhalb der Streuung, die Dropout allein erzeugt'], a: 1, why: 'Denkmuster: Kontrolliertes Experiment. Handgemachte Augmentation kann den Generalisierungsfehler dramatisch senken; vermutlich hat sie gewonnen, nicht B. Das Buch zieht die Grenze: allgemeine Operationen gehören zum Algorithmus, domänenspezifische zur Vorverarbeitung, und beide Seiten bekommen dieselbe.' },
+  { q: 'Dein Bildklassifikator erreicht 99 % auf dem Testsatz. Mit einer Störung von ε = 0,007 pro Pixel wird ein Panda mit 99,3 % Sicherheit zum Gibbon. Der Kollege sagt: „Rauschen, mehr Daten helfen.“ Was folgt?', opts: ['Richtig; mehr Daten machen das Modell robuster gegen jede kleine Störung, auch gegen gezielte', 'Die Ursache ist zu wenig Linearität: Das Netz müsste näher an einer logistischen Regression liegen', 'Zu viel Linearität: viele Eingänge mal ε ergeben bis zu ε‖w‖₁; adversariales Training erzwingt lokale Konstanz', 'Das Testergebnis ist falsch gemessen; ein Modell mit 99 % kann nicht auf 99,3 % für die falsche Klasse kommen'], a: 2, why: 'Denkmuster: Adversariale Beispiele sind kein Rauschproblem, sondern Folge fast linearer Funktionen in hoher Dimension. Eine logistische Regression kann sich gar nicht wehren; ein Netz kann lokal konstant werden, wenn man es mit gestörten Beispielen dazu trainiert.' },
+  { q: 'Ein Softmax-Klassifikator ohne Regularisierung: Der Trainingsverlust sinkt immer weiter, die Gewichte wachsen ohne Ende, die Vorhersagen werden extrem. Der Kollege will nur Weight Decay. Was ist eine gezieltere Alternative?', opts: ['Label Smoothing: weiche Ziele 1 − ε und ε/(k − 1), die ein Softmax erreichen kann', 'Die Lernrate senken, dann wachsen die Gewichte langsamer und der Verlust konvergiert', 'Die Softmax-Schicht durch eine lineare ersetzen, damit exakte 0 und 1 erreichbar werden', 'Bagging mit fünf Modellen, deren Mittel nie extreme Wahrscheinlichkeiten ausgibt'], a: 0, why: 'Denkmuster: Ein Softmax erreicht nie exakt 0 oder 1, darum konvergiert Maximum-Likelihood mit harten Zielen nicht. Weiche Ziele machen das Optimum erreichbar; Weight Decay würde auch bremsen, aber ohne Rücksicht auf die Klassifikation.' },
+  { q: 'Was wäre, wenn du bei der L1-Strafe α über Hᵢᵢ·|w*ᵢ| für jede Komponente i anhebst?', opts: ['Jedes Gewicht wird nur um α/Hᵢᵢ verschoben, aber keines wird null', 'Die Gewichte wechseln das Vorzeichen, weil der Abzug größer als der Betrag ist', 'Nur die steilen Richtungen werden null, die flachen bleiben erhalten', 'Alle Gewichte werden exakt null, die Strafe überwältigt die Kosten überall'], a: 3, why: 'Folge: wᵢ = sign(w*ᵢ)·max(|w*ᵢ| − α/Hᵢᵢ, 0) ist null, sobald |w*ᵢ| ≤ α/Hᵢᵢ. Das max verhindert Vorzeichenwechsel. Muster: L1 ist ein fester Abzug mit Abschneiden bei null; L2 ein Faktor, der nie null erreicht.' },
+  { q: 'Was wäre, wenn du Early Stopping mit Geduld p = 1 auf einer Validierungskurve betreibst, die von Prüfung zu Prüfung zufällig um ±0,005 schwankt?', opts: ['Der Lauf stoppt beim ersten zufälligen Anstieg, lange vor dem echten Minimum', 'Der Lauf stoppt nie, weil nach jedem Anstieg wieder ein Abfall kommt', 'Das Ergebnis ist dasselbe wie bei p = 10, weil nur θ* zählt, nicht der Stopp', 'Der Lauf stoppt genau am Minimum, weil p = 1 die größte Auflösung hat'], a: 0, why: 'Folge: Nach einer einzigen Verschlechterung ist die Geduld aufgebraucht, und bei Rauschen kommt die erste Delle früh. Muster: Die Geduld filtert das Rauschen der Validierung; sie ist ein Hyperparameter wie n, der Abstand der Prüfungen.' },
+  { q: 'Was wäre, wenn das Dropout-Rauschen additiv mit fester Größe wäre statt multiplikativ mit null?', opts: ['Es gäbe keinen Unterschied, denn jede Rauschart definiert ein Ensemble von Teilnetzen', 'Das Netz könnte nicht mehr trainiert werden, weil additives Rauschen den Gradienten unterbricht', 'Eine ReLU-Einheit könnte einfach sehr groß werden, damit das Rauschen unbedeutend wird', 'Die Gewichtsskalierung beim Testen würde exakt statt nur näherungsweise'], a: 2, why: 'Folge: Gegen additives Rauschen fester Größe hilft Hochskalieren der Aktivierung, gegen Multiplikation mit null nicht. Muster: Multiplikatives Rauschen schließt die krankhafte Lösung aus; das Buch nennt das als eigenen Grund für die Wirkung von Dropout.' },
+  { q: 'Was wäre, wenn du Bagging mit fünf identischen Datensätzen und derselben Initialisierung, Minibatch-Reihenfolge und Hyperparametern durchführst?', opts: ['Die fünf Modelle sind identisch, c = v, der Ensemble-Fehler bleibt v', 'Der Fehler sinkt auf v/5, weil fünf Modelle immer mehr wissen als eines', 'Der Fehler sinkt auf etwa 0,368·v, den Anteil fehlender Beispiele', 'Das Ensemble hat mehr Kapazität als ein Modell und überpasst stärker'], a: 0, why: 'Folge: Ohne Unterschied in Daten oder Zufall machen alle Mitglieder dieselben Fehler; v/k + c(k − 1)/k mit c = v ergibt v. Muster: Modellmittelung lebt von Unterschieden; schon Initialisierung und Minibatch-Reihenfolge reichen bei Netzen oft, identisch reicht nie.' },
+  { q: 'Was wäre, wenn du bei festem Early-Stopping-Schritt τ die Lernrate ε verdoppelst, im quadratischen Modell des Buchs?', opts: ['Das äquivalente α verdoppelt sich, weil jeder Schritt doppelt so stark regularisiert', 'Nichts ändert sich, weil τ allein die Regularisierungsstärke bestimmt', 'Das Modell wird in allen Eigenrichtungen gleich stark regularisiert', 'Das äquivalente α halbiert sich: ετ verdoppelt sich, die effektive Kapazität wächst'], a: 3, why: 'Folge: α ≈ 1/(ετ); doppeltes ε bei gleichem τ heißt halbes α, die Trajektorie kommt weiter vom Ursprung weg. Muster: ετ ist das Maß für die effektive Kapazität, nicht die Schrittzahl allein; die steilen Richtungen bleiben auch dann weniger regularisiert als die flachen.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: own simplified models, plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Lab 1: L2 vs. L1 penalty on a 2-D quadratic cost J = 1/2 (w - w*)^T diag(h1, h2) (w - w*) --- */
+  const pen = $('#pen');
+  if (pen) {
+    const svg = $('#pen-svg'), W = 640, H = 300, PL = 44, PT = 12, PS = 276, LO = -0.6, HI = 2.4, SC = PS / (HI - LO);
+    const X = v => PL + (v - LO) * SC, Y = v => PT + PS - (v - LO) * SC;
+    const ws = [1.6, 1.2];
+    const draw = () => {
+      const a = +$('#pen-a').value, h = [+$('#pen-h1').value, +$('#pen-h2').value], l1 = $('#pen-l1').checked;
+      $('#pen-a-out').textContent = de(a, 2); $('#pen-h1-out').textContent = de(h[0], 2); $('#pen-h2-out').textContent = de(h[1], 1);
+      const wt = l1 ? ws.map((w, i) => Math.sign(w) * Math.max(Math.abs(w) - a / h[i], 0)) : ws.map((w, i) => h[i] / (h[i] + a) * w);
+      const om = l1 ? Math.abs(wt[0]) + Math.abs(wt[1]) : 0.5 * (wt[0] ** 2 + wt[1] ** 2);
+      svg.replaceChildren();
+      const defs = el('defs'), cp = el('clipPath', { id: 'pen-clip' }); cp.append(el('rect', { x: PL, y: PT, width: PS, height: PS })); defs.append(cp); svg.append(defs);
+      svg.append(el('rect', { x: PL, y: PT, width: PS, height: PS, class: 's-box' }));
+      const g = el('g', { 'clip-path': 'url(#pen-clip)' });
+      g.append(el('line', { x1: X(0), x2: X(0), y1: PT, y2: PT + PS, class: 'axis' }), el('line', { x1: PL, x2: PL + PS, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [0.04, 0.16, 0.4, 0.8, 1.4, 2.2].forEach(c => g.append(el('ellipse', { cx: X(ws[0]), cy: Y(ws[1]), rx: Math.sqrt(2 * c / h[0]) * SC, ry: Math.sqrt(2 * c / h[1]) * SC, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1 })));
+      const r = l1 ? Math.abs(wt[0]) + Math.abs(wt[1]) : Math.hypot(wt[0], wt[1]);
+      if (r > 0.001) {
+        if (l1) g.append(el('polygon', { points: [[r, 0], [0, r], [-r, 0], [0, -r]].map(p => X(p[0]) + ',' + Y(p[1])).join(' '), fill: 'var(--accent-soft)', 'fill-opacity': 0.55, stroke: 'var(--accent)', 'stroke-width': 1.6, 'stroke-dasharray': '5 4' }));
+        else g.append(el('circle', { cx: X(0), cy: Y(0), r: r * SC, fill: 'var(--accent-soft)', 'fill-opacity': 0.55, stroke: 'var(--accent)', 'stroke-width': 1.6, 'stroke-dasharray': '5 4' }));
+      }
+      g.append(el('line', { x1: X(ws[0]), y1: Y(ws[1]), x2: X(wt[0]), y2: Y(wt[1]), stroke: 'var(--fail)', 'stroke-dasharray': '3 3', 'stroke-width': 1.4 }));
+      g.append(el('circle', { cx: X(ws[0]), cy: Y(ws[1]), r: 5, fill: 'var(--ink)' }), el('text', { x: X(ws[0]) + 9, y: Y(ws[1]) - 7, class: 't-sm t-b' }, 'w*'));
+      g.append(el('circle', { cx: X(wt[0]), cy: Y(wt[1]), r: 5, fill: 'var(--fail)' }), el('text', { x: X(wt[0]) + 9, y: Y(wt[1]) + 15, class: 't-sm t-b', fill: 'var(--fail)' }, 'w̃'));
+      svg.append(g);
+      svg.append(el('text', { x: PL + PS - 4, y: Y(0) - 5, 'text-anchor': 'end', class: 't-sm s-muted' }, 'w₁'), el('text', { x: X(0) + 5, y: PT + 12, class: 't-sm s-muted' }, 'w₂'));
+      svg.append(el('text', { x: PL + 6, y: PT + PS - 8, class: 't-sm', fill: 'var(--accent)' }, l1 ? 'Region ‖w‖₁ ≤ k' : 'Region ‖w‖₂ ≤ k'));
+      /* right panel: bars for each component before and after */
+      const RX = 372, RW = 250, BT = 30, BH = 210, YM = 2, BY = v => BT + BH - BH * Math.max(0, Math.min(YM, v)) / YM;
+      svg.append(el('text', { x: RX, y: 16, class: 't-sm t-b' }, 'Gewichte vorher und nachher'));
+      svg.append(el('line', { x1: RX, x2: RX + RW, y1: BT + BH, y2: BT + BH, class: 'axis' }));
+      [0, 1, 2].forEach(v => svg.append(el('line', { x1: RX - 4, x2: RX, y1: BY(v), y2: BY(v), class: 'axis' }), el('text', { x: RX - 8, y: BY(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, String(v))));
+      [0, 1].forEach(i => {
+        const x0 = RX + 20 + i * 125;
+        svg.append(el('rect', { x: x0, y: BY(ws[i]), width: 38, height: BT + BH - BY(ws[i]), fill: 'var(--sunk)', stroke: 'var(--muted)' }));
+        svg.append(el('rect', { x: x0 + 46, y: BY(Math.abs(wt[i])), width: 38, height: BT + BH - BY(Math.abs(wt[i])), fill: 'var(--fail-soft)', stroke: 'var(--fail)' }));
+        svg.append(el('text', { x: x0 + 19, y: BT + BH + 16, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'w' + (i ? '₂' : '₁') + '*'), el('text', { x: x0 + 65, y: BT + BH + 16, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--fail)' }, 'w̃' + (i ? '₂' : '₁')));
+        svg.append(el('text', { x: x0 + 65, y: BY(Math.abs(wt[i])) - 4, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--fail)' }, de(wt[i], 2)));
+        const lbl = l1 ? '− ' + de(Math.min(a / h[i], Math.abs(ws[i])), 2) : '× ' + de(h[i] / (h[i] + a), 2);
+        svg.append(el('text', { x: x0 + 42, y: BT + BH + 32, 'text-anchor': 'middle', class: 't-sm s-muted' }, lbl));
+      });
+      const zeros = wt.filter(v => Math.abs(v) < 1e-9).length;
+      $('#pen-w1').textContent = de(wt[0], 2); $('#pen-w2').textContent = de(wt[1], 2); $('#pen-zero').textContent = zeros; $('#pen-om').textContent = de(om, 2);
+      $('#pen-msg').textContent = a === 0 ? 'α = 0: keine Strafe, w̃ = w*. Schiebe α nach rechts.'
+        : l1 ? (zeros === 2 ? 'L1 hat beide Gewichte auf null gesetzt: α/h ist in beiden Richtungen größer als |w*|. Die Raute ist zum Punkt geschrumpft.'
+          : zeros === 1 ? 'L1 hat die Richtung mit kleiner Krümmung exakt auf null gesetzt (fester Abzug α/h > |w*|); w̃ sitzt in einer Ecke der Raute. L2 würde hier nur schrumpfen.'
+            : 'L1 verschiebt jede Komponente um α/hᵢ zum Ursprung. Erhöhe α oder senke die Krümmung entlang w₁, bis ein Gewicht abgeschnitten wird.')
+          : (wt[0] < 0.25 ? 'L2 hat w₁ fast weggedämpft (Faktor h₁/(h₁ + α) klein), w₂ bleibt fast erhalten. Exakt null wird w₁ aber nie: Schalte auf L1 um.'
+            : 'L2 skaliert jede Komponente mit hᵢ/(hᵢ + α): Die Richtung mit kleiner Krümmung gibt zuerst nach. w̃ liegt dort, wo eine Höhenlinie den Kreis berührt.');
+    };
+    ['a', 'h1', 'h2', 'l1'].forEach(i => $('#pen-' + i).addEventListener('input', draw));
+    $('#pen-l1').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 2: early stopping on a quadratic model with a steep (genuine) and a flat (noise-fitting) direction --- */
+  const stop = $('#stop');
+  if (stop) {
+    const svg = $('#stop-svg'), W = 640, H = 300, L = 48, R = 14, T = 16, B = 34, TM = 300, LAM = [1, 0.1], WT = [1, 0.3], FLOOR = 0.05, SIG = 0.006;
+    let seed = 11;
+    const X = t => L + (W - L - R) * t / TM;
+    const draw = () => {
+      const eps = +$('#stop-eps').value, d = +$('#stop-d').value, p = +$('#stop-p').value;
+      $('#stop-eps-out').textContent = de(eps, 2); $('#stop-d-out').textContent = de(d, 1); $('#stop-p-out').textContent = p;
+      const r = mkRng(seed), ws = [WT[0], WT[1] + d], tr = [], va = [];
+      for (let t = 0; t <= TM; t++) {
+        const w = ws.map((s, i) => s * (1 - Math.pow(1 - eps * LAM[i], t)));
+        tr.push(0.5 * LAM.reduce((acc, l, i) => acc + l * (w[i] - ws[i]) ** 2, 0));
+        va.push(FLOOR + 0.5 * LAM.reduce((acc, l, i) => acc + l * (w[i] - WT[i]) ** 2, 0) + SIG * r.g());
+      }
+      let best = Infinity, ib = 0, j = 0, istop = TM;
+      for (let t = 0; t <= TM; t++) { if (va[t] < best) { best = va[t]; ib = t; j = 0; } else { j++; if (j >= p) { istop = t; break; } } }
+      const ymax = Math.max(tr[0], va[0]) * 1.05, Y = v => T + (H - T - B) * (1 - Math.max(0, Math.min(ymax, v)) / ymax);
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'axis' }), el('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'axis' }));
+      [0, 100, 200, 300].forEach(t => svg.append(el('text', { x: X(t), y: H - 12, 'text-anchor': t === 300 ? 'end' : 'middle', class: 't-sm s-muted' }, String(t))));
+      svg.append(el('text', { x: W - R, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Trainingsschritte'));
+      [0, ymax / 2, ymax].forEach(v => svg.append(el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 2))));
+      svg.append(el('rect', { x: X(0), y: T, width: X(istop) - X(0), height: H - T - B, fill: 'var(--accent-soft)', opacity: 0.35 }));
+      svg.append(el('polyline', { points: tr.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      svg.append(el('polyline', { points: va.map((v, t) => X(t).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--warn)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: X(TM) - 4, y: Y(tr[TM]) - 6, 'text-anchor': 'end', class: 't-sm t-b', fill: 'var(--accent)' }, 'Training'), el('text', { x: X(TM) - 4, y: Y(va[TM]) - 8, 'text-anchor': 'end', class: 't-sm t-b', fill: 'var(--warn)' }, 'Validierung'));
+      svg.append(el('line', { x1: X(istop), x2: X(istop), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-dasharray': '4 3' }), el('text', { x: X(istop) + 4, y: T + 12, class: 't-sm s-muted' }, 'Geduld aufgebraucht'));
+      svg.append(el('circle', { cx: X(ib), cy: Y(va[ib]), r: 6, fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2.5 }), el('text', { x: X(ib) + (ib > 220 ? -10 : 10), y: Y(va[ib]) + 20, 'text-anchor': ib > 220 ? 'end' : 'start', class: 't-sm t-b', fill: 'var(--safe)' }, 'θ* bei i* = ' + ib));
+      $('#stop-best').textContent = ib; $('#stop-at').textContent = istop; $('#stop-vbest').textContent = de(va[ib], 3); $('#stop-vend').textContent = de(va[TM], 3);
+      $('#stop-alpha').textContent = ib > 0 ? de(1 / (eps * ib), 3) : '–';
+      const rise = va[TM] - va[ib];
+      $('#stop-msg').textContent = d < 0.3 ? 'Kaum Rauschen im Trainingssatz: Die Validierung steigt fast nicht mehr, Early Stopping wählt spät und gewinnt wenig. Regularisierung lohnt, wenn Varianz dominiert.'
+        : (p <= 3 && ib < 40 ? 'Geduld ' + p + ' ist zu klein: Eine Zufallsdelle der verrauschten Validierung hat den Lauf bei Schritt ' + istop + ' beendet. Erhöhe p und sieh, wie i* nach hinten rückt.'
+          : rise > 0.02 ? 'Nach i* = ' + ib + ' lernt die flache Richtung nur noch Rauschen: Die Validierung steigt bis Schritt 300 um ' + de(rise, 3) + '. Die zurückgegebene Kopie θ* entspricht etwa Weight Decay mit α ≈ ' + de(1 / (eps * ib), 3) + '.'
+            : 'Der beste Schritt liegt bei ' + ib + '; danach ändert sich die Validierung wenig. Verdopple die Lernrate: i* halbiert sich ungefähr, das äquivalente α verdoppelt sich.');
+    };
+    ['eps', 'd', 'p'].forEach(i => $('#stop-' + i).addEventListener('input', draw));
+    $('#stop-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: dropout as an ensemble on a fixed 1-4-3-1 ReLU network (7 droppable units, 128 masks) --- */
+  const drop = $('#drop');
+  if (drop) {
+    const svg = $('#drop-svg'), W = 640, H = 300, L = 44, T = 16, B = 34, PR = 430, NX = 470;
+    const A1 = [1.3, -1.1, 0.7, -0.9], B1 = [0.2, 0.6, -0.5, 0.1];
+    const W2 = [[0.9, -0.6, 0.8, 0.4], [-0.7, 1.1, 0.3, -0.5], [0.5, 0.4, -0.9, 1.0]], B2 = [-0.4, -0.5, -0.3];
+    const W3 = [1.2, -1.0, 0.9], C = 0.2;
+    const relu = v => Math.max(0, v);
+    /* m1: 4 mask bits for h (or scale), m2: 3 bits for g */
+    const fwd = (x, m1, m2) => {
+      const h = A1.map((a, i) => relu(a * x + B1[i]) * m1[i]);
+      const g = W2.map((row, j) => relu(row.reduce((s, w, i) => s + w * h[i], 0) + B2[j]) * m2[j]);
+      return W3.reduce((s, w, j) => s + w * g[j], 0) + C;
+    };
+    const bits = (n, k) => Array.from({ length: k }, (_, i) => (n >> i) & 1);
+    const exact = (x, p) => { let s = 0; for (let n = 0; n < 128; n++) { const m = bits(n, 7), ones = m.reduce((a, b) => a + b, 0); s += Math.pow(p, ones) * Math.pow(1 - p, 7 - ones) * fwd(x, m.slice(0, 4), m.slice(4)); } return s; };
+    let seed = 5;
+    const XS = Array.from({ length: 81 }, (_, i) => -2 + i * 0.05);
+    const X = v => L + (PR - L) * (v + 2) / 4;
+    const draw = () => {
+      const p = +$('#drop-p').value, k = +$('#drop-k').value, x0 = +$('#drop-x').value;
+      $('#drop-p-out').textContent = de(p, 2); $('#drop-k-out').textContent = k; $('#drop-x-out').textContent = de(x0, 2);
+      const r = mkRng(seed), masks = [];
+      for (let i = 0; i < k; i++) masks.push(Array.from({ length: 7 }, () => r() < p ? 1 : 0));
+      const full = XS.map(x => fwd(x, [1, 1, 1, 1], [1, 1, 1]));
+      const ex = XS.map(x => exact(x, p));
+      const wsc = XS.map(x => fwd(x, [p, p, p, p], [p, p, p]));
+      const ys = masks.map(m => fwd(x0, m.slice(0, 4), m.slice(4)));
+      const mc = ys.reduce((a, b) => a + b, 0) / k, sd = Math.sqrt(ys.reduce((a, b) => a + (b - mc) ** 2, 0) / k);
+      const ex0 = exact(x0, p), ws0 = fwd(x0, [p, p, p, p], [p, p, p]);
+      const all = full.concat(ex, wsc, ys), lo = Math.min(...all) - 0.2, hi = Math.max(...all) + 0.2;
+      const Y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+      svg.replaceChildren();
+      svg.append(el('line', { x1: L, x2: PR, y1: H - B, y2: H - B, class: 'axis' }), el('line', { x1: L, x2: L, y1: T, y2: H - B, class: 'axis' }));
+      [-2, -1, 0, 1, 2].forEach(v => svg.append(el('text', { x: X(v), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v))));
+      svg.append(el('text', { x: PR, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Eingabe x'));
+      [lo + 0.2, (lo + hi) / 2, hi - 0.2].forEach(v => svg.append(el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 1))));
+      const line = (arr, attrs) => svg.append(el('polyline', Object.assign({ points: arr.map((v, i) => X(XS[i]).toFixed(1) + ',' + Y(v).toFixed(1)).join(' '), fill: 'none' }, attrs)));
+      line(full, { stroke: 'var(--muted)', 'stroke-width': 1.4, opacity: 0.8 });
+      line(ex, { stroke: 'var(--safe)', 'stroke-width': 2.2 });
+      line(wsc, { stroke: 'var(--accent)', 'stroke-width': 2, 'stroke-dasharray': '6 4' });
+      svg.append(el('line', { x1: X(x0), x2: X(x0), y1: T, y2: H - B, stroke: 'var(--line)', 'stroke-dasharray': '3 3' }));
+      ys.forEach(v => svg.append(el('circle', { cx: X(x0), cy: Y(v), r: 3.5, fill: 'var(--robot)', opacity: 0.7 })));
+      svg.append(el('line', { x1: X(x0) - 10, x2: X(x0) + 10, y1: Y(mc), y2: Y(mc), stroke: 'var(--robot)', 'stroke-width': 3 }));
+      const leg = [['volles Netz', 'var(--muted)'], ['exaktes Ensemble', 'var(--safe)'], ['Gewichtsskalierung', 'var(--accent)'], ['k Masken bei x', 'var(--robot)']];
+      leg.forEach(([t, c], i) => { svg.append(el('rect', { x: L + 8, y: T + 4 + i * 15, width: 14, height: 3, fill: c }), el('text', { x: L + 27, y: T + 10 + i * 15, class: 't-sm' }, t)); });
+      /* network sketch with first sampled mask */
+      const m = masks[0], cols = [[0], [0, 1, 2, 3], [0, 1, 2], [0]], cx = [NX + 12, NX + 56, NX + 100, NX + 144], names = ['x', 'h', 'g', 'y'];
+      const cy = (layer, i) => { const n = cols[layer].length; return T + 20 + (H - T - B - 40) * (n === 1 ? 0.5 : i / (n - 1)); };
+      const on = (layer, i) => layer === 1 ? m[i] : layer === 2 ? m[4 + i] : 1;
+      for (let l = 0; l < 3; l++) cols[l].forEach(i => cols[l + 1].forEach(j => svg.append(el('line', { x1: cx[l], y1: cy(l, i), x2: cx[l + 1], y2: cy(l + 1, j), stroke: 'var(--line)', 'stroke-width': on(l, i) && on(l + 1, j) ? 1.4 : 0.5, opacity: on(l, i) && on(l + 1, j) ? 1 : 0.5 }))));
+      for (let l = 0; l < 4; l++) cols[l].forEach(i => { const o = on(l, i); svg.append(el('circle', { cx: cx[l], cy: cy(l, i), r: 9, fill: o ? 'var(--robot-soft)' : 'var(--surface)', stroke: o ? 'var(--robot)' : 'var(--line)', 'stroke-width': 1.5 }), el('text', { x: cx[l], y: cy(l, i) + 4, 'text-anchor': 'middle', class: 't-sm', fill: o ? 'var(--ink)' : 'var(--muted)' }, names[l])); });
+      svg.append(el('text', { x: NX + 78, y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'Maske 1: ' + m.reduce((a, b) => a + b, 0) + ' von 7 an'));
+      $('#drop-mc').textContent = de(mc, 3); $('#drop-ex').textContent = de(ex0, 3); $('#drop-ws').textContent = de(ws0, 3); $('#drop-sd').textContent = de(sd, 3);
+      const gap = Math.abs(mc - ex0), wgap = Math.abs(ws0 - ex0);
+      $('#drop-msg').textContent = p >= 0.999 ? 'p = 1: keine Einheit fällt aus, alle drei Schätzer sind das volle Netz. Senke p.'
+        : wgap < 0.003 ? 'Bei x = ' + de(x0, 2) + ' ist die Gewichtsskalierung exakt: Keine Maske schaltet hier eine ReLU-Einheit um, das Netz ist in dieser Umgebung linear. Verschiebe x, wo grüne und gestrichelte Kurve auseinanderlaufen.'
+        : k < 5 ? 'Mit nur ' + k + ' Masken liegt das Monte-Carlo-Mittel ' + de(gap, 3) + ' vom exakten Ensemble entfernt; die Gewichtsskalierung mit einem Durchlauf nur ' + de(wgap, 3) + '. Erhöhe k.'
+          : gap < wgap ? k + ' Masken treffen das exakte Mittel auf ' + de(gap, 3) + ' genau, besser als die Gewichtsskalierung (' + de(wgap, 3) + '): Bei diesem nichtlinearen Netz ist die Skalierung nur eine Näherung.'
+            : 'Die Gewichtsskalierung (ein Durchlauf) liegt ' + de(wgap, 3) + ' vom exakten Ensemble entfernt, das Monte-Carlo-Mittel über ' + k + ' Masken ' + de(gap, 3) + '. Würfle neu oder erhöhe k, bis die Stichprobe die Skalierung schlägt.';
+    };
+    ['p', 'k', 'x'].forEach(i => $('#drop-' + i).addEventListener('input', draw));
+    $('#drop-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

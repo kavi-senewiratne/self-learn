@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 3 · Wahrscheinlichkeit und Informationstheorie</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="3">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-02.html">← Kapitel 2</a> · <span class="eyebrow">Kapitel 3 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil I · Angewandte Mathematik und Grundlagen des ML</span>
+    <h1>Wahrscheinlichkeit und Informationstheorie</h1>
+    <p class="lead">Ein Roboter weiß nie alles: Die Kamera sieht nur eine Seite der Kiste, der Kraftsensor rauscht, und das Modell im Kopf ist gröber als die Welt. Dieses Kapitel liefert die Sprache, in der man „ziemlich sicher“ und „kaum möglich“ als Zahlen schreibt, mit ihnen rechnet und am Ende sogar misst, wie viel Unsicherheit in einer Verteilung steckt.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Unsicherheit hat drei Quellen: echter Zufall, <b>unvollständige Beobachtung</b> <span class="en">(incomplete observability)</span> und <b>unvollständige Modellierung</b>. Eine Wahrscheinlichkeit ist dabei entweder eine Häufigkeit (frequentistisch) oder ein <b>Grad des Glaubens</b> <span class="en">(degree of belief)</span>; beide gehorchen denselben Regeln.</span></li>
+      <li><span class="n">2</span><span>Eine <b>Zufallsvariable</b> <span class="en">(random variable)</span> braucht eine Verteilung: diskret als Wahrscheinlichkeitsfunktion <span class="m">P(x)</span>, stetig als Dichte <span class="m">p(x)</span>. Aus einer gemeinsamen Verteilung holt die Summenregel den <b>Rand</b>, die Division die <b>bedingte Wahrscheinlichkeit</b>, die <b>Kettenregel</b> zerlegt alles in Faktoren.</span></li>
+      <li><span class="n">3</span><span><b>Erwartungswert</b>, <b>Varianz</b> und <b>Kovarianz</b> fassen eine Verteilung in Zahlen zusammen. Kovarianz null heißt nicht unabhängig. Wichtige Verteilungen: Bernoulli, Multinoulli, <b>Gauß</b> (der Standard, wenn man nichts weiß), Laplace, Dirac, empirische Verteilung und <b>Mischungen</b> mit einer latenten Variablen.</span></li>
+      <li><span class="n">4</span><span>Die <b>Bayes-Regel</b> <span class="en">(Bayes’ rule)</span> dreht <span class="m">P(y | x)</span> in <span class="m">P(x | y)</span> um, wenn man den Prior <span class="m">P(x)</span> kennt. <b>Sigmoid</b> und <b>Softplus</b> erzeugen gültige Parameter für Bernoulli und Gauß. Beim <b>Variablenwechsel</b> verzerrt die Funktion den Raum, die Jacobi-Determinante korrigiert das.</span></li>
+      <li><span class="n">5</span><span><b>Selbstinformation</b> −<span class="m">log P(x)</span>, <b>Entropie</b> als ihr Erwartungswert, <b>KL-Divergenz</b> <span class="en">(Kullback-Leibler divergence)</span> als unsymmetrischer Abstand zweier Verteilungen, <b>Kreuzentropie</b> als der Verlust fast jedes Netzes. <b>Graphische Modelle</b> schreiben eine Verteilung als Produkt kleiner Faktoren.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 236" width="800" height="236" role="img" aria-label="Landkarte des Kapitels: von den Quellen der Unsicherheit über Zufallsvariablen und Rechenregeln zu Kennzahlen; darunter Standardverteilungen, Informationstheorie und graphische Modelle, rechts die Policy des Humanoiden als bedingte Verteilung">
+        <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="150" height="70" rx="8" class="s-box"/><text x="85" y="46" text-anchor="middle" class="t-b">Unsicherheit</text><text x="85" y="64" text-anchor="middle" class="t-sm">Zufall, Teilbeobachtung,</text><text x="85" y="80" text-anchor="middle" class="t-sm">grobes Modell (3.1)</text>
+        <rect x="190" y="22" width="170" height="70" rx="8" class="s-acc"/><text x="275" y="46" text-anchor="middle" class="t-b">Zufallsvariable</text><text x="275" y="64" text-anchor="middle" class="t-sm">P(x) diskret, p(x) stetig</text><text x="275" y="80" text-anchor="middle" class="t-sm s-muted">3.2 bis 3.3</text>
+        <rect x="390" y="22" width="200" height="70" rx="8" class="s-acc"/><text x="490" y="46" text-anchor="middle" class="t-b">Rechenregeln</text><text x="490" y="64" text-anchor="middle" class="t-sm">Rand, Bedingung, Kette,</text><text x="490" y="80" text-anchor="middle" class="t-sm">Unabhängigkeit, Bayes (3.4 bis 3.11)</text>
+        <rect x="620" y="22" width="170" height="70" rx="8" class="s-safe"/><text x="705" y="46" text-anchor="middle" class="t-b">Kennzahlen</text><text x="705" y="64" text-anchor="middle" class="t-sm">E[f], Var, Cov</text><text x="705" y="80" text-anchor="middle" class="t-sm s-muted">3.8</text>
+        <path d="M160 57 L188 57" class="s-line" marker-end="url(#a3)"/><path d="M360 57 L388 57" class="s-line" marker-end="url(#a3)"/><path d="M590 57 L618 57" class="s-line" marker-end="url(#a3)"/>
+        <rect x="10" y="150" width="230" height="70" rx="8" class="s-box"/><text x="125" y="174" text-anchor="middle" class="t-b">Standardverteilungen</text><text x="125" y="192" text-anchor="middle" class="t-sm">Bernoulli, Gauß, Laplace, Dirac,</text><text x="125" y="208" text-anchor="middle" class="t-sm">Mischung mit latentem c (3.9)</text>
+        <rect x="270" y="150" width="230" height="70" rx="8" class="s-acc"/><text x="385" y="174" text-anchor="middle" class="t-b">Informationstheorie</text><text x="385" y="192" text-anchor="middle" class="t-sm">I(x) = −log P(x), Entropie H,</text><text x="385" y="208" text-anchor="middle" class="t-sm">D_KL(P‖Q), Kreuzentropie (3.13)</text>
+        <rect x="530" y="150" width="130" height="70" rx="8" class="s-box"/><text x="595" y="174" text-anchor="middle" class="t-b">Graphische Modelle</text><text x="595" y="192" text-anchor="middle" class="t-sm">gerichtet, ungerichtet</text><text x="595" y="208" text-anchor="middle" class="t-sm s-muted">3.14</text>
+        <rect x="680" y="150" width="110" height="70" rx="8" class="s-rob"/><text x="735" y="174" text-anchor="middle" class="t-b">Humanoid</text><text x="735" y="192" text-anchor="middle" class="t-sm">Policy π(a | o)</text><text x="735" y="208" text-anchor="middle" class="t-sm">ist eine Bedingung</text>
+        <path d="M275 92 L125 148" class="s-line" marker-end="url(#a3)"/><path d="M490 92 L385 148" class="s-line" marker-end="url(#a3)"/><path d="M520 92 L595 148" class="s-line" marker-end="url(#a3)"/><path d="M705 92 L735 148" class="s-line" marker-end="url(#a3)"/>
+        <text x="400" y="232" text-anchor="middle" class="t-sm s-muted">oben die Sprache, unten das Werkzeug: Welche Form hat p, wie weit sind zwei p voneinander entfernt, wie zerlegt man ein großes p</text>
+      </svg>
+      </div>
+      <figcaption>Eigene Landkarte des Kapitels. Die obere Reihe ist die Grammatik der Wahrscheinlichkeit, die untere Reihe sind die drei Dinge, die der Rest des Buchs daraus baut: konkrete Verteilungen, Abstände zwischen Verteilungen und Faktorisierungen.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellows Foliensatz zu Kapitel 3 (26 Folien, 2016) liegt auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Er ist eine Formelsammlung ohne eigene Beispiele; die Folien, die etwas zusammenfassen, stehen hier als Bilder an der passenden Stelle. Zwei als Einstieg:</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-03/folie-002.webp" alt="Folie Probability Mass Function: die drei Bedingungen an P (Definitionsbereich, Werte zwischen 0 und 1, Summe 1) und als Beispiel die Gleichverteilung P(x = x_i) = 1/k" loading="lazy"><figcaption><b>Folie 2</b>: die drei Bedingungen an eine Wahrscheinlichkeitsfunktion, kompakt. Der Rest des Kapitels dreht sich darum, welche Funktionen diese Bedingungen erfüllen und was man mit ihnen rechnet. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-03/folie-023.webp" alt="Folie Information Theory mit den drei Formeln: Selbstinformation I(x) = −log P(x), Entropie H(x) als Erwartungswert von I und KL-Divergenz als Erwartungswert von log P(x)/Q(x) unter P" loading="lazy"><figcaption><b>Folie 23</b>: die ganze Informationstheorie des Kapitels auf einer Folie: Information eines Ereignisses, Entropie einer Verteilung, Abstand zweier Verteilungen. Abschnitt 7 unten geht sie Zeile für Zeile durch. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum Wahrscheinlichkeit?<span class="oneline">Drei Quellen der Unsicherheit, zwei Lesarten einer Wahrscheinlichkeit, und was eine Zufallsvariable ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Programmierer darf annehmen, dass die CPU jeden Befehl fehlerfrei ausführt. Maschinelles Lernen hat diesen Luxus nie: Es arbeitet mit Größen, die unsicher oder sogar echt zufällig sind. Das Buch nennt drei Gründe, aus denen Unsicherheit entsteht.</p>
+        <div class="cols">
+          <div class="tile"><h4>Echter Zufall</h4><p>Das System selbst ist stochastisch: Quantenmechanik, ein wirklich gemischtes Kartenspiel, Sensorrauschen.</p></div>
+          <div class="tile"><h4>Unvollständige Beobachtung</h4><p>Ein deterministisches System wirkt zufällig, wenn man nicht alle Variablen sieht. Beispiel des Buchs: das Monty-Hall-Problem, drei Türen, ein Auto. Hinter der gewählten Tür steht fest, was ist; der Kandidat weiß es nur nicht.</p></div>
+          <div class="tile"><h4>Unvollständige Modellierung</h4><p>Das Modell wirft Information weg. Beispiel des Buchs: Ein Roboter sieht jedes Objekt exakt, rastert aber den Raum in Zellen. Sofort ist jedes Objekt nur noch „irgendwo in der Zelle“.</p></div>
+        </div>
+        <p>Oft ist eine einfache, unsichere Regel nützlicher als eine komplizierte, sichere: „Die meisten Vögel fliegen“ ist billig und brauchbar; „Vögel fliegen, außer Jungvögel, kranke Vögel, Strauße, Kiwis …“ ist teuer, schwer zu pflegen und trotzdem lückenhaft.</p>
+        <div class="note def"><b class="h">Zwei Lesarten, eine Mathematik</b><ul>
+          <li><b>Frequentistisch:</b> Die <b>frequentistische Wahrscheinlichkeit</b> <span class="en">(frequentist probability)</span> ist eine Häufigkeit. Wiederholt man das Pokerspiel unendlich oft, tritt das Blatt mit Anteil <span class="m">p</span> auf.</li>
+          <li><b>Bayesisch:</b> Die <b>bayesische Wahrscheinlichkeit</b> <span class="en">(Bayesian probability)</span> ist ein Grad des Glaubens: „40 % Grippe“ bei einem Patienten, den man nicht vervielfältigen kann.</li>
+          <li><b>Dieselben Axiome:</b> Wer vernünftige Regeln für Unsicherheit fordert, landet für beide Lesarten bei denselben Rechenregeln (Ramsey 1926). Wahrscheinlichkeit ist die Erweiterung der Logik auf unsichere Aussagen.</li>
+        </ul></div>
+        <p><b>Zufallsvariable:</b> Eine <b>Zufallsvariable</b> <span class="en">(random variable)</span> ist eine Variable, die verschiedene Werte zufällig annehmen kann. Allein sagt sie nur, welche Zustände möglich sind; erst eine Verteilung sagt, wie wahrscheinlich jeder ist.</p>
+        <ul>
+          <li><b>Schreibweise:</b> Das Buch schreibt die Variable aufrecht (x) und ihre Werte kursiv (x); diese Seite nutzt dafür den Kontext.</li>
+          <li><b>Diskret:</b> endlich oder abzählbar viele Zustände, die keine Zahlen sein müssen (Zustand „Greifer offen“).</li>
+          <li><b>Stetig:</b> ein reeller Wert, etwa die Griffkraft in Newton.</li>
+        </ul>
+        <details>
+          <summary><span class="ttl">Beispiel: Welche Unsicherheit steckt wo im Roboter?<span class="oneline">Die drei Quellen, einmal an einem Humanoiden durchgespielt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Quelle</th><th>Beispiel aus dem Buch</th><th>Am Humanoiden (eigene Einordnung)</th><th>Was man tut</th></tr></thead>
+              <tbody>
+                <tr><td><b>Echter Zufall</b></td><td>Kartenspiel, Quantenmechanik</td><td>Rauschen im Drehmomentsensor, Reibung, die von Mikrometern Oberfläche abhängt</td><td>Rauschmodell schätzen, Gauß oder Laplace</td></tr>
+                <tr><td><b>Teilbeobachtung</b></td><td>Monty Hall: Das Auto steht fest, der Kandidat sieht es nicht</td><td>Die Rückseite der Kiste, das Gewicht vor dem Anheben, die Absicht des Menschen im Raum</td><td>Zustand als Verteilung führen, Bayes beim Beobachten</td></tr>
+                <tr><td><b>Grobes Modell</b></td><td>Roboter rastert den Raum</td><td>Voxelkarte mit 5 cm, Policy sieht Bilder mit 224 Pixeln, Kontakt als Punkt statt Fläche</td><td>Unsicherheit ins Modell schreiben, nicht wegdiskutieren</td></tr>
+              </tbody>
+            </table></div>
+            <p>Monty Hall zu Ende gedacht: Wechselt der Kandidat nach dem Öffnen einer Ziegentür, gewinnt er mit 2/3, bleibt er, mit 1/3. Das Auto hat sich nie bewegt; nur die Information hat sich geändert. Genau diesen Schritt rechnet die Bayes-Regel in Abschnitt 6 nach.</p>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eine gelernte Policy <span class="m">π(a | o)</span> ist nichts anderes als eine bedingte Verteilung über Aktionen gegeben Beobachtungen; alle drei Unsicherheitsquellen stecken im Buchstaben <span class="m">o</span>.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Verteilungen, Rand und Bedingung<span class="oneline">PMF und PDF, Summenregel, bedingte Wahrscheinlichkeit, Kettenregel, Unabhängigkeit.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine <b>Wahrscheinlichkeitsverteilung</b> <span class="en">(probability distribution)</span> sagt, wie wahrscheinlich jeder Zustand ist. Für diskrete Variablen heißt sie <b>Wahrscheinlichkeitsfunktion</b> <span class="en">(probability mass function, PMF)</span>, geschrieben <span class="m">P</span>; für stetige <b>Dichtefunktion</b> <span class="en">(probability density function, PDF)</span>, geschrieben <span class="m">p</span>.</p>
+        <div class="cols">
+          <div class="tile"><h4>PMF <span class="m">P(x)</span></h4><p>Definitionsbereich = alle Zustände. Jeder Wert liegt zwischen 0 und 1. Summe über alle Zustände = 1 (<b>normiert</b>). <span class="m">P(x)</span> ist direkt die Wahrscheinlichkeit, dass <span class="m">x</span> eintritt.</p></div>
+          <div class="tile"><h4>PDF <span class="m">p(x)</span></h4><p>Werte sind nur nicht negativ, <span class="m">p(x) ≤ 1</span> wird <b>nicht</b> verlangt. Integral = 1. <span class="m">p(x)</span> ist keine Wahrscheinlichkeit; erst <span class="m">p(x) δx</span> ist die Masse in einem winzigen Stück der Breite <span class="m">δx</span>.</p></div>
+          <div class="tile"><h4>Gemeinsame Verteilung</h4><p><span class="m">P(x, y)</span> gibt die Wahrscheinlichkeit, dass <span class="m">x</span> und <span class="m">y</span> zugleich ihre Werte annehmen. Alles Weitere (Rand, Bedingung) wird daraus gerechnet.</p></div>
+        </div>
+        <p>Das einfachste Beispiel ist die <b>Gleichverteilung</b> <span class="en">(uniform distribution)</span>. Diskret mit <span class="m">k</span> Zuständen:</p>
+        <span class="eq">P(x = x<sub>i</sub>) = 1/k, Summe über i: k · 1/k = 1</span>
+        <p>Stetig auf dem Intervall <span class="m">[a, b]</span>, geschrieben <span class="m">x ~ U(a, b)</span>; das Semikolon trennt das Argument von den Parametern:</p>
+        <span class="eq">u(x; a, b) = 1/(b − a) für x in [a, b], sonst 0</span>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-003.webp" alt="Folie Probability Density Function: Definitionsbereich, p(x) größer gleich 0 ohne die Forderung p(x) kleiner gleich 1, Integral gleich 1, Beispiel Gleichverteilung u(x; a, b) = 1/(b − a)" loading="lazy"><figcaption><b>Folie 3</b>: die Dichte-Bedingungen mit dem entscheidenden Halbsatz „we do not require <span class="m">p(x) ≤ 1</span>“. Eine Gleichverteilung auf [0; 0,1] hat die Dichte 10. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die vier Regeln, die alles tragen</b><p><b>Rand</b> <span class="en">(marginal)</span>: über die Variable summieren, die man loswerden will. <b>Bedingung</b> <span class="en">(conditional)</span>: gemeinsame Wahrscheinlichkeit durch die des Gegebenen teilen. <b>Kette</b> <span class="en">(chain rule)</span>: jede gemeinsame Verteilung ist ein Produkt bedingter Verteilungen. <b>Unabhängigkeit</b>: die gemeinsame Verteilung zerfällt in ein Produkt zweier Faktoren.</p></div>
+        <span class="eq">P(x = x) = Σ<sub>y</sub> P(x = x, y = y)    bzw.    p(x) = ∫ p(x, y) dy</span>
+        <span class="eq">P(y = y | x = x) = P(y = y, x = x) / P(x = x),    nur wenn P(x = x) &gt; 0</span>
+        <span class="eq">P(x<sup>(1)</sup>, …, x<sup>(n)</sup>) = P(x<sup>(1)</sup>) · Π<sub>i=2…n</sub> P(x<sup>(i)</sup> | x<sup>(1)</sup>, …, x<sup>(i−1)</sup>)</span>
+        <span class="eq">x ⊥ y:  p(x, y) = p(x) p(y)        x ⊥ y | z:  p(x, y | z) = p(x | z) p(y | z)</span>
+        <p>Der Name „Rand“ kommt vom Papier: Schreibt man <span class="m">P(x, y)</span> als Tabelle, summiert man eine Zeile und notiert das Ergebnis am Rand. Die Kettenregel folgt direkt aus der Definition der Bedingung, zweimal angewendet:</p>
+        <span class="eq">P(a, b, c) = P(a | b, c) · P(b | c) · P(c)</span>
+        <div class="note limit"><b class="h">Bedingung ist kein Eingriff</b><p><b>Beispiel des Buchs:</b> „Spricht Deutsch“ gegeben macht „kommt aus Deutschland“ wahrscheinlich. Bringt man einer zufälligen Person Deutsch bei, ändert sich ihre Herkunft nicht.</p><p><b>Interventionsanfrage:</b> Die Folgen einer <i>Handlung</i> zu berechnen heißt <b>Interventionsanfrage</b> <span class="en">(intervention query)</span> und gehört zur Kausalmodellierung, die das Buch ausklammert. Für Robotik ist der Unterschied zentral: Eine Policy greift ein.</p></div>
+        <details>
+          <summary><span class="ttl">Rechenbeispiel: eine Tabelle, alle vier Regeln<span class="oneline">Greifer und Kamera, zwei binäre Variablen, eine gemeinsame Verteilung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eigenes Beispiel. <span class="m">s</span> = „Objekt sichtbar“ (1) oder verdeckt (0), <span class="m">g</span> = „Griff gelingt“ (1) oder nicht (0). Aus 1000 Versuchen geschätzt:</p>
+            <div class="tbl"><table>
+              <thead><tr><th><span class="m">P(s, g)</span></th><th><span class="m">g = 1</span></th><th><span class="m">g = 0</span></th><th>Rand <span class="m">P(s)</span></th></tr></thead>
+              <tbody>
+                <tr><td><span class="m">s = 1</span></td><td>0,63</td><td>0,07</td><td><b>0,70</b></td></tr>
+                <tr><td><span class="m">s = 0</span></td><td>0,12</td><td>0,18</td><td><b>0,30</b></td></tr>
+                <tr><td>Rand <span class="m">P(g)</span></td><td><b>0,75</b></td><td><b>0,25</b></td><td>1,00</td></tr>
+              </tbody>
+            </table></div>
+            <ul>
+              <li><b>Rand:</b> <span class="m m-wrap">P(g = 1) = 0,63 + 0,12 = 0,75</span>. Der Griff gelingt in drei von vier Fällen.</li>
+              <li><b>Bedingung:</b> <span class="m m-wrap">P(g = 1 | s = 1) = 0,63 / 0,70 = 0,90</span>, aber <span class="m m-wrap">P(g = 1 | s = 0) = 0,12 / 0,30 = 0,40</span>. Sichtbarkeit zählt.</li>
+              <li><b>Kette:</b> <span class="m m-wrap">P(s = 1, g = 1) = P(g = 1 | s = 1) · P(s = 1) = 0,90 · 0,70 = 0,63</span>. Stimmt mit der Tabelle.</li>
+              <li><b>Unabhängigkeit?</b> <span class="m m-wrap">P(s = 1) · P(g = 1) = 0,70 · 0,75 = 0,525 ≠ 0,63</span>. Also nicht unabhängig.</li>
+            </ul>
+            <p>Bedingte Unabhängigkeit sieht so aus: Gegeben die Lichtstärke <span class="m">z</span> könnten Sichtbarkeit und ein zweiter Sensor unabhängig sein, obwohl sie ohne <span class="m">z</span> korrelieren, weil beide vom Licht abhängen. Das ist die Struktur, die Abschnitt 8 als Graph zeichnet.</p>
+            <details>
+              <summary><span class="ttl">Code: Rand und Bedingung aus einer Tabelle</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+P = np.array([[0.63, 0.07],     # rows: s = 1, s = 0
+              [0.12, 0.18]])    # cols: g = 1, g = 0
+assert np.isclose(P.sum(), 1.0)
+
+P_s = P.sum(axis=1)             # marginal over g: [0.70, 0.30]
+P_g = P.sum(axis=0)             # marginal over s: [0.75, 0.25]
+P_g_given_s = P / P_s[:, None]  # each row divided by its margin
+print(P_g_given_s[0, 0])        # P(g=1 | s=1) = 0.90
+
+independent = np.allclose(P, np.outer(P_s, P_g))
+print(independent)              # False</code></pre>
+                <p><code>sum(axis=…)</code> ist die Summenregel, die Division durch den Rand ist die Bedingung, <code>np.outer</code> prüft die Produktform der Unabhängigkeit. Mehr Code braucht diskrete Wahrscheinlichkeit nicht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Erwartungswert, Varianz, Kovarianz<span class="oneline">Eine Verteilung in Zahlen: Mittel, Streuung, Zusammenhang. Und warum Kovarianz null nicht unabhängig heißt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Der <b>Erwartungswert</b> <span class="en">(expectation, expected value)</span> einer Funktion <span class="m">f(x)</span> ist ihr Mittelwert, wenn <span class="m">x</span> aus <span class="m">P</span> gezogen wird. Diskret eine gewichtete Summe, stetig ein Integral:</p>
+        <span class="eq">E<sub>x~P</sub>[f(x)] = Σ<sub>x</sub> P(x) f(x)        E<sub>x~p</sub>[f(x)] = ∫ p(x) f(x) dx</span>
+        <p>Erwartungswerte sind <b>linear</b>: Konstanten dürfen heraus, Summen zerfallen in Summen.</p>
+        <span class="eq">E<sub>x</sub>[α f(x) + β g(x)] = α E<sub>x</sub>[f(x)] + β E<sub>x</sub>[g(x)]</span>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-010.webp" alt="Folie Expectation: Erwartungswert als Summe P(x) f(x) für diskrete und als Integral p(x) f(x) dx für stetige Variablen, darunter die Linearität" loading="lazy"><figcaption><b>Folie 10</b>: Summe, Integral, Linearität. Die Schreibweise <span class="m">E</span><sub><span class="m">x~P</span></sub> nennt, aus welcher Verteilung <span class="m">x</span> stammt; ist das klar, lässt das Buch den Index weg. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Varianz</h4><p>Wie stark <span class="m">f(x)</span> um seinen Erwartungswert streut. Die Wurzel daraus ist die <b>Standardabweichung</b> <span class="en">(standard deviation)</span>.</p><span class="eq">Var(f(x)) = E[(f(x) − E[f(x)])²]</span></div>
+          <div class="tile"><h4>Kovarianz</h4><p>Wie sehr zwei Größen <i>linear</i> zusammenhängen, mitsamt ihrer Skala. Positiv: beide zugleich hoch. Negativ: eine hoch, die andere tief.</p><span class="eq">Cov(f(x), g(y)) = E[(f(x) − E[f(x)]) (g(y) − E[g(y)])]</span></div>
+          <div class="tile"><h4>Kovarianzmatrix</h4><p>Für einen Zufallsvektor <span class="m">x</span> in <span class="m">ℝ<sup>n</sup></span> eine <span class="m">n</span> × n-Matrix; auf der Diagonalen stehen die Varianzen.</p><span class="eq">Cov(x)<sub>i,j</sub> = Cov(x<sub>i</sub>, x<sub>j</sub>),  Cov(x)<sub>i,i</sub> = Var(x<sub>i</sub>)</span></div>
+        </div>
+        <div class="note def"><b class="h">Kovarianz und Abhängigkeit sind verschieden</b><p><b>Nur eine Richtung:</b> Unabhängig heißt Kovarianz null. Umgekehrt gilt das nicht, denn Kovarianz null verbietet nur <i>lineare</i> Abhängigkeit.</p><p><b>Beispiel des Buchs:</b> <span class="m">x ~ U(−1, 1)</span>, ein Vorzeichen <span class="m">s</span> ist mit je ½ gleich 1 oder −1, und <span class="m">y = s x</span>. Dann bestimmt <span class="m">x</span> den Betrag von <span class="m">y</span> vollständig, aber Cov<span class="m">(x, y) = 0</span>.</p><p><b>Korrelation:</b> normiert die Kovarianz auf die Skalen beider Variablen; auch sie sieht nur Lineares.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Kovarianzmatrix der Gelenkmomente über viele Läufe verrät, welche Gelenke zusammen arbeiten; ein Sturz mit Kovarianz null zu allen Sensoren ist trotzdem möglich, wenn die Abhängigkeit nicht linear ist.</p></div>
+        <details>
+          <summary><span class="ttl">Rechenbeispiele: Erwartungswert und Varianz von Hand<span class="oneline">Würfel, binärer Griff und das Vorzeichen-Beispiel nachgerechnet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Fairer Würfel</b>, <span class="m">P(x) = 1/6</span> für 1 bis 6:</p>
+            <ul>
+              <li><span class="m m-wrap">E[x] = (1 + 2 + 3 + 4 + 5 + 6) / 6 = 3,5</span></li>
+              <li><span class="m m-wrap">E[x²] = (1 + 4 + 9 + 16 + 25 + 36) / 6 = 91/6 ≈ 15,17</span></li>
+              <li>Var(x) = <span class="m m-wrap">E[x²] − E[x]² = 15,17 − 12,25 ≈ 2,92</span>, Standardabweichung ≈ 1,71</li>
+            </ul>
+            <p>Die Form Var = <span class="m">E[x²] − E[x]²</span> folgt aus der Definition durch Ausmultiplizieren und Linearität; sie ist bequemer, aber numerisch heikler (Kapitel 4).</p>
+            <p><b>Binärer Griff</b> mit Erfolgswahrscheinlichkeit 0,75 (die Bernoulli-Verteilung aus Abschnitt 4): <span class="m">E[g] = 0,75</span>, Var(g) = 0,75 · 0,25 = 0,1875. Die Varianz ist bei 0,5 am größten (0,25) und wird null, wenn der Ausgang sicher ist.</p>
+            <p><b>Vorzeichen-Beispiel</b> <span class="m">y = s x</span>: Weil <span class="m">s</span> unabhängig von <span class="m">x</span> ist und <span class="m">E[s] = 0</span>,</p>
+            <span class="eq">Cov(x, y) = E[x y] − E[x] E[y] = E[s] E[x²] − 0 = 0</span>
+            <p>Trotzdem gilt <span class="m">|y| = |x|</span>: perfekte Abhängigkeit, null Kovarianz. Ein Netz, das nur Korrelationen lernt, würde den Zusammenhang übersehen.</p>
+            <details>
+              <summary><span class="ttl">Code: Kennzahlen aus Stichproben und das Vorzeichen-Beispiel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+rng = np.random.default_rng(0)
+
+x = rng.uniform(-1, 1, size=100_000)
+s = rng.choice([-1.0, 1.0], size=x.size)
+y = s * x
+
+print(x.mean(), x.var())            # ≈ 0, ≈ 1/3
+print(np.cov(x, y)[0, 1])           # ≈ 0: no linear relation
+print(np.corrcoef(np.abs(x), np.abs(y))[0, 1])   # 1.0: fully dependent
+
+J = rng.normal(size=(5000, 3)) @ np.array([[1, .8, 0], [0, 1, 0], [0, 0, .2]])
+print(np.cov(J, rowvar=False).round(2))          # 3x3 covariance matrix</code></pre>
+                <p><code>np.cov</code> schätzt die Kovarianz aus Daten (mit <span class="m">m − 1</span> im Nenner); die wahre Kovarianz braucht die Verteilung, Kapitel 5 erklärt den Unterschied als Schätzer.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Die wichtigen Verteilungen<span class="oneline">Bernoulli, Multinoulli, Gauß in einer und vielen Dimensionen, Exponential, Laplace, Dirac, empirisch, Mischungen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Wenige Verteilungen reichen für fast alles im Buch. Zwei für diskrete Variablen, eine Handvoll für reelle Zahlen, und ein Bauplan, um aus einfachen Verteilungen reichere zu bauen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Bernoulli</h4><p>Eine binäre Variable, ein Parameter <span class="m">φ</span> in [0, 1]: die Wahrscheinlichkeit für 1.</p><span class="eq">P(x = x) = φ<sup>x</sup> (1 − φ)<sup>1−x</sup></span><span class="eq">E[x] = φ,  Var(x) = φ(1 − φ)</span></div>
+          <div class="tile"><h4>Multinoulli</h4><p>Eine Variable mit <span class="m">k</span> benannten Zuständen (auch <b>kategorial</b> <span class="en">(categorical)</span>). Vektor <span class="m">p</span> mit <span class="m">k − 1</span> Einträgen, der letzte ist <span class="m">1 − 1ᵀp</span>. Zustände haben keine Zahlenwerte, also meist kein Erwartungswert.</p></div>
+          <div class="tile"><h4>Gauß (Normal)</h4><p>Der Standard für reelle Zahlen. Mittel <span class="m">μ</span>, Standardabweichung <span class="m">σ</span>; Maximum bei <span class="m">μ</span>, Wendepunkte bei <span class="m">μ ± σ</span>.</p><span class="eq">N(x; μ, σ²) = √(1 / (2πσ²)) · exp(−(x − μ)² / (2σ²))</span></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-012.webp" alt="Folie Bernoulli Distribution mit den fünf Gleichungen 3.16 bis 3.20: P(x = 1) = φ, P(x = 0) = 1 − φ, P(x = x) = φ hoch x mal (1 − φ) hoch (1 − x), Erwartungswert φ, Varianz φ(1 − φ)" loading="lazy"><figcaption><b>Folie 12</b>: die Bernoulli-Verteilung auf einen Blick. Die dritte Zeile ist nur eine Schreibweise, die beide Fälle in eine Formel packt; für <span class="m">x = 1</span> bleibt <span class="m">φ</span>, für <span class="m">x = 0</span> bleibt <span class="m">1 − φ</span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-1.png" alt="Glockenkurve der Standardnormalverteilung von −2 bis 2 mit Pfeilen: Maximum bei x = μ, Wendepunkte bei x = μ ± σ; die Dichte am Maximum liegt bei 0,4" loading="lazy" style="max-width:429px"><figcaption><b>Abbildung 3.1</b> aus dem Buch: die Standardnormalverteilung <span class="m">(μ = 0, σ = 1)</span>. Das Maximum sitzt bei <span class="m">μ</span>, die Wendepunkte bei <span class="m">μ ± σ</span>; dazwischen liegen 68,3 % der Masse. Die Dichte am Maximum ist <span class="m">1/√(2π) ≈ 0,399</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-014.webp" alt="Folie Gaussian Distribution: dieselbe Glockenkurve wie Abbildung 3.1 mit vollständigen Achsen von −2 bis 2 und p(x) von 0 bis 0,40, Maximum bei x = μ, Wendepunkte bei μ ± σ" loading="lazy"><figcaption><b>Folie 14</b>: dieselbe Kurve aus den Folien der Autoren. Bei <span class="m">x = ±1</span>, also <span class="m">μ ± σ</span>, liegt die Dichte bei 0,242, das ist <span class="m">0,399 · e<sup>−1/2</sup></span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Warum Gauß der Standard ist</b><ul>
+          <li><b>Zentraler Grenzwertsatz</b> <span class="en">(central limit theorem)</span>: Die Summe vieler unabhängiger Zufallsgrößen ist näherungsweise normalverteilt. Viel Rauschen lässt sich deshalb so modellieren.</li>
+          <li><b>Größte Entropie:</b> Unter allen Verteilungen mit gleicher Varianz steckt die Normalverteilung am wenigsten Vorwissen ins Modell (Abschnitt 7).</li>
+          <li><b>Präzision</b> <span class="m">β = 1/σ²</span>: die bequemere Schreibweise, wenn man die Dichte oft mit verschiedenen Parametern auswertet und sich das Invertieren sparen will.</li>
+        </ul></div>
+        <details>
+          <summary><span class="ttl">Labor: Gaußverteilung mit μ, σ und einer zweiten Komponente<span class="oneline">Schiebe Mittel und Breite, mische eine zweite Glocke dazu, zieh Stichproben.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="gauss">
+              <div class="controls">
+                <label for="gauss-mu">Mittel <span class="m">μ₁</span> = <output id="gauss-mu-out">0,0</output><input id="gauss-mu" type="range" min="-3" max="3" step="0.1" value="0"></label>
+                <label for="gauss-sig">Breite <span class="m">σ</span> = <output id="gauss-sig-out">1,00</output><input id="gauss-sig" type="range" min="0.3" max="2.5" step="0.05" value="1"></label>
+                <label for="gauss-mu2">Mittel <span class="m">μ₂</span> der zweiten Glocke = <output id="gauss-mu2-out">2,5</output><input id="gauss-mu2" type="range" min="-3" max="3" step="0.1" value="2.5"></label>
+                <label for="gauss-w">Anteil <span class="m">α₂ = P(c = 2)</span> = <output id="gauss-w-out">0,00</output><input id="gauss-w" type="range" min="0" max="1" step="0.05" value="0"></label>
+              </div>
+              <div class="fig"><svg id="gauss-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Dichte einer Gaußverteilung oder einer Mischung aus zwei Gaußverteilungen mit Markierungen bei μ und μ ± σ und einer Stichprobe als Striche unter der Kurve"></svg></div>
+              <div class="readout">
+                <div><b id="gauss-peak">0</b><span>größte Dichte</span></div>
+                <div><b id="gauss-in">0</b><span>Masse in <span class="m">[μ₁ − σ, μ₁ + σ]</span></span></div>
+                <div><b id="gauss-mean">0</b><span>Erwartungswert der Mischung</span></div>
+                <div><b id="gauss-h">0</b><span>differentielle Entropie in nats</span></div>
+              </div>
+              <div class="row"><button type="button" id="gauss-again">200 Werte neu ziehen</button></div>
+              <p id="gauss-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Bei <span class="m">α₂ = 0</span> ist es eine einzelne Glocke. <span class="m">μ₁</span> verschiebt sie, <span class="m">σ</span> macht sie breiter und flacher; die Fläche bleibt 1, zwischen den Wendepunkten liegen immer 68,3 %.</p>
+            <ul>
+              <li><b>Entropie wächst mit</b> <span class="m">log σ</span>: Verdoppelt man <span class="m">σ</span>, kommen <span class="m">log</span> 2 ≈ 0,69 nats dazu.</li>
+              <li><b>Mischung ab</b> <span class="m">α₂ &gt; 0</span>: eine <b>Gaußsche Mischung</b> <span class="en">(Gaussian mixture)</span> mit gemeinsamem <span class="m">σ</span>. Für jede Stichprobe (Striche unten) wird erst die Komponente <span class="m">c</span> gewürfelt, dann der Wert.</li>
+              <li><b>Zwei Gipfel</b> sieht man erst, wenn die Mittel weiter als etwa <span class="m">2σ</span> auseinanderliegen.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Mehrdimensional, spitz, punktförmig: die übrigen Verteilungen<span class="oneline">Multivariate Normalverteilung, Exponential und Laplace, Dirac und empirische Verteilung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die <b>multivariate Normalverteilung</b> <span class="en">(multivariate normal distribution)</span> lebt in <span class="m">ℝ<sup>n</sup></span>. Statt <span class="m">σ²</span> steht eine symmetrische, positiv definite <b>Kovarianzmatrix</b> <span class="m">Σ</span>; statt <span class="m">β</span> eine Präzisionsmatrix.</p>
+            <span class="eq">N(x; μ, Σ) = √(1 / ((2π)<sup>n</sup> det Σ)) · exp(−½ (x − μ)ᵀ Σ<sup>−1</sup> (x − μ))</span>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-015.webp" alt="Folie Multivariate Gaussian: Dichte parametrisiert über die Kovarianzmatrix Σ (Gleichung 3.23) und über die Präzisionsmatrix β (Gleichung 3.24)" loading="lazy"><figcaption><b>Folie 15</b>: beide Schreibweisen nebeneinander. Mit der Präzisionsmatrix entfällt das Invertieren, die Determinante wandert in den Zähler. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+            <div class="cols">
+              <div class="tile"><h4>Isotrop</h4><p><span class="m">Σ</span> ist ein Skalar mal Einheitsmatrix: gleiche Streuung in jede Richtung, ein Kreis.</p></div>
+              <div class="tile"><h4>Diagonal</h4><p>Jede Achse hat ihre eigene Varianz, aber keine Kopplung: eine achsenparallele Ellipse.</p></div>
+              <div class="tile"><h4>Voller Rang</h4><p>Beliebige Richtungen: eine gedrehte Ellipse. Teuer, weil <span class="m">n²</span> Parameter.</p></div>
+            </div>
+            <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-2.png" alt="Streudiagramm in der x1-x2-Ebene mit drei Punktwolken: unten links eine runde, in der Mitte eine hochkant gestreckte, oben rechts eine schräg gestreckte" loading="lazy" style="max-width:220px"><figcaption><b>Abbildung 3.2</b> aus dem Buch: Stichproben aus einer Gaußschen Mischung mit drei Komponenten. Links unten isotrop (rund), in der Mitte diagonal (mehr Streuung entlang <span class="m">x₂</span>), rechts oben voller Rang (schräg). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p>Für Deep Learning braucht man oft eine Verteilung mit <b>scharfer Spitze bei 0</b>. Die <b>Exponentialverteilung</b> macht das auf der positiven Halbachse, die <b>Laplace-Verteilung</b> an beliebiger Stelle <span class="m">μ</span>:</p>
+            <span class="eq">p(x; λ) = λ · 1<sub>x≥0</sub> · exp(−λx)</span>
+            <span class="eq">Laplace(x; μ, γ) = 1/(2γ) · exp(−|x − μ| / γ)</span>
+            <p>Die Indikatorfunktion 1_<span class="m">(x≥0)</span> setzt alle negativen Werte auf null. Die Laplace-Verteilung fällt mit dem Betrag statt dem Quadrat ab: schwerere Ränder als Gauß, und genau die Form, die in Kapitel 7 hinter der L1-Regularisierung steckt.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-016.webp" alt="Folie More Distributions: Exponentialverteilung mit Indikatorfunktion, Laplace-Verteilung mit Betrag im Exponenten, Dirac-Verteilung p(x) = δ(x − μ)" loading="lazy"><figcaption><b>Folie 16</b>: die drei Verteilungen mit Spitze: Exponential (nur rechts von 0), Laplace (beidseitig, Knick bei <span class="m">μ</span>), Dirac (unendlich schmal, Fläche 1). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+            <p>Die <b>Dirac-Verteilung</b> <span class="m">p(x) = δ(x − μ)</span> legt die ganze Masse auf einen Punkt. <span class="m">δ</span> ist keine gewöhnliche Funktion, sondern eine <b>verallgemeinerte Funktion</b>, definiert durch ihr Verhalten unter dem Integral: null überall außer bei 0, Integral 1. Ihr wichtigster Einsatz ist die <b>empirische Verteilung</b> <span class="en">(empirical distribution)</span> eines Datensatzes:</p>
+            <span class="eq">p̂(x) = 1/m · Σ<sub>i=1…m</sub> δ(x − x<sup>(i)</sup>)</span>
+            <p>Masse <span class="m">1/m</span> auf jedem der m Trainingspunkte. Trainieren heißt: aus dieser Verteilung ziehen. Und sie ist zugleich die Dichte, die die Likelihood der Trainingsdaten maximiert (Kapitel 5). Für diskrete Daten braucht man keinen Dirac, die empirische Verteilung ist eine Multinoulli mit den beobachteten Häufigkeiten.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Mischungen und die erste latente Variable</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine <b>Mischverteilung</b> <span class="en">(mixture distribution)</span> setzt sich aus Komponenten zusammen. Pro Ziehung wählt eine Multinoulli die Komponente <span class="m">c</span>, dann zieht man aus ihr:</p>
+            <span class="eq">P(x) = Σ<sub>i</sub> P(c = i) · P(x | c = i)</span>
+            <p>Die empirische Verteilung ist schon eine Mischung: ein Dirac pro Trainingspunkt. Das Komponentenlabel <span class="m">c</span> ist eine <b>latente Variable</b> <span class="en">(latent variable)</span>: Man beobachtet sie nicht, sie bestimmt aber über <span class="m">P(x, c) = P(x | c) P(c)</span> die Form von <span class="m">P(x)</span>. Kapitel 16 und 20 bauen auf dieser Idee ganze Modellfamilien.</p>
+            <div class="cols">
+              <div class="tile"><h4>Prior</h4><p><span class="m">α<sub>i</sub> = P(c = i)</span>: der Glaube an Komponente <span class="m">i</span>, <i>bevor</i> man <span class="m">x</span> gesehen hat.</p></div>
+              <div class="tile"><h4>Posterior</h4><p><span class="m">P(c | x)</span>: der Glaube <i>nach</i> der Beobachtung, per Bayes-Regel aus Prior und Komponente.</p></div>
+              <div class="tile"><h4>Universell</h4><p>Eine Gaußsche Mischung mit genug Komponenten nähert jede glatte Dichte beliebig gut an (universeller Approximator).</p></div>
+            </div>
+            <details>
+              <summary><span class="ttl">Mathematik und Code: Dichte, Posterior und Ziehen aus einer Mischung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für zwei Gaußkomponenten mit Gewichten <span class="m">α₁</span>, <span class="m">α₂</span> ist der Posterior der Komponente (die „Verantwortlichkeit“) ein Quotient der Beiträge:</p>
+                <span class="eq">P(c = 2 | x) = α₂ N(x; μ₂, σ²) / (α₁ N(x; μ₁, σ²) + α₂ N(x; μ₂, σ²))</span>
+<pre><code>import numpy as np
+rng = np.random.default_rng(1)
+alpha, mu, sigma = np.array([.7, .3]), np.array([0., 2.5]), 1.0
+
+def pdf(x):                                   # mixture density
+    comp = np.exp(-(x[:, None] - mu)**2 / (2*sigma**2)) / (sigma*np.sqrt(2*np.pi))
+    return comp @ alpha
+
+def sample(n):
+    c = rng.choice(2, size=n, p=alpha)        # latent component first
+    return rng.normal(mu[c], sigma)           # then the value
+
+x = sample(5)
+resp = alpha[1] * np.exp(-(x-mu[1])**2/2) / (pdf(x) * sigma*np.sqrt(2*np.pi))
+print(x.round(2), resp.round(2))              # P(c = 2 | x) per sample</code></pre>
+                <p>Die Entropie einer Mischung hat keine geschlossene Form; das Labor oben integriert sie numerisch auf einem Gitter.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Sigmoid und Softplus<span class="oneline">Zwei Funktionen, die aus beliebigen Zahlen gültige Parameter machen, und ihre Identitäten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Netz gibt am Ende irgendeine reelle Zahl aus. Ein Bernoulli-Parameter muss aber in (0, 1) liegen, eine Standardabweichung in <span class="m">(0, ∞)</span>. Zwei Funktionen erledigen die Umrechnung, und sie tauchen überall im Buch wieder auf.</p>
+        <div class="cols">
+          <div class="tile"><h4>Logistische Sigmoid</h4><span class="eq">σ(x) = 1 / (1 + exp(−x))</span><p>Wertebereich (0, 1): erzeugt <span class="m">φ</span> einer Bernoulli-Verteilung. <b>Sättigt</b> <span class="en">(saturates)</span> für sehr große und sehr kleine <span class="m">x</span>: Die Kurve wird flach und reagiert kaum noch auf Änderungen der Eingabe.</p></div>
+          <div class="tile"><h4>Softplus</h4><span class="eq">ζ(x) = log(1 + exp(x))</span><p>Wertebereich <span class="m">(0, ∞)</span>: erzeugt <span class="m">σ</span> oder <span class="m">β</span> einer Normalverteilung. Eine „weichgezeichnete“ Fassung von <span class="m">x⁺ = max(0, x)</span>, daher der Name.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-3.png" alt="S-förmige Kurve der logistischen Sigmoid von −10 bis 10: nahe 0 links, steil um x = 0 durch 0,5, nahe 1 rechts" loading="lazy" style="max-width:354px"><figcaption><b>Abbildung 3.3</b> aus dem Buch: die logistische Sigmoid. Bei <span class="m">x = 0</span> ist <span class="m">σ = 0,5</span>; ab etwa <span class="m">|x| &gt; 5</span> ist sie praktisch 0 oder 1. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-4.png" alt="Kurve der Softplus-Funktion von −10 bis 10: nahe 0 links, weicher Knick um x = 0 mit Wert log 2, dann fast Gerade mit Steigung 1" loading="lazy" style="max-width:352px"><figcaption><b>Abbildung 3.4</b> aus dem Buch: Softplus. Links fast null, rechts fast <span class="m">x</span>; bei 0 ist <span class="m">ζ(0) = log</span> 2 ≈ 0,69. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Die Ableitung erklärt das Verschwinden von Gradienten</b><p><span class="m">σ′(x) = σ(x)(1 − σ(x))</span> ist höchstens 0,25 (bei <span class="m">x = 0</span>) und bei <span class="m">x = 10</span> nur noch 4,5 · 10^(−5). Ein Neuron in der Sättigung lernt praktisch nicht mehr; Kapitel 6 und 8 kommen darauf zurück.</p></div>
+        <details>
+          <summary><span class="ttl">Die Identitäten, die das Buch zum Auswendiglernen empfiehlt</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <span class="eq">σ(x) = exp(x) / (exp(x) + exp(0))</span>
+            <span class="eq">d/dx σ(x) = σ(x) (1 − σ(x))</span>
+            <span class="eq">1 − σ(x) = σ(−x)</span>
+            <span class="eq">log σ(x) = −ζ(−x)</span>
+            <span class="eq">d/dx ζ(x) = σ(x)</span>
+            <span class="eq">σ<sup>−1</sup>(x) = log(x / (1 − x))  für x in (0, 1)</span>
+            <span class="eq">ζ<sup>−1</sup>(x) = log(exp(x) − 1)  für x &gt; 0</span>
+            <span class="eq">ζ(x) = ∫<sub>−∞…x</sub> σ(y) dy</span>
+            <span class="eq">ζ(x) − ζ(−x) = x</span>
+            <p>Die erste Zeile zeigt die Sigmoid als Softmax über zwei Werte (x und 0), die Form, die in Kapitel 6 auf <span class="m">k</span> Klassen wächst. <span class="m">σ<sup>−1</sup></span> heißt in der Statistik <b>Logit</b>. Die letzte Zeile begründet den Namen Softplus: Für <span class="m">x⁺ = max(0, x)</span> und <span class="m">x⁻ = max(0, −x)</span> gilt <span class="m">x⁺ − x⁻ = x</span>, und <span class="m">ζ(x)</span>, <span class="m">ζ(−x)</span> sind die weichen Gegenstücke.</p>
+            <p><b>Nachgerechnet</b> für <span class="m">x = 2</span>: <span class="m">σ(2) = 1 / (1 + e<sup>−2</sup>) = 0,881</span>; <span class="m">σ(−2) = 0,119 = 1 − 0,881</span>; <span class="m m-wrap">ζ(2) = log(1 + 7,389) = 2,127</span> und <span class="m">ζ(−2) = log(1,135) = 0,127</span>, Differenz 2,000.</p>
+            <details>
+              <summary><span class="ttl">Code: numerisch stabile Sigmoid und Softplus</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def sigmoid(x):
+    # stable in both tails: never evaluates exp of a large positive number
+    return np.where(x &gt;= 0, 1 / (1 + np.exp(-np.abs(x))), np.exp(-np.abs(x)) / (1 + np.exp(-np.abs(x))))
+
+def softplus(x):
+    return np.maximum(x, 0) + np.log1p(np.exp(-np.abs(x)))   # = log(1 + e^x)
+
+x = np.array([-40., -2., 0., 2., 40.])
+print(sigmoid(x))                     # [~0, .119, .5, .881, ~1]
+print(softplus(x) - softplus(-x))     # equals x (identity 3.41)
+print(np.log(sigmoid(x)) + softplus(-x))   # zeros (identity 3.36)</code></pre>
+                <p>Die naive Form <code>1/(1+np.exp(-x))</code> überläuft bei <span class="m">x = −1000</span>; <code>log1p</code> und der Trick mit <span class="m">max(x, 0)</span> sind die Fassung, die PyTorch intern benutzt (Kapitel 4: Über- und Unterlauf).</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Bayes-Regel und Variablenwechsel<span class="oneline">Aus P(y | x) wird P(x | y). Und warum eine Dichte beim Umrechnen eine Jacobi-Determinante braucht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Oft kennt man <span class="m">P(y | x)</span>, braucht aber <span class="m">P(x | y)</span>: Man weiß, wie ein Sensor bei einem Fehler reagiert, und will wissen, wie wahrscheinlich der Fehler bei einem Sensorsignal ist. Kennt man zusätzlich den <b>Prior</b> <span class="m">P(x)</span>, dreht die <b>Bayes-Regel</b> die Bedingung um:</p>
+        <span class="eq">P(x | y) = P(x) · P(y | x) / P(y)</span>
+        <span class="eq">P(y) = Σ<sub>x</sub> P(y | x) · P(x)</span>
+        <p>Den Nenner muss man nicht kennen: Er ist nur die Normierung, die Summenregel aus Abschnitt 2 liefert ihn. Die Regel folgt in zwei Zeilen aus der Definition der bedingten Wahrscheinlichkeit; der Name ist wichtig, weil alle Texte ihn benutzen. Benannt nach Thomas Bayes, die allgemeine Form stammt von Laplace.</p>
+        <figure class="slide"><img src="bilder/folien/kapitel-03/folie-021.webp" alt="Folie Bayes’ Rule mit der einen Gleichung 3.42: P(x | y) = P(x) P(y | x) / P(y)" loading="lazy"><figcaption><b>Folie 21</b>: eine Gleichung, eine Folie. Die Reihenfolge der Faktoren im Zähler ist Absicht: erst der Prior, dann die Likelihood der Beobachtung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Jeder Zustandsschätzer (Kalman-Filter, Partikelfilter) ist Bayes im Takt des Reglers: Prior aus dem Bewegungsmodell, Likelihood aus dem Sensor, Posterior als neuer Prior.</p></div>
+        <details>
+          <summary><span class="ttl">Labor: Bayes mit Prior- und Likelihood-Reglern<span class="oneline">Ein Rutsch-Detektor am Greifer schlägt Alarm. Wie wahrscheinlich rutscht die Kiste wirklich?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="bayes">
+              <div class="controls">
+                <label for="bayes-prior">Prior <span class="m">P(R)</span>, <span class="m">R</span> = Rutsch: <output id="bayes-prior-out">0,020</output><input id="bayes-prior" type="range" min="0.001" max="0.5" step="0.001" value="0.02"></label>
+                <label for="bayes-sens">Trefferquote <span class="m">P(A | R)</span>, <span class="m">A</span> = Alarm: <output id="bayes-sens-out">0,90</output><input id="bayes-sens" type="range" min="0.5" max="1" step="0.01" value="0.9"></label>
+                <label for="bayes-fa">Fehlalarmrate <span class="m">P(A | R = 0)</span>, kein Rutsch: <output id="bayes-fa-out">0,05</output><input id="bayes-fa" type="range" min="0" max="0.5" step="0.01" value="0.05"></label>
+              </div>
+              <div class="fig"><svg id="bayes-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Flächendiagramm: Spaltenbreite ist der Prior für Rutsch und kein Rutsch, die Höhe des gefärbten Teils die Alarmwahrscheinlichkeit in jeder Spalte; der Posterior ist der Anteil der linken gefärbten Fläche an allen gefärbten Flächen"></svg></div>
+              <div class="readout">
+                <div><b id="bayes-py">0</b><span><span class="m">P(A)</span>, Alarm überhaupt</span></div>
+                <div><b id="bayes-post">0</b><span>Posterior <span class="m">P(R | A)</span></span></div>
+                <div><b id="bayes-bf">0</b><span>Likelihood-Verhältnis</span></div>
+                <div><b id="bayes-n">0</b><span>Alarme nacheinander</span></div>
+              </div>
+              <div class="row"><button type="button" id="bayes-again">Noch ein Alarm: Posterior wird Prior</button><button type="button" id="bayes-reset">Zurück zum ersten Alarm</button></div>
+              <p id="bayes-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Breite der Spalten ist der Prior, die gefärbte Höhe in jeder Spalte die Wahrscheinlichkeit, dass der Detektor anschlägt. Der Posterior ist der Anteil der roten Fläche an aller gefärbten Fläche.</p>
+            <ul>
+              <li><b>Startwerte nachgerechnet:</b> Prior 0,02, Trefferquote 0,9, Fehlalarmrate 0,05 ergeben <span class="m">P(A) = 0,018 + 0,049 = 0,067</span> und den Posterior 0,018 / 0,067 ≈ 0,27.</li>
+              <li><b>Warum so wenig:</b> Die breite rechte Spalte steuert selbst mit kleiner Fehlalarmrate viel Fläche bei. Ein Detektor mit 90 % Trefferquote liegt bei seltenen Ereignissen meist falsch.</li>
+              <li><b>Mehrere Alarme:</b> Jeder weitere unabhängige Alarm nimmt den Posterior als neuen Prior; die Zahl steht im Readout. Die Werte sind eine Annahme fürs Labor.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Variablenwechsel: Dichten verbiegen sich mit der Funktion<span class="oneline">Warum p_y(y) = p_x(g⁻¹(y)) falsch ist und wie die Jacobi-Determinante es richtet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sind <span class="m">x</span> und <span class="m">y = g(x)</span> über eine umkehrbare, glatte Funktion verbunden, liegt die Vermutung nahe, die Dichte einfach umzurechnen: <span class="m">p<sub>y</sub>(y) = p<sub>x</sub>(g<sup>−1</sup>(y))</span>. Das ist falsch, und das Buch nennt es einen häufigen Fehler.</p>
+            <p><b>Beispiel des Buchs:</b> <span class="m">x ~ U(0, 1)</span> und <span class="m">y = x²</span>. Die naive Regel gäbe eine Dichte, die auf einem Intervall 1 ist und sonst 0; ihr Integral wäre ½, also keine Verteilung. Der Grund: <span class="m">g</span> dehnt oder staucht den Raum, ein winziges Stück <span class="m">δx</span> hat in <span class="m">y</span> eine andere Länge. Erhalten bleiben muss die Masse, nicht der Dichtewert:</p>
+            <span class="eq">|p<sub>y</sub>(g(x)) dy| = |p<sub>x</sub>(x) dx|</span>
+            <span class="eq">p<sub>y</sub>(y) = p<sub>x</sub>(g<sup>−1</sup>(y)) · |∂x/∂y|        p<sub>x</sub>(x) = p<sub>y</sub>(g(x)) · |∂g(x)/∂x|</span>
+            <p>Richtig gerechnet: <span class="m">x = √y</span>, <span class="m">∂x/∂y = 1/(2√y)</span>, also <span class="m">p<sub>y</sub>(y) = 1/(2√y)</span> auf (0, 1]. Probe: ∫ <span class="m">1/(2√y)</span> dy = <span class="m">√y</span>, von 0 bis 1 ergibt 1. Die Dichte ist nahe 0 unbeschränkt groß, weil das Quadrieren kleine Werte zusammenstaucht.</p>
+            <p>In mehreren Dimensionen wird die Ableitung zur Determinante der <b>Jacobi-Matrix</b> <span class="m">J<sub>i,j</sub> = ∂x<sub>i</sub>/∂y<sub>j</sub></span>:</p>
+            <span class="eq">p<sub>x</sub>(x) = p<sub>y</sub>(g(x)) · |det(∂g(x)/∂x)|</span>
+            <figure class="slide"><img src="bilder/folien/kapitel-03/folie-022.webp" alt="Folie Change of Variables mit Gleichung 3.47: p_x(x) = p_y(g(x)) mal Betrag der Determinante der Jacobi-Matrix von g" loading="lazy"><figcaption><b>Folie 22</b>: die mehrdimensionale Form. Diese eine Zeile ist die Grundlage der Normalizing Flows (Kapitel 20), die eine Gaußverteilung durch viele umkehrbare Schichten in eine Datenverteilung verbiegen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 3 (nur privat).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Maßtheorie in drei Sätzen und Code zum Variablenwechsel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Maßtheorie</b> <span class="en">(measure theory)</span> streift das Buch nur; drei Begriffe reichen.</p>
+                <ul>
+                  <li><b>Paradoxe Mengen:</b> Manche Mengen (fraktale, aus den rationalen Zahlen gebaute) haben keine sinnvolle Wahrscheinlichkeit. Das Buch integriert nur über einfache Mengen, also kein Problem.</li>
+                  <li><b>Maß null</b> <span class="en">(measure zero)</span>: Eine solche Menge nimmt kein Volumen ein, etwa ein Punkt, eine Linie in der Ebene, alle rationalen Zahlen.</li>
+                  <li><b>Fast überall</b> <span class="en">(almost everywhere)</span>: überall außer auf einer Menge vom Maß null. Viele Sätze gelten für diskrete Variablen überall, für stetige nur fast überall, etwa „KL-Divergenz null genau dann, wenn gleich“.</li>
+                </ul>
+<pre><code>import numpy as np
+rng = np.random.default_rng(2)
+
+x = rng.uniform(0, 1, 200_000)
+y = x**2                                     # push samples through g
+hist, edges = np.histogram(y, bins=50, range=(0, 1), density=True)
+mid = (edges[:-1] + edges[1:]) / 2
+print(np.abs(hist - 1 / (2*np.sqrt(mid))).max())   # small: matches 1/(2 sqrt y)
+
+# naive rule would claim density 1 on [0, 1]: its mass is 0.5, not 1
+print(np.trapz(np.ones_like(mid) * (mid &lt;= 0.5), mid))</code></pre>
+                <p>Das Histogramm der transformierten Stichprobe folgt <span class="m">1/(2√y)</span>, nicht der Gleichverteilung. Stichproben kümmern sich nicht um Dichten, deshalb ist das der einfachste Test für jede Umrechnung.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Informationstheorie<span class="oneline">Selbstinformation, Entropie, KL-Divergenz, Kreuzentropie: Wie viel Überraschung steckt in einer Verteilung?</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Herkunft:</b> Informationstheorie wurde erfunden, um Nachrichten über verrauschte Kanäle zu senden. Das Buch braucht davon nur einen Kern: Verteilungen charakterisieren und ihre Ähnlichkeit messen.</p>
+        <p><b>Grundidee:</b> Ein unwahrscheinliches Ereignis trägt mehr Information als ein wahrscheinliches. „Die Sonne ging heute auf“ ist keine Nachricht wert, „heute Morgen war Sonnenfinsternis“ schon.</p>
+        <div class="cols">
+          <div class="tile"><h4>Sichere Ereignisse</h4><p>tragen keine Information.</p></div>
+          <div class="tile"><h4>Seltene Ereignisse</h4><p>tragen mehr Information als häufige.</p></div>
+          <div class="tile"><h4>Unabhängige Ereignisse</h4><p>addieren ihre Information: zweimal Kopf ist doppelt so informativ wie einmal.</p></div>
+        </div>
+        <p>Genau eine Funktion erfüllt alle drei Forderungen, die <b>Selbstinformation</b> <span class="en">(self-information)</span>:</p>
+        <span class="eq">I(x) = −log P(x)</span>
+        <p>Das Buch nimmt immer den natürlichen Logarithmus; die Einheit heißt <b>nat</b>, die Information eines Ereignisses mit Wahrscheinlichkeit <span class="m">1/e</span>. Mit Basis 2 heißt die Einheit <b>Bit</b> (oder Shannon); der Unterschied ist nur ein Faktor <span class="m">log</span> 2 ≈ 0,693. Die <b>Shannon-Entropie</b> <span class="en">(Shannon entropy)</span> ist die erwartete Selbstinformation einer Verteilung:</p>
+        <span class="eq">H(x) = E<sub>x~P</sub>[I(x)] = −E<sub>x~P</sub>[log P(x)]</span>
+        <p>Sie ist die untere Schranke für die mittlere Zahl Bits, mit der man Symbole aus <span class="m">P</span> kodieren kann. Fast sichere Verteilungen haben niedrige Entropie, fast gleichverteilte hohe. Für stetige Variablen heißt sie <b>differentielle Entropie</b> und kann auch negativ sein.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-5.png" alt="Bogenförmige Kurve der Shannon-Entropie einer binären Variablen über p von 0 bis 1: null an beiden Rändern, Maximum von etwa 0,69 nats bei p = 0,5" loading="lazy" style="max-width:357px"><figcaption><b>Abbildung 3.5</b> aus dem Buch: Entropie einer Bernoulli-Variablen, <span class="m m-wrap">H = −p log p − (1 − p) log(1 − p)</span>. Bei <span class="m">p</span> nahe 0 oder 1 ist der Ausgang fast sicher, Entropie nahe null; bei <span class="m">p = 0,5</span> ist sie maximal, <span class="m">log</span> 2 ≈ 0,693 nats, also genau 1 Bit. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">KL-Divergenz und Kreuzentropie</b><ul>
+          <li><b>Kullback-Leibler-Divergenz:</b> vergleicht zwei Verteilungen <span class="m">P</span> und <span class="m">Q</span> über derselben Variablen. Sie ist die zusätzliche Information, die man braucht, wenn man Symbole aus <span class="m">P</span> mit einem Code sendet, der für <span class="m">Q</span> gebaut wurde.</li>
+          <li><b>Nie negativ:</b> genau dann null, wenn beide gleich sind (bei stetigen Variablen: fast überall).</li>
+          <li><b>Kreuzentropie</b> <span class="en">(cross-entropy)</span>: dieselbe Größe plus die Entropie von <span class="m">P</span>.</li>
+        </ul></div>
+        <span class="eq">D<sub>KL</sub>(P ‖ Q) = E<sub>x~P</sub>[log P(x) − log Q(x)]</span>
+        <span class="eq">H(P, Q) = H(P) + D<sub>KL</sub>(P ‖ Q) = −E<sub>x~P</sub>[log Q(x)]</span>
+        <p>Minimiert man die Kreuzentropie nach <span class="m">Q</span>, minimiert man die KL-Divergenz, denn <span class="m">H(P)</span> hängt nicht von <span class="m">Q</span> ab. Das ist der Grund, warum fast jedes Netz im Buch Kreuzentropie als Verlust hat: <span class="m">P</span> sind die Daten, <span class="m">Q</span> das Modell. Konvention: 0 log 0 = 0.</p>
+        <div class="note limit"><b class="h">Kein Abstand</b><p>Die KL-Divergenz ist nicht symmetrisch: <span class="m">D<sub>KL</sub></span>(P ‖ <span class="m">Q</span>) ≠ <span class="m">D<sub>KL</sub></span>(Q ‖ <span class="m">P</span>) im Allgemeinen. Welche Richtung man minimiert, entscheidet, was das Modell lernt.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-6.png" alt="Zwei Diagramme: links eine zweigipflige Dichte p in Blau und eine breite Gaußkurve q gestrichelt, die beide Gipfel überdeckt; rechts dieselbe p und eine schmale q, die genau auf dem linken Gipfel sitzt" loading="lazy" style="max-width:365px"><figcaption><b>Abbildung 3.6</b> aus dem Buch: <span class="m">p</span> ist eine Mischung zweier Gaußkurven, <span class="m">q</span> darf nur eine einzelne sein. Links minimiert <span class="m">q</span> die Divergenz <span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>): Es muss überall Masse haben, wo <span class="m">p</span> Masse hat, und verschmiert deshalb beide Gipfel. Rechts minimiert <span class="m">q</span> die Divergenz <span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>): Es darf keine Masse haben, wo <span class="m">p</span> keine hat, und wählt einen Gipfel; der rechte wäre genauso gut gewesen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Labor: KL-Divergenz zweier Gaußkurven in beide Richtungen<span class="oneline">Verschiebe q gegen p und beobachte, wie ungleich die beiden Richtungen reagieren.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="kl">
+              <div class="controls">
+                <label for="kl-muq">Mittel von <span class="m">q</span>: <span class="m">μ<sub>q</sub></span> = <output id="kl-muq-out">1,0</output><input id="kl-muq" type="range" min="-4" max="4" step="0.1" value="1"></label>
+                <label for="kl-sigq">Breite von <span class="m">q</span>: <span class="m">σ<sub>q</sub></span> = <output id="kl-sigq-out">1,00</output><input id="kl-sigq" type="range" min="0.3" max="3" step="0.05" value="1"></label>
+                <label for="kl-sigp">Breite von <span class="m">p</span>: <span class="m">σ<sub>p</sub></span> = <output id="kl-sigp-out">0,70</output><input id="kl-sigp" type="range" min="0.3" max="2" step="0.05" value="0.7"></label>
+                <label class="toggle" for="kl-bimodal"><input id="kl-bimodal" type="checkbox"> <span class="m">p</span> zweigipflig (Gipfel bei −2 und 2)</label>
+              </div>
+              <div class="fig"><svg id="kl-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Dichten p und q über x, darunter der Integrand p log(p/q) der vorwärts gerichteten KL-Divergenz als Fläche"></svg></div>
+              <div class="readout">
+                <div><b id="kl-pq">0</b><span><span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>) in nats</span></div>
+                <div><b id="kl-qp">0</b><span><span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>) in nats</span></div>
+                <div><b id="kl-hp">0</b><span><span class="m">H(p)</span> in nats</span></div>
+                <div><b id="kl-ce">0</b><span>Kreuzentropie <span class="m">H(p, q)</span></span></div>
+              </div>
+              <p id="kl-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> <span class="m">p</span> steht fest bei 0 (oder zweigipflig bei ±2), <span class="m">q</span> bewegst du. Schiebt man <span class="m">q</span> weg, wachsen beide Divergenzen quadratisch mit dem Abstand, aber unterschiedlich schnell.</p>
+            <ul>
+              <li><b>Vorwärts</b> <span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>) bestraft, wo <span class="m">p</span> Masse hat und <span class="m">q</span> keine. Ein schmales <span class="m">q</span> in einem breiten <span class="m">p</span> ist hier teuer.</li>
+              <li><b>Rückwärts</b> <span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>) bestraft das Umgekehrte. Dasselbe schmale <span class="m">q</span> ist hier billig.</li>
+              <li><b>Mit dem Schalter</b> wird <span class="m">p</span> zu Abbildung 3.6: Ein breites <span class="m">q</span> in der Mitte hat kleines <span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>), ein schmales <span class="m">q</span> auf einem Gipfel kleines <span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>).</li>
+              <li><b>Kreuzentropie</b> liegt immer um <span class="m">H(p)</span> über der vorwärts gerichteten Divergenz.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Mathematik: Entropie und KL-Divergenz für Gaußkurven in geschlossener Form</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <span class="eq">H(N(μ, σ²)) = ½ log(2πeσ²) ≈ 1,419 + log σ  (nats)</span>
+            <span class="eq">D<sub>KL</sub>(N(μ<sub>p</sub>, σ<sub>p</sub>²) ‖ N(μ<sub>q</sub>, σ<sub>q</sub>²)) = log(σ<sub>q</sub>/σ<sub>p</sub>) + (σ<sub>p</sub>² + (μ<sub>p</sub> − μ<sub>q</sub>)²) / (2σ<sub>q</sub>²) − ½</span>
+            <p>Mit den Startwerten des Labors <span class="m">(σ<sub>p</sub> = 0,7, μ<sub>q</sub> = 1, σ<sub>q</sub> = 1)</span>:</p>
+            <ul>
+              <li><span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>) = <span class="m m-wrap">log(1/0,7) + (0,49 + 1) / 2 − 0,5 = 0,357 + 0,745 − 0,5 = 0,602</span></li>
+              <li><span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>) = <span class="m m-wrap">log(0,7/1) + (1 + 1) / (2 · 0,49) − 0,5 = −0,357 + 2,041 − 0,5 = 1,184</span></li>
+            </ul>
+            <p>Die zweite Richtung ist fast doppelt so groß, weil das breite <span class="m">q</span> Masse dort hat, wo das schmale <span class="m">p</span> fast keine hat, und diese Masse im Nenner mit <span class="m">σ<sub>p</sub>²</span> teuer wird. Für die Entropie der Bernoulli-Verteilung aus Abbildung 3.5 gilt <span class="m">H(0,1) = 0,325</span>, <span class="m">H(0,5) = 0,693</span>, <span class="m">H(0,99) = 0,056</span> nats.</p>
+<pre><code>import numpy as np
+
+def kl_gauss(mp, sp, mq, sq):     # D_KL(N(mp, sp²) || N(mq, sq²))
+    return np.log(sq / sp) + (sp**2 + (mp - mq)**2) / (2 * sq**2) - 0.5
+
+print(kl_gauss(0, .7, 1, 1), kl_gauss(1, 1, 0, .7))   # 0.602, 1.184
+
+# cross-entropy loss of a classifier is exactly -E_p[log q]
+p = np.array([0, 1, 0])                      # one-hot label
+logits = np.array([1.0, 2.0, 0.5])
+q = np.exp(logits) / np.exp(logits).sum()    # softmax
+print(-(p * np.log(q)).sum())                # = -log q[1] = 0.59</code></pre>
+            <p>Die letzte Zeile ist der Verlust aus Kapitel 6: Bei einem One-hot-Label ist <span class="m">H(p) = 0</span>, also Kreuzentropie = KL-Divergenz = −<span class="m">log q</span> der richtigen Klasse.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Strukturierte probabilistische Modelle<span class="oneline">Eine große Verteilung als Produkt kleiner Faktoren, aufgezeichnet als Graph: gerichtet oder ungerichtet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Verteilungen über viele Variablen in einer einzigen Funktion zu beschreiben ist teuer, rechnerisch und statistisch. Meist wirken aber nur wenige Variablen direkt aufeinander. Dann zerlegt man die Verteilung in <b>Faktoren</b>, die man multipliziert. Beispiel des Buchs: <span class="m">a</span> beeinflusst <span class="m">b</span>, <span class="m">b</span> beeinflusst <span class="m">c</span>, und <span class="m">a</span> und <span class="m">c</span> sind gegeben <span class="m">b</span> unabhängig:</p>
+        <span class="eq">p(a, b, c) = p(a) · p(b | a) · p(c | b)</span>
+        <p><b>Warum das spart:</b> Jeder Faktor braucht exponentiell viele Parameter in der Zahl <i>seiner</i> Variablen; Faktoren über wenige Variablen sparen deshalb enorm.</p>
+        <p><b>Graph als Notation:</b> Knoten sind Zufallsvariablen, Kanten direkte Wechselwirkungen. Das Buch nennt das ein <b>strukturiertes probabilistisches Modell</b> <span class="en">(structured probabilistic model)</span> oder <b>graphisches Modell</b>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Gerichtet</h4><p>Pfeile. Ein Faktor pro Variable: ihre bedingte Verteilung gegeben die <b>Eltern</b> Pa<span class="m">(x<sub>i</sub>)</span>. Die Faktoren sind echte Verteilungen.</p><span class="eq">p(x) = Π<sub>i</sub> p(x<sub>i</sub> | Pa<sub>G</sub>(x<sub>i</sub>))</span></div>
+          <div class="tile"><h4>Ungerichtet</h4><p>Linien. Ein Faktor <span class="m">φ⁽ⁱ⁾</span> pro <b>Clique</b> (Knotenmenge, in der alle verbunden sind). Faktoren sind nur nicht negativ, keine Verteilungen; die Konstante <span class="m">Z</span> normiert.</p><span class="eq">p(x) = 1/Z · Π<sub>i</sub> φ<sup>(i)</sup>(C<sup>(i)</sup>)</span></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-7.png" alt="Gerichteter Graph mit fünf Knoten: Pfeile von a nach b, a nach c, b nach c, b nach d und c nach e" loading="lazy" style="max-width:149px"><figcaption><b>Abbildung 3.7</b> aus dem Buch: gerichtetes Modell, <span class="m m-wrap">p(a, b, c, d, e) = p(a) p(b | a) p(c | a, b) p(d | b) p(e | c)</span>. <span class="m">a</span> und <span class="m">c</span> wirken direkt aufeinander, <span class="m">a</span> und <span class="m">e</span> nur über <span class="m">c</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-03/fig-3-8.png" alt="Ungerichteter Graph mit fünf Knoten: Linien zwischen a und b, a und c, b und c, b und d, c und e" loading="lazy" style="max-width:149px"><figcaption><b>Abbildung 3.8</b> aus dem Buch: ungerichtetes Modell mit drei Cliquen, <span class="m m-wrap">p(a, b, c, d, e) = 1/Z · φ⁽¹⁾(a, b, c) φ⁽²⁾(b, d) φ⁽³⁾(c, e)</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Eine Sprache, keine Familie</b><p>Gerichtet oder ungerichtet ist keine Eigenschaft der Verteilung, sondern der <i>Beschreibung</i>. Jede Verteilung lässt sich auf beide Arten aufschreiben. In Teil I und II dient der Graph nur als Notation dafür, welche direkten Abhängigkeiten ein Algorithmus abbildet; Teil III (Kapitel 16) nimmt die Modelle ernst.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein Weltmodell <span class="m">p(s<sub>t+1</sub> | s<sub>t</sub>, a<sub>t</sub>)</span> mit Beobachtung <span class="m">p(o<sub>t</sub> | s<sub>t</sub>)</span> ist ein gerichtetes Modell über die Zeit; die Markov-Annahme ist genau die bedingte Unabhängigkeit von der Vergangenheit.</p></div>
+        <details>
+          <summary><span class="ttl">Rechenbeispiel: Wie viele Parameter spart der Graph?<span class="oneline">Fünf binäre Variablen, einmal als volle Tabelle, einmal faktorisiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Nimm alle fünf Variablen aus Abbildung 3.7 als binär. Eine volle Tabelle <span class="m">p(a, b, c, d, e)</span> hat 2⁵ = 32 Einträge, davon 31 frei (der letzte folgt aus der Summe 1). Faktorisiert nach dem Graphen:</p>
+            <ul>
+              <li><span class="m">p(a)</span>: 1 Parameter</li>
+              <li><span class="m">p(b | a)</span>: 2 (eine Zahl pro Wert von <span class="m">a</span>)</li>
+              <li><span class="m">p(c | a, b)</span>: 4</li>
+              <li><span class="m">p(d | b)</span>: 2</li>
+              <li><span class="m">p(e | c)</span>: 2</li>
+            </ul>
+            <p>Zusammen <b>11 statt 31</b>. Bei 30 binären Variablen hat die Tabelle eine Milliarde Einträge; ein Graph, in dem jede Variable höchstens zwei Eltern hat, braucht höchstens 30 · 4 = 120. Der Preis: Der Graph behauptet Unabhängigkeiten, etwa <span class="m">d</span> ⊥ <span class="m">e | b</span>, <span class="m">c</span>, und die müssen stimmen.</p>
+            <p><b>Ungerichtet gezählt:</b> In Abbildung 3.8 hat <span class="m">φ⁽¹⁾(a, b, c)</span> acht Werte, <span class="m">φ⁽²⁾(b, d)</span> und <span class="m">φ⁽³⁾(c, e)</span> je 4; <span class="m">Z</span> ist die Summe des Produkts über alle 32 Belegungen.</p>
+            <p><b>Nur bis auf Skalierung:</b> Multipliziert man alle Faktoren mit einer Konstanten, wächst <span class="m">Z</span> um denselben Faktor und <span class="m">p</span> bleibt gleich. Kapitel 18 zeigt, warum dieses <span class="m">Z</span> das harte Problem ungerichteter Modelle ist.</p>
+            <details>
+              <summary><span class="ttl">Code: ein gerichtetes Modell ziehen und ein ungerichtetes normieren</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np, itertools
+rng = np.random.default_rng(3)
+
+# directed: ancestral sampling follows the arrows a -&gt; b -&gt; c -&gt; e, b -&gt; d
+def sample_directed():
+    a = rng.random() &lt; 0.3
+    b = rng.random() &lt; (0.8 if a else 0.2)        # p(b | a)
+    c = rng.random() &lt; (0.9 if (a and b) else 0.1) # p(c | a, b)
+    d = rng.random() &lt; (0.6 if b else 0.4)        # p(d | b)
+    e = rng.random() &lt; (0.7 if c else 0.3)        # p(e | c)
+    return a, b, c, d, e
+
+# undirected: factors are arbitrary positive tables, Z sums over all 32 states
+phi1 = rng.random((2, 2, 2)); phi2 = rng.random((2, 2)); phi3 = rng.random((2, 2))
+unnorm = {s: phi1[s[0], s[1], s[2]] * phi2[s[1], s[3]] * phi3[s[2], s[4]]
+          for s in itertools.product([0, 1], repeat=5)}
+Z = sum(unnorm.values())
+p = {s: v / Z for s, v in unnorm.items()}
+print(sum(p.values()))                       # 1.0</code></pre>
+                <p>Das gerichtete Modell lässt sich Variable für Variable entlang der Pfeile ziehen (<b>Vorfahren-Sampling</b>). Das ungerichtete braucht erst <span class="m">Z</span>, hier 32 Terme, bei 30 Variablen eine Milliarde. Das ist der Unterschied, der Kapitel 17 und 18 füllt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels, der Folien und dessen, was seit 2016 dazugekommen ist.</p>
+    <div class="note limit"><b class="h">Eine Dichte ist keine Wahrscheinlichkeit</b><p><b>Dichtewerte</b> wie <span class="m">p(x) = 1000</span> sind erlaubt; erst das Integral über ein Stück ist eine Wahrscheinlichkeit. Beim Variablenwechsel bleibt die Masse erhalten, nicht der Dichtewert.</p><p><b>Folge für Bildmodelle:</b> Wer Likelihoods stetiger Modelle vergleicht (Bits pro Pixel), vergleicht Dichten in einer Parametrisierung, die sich durch Umskalieren beliebig verschieben lässt.</p></div>
+    <div class="note limit"><b class="h">Kovarianz sieht nur Geraden</b><p>Kovarianz null heißt nicht unabhängig. Alles, was im Buch auf Kovarianzmatrizen aufbaut (PCA in Kapitel 2 und 5, Gaußmodelle), ist blind für nichtlineare Kopplung. Ob zwei Signale eines Roboters unabhängig sind, sagt die Korrelationsmatrix nicht.</p></div>
+    <div class="note limit"><b class="h">Die Gaußannahme bei Kontakt</b><p>Der zentrale Grenzwertsatz rechtfertigt Gauß für die Summe vieler kleiner Einflüsse. Kontaktkräfte sind das Gegenteil: lange nichts, dann ein Stoß. Solche Verteilungen haben schwere Ränder; Gauß unterschätzt sie systematisch. Das Buch bietet Laplace und Mischungen an, sagt aber nicht, wann man sie nehmen muss.</p></div>
+    <div class="note limit"><b class="h">KL ist kein Abstand, und die Richtung ist eine Entscheidung</b><p>Abbildung 3.6 zeigt den Unterschied, das Kapitel sagt aber nur „problemabhängig“. Maximum-Likelihood-Training minimiert <span class="m">D<sub>KL</sub></span>(Daten ‖ Modell) und verschmiert deshalb Gipfel; variationelle Verfahren (Kapitel 19) minimieren die andere Richtung und lassen Gipfel aus. Welche Richtung die richtige ist, muss man pro Anwendung begründen.</p></div>
+    <div class="note limit"><b class="h">Bedingung ist kein Eingriff</b><p><b>Kausalität fehlt:</b> Das Buch klammert sie in einem Absatz aus. Für Roboter ist das der Kern, denn eine Policy <i>handelt</i>.</p><p><b>Zwei verschiedene Zahlen:</b> <span class="m">P</span>(Erfolg | Aktion beobachtet) aus Demonstrationsdaten ist nicht <span class="m">P</span>(Erfolg | Aktion ausgeführt). Wählt der Experte seine Aktionen nach Dingen, die der Roboter nicht sieht, lernt Imitationslernen die falsche bedingte Verteilung.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Unveränderte Grundlagen,</b> verschobene Hauptrollen:</p><ul>
+      <li><b>Kettenregel als Architektur:</b> Jedes Sprachmodell ist <span class="m m-wrap">Π<sub>i</sub> P(x⁽ⁱ⁾ | x⁽¹⁾, …, x⁽ⁱ⁻¹⁾) (3.6)</span>; der Transformer ist nur eine Art, die Faktoren zu berechnen.</li>
+      <li><b>Kreuzentropie als Messgröße:</b> Die Skalierungsgesetze von 2020 beschreiben, wie sie mit Rechenaufwand, Daten und Parametern als Potenzgesetz fällt.</li>
+      <li><b>Variablenwechsel und Score:</b> Gleichung 3.47 trägt Normalizing Flows. Diffusionsmodelle (ab 2020) lernen die Ableitung der <span class="m">log</span>-Dichte statt der Dichte; die Gaußverteilung ist dort das Rauschen, aus dem Bilder und Roboteraktionen entstehen.</li>
+      <li><b>Mischungen und VAEs:</b> Latente Variablen sind der Kern von VAEs, deren Trainingsziel eine KL-Divergenz ist.</li>
+      <li><b>Kalibrierung ist neu:</b> Ob die 0,9 eines Netzes wirklich 90 % bedeuten, prüft man heute mit konformer Vorhersage und Kalibrierungskurven. Das Kapitel setzt voraus, dass Wahrscheinlichkeiten stimmen.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Worum es geht:</b> Was dieses Kapitel für gelernte Policies eines Humanoiden bedeutet: Imitationslernen aus Demonstrationen, Vision-Language-Action-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real.</p>
+    <p><b>Eigene Einordnung,</b> keine Aussage des Buchs. Den Prüf-Blick auf dieselben Begriffe (Fehlerwahrscheinlichkeit schätzen, seltene Ereignisse) liefert der Schwesterkurs <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Bedingte Verteilung</b></td><td>Die Policy <span class="m">π(a | o)</span> ist eine bedingte Verteilung über Aktionen; Behavior Cloning schätzt sie aus Demonstrationen</td><td>Bedingung ist kein Eingriff: Der Experte sah mehr als die Kamera, die Policy lernt eine verzerrte Bedingung</td></tr>
+        <tr><td><b>Mischverteilung, latente Variable</b></td><td>Demonstrationen sind multimodal (links oder rechts um die Kiste); eine Diffusion-Policy oder eine Gaußsche Mischung kann das, ein einzelner Gauß-Kopf nicht</td><td>Ein Gauß-Kopf mittelt beide Wege und läuft in die Kiste; das ist Abbildung 3.6 links im Aktionsraum</td></tr>
+        <tr><td><b>KL-Richtung</b></td><td>Maximum Likelihood auf Demonstrationen minimiert <span class="m">D<sub>KL</sub></span>(Experte ‖ Policy), also Gipfel überdecken; RL-Feintuning mit KL-Strafe zur Basis-Policy nutzt die andere Richtung</td><td>Welche Richtung für Sicherheit die richtige ist (lieber alle Wege kennen oder lieber nie Unsinn tun), ist unentschieden</td></tr>
+        <tr><td><b>Bayes-Regel</b></td><td>Zustandsschätzung aus Sensoren, Prior aus dem Bewegungsmodell; VLA-Modelle machen das implizit im Kontext</td><td>Implizite Posteriors sind nicht kalibriert; die 0,9 eines Netzes ist selten 90 %</td></tr>
+        <tr><td><b>Entropie</b></td><td>Entropie der Policy als Maß für Unsicherheit; Maximum-Entropie-RL belohnt sie, um Verhaltensvielfalt zu erhalten</td><td>Hohe Entropie beim Balancieren ist kein Vorteil; wo Entropie nützt und wo sie gefährlich ist, muss der Aufgabenentwurf sagen</td></tr>
+        <tr><td><b>Gaußannahme</b></td><td>Prozessrauschen in Simulation (Domain Randomization) ist fast immer Gauß</td><td>Sim-to-Real-Lücken sitzen in den Rändern: Stöße, Rutschen, Verdeckung sind nicht gaußisch</td></tr>
+        <tr><td><b>Graphisches Modell</b></td><td>Weltmodell <span class="m">p(s<sub>t+1</sub> | s<sub>t</sub>, a<sub>t</sub>)</span>, Beobachtung <span class="m">p(o<sub>t</sub> | s<sub>t</sub>)</span>: ein gerichtetes Modell über die Zeit (POMDP)</td><td>Die Markov-Annahme ist eine bedingte Unabhängigkeit, die bei Verschleiß, Temperatur und Menschen im Raum nicht gilt</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Zwei Gedanken zum Mitnehmen<span class="oneline">Warum Diffusion-Policies dieses Kapitel brauchen, und was Kalibrierung mit der Bayes-Regel zu tun hat.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Diffusion-Policies sind angewandter Variablenwechsel</b><p><b>Ablauf:</b> Eine Diffusion-Policy startet mit Gaußrauschen im Aktionsraum und entrauscht es in eine Aktionsfolge. Am Ende steht eine echte, auch multimodale Verteilung über Aktionen.</p><p><b>Werkzeuge aus diesem Kapitel:</b> Gauß als Startverteilung, Mischungen als Zielform, der Score als Ableitung der <span class="m">log</span>-Dichte, eine Variante der KL-Divergenz als Trainingsziel. Wer das Kapitel kann, kann die Policy lesen.</p></div>
+        <div class="note robot"><b class="h">Kalibrierung ist die Bayes-Regel, ernst genommen</b><p><b>Posterior statt Trefferquote:</b> Das Bayes-Labor zeigt, dass ein Detektor mit 90 % Trefferquote bei seltenen Ereignissen meist falsch liegt. Ein Sicherheitsfilter, der auf „Rutsch erkannt“ hört, braucht den Posterior.</p><p><b>Voraussetzung:</b> Das Netz muss seine Wahrscheinlichkeiten ehrlich ausgeben; das prüft der Schwesterkurs mit Stichproben und Konfidenzintervallen.</p></div>
+        <div class="note robot"><b class="h">Die seltene Klasse ist die, die zählt</b><p>Bernoulli mit <span class="m">φ = 0,001</span> hat die Varianz 0,000999: fast null, und trotzdem ist dieses eine Promille der Sturz. Verteilungen über Erfolg und Misserfolg eines Humanoiden sind extrem schief; Erwartungswert und Varianz sagen dann wenig, die Ränder alles. Das ist der Übergang zum Validierungskurs.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Welche KL-Richtung lernt die bessere Policy?</b><p><b>Ausgangslage:</b> Behavior Cloning minimiert die vorwärts gerichtete KL-Divergenz (Gipfel überdecken), Diffusion-Policies nähern sie anders, RL-Feintuning mit KL-Strafe nutzt die Rückwärtsrichtung.</p><p><b>Versuch:</b> absichtlich multimodale Demonstrationen (zwei Wege um ein Hindernis) auf dem Humanoiden. Gemessen wird, welche Richtung welche Fehlerart erzeugt: in die Kiste laufen (Mittelung) gegen einen Weg nie finden (Gipfel auslassen).</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: kalibrierte Posteriors als Eingabe des Sicherheitsfilters</b><p><b>Bedarf:</b> Ein Sicherheitsfilter, der auf die Unsicherheit der Policy reagiert, braucht Wahrscheinlichkeiten, die stimmen.</p><p><b>Untersuchung:</b> Wie gut sagt die Entropie eines VLA-Modells oder die Streuung einer Diffusion-Policy den tatsächlichen Fehler vorher (Kalibrierungskurve, konforme Vorhersage), und ab welcher Unsicherheit sollte der Filter übernehmen? Das verbindet dieses Kapitel direkt mit der Zulassungsfrage.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Sind Kontaktkräfte gaußisch genug für Domain Randomization?</b><p><b>Messung:</b> die empirische Verteilung von Kontaktkräften, Rutschereignissen und Latenzen am echten Roboter aufnehmen und ihre KL-Divergenz zu den Gaußverteilungen des Simulators in beide Richtungen bestimmen.</p><p><b>Hypothese:</b> Die Ränder, nicht die Mitte, erklären die Sim-to-Real-Lücke; eine Laplace- oder Mischungsrandomisierung sollte sie messbar verkleinern. Ein Experiment mit einer Zahl als Ergebnis.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Fragen: zehn Situationen aus Training und Roboterlabor, dann fünf Gedankenexperimente.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Rand, Bedingung und Bayes von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <p><b>Daten:</b> Ein Greifer hat zwei Sensoren. Aus 1000 Griffen: 630-mal Objekt sichtbar und Griff gelungen, 70-mal sichtbar und misslungen, 120-mal verdeckt und gelungen, 180-mal verdeckt und misslungen.</p>
+        <ul>
+          <li><b>(a) Tabelle:</b> Schreibe <span class="m">P(s, g)</span> als Tabelle und berechne beide Ränder.</li>
+          <li><b>(b) Bedingung:</b> Berechne <span class="m">P(g = 1 | s = 0)</span>.</li>
+          <li><b>(c) Bayes:</b> Berechne <span class="m">P(s = 0 | g = 0)</span> aus <span class="m">P(g = 0 | s = 0)</span>, <span class="m">P(s = 0)</span> und <span class="m">P(g = 0)</span>, und prüfe gegen die Tabelle.</li>
+          <li><b>(d) Unabhängigkeit:</b> Sind <span class="m">s</span> und <span class="m">g</span> unabhängig?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m">P(s = 1) = 0,70</span>, <span class="m">P(g = 1) = 0,75</span>. (b) 0,12 / 0,30 = 0,40. (c) <span class="m m-wrap">P(g = 0 | s = 0) = 0,18 / 0,30 = 0,60</span>; Bayes: 0,60 · 0,30 / 0,25 = 0,72; Tabelle: 0,18 / 0,25 = 0,72. (d) 0,70 · 0,75 = 0,525 ≠ 0,63, also abhängig.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · KL-Divergenz an eine zweigipflige Verteilung anpassen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Baue <span class="m">p</span> als Mischung zweier Gaußkurven bei −2 und 2 mit <span class="m">σ = 0,5</span> auf einem Gitter von −8 bis 8.</p>
+        <ul>
+          <li><b>(1) Gittersuche:</b> Suche über <span class="m">μ<sub>q</sub></span> und <span class="m">σ<sub>q</sub></span> die einzelne Gaußkurve <span class="m">q</span>, die <span class="m">D<sub>KL</sub></span>(p ‖ <span class="m">q</span>) minimiert, und die, die <span class="m">D<sub>KL</sub></span>(q ‖ <span class="m">p</span>) minimiert. Zeichne beide über <span class="m">p</span> und vergleiche mit Abbildung 3.6.</li>
+          <li><b>(2) Gipfel zusammenrücken:</b> auf ±0,8, dann wiederholen. Ab wann wählt auch die Rückwärtsrichtung die Mitte?</li>
+          <li><b>(3) Gradientenabstieg:</b> Ersetze die Gittersuche durch PyTorch-Optimierung auf <span class="m">log σ<sub>q</sub></span> und <span class="m">μ<sub>q</sub></span>.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1) Ergebnis:</b> Vorwärts landet <span class="m">q</span> bei <span class="m">μ = 0</span> mit <span class="m">σ ≈ 2,06</span> (Varianz der Mischung: 4 + 0,25); rückwärts auf einem Gipfel mit <span class="m">σ ≈ 0,5</span>.</li>
+          <li><b>(2) Nahe Gipfel:</b> Bei ±0,8 ist die Senke flach genug, dass auch die Rückwärtsrichtung in die Mitte rutscht; das Buch nennt diesen Fall im letzten Satz der Bildunterschrift.</li>
+          <li><b>(3) Technik:</b> KL auf dem Gitter als Summe <span class="m">Σ p log(p/q) Δx</span> berechnen und <span class="m">σ<sub>q</sub> = exp(ρ)</span> parametrisieren, damit sie positiv bleibt (Softplus ginge auch).</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Posterior eines Rutsch-Detektors über die Zeit (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Szenario:</b> Ein Greifer meldet alle 10 ms „Rutsch“ oder „kein Rutsch“ mit Trefferquote 0,9 und Fehlalarmrate 0,05. Der Prior pro Griff ist 0,02.</p>
+        <ul>
+          <li><b>(1) Simulation:</b> 200 Griffe, davon 4 mit echtem Rutsch. Führe den Posterior Schritt für Schritt nach (Posterior wird Prior, auch bei „kein Rutsch“).</li>
+          <li><b>(2) Schwelle:</b> Nach wie vielen aufeinanderfolgenden Alarmen überschreitet der Posterior 0,95?</li>
+          <li><b>(3) Korrelation:</b> Was ändert sich, wenn ein Fehlalarm mit 0,8 einen weiteren nach sich zieht?</li>
+          <li><b>(4) Entscheidung:</b> Welche Schwelle gibst du einem Sicherheitsfilter, der bei Rutsch die Griffkraft erhöht, und welche Kosten gehen in diese Wahl ein?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(2) Drei Alarme:</b> Das Likelihood-Verhältnis pro Alarm ist 0,9 / 0,05 = 18. Die Chancen (odds) starten bei 0,02 / 0,98 ≈ 0,0204 und werden pro Alarm mit 18 multipliziert: nach zwei Alarmen ≈ 6,6 (Posterior 0,87), nach drei ≈ 119 (0,99).</li>
+          <li><b>(3) Korrelierte Fehlalarme</b> brechen die Unabhängigkeitsannahme der Kettenregel; die Multiplikation der Likelihoods überschätzt die Evidenz. Ein korrektes Modell braucht <span class="m">P(A<sub>t</sub> | A<sub>t−1</sub>, R)</span>.</li>
+          <li><b>(4) Kosten entscheiden:</b> Griffkraft erhöhen ist billig und reversibel, also niedrige Schwelle; Loslassen wäre teuer, also hoch. Der Posterior ist die Eingabe in eine Kostenabwägung, nicht die Entscheidung.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Zufallsvariable</td><td>random variable</td><td>Variable, die Werte zufällig annimmt; braucht eine Verteilung</td></tr>
+        <tr><td>die Wahrscheinlichkeitsfunktion</td><td>probability mass function (PMF)</td><td>Verteilung einer diskreten Variablen, Werte in [0, 1], Summe 1</td></tr>
+        <tr><td>die Dichtefunktion</td><td>probability density function (PDF)</td><td>Verteilung einer stetigen Variablen, Integral 1, Werte dürfen über 1 liegen</td></tr>
+        <tr><td>die Randverteilung</td><td>marginal distribution</td><td>Verteilung einer Teilmenge, per Summenregel</td></tr>
+        <tr><td>die bedingte Wahrscheinlichkeit</td><td>conditional probability</td><td><span class="m">P(y | x) = P(x, y) / P(x)</span></td></tr>
+        <tr><td>die Kettenregel</td><td>chain rule, product rule</td><td>gemeinsame Verteilung als Produkt bedingter Verteilungen</td></tr>
+        <tr><td>die bedingte Unabhängigkeit</td><td>conditional independence</td><td><span class="m">x</span> ⊥ <span class="m">y | z</span>: gegeben <span class="m">z</span> zerfällt die Verteilung in ein Produkt</td></tr>
+        <tr><td>der Erwartungswert</td><td>expectation, expected value</td><td>Mittelwert einer Funktion unter einer Verteilung; linear</td></tr>
+        <tr><td>die Varianz</td><td>variance</td><td>erwartete quadrierte Abweichung vom Erwartungswert</td></tr>
+        <tr><td>die Kovarianz</td><td>covariance</td><td>linearer Zusammenhang zweier Größen mit Skala; null heißt nicht unabhängig</td></tr>
+        <tr><td>die Bernoulli-Verteilung</td><td>Bernoulli distribution</td><td>binäre Variable mit Parameter <span class="m">φ</span></td></tr>
+        <tr><td>die Multinoulli-Verteilung</td><td>multinoulli, categorical distribution</td><td><span class="m">k</span> benannte Zustände, Vektor von Wahrscheinlichkeiten</td></tr>
+        <tr><td>die Normalverteilung</td><td>normal, Gaussian distribution</td><td>Glockenkurve mit <span class="m">μ</span> und <span class="m">σ</span>; Standard ohne Vorwissen</td></tr>
+        <tr><td>die Präzision</td><td>precision</td><td>inverse Varianz <span class="m">β = 1/σ²</span>, spart das Invertieren</td></tr>
+        <tr><td>die Laplace-Verteilung</td><td>Laplace distribution</td><td>Spitze bei <span class="m">μ</span>, fällt mit dem Betrag ab</td></tr>
+        <tr><td>die Dirac-Verteilung</td><td>Dirac distribution</td><td>alle Masse auf einem Punkt; Baustein der empirischen Verteilung</td></tr>
+        <tr><td>die empirische Verteilung</td><td>empirical distribution</td><td>Masse <span class="m">1/m</span> auf jedem Trainingspunkt</td></tr>
+        <tr><td>die Mischverteilung</td><td>mixture distribution</td><td>Komponenten, ausgewählt durch eine latente Multinoulli</td></tr>
+        <tr><td>die latente Variable</td><td>latent variable</td><td>nicht beobachtete Zufallsvariable, die die Form von <span class="m">P(x)</span> bestimmt</td></tr>
+        <tr><td>die logistische Sigmoid</td><td>logistic sigmoid</td><td><span class="m">1 / (1 + exp(−x))</span>, Wertebereich (0, 1), sättigt</td></tr>
+        <tr><td>die Softplus-Funktion</td><td>softplus</td><td><span class="m">log(1 + exp(x))</span>, weiche Fassung von <span class="m">max(0, x)</span></td></tr>
+        <tr><td>die Bayes-Regel</td><td>Bayes’ rule</td><td><span class="m m-wrap">P(x | y) = P(x) P(y | x) / P(y)</span></td></tr>
+        <tr><td>der Variablenwechsel</td><td>change of variables</td><td>Dichte umrechnen mit dem Betrag der Jacobi-Determinante</td></tr>
+        <tr><td>die Selbstinformation</td><td>self-information</td><td>−<span class="m">log P(x)</span>, in nats oder Bits</td></tr>
+        <tr><td>die Shannon-Entropie</td><td>Shannon entropy</td><td>erwartete Selbstinformation; untere Schranke der Codelänge</td></tr>
+        <tr><td>die KL-Divergenz</td><td>Kullback-Leibler divergence</td><td>Zusatzinformation, wenn man <span class="m">P</span> mit einem Code für <span class="m">Q</span> sendet; nicht symmetrisch</td></tr>
+        <tr><td>die Kreuzentropie</td><td>cross-entropy</td><td><span class="m">H(P) + D<sub>KL</sub></span>(P ‖ <span class="m">Q</span>); der Standardverlust</td></tr>
+        <tr><td>das graphische Modell</td><td>graphical model, structured probabilistic model</td><td>Faktorisierung einer Verteilung als Graph, gerichtet oder ungerichtet</td></tr>
+        <tr><td>die Clique</td><td>clique</td><td>Knotenmenge, in der alle paarweise verbunden sind; ein Faktor pro Clique</td></tr>
+        <tr><td>die Normierungskonstante</td><td>normalizing constant, partition function</td><td><span class="m">Z</span>: Summe des Faktorprodukts über alle Zustände</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-04.html">Kapitel 4 →</a>
+  </nav>
+
+  <footer>Quellen: Goodfellow, Bengio, Courville, <i>Deep Learning</i> (MIT Press 2016), Kapitel 3 „Probability and Information Theory“, Seiten 51 bis 77, in eigenen Worten; Folien von Ian Goodfellow zu Kapitel 3 (deeplearningbook.org, 2016); kein Vorlesungsvideo zu diesem Kapitel. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege sagt: „Unser Greifer ist deterministisch, die Kamera sieht jedes Objekt exakt; Wahrscheinlichkeit brauchen wir im Planer nicht.“ Der Planer rastert den Raum in 5-cm-Zellen. Was folgt?', opts: ['Er hat recht: Ohne echten Zufall im System gibt es nichts, was man als Verteilung modellieren müsste','Unsicherheit entsteht nur durch Sensorrauschen, also reicht ein Rauschmodell für die Kamera','Die Zellen müssen auf 1 mm verkleinert werden, dann ist der Planer wieder deterministisch','Das Raster wirft Information weg; jedes Objekt ist nur noch „irgendwo in der Zelle“, also unsicher'], a: 3, why: 'Denkmuster: Unsicherheit hat drei Quellen, und unvollständige Modellierung ist eine davon. Das Buch nennt genau dieses Beispiel: Ein Roboter, der exakt beobachtet, aber den Raum diskretisiert, wird sofort unsicher über die genaue Position. Ein feineres Raster verschiebt das Problem, löst es nicht.' },
+  { q: 'Dein Dichtemodell für die Griffposition gibt an einer Stelle p(x) = 3,2 aus. Ein Kollege öffnet ein Ticket: „Wahrscheinlichkeit größer als 1, Bug.“ Was folgt?', opts: ['Ticket berechtigt: Jede Verteilung muss Werte zwischen 0 und 1 liefern','Ticket berechtigt: Dichten über 1 entstehen nur durch Rundungsfehler im Softmax','Kein Bug: Eine Dichte ist keine Wahrscheinlichkeit, nur ihr Integral muss 1 sein','Kein Bug, aber das Modell muss mit 3,2 normiert werden, damit die Summe stimmt'], a: 2, why: 'Denkmuster: PMF und PDF haben verschiedene Regeln. Eine Wahrscheinlichkeitsfunktion liegt in [0, 1], eine Dichte muss nur nicht negativ sein und zu 1 integrieren; die Gleichverteilung auf [0; 0,1] hat Dichte 10. Erst p(x) δx ist eine Wahrscheinlichkeit.' },
+  { q: 'Aus einer Tabelle P(s, g) über Sichtbarkeit und Grifferfolg soll P(g = 1) berechnet werden. Ein Kollege nimmt den größten Eintrag der Spalte g = 1, also 0,63. Was ist der Fehler?', opts: ['Der Rand ist die Summe der Spalte, 0,63 + 0,12 = 0,75, nicht ihr Maximum','Der Rand ist das Produkt der Spalte, hier 0,63 · 0,12, und muss dann normiert werden','Man muss zuerst durch P(s) teilen, das ergibt 0,90, und das ist P(g = 1)','Aus einer gemeinsamen Verteilung lässt sich P(g) nicht gewinnen, man braucht neue Daten'], a: 0, why: 'Denkmuster: Summenregel. Die Randverteilung entsteht, indem man über die Variable summiert, die man loswerden will; der Name kommt vom Rand des Papiers, auf den man die Zeilensumme schreibt. 0,90 wäre die Bedingung P(g = 1 | s = 1), eine andere Frage.' },
+  { q: 'Zwei Merkmale einer Trainingsmenge haben Kovarianz 0,00. Ein Kollege schlägt vor, sie als unabhängig zu behandeln und getrennt zu modellieren, weil man sich die Kopplung sparen könne. Was folgt?', opts: ['Zustimmen: Kovarianz null und Unabhängigkeit sind dasselbe, das Buch nutzt beide Begriffe synonym','Zustimmen, aber nur wenn zusätzlich die Korrelation null ist, denn die ist skalenfrei','Ablehnen: Kovarianz null schließt nur lineare Abhängigkeit aus; y = s·x ist das Gegenbeispiel','Ablehnen: Kovarianz null ist numerisch unmöglich, die Daten sind vermutlich korrupt'], a: 2, why: 'Denkmuster: Unabhängigkeit ist stärker als Kovarianz null. Beim Beispiel x ~ U(−1, 1), y = s·x mit zufälligem Vorzeichen bestimmt x den Betrag von y vollständig, und trotzdem ist Cov(x, y) = 0. Korrelation normiert nur die Skala und sieht ebenfalls nur Lineares.' },
+  { q: 'Residuen eines Kontaktkraftmodells sind fast immer exakt 0 und selten groß. Ein Kollege modelliert sie mit einer Gaußverteilung, „weil Gauß immer die sicherste Wahl ist“. Was folgt?', opts: ['Richtig: Der zentrale Grenzwertsatz garantiert, dass Residuen normalverteilt sind','Spitze bei 0 mit seltenen großen Werten passt besser zu Laplace oder einer Mischung','Richtig, aber die Varianz muss auf 0 gesetzt werden, damit die Spitze erhalten bleibt','Eine Gleichverteilung passt besser, weil sie keine Annahme über die Form macht'], a: 1, why: 'Denkmuster: Gauß ist der Standard ohne Vorwissen, nicht der Standard gegen Vorwissen. Das Buch führt Exponential- und Laplace-Verteilung genau dafür ein: eine Spitze bei 0 oder μ, die mit dem Betrag statt dem Quadrat abfällt, also schwerere Ränder hat. Varianz 0 wäre ein Dirac, der die großen Werte verbietet.' },
+  { q: 'Ein Ausgabeneuron mit Sigmoid liefert dauerhaft 0,9999, sein Gradient ist praktisch null, und der Verlust bewegt sich nicht. Ein Kollege will die Lernrate verzehnfachen. Was folgt?', opts: ['Gute Idee: Ein kleiner Gradient mal großer Lernrate ergibt wieder einen brauchbaren Schritt','Die Sigmoid ist für Ausgaben ungeeignet, weil ihr Wertebereich (0, 1) keine Wahrscheinlichkeit darstellt','Der Gradient ist null, weil die Sigmoid bei großen Eingaben nicht differenzierbar ist','Das Neuron sättigt; σ′ = σ(1 − σ) ist dort etwa 10⁻⁴, und eine größere Lernrate ändert daran fast nichts'], a: 3, why: 'Denkmuster: Sättigung. Die Ableitung σ(x)(1 − σ(x)) ist höchstens 0,25 und bei σ = 0,9999 nur 10⁻⁴. Die Eingabe ist weit draußen auf der flachen Seite, und eine größere Lernrate multipliziert eine fast-Null; die Abhilfe liegt in Initialisierung, Normalisierung oder der Verlustfunktion (Kapitel 6 und 8).' },
+  { q: 'Der Rutsch-Detektor am Greifer hat 90 % Trefferquote und 5 % Fehlalarme; echte Rutscher sind 2 % aller Griffe. Er schlägt an, und ein Kollege sagt: „Zu 90 % rutscht die Kiste.“ Was folgt?', opts: ['Er verwechselt P(Alarm | Rutsch) mit P(Rutsch | Alarm); der Posterior ist nur etwa 27 %','Er hat recht: Trefferquote und Posterior sind dasselbe, solange die Fehlalarmrate unter 10 % liegt','Er liegt knapp daneben: Der Posterior ist 90 % minus 5 % Fehlalarme, also 85 %','Der Posterior ist 2 %, weil ein einzelner Alarm den Prior nicht verändern kann'], a: 0, why: 'Denkmuster: Bayes-Regel bei seltenen Ereignissen. P(Alarm) = 0,02 · 0,9 + 0,98 · 0,05 = 0,067, Posterior = 0,018 / 0,067 ≈ 0,27. Die breite Spalte der Nicht-Rutscher liefert selbst bei 5 % Fehlalarmrate mehr Alarme als die schmale Spalte der echten Rutscher.' },
+  { q: 'x ist gleichverteilt auf (0, 1), und ein Kollege leitet die Dichte von y = x² her: „p_y(y) = p_x(√y) = 1 auf (0, 1), fertig.“ Was ist der Fehler?', opts: ['Die Herleitung ist richtig, denn eine umkehrbare Funktion verändert Dichten nicht','Die Dichte muss mit dy/dx = 2x multipliziert werden, das ergibt 2√y auf (0, 1)','y = x² ist auf (0, 1) nicht umkehrbar, deshalb hat y gar keine Dichte','Die Dichte braucht den Faktor |dx/dy| = 1/(2√y); ohne ihn hat sie nur die Masse ½'], a: 3, why: 'Denkmuster: Masse bleibt erhalten, nicht der Dichtewert. Quadrieren staucht kleine Werte zusammen, also muss die Dichte dort steigen: p_y(y) = p_x(g⁻¹(y)) · |∂x/∂y| = 1/(2√y), Integral 1. Die naive Regel integriert zu ½, der Faktor 2x wäre die falsche Richtung.' },
+  { q: 'Du passt eine einzelne Gaußkurve q an zweigipflige Daten p an, indem du D_KL(p ‖ q) minimierst. q landet breit in der Mitte zwischen den Gipfeln. Ein Kollege sagt: „Der Optimierer ist kaputt.“ Was folgt?', opts: ['Er hat recht: Das Minimum der KL-Divergenz liegt immer auf dem höchsten Gipfel von p','Das ist das erwartete Ergebnis: Diese Richtung verlangt Masse überall, wo p Masse hat, und verschmiert','Der Optimierer ist kaputt, weil die KL-Divergenz symmetrisch ist und beide Richtungen einen Gipfel wählen','q müsste exakt null Divergenz erreichen, weil eine Gaußkurve jede glatte Dichte annähern kann'], a: 1, why: 'Denkmuster: Die Richtung der KL-Divergenz ist eine Modellentscheidung. D_KL(p ‖ q) bestraft, wo p Masse hat und q keine; q muss beide Gipfel abdecken und wird breit (Abbildung 3.6 links). Die andere Richtung D_KL(q ‖ p) hätte einen Gipfel gewählt. Universell ist die Mischung, nicht die einzelne Gaußkurve.' },
+  { q: 'Fünf binäre Sensorvariablen sollen gemeinsam modelliert werden. Ein Kollege plant eine Tabelle mit 31 freien Parametern, weil „alles mit allem zusammenhängen könnte“. Der gerichtete Graph aus Abbildung 3.7 passt zu den Daten. Was folgt?', opts: ['Die Tabelle ist nötig: Ein Graph reduziert nur die Rechenzeit, nicht die Zahl der freien Parameter','Mit dem Graph reichen 5 Parameter, einer pro Knoten, weil jede Variable binär ist','Der Graph braucht 11 Parameter (1 + 2 + 4 + 2 + 2); der Preis sind behauptete Unabhängigkeiten','Ein gerichteter Graph braucht zusätzlich die Normierungskonstante Z, also mehr als 31 Parameter'], a: 2, why: 'Denkmuster: Ein Faktor kostet exponentiell viele Parameter in der Zahl seiner Variablen. p(a): 1, p(b | a): 2, p(c | a, b): 4, p(d | b): 2, p(e | c): 2, zusammen 11 statt 31. Z braucht nur das ungerichtete Modell; die Faktoren des gerichteten sind schon Verteilungen.' },
+  { q: 'Was wäre, wenn der Bernoulli-Parameter φ eines Ausgabeneurons von 0,5 auf 0,99 steigt?', opts: ['Entropie und Varianz steigen, weil 0,99 eine extremere Aussage ist als 0,5','Die Entropie bleibt gleich, weil sie nur von der Zahl der Zustände abhängt, nicht von φ','Die Varianz steigt auf 0,99, weil sie für eine Bernoulli-Variable gleich φ ist','Entropie fällt von 0,69 auf 0,06 nats, Varianz von 0,25 auf 0,0099: fast sicher'], a: 3, why: 'Folge: Beide Kennzahlen messen, wie unsicher der Ausgang ist. H = −φ log φ − (1 − φ) log(1 − φ) ist bei 0,5 maximal (log 2) und geht gegen null an den Rändern (Abbildung 3.5); Var = φ(1 − φ) ebenso. Ein fast sicheres Ereignis trägt fast keine Information.' },
+  { q: 'Was wäre, wenn du im KL-Labor bei zweigipfligem p statt D_KL(p ‖ q) die Richtung D_KL(q ‖ p) minimierst?', opts: ['q wird schmal und setzt sich auf einen der beiden Gipfel; der andere Gipfel wird ignoriert','q bleibt gleich, weil beide Richtungen bei symmetrischem p denselben Wert haben','q wird noch breiter, weil die Rückwärtsrichtung zusätzlich die Ränder von p bestrafen muss','q wird zur Gleichverteilung, weil die Rückwärtsrichtung die Entropie von q maximiert'], a: 0, why: 'Folge: D_KL(q ‖ p) bestraft Masse von q dort, wo p fast keine hat, also die Senke zwischen den Gipfeln. q weicht ihr aus und wählt einen Gipfel (Abbildung 3.6 rechts); welchen, ist egal, beide ergeben dieselbe Divergenz. Nur bei nahen Gipfeln rutscht auch diese Richtung in die Mitte.' },
+  { q: 'Was wäre, wenn du die Breite σ einer Gaußverteilung verdoppelst, bei gleichem μ?', opts: ['Maximum halbiert sich, das 68-%-Intervall wird doppelt so breit, die Entropie steigt um log 2','Die Dichte am Maximum bleibt 0,4, weil das Maximum einer Normalverteilung immer dort liegt','Das 68-%-Intervall bleibt gleich, nur die Ränder werden schwerer; die Entropie bleibt konstant','Die Fläche unter der Kurve verdoppelt sich, deshalb muss die Verteilung neu normiert werden'], a: 0, why: 'Folge: Die Fläche bleibt 1, also muss die Kurve flacher werden: Maximum 1/(σ√(2π)) halbiert sich. Die Wendepunkte bei μ ± σ wandern nach außen, dazwischen liegen weiterhin 68,3 %. Die differentielle Entropie ½ log(2πeσ²) wächst um log 2 ≈ 0,69 nats, genau wie im Labor.' },
+  { q: 'Was wäre, wenn du im Bayes-Labor den Prior P(Rutsch) auf exakt 0 setzt und dann zehn Alarme hintereinander kommen?', opts: ['Der Posterior steigt mit jedem Alarm um 18 % und erreicht nach zehn Alarmen fast 1','Der Posterior bleibt 0: Was im Prior unmöglich ist, macht keine Beobachtung möglich','Der Posterior springt beim ersten Alarm auf die Trefferquote 0,9 und bleibt dort','Die Bayes-Regel ist nicht anwendbar, weil P(Alarm) dann null wird und man durch 0 teilt'], a: 1, why: 'Folge: Der Zähler der Bayes-Regel ist P(x) · P(y | x); mit P(x) = 0 ist er null, egal wie stark die Likelihood ist, und der Nenner P(Alarm) = 0 · 0,9 + 1 · 0,05 bleibt positiv. Ein Prior von genau 0 ist eine Festlegung, die keine Evidenz mehr korrigieren kann; darum setzt man Priors nie exakt auf 0.' },
+  { q: 'Was wäre, wenn du im ungerichteten Modell aus Abbildung 3.8 alle drei Faktoren φ mit 2 multiplizierst?', opts: ['Die Verteilung p verdoppelt sich und ist nicht mehr normiert; man muss die Faktoren zurückskalieren','Z bleibt gleich, weil es nur von der Zahl der Zustände abhängt; p verachtfacht sich','Z wächst um den Faktor 8 und p bleibt exakt gleich: Faktoren sind nur bis auf Skalierung bestimmt','Die Cliquen ändern sich, weil die Skalierung neue Abhängigkeiten zwischen den Knoten einführt'], a: 2, why: 'Folge: Z ist die Summe des Produkts aller Faktoren über alle Zustände; jedes Produkt wächst um 2³ = 8, also auch Z, und der Quotient p = Produkt / Z ändert sich nicht. Genau deshalb sind die Faktoren ungerichteter Modelle keine Verteilungen und Z ist so wichtig (Kapitel 18).' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: Gaussian and mixture, Bayes' rule, KL divergence. Plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const LOG2PI = Math.log(2 * Math.PI);
+  const logN = (x, mu, sig) => -0.5 * ((x - mu) / sig) ** 2 - Math.log(sig) - 0.5 * LOG2PI;   // log density of N(mu, sig²)
+  const logsumexp2 = (a, b) => { const m = Math.max(a, b); return m + Math.log(Math.exp(a - m) + Math.exp(b - m)); };
+
+  /* --- Lab 1: Gaussian with μ, σ and an optional second component (shared σ) --- */
+  const gauss = $('#gauss');
+  if (gauss) {
+    const svg = $('#gauss-svg'), W = 640, H = 280, L = 40, R = 14, T = 16, B = 44, XMIN = -5, XMAX = 5, N = 200;
+    let seed = 7, z = [];
+    const roll = () => { const r = mkRng(seed); z = []; for (let i = 0; i < N; i++) z.push([r(), r.g()]); };
+    const X = v => L + (W - L - R) * (v - XMIN) / (XMAX - XMIN);
+    const draw = () => {
+      const mu = +$('#gauss-mu').value, sig = +$('#gauss-sig').value, mu2 = +$('#gauss-mu2').value, w = +$('#gauss-w').value;
+      $('#gauss-mu-out').textContent = de(mu, 1); $('#gauss-sig-out').textContent = de(sig, 2); $('#gauss-mu2-out').textContent = de(mu2, 1); $('#gauss-w-out').textContent = de(w, 2);
+      const logf = x => w <= 0 ? logN(x, mu, sig) : w >= 1 ? logN(x, mu2, sig) : logsumexp2(Math.log(1 - w) + logN(x, mu, sig), Math.log(w) + logN(x, mu2, sig));
+      const dx = 0.02, xs = [], fs = []; let peak = 0, xpeak = mu, h = 0, inside = 0;
+      for (let x = -9; x <= 9; x += dx) { const lf = logf(x), f = Math.exp(lf); xs.push(x); fs.push(f); if (f > peak) { peak = f; xpeak = x; } h -= f * lf * dx; if (x >= mu - sig && x <= mu + sig) inside += f * dx; }
+      const YM = Math.max(0.45, peak * 1.08), Y = f => T + (H - T - B) * (1 - f / YM);
+      svg.replaceChildren();
+      [0, 0.2, 0.4].filter(v => v <= YM).forEach(v => svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'axis' }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, de(v, 1))));
+      for (let v = XMIN; v <= XMAX; v++) svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v)));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x; Striche = 200 Stichproben'), el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'p(x)'));
+      const path = (lf, cls) => svg.append(el('polyline', { points: xs.map((x, i) => x >= XMIN && x <= XMAX ? X(x).toFixed(1) + ',' + Y(lf(x)).toFixed(1) : null).filter(Boolean).join(' '), fill: 'none', stroke: cls, 'stroke-width': cls === 'var(--accent)' ? 2.2 : 1.4, 'stroke-dasharray': cls === 'var(--accent)' ? '' : '5 4' }));
+      if (w > 0 && w < 1) { path(x => (1 - w) * Math.exp(logN(x, mu, sig)), 'var(--muted)'); path(x => w * Math.exp(logN(x, mu2, sig)), 'var(--muted)'); }
+      path(x => Math.exp(logf(x)), 'var(--accent)');
+      /* μ and inflection points of the first component */
+      [[mu, 'μ₁'], [mu - sig, 'μ₁ − σ'], [mu + sig, 'μ₁ + σ']].forEach(([v, t], i) => { if (v < XMIN || v > XMAX) return; svg.append(el('line', { x1: X(v), x2: X(v), y1: Y(Math.exp(logf(v))), y2: H - B, stroke: i ? 'var(--safe)' : 'var(--fail)', 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }), el('text', { x: X(v), y: Y(Math.exp(logf(v))) - 6, 'text-anchor': 'middle', class: 't-sm t-b', fill: i ? 'var(--safe)' : 'var(--fail)' }, t)); });
+      if (mu2 >= XMIN && mu2 <= XMAX) svg.append(el('line', { x1: X(mu2), x2: X(mu2), y1: T + 18, y2: H - B, stroke: 'var(--robot)', 'stroke-width': 1.4, 'stroke-dasharray': '3 3', opacity: w > 0 ? 1 : 0.5 }), el('text', { x: X(mu2), y: T + 14, 'text-anchor': 'middle', class: 't-sm t-b', fill: 'var(--robot)' }, 'μ₂'));
+      /* samples: component first, then value */
+      let n2 = 0;
+      z.forEach(([u, g]) => { const c2 = u < w; if (c2) n2++; const x = (c2 ? mu2 : mu) + sig * g; if (x < XMIN || x > XMAX) return; svg.append(el('line', { x1: X(x), x2: X(x), y1: H - B + 4, y2: H - B + 14, stroke: c2 ? 'var(--robot)' : 'var(--accent)', 'stroke-width': 1, opacity: 0.7 })); });
+      svg.append(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'axis' }));
+      const mean = (1 - w) * mu + w * mu2;
+      $('#gauss-peak').textContent = de(peak, 3); $('#gauss-in').textContent = de(inside * 100, 1) + ' %'; $('#gauss-mean').textContent = de(mean, 2); $('#gauss-h').textContent = de(h, 3);
+      const hg = 0.5 * Math.log(2 * Math.PI * Math.E * sig * sig);
+      $('#gauss-msg').textContent = w === 0
+        ? 'Eine Glocke: Maximum ' + de(peak, 3) + ' = 1/(σ√(2π)) bei x = ' + de(mu, 1) + ', zwischen den Wendepunkten liegen ' + de(inside * 100, 1) + ' % der Masse, Entropie ½ log(2πeσ²) = ' + de(hg, 3) + ' nats.'
+        : w === 1 ? 'Nur die zweite Komponente ist übrig: wieder eine einzelne Glocke, jetzt bei μ₂ = ' + de(mu2, 1) + '. Das Intervall um μ₁ enthält nur noch ' + de(inside * 100, 1) + ' % der Masse.'
+          : (Math.abs(mu - mu2) > 2 * sig ? 'Zwei Gipfel: Die Mittel liegen ' + de(Math.abs(mu - mu2), 1) + ' auseinander, mehr als 2σ = ' + de(2 * sig, 1) + '. ' : 'Ein verschmierter Gipfel: Die Mittel liegen näher als 2σ = ' + de(2 * sig, 1) + ' beieinander. ') + n2 + ' der 200 Stichproben kamen aus Komponente 2 (lila), erwartet ' + Math.round(w * 200) + '. Entropie der Mischung ' + de(h, 3) + ' nats gegen ' + de(hg, 3) + ' für eine Glocke.';
+    };
+    roll();
+    ['mu', 'sig', 'mu2', 'w'].forEach(i => $('#gauss-' + i).addEventListener('input', draw));
+    $('#gauss-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: Bayes' rule as an area diagram, with sequential updates --- */
+  const bayes = $('#bayes');
+  if (bayes) {
+    const svg = $('#bayes-svg'), W = 640, H = 280, L = 40, R = 14, T = 30, B = 40;
+    let chain = null, n = 1;   // chain: current prior after n alarms; null = slider value
+    const draw = () => {
+      const p0 = +$('#bayes-prior').value, sens = +$('#bayes-sens').value, fa = +$('#bayes-fa').value;
+      $('#bayes-prior-out').textContent = de(p0, 3); $('#bayes-sens-out').textContent = de(sens, 2); $('#bayes-fa-out').textContent = de(fa, 2);
+      const prior = chain == null ? p0 : chain;
+      const pAlarm = prior * sens + (1 - prior) * fa;
+      const post = pAlarm > 0 ? prior * sens / pAlarm : 0;
+      const width = W - L - R, height = H - T - B, wl = Math.max(2, width * prior), wr = width - wl;
+      svg.replaceChildren();
+      svg.append(el('rect', { x: L, y: T, width: wl, height: height, class: 's-box' }), el('rect', { x: L + wl, y: T, width: wr, height: height, class: 's-box' }));
+      svg.append(el('rect', { x: L, y: T + height * (1 - sens), width: wl, height: height * sens, fill: 'var(--fail)', opacity: 0.75 }));
+      svg.append(el('rect', { x: L + wl, y: T + height * (1 - fa), width: wr, height: height * fa, fill: 'var(--warn)', opacity: 0.75 }));
+      svg.append(el('text', { x: L + wl / 2, y: T - 10, 'text-anchor': wl < 70 ? 'start' : 'middle', class: 't-sm t-b', fill: 'var(--fail)' }, 'Rutsch ' + de(prior * 100, 1) + ' %'));
+      svg.append(el('text', { x: L + wl + wr / 2, y: T - 10, 'text-anchor': 'middle', class: 't-sm t-b' }, 'kein Rutsch ' + de((1 - prior) * 100, 1) + ' %'));
+      svg.append(el('text', { x: L + wl + wr / 2, y: T + height * (1 - fa) - 6, 'text-anchor': 'middle', class: 't-sm', fill: 'var(--warn)' }, 'Fehlalarme: Höhe ' + de(fa, 2)));
+      svg.append(el('text', { x: L + wl + 8, y: T + height * (1 - sens) + 14, class: 't-sm', fill: 'var(--fail)' }, 'Treffer: Höhe ' + de(sens, 2)));
+      svg.append(el('text', { x: L - 6, y: T + 12, 'text-anchor': 'end', class: 't-sm s-muted' }, '1'), el('text', { x: L - 6, y: T + height, 'text-anchor': 'end', class: 't-sm s-muted' }, '0'));
+      svg.append(el('text', { x: L, y: H - 14, class: 't-sm s-muted' }, 'Breite = Prior, gefärbte Höhe = P(Alarm | …); Posterior = rote Fläche / (rote + gelbe Fläche)'));
+      const bf = fa > 0 ? sens / fa : Infinity;
+      $('#bayes-py').textContent = de(pAlarm, 3); $('#bayes-post').textContent = de(post, 3); $('#bayes-bf').textContent = fa > 0 ? de(bf, 1) : '∞'; $('#bayes-n').textContent = String(n);
+      $('#bayes-msg').textContent = fa === 0 ? 'Ohne Fehlalarme ist jeder Alarm beweisend: Posterior 1, egal wie klein der Prior, solange er nicht 0 ist.'
+        : post < 0.5 ? 'Nach ' + n + (n === 1 ? ' Alarm' : ' Alarmen') + ' ist ein Rutsch mit ' + de(post * 100, 1) + ' % immer noch unwahrscheinlicher als keiner: Die breite Spalte rechts erzeugt mit Fehlalarmrate ' + de(fa, 2) + ' mehr Alarme (' + de((1 - prior) * fa, 3) + ') als die schmale Spalte links (' + de(prior * sens, 3) + ').'
+          : 'Nach ' + n + (n === 1 ? ' Alarm' : ' Alarmen') + ' überwiegt der Rutsch mit ' + de(post * 100, 1) + ' %. Jeder weitere unabhängige Alarm multipliziert die Chancen mit dem Likelihood-Verhältnis ' + de(bf, 1) + '.';
+      bayes.dataset.post = String(post);
+    };
+    ['prior', 'sens', 'fa'].forEach(i => $('#bayes-' + i).addEventListener('input', () => { chain = null; n = 1; draw(); }));
+    $('#bayes-again').addEventListener('click', () => { chain = +bayes.dataset.post; n++; draw(); });
+    $('#bayes-reset').addEventListener('click', () => { chain = null; n = 1; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: KL divergence between p (fixed, optionally bimodal) and q, both directions --- */
+  const kl = $('#kl');
+  if (kl) {
+    const svg = $('#kl-svg'), W = 640, H = 280, L = 40, R = 14, T = 16, B = 34, XMIN = -6, XMAX = 6;
+    const X = v => L + (W - L - R) * (v - XMIN) / (XMAX - XMIN);
+    const draw = () => {
+      const muq = +$('#kl-muq').value, sigq = +$('#kl-sigq').value, sigp = +$('#kl-sigp').value, bi = $('#kl-bimodal').checked;
+      $('#kl-muq-out').textContent = de(muq, 1); $('#kl-sigq-out').textContent = de(sigq, 2); $('#kl-sigp-out').textContent = de(sigp, 2);
+      const logp = x => bi ? logsumexp2(Math.log(0.5) + logN(x, -2, sigp), Math.log(0.5) + logN(x, 2, sigp)) : logN(x, 0, sigp);
+      const logq = x => logN(x, muq, sigq);
+      const dx = 0.01; let dpq = 0, dqp = 0, hp = 0, peak = 0; const pts = [];
+      for (let x = -14; x <= 14; x += dx) {
+        const lp = logp(x), lq = logq(x), p = Math.exp(lp), q = Math.exp(lq);
+        dpq += p * (lp - lq) * dx; dqp += q * (lq - lp) * dx; hp -= p * lp * dx;
+        peak = Math.max(peak, p, q);
+        if (x >= XMIN && x <= XMAX) pts.push([x, p, q, p * (lp - lq)]);
+      }
+      const YM = peak * 1.1, Y = v => T + (H - T - B) * (1 - v / YM);
+      const imax = Math.max(1e-9, ...pts.map(a => Math.abs(a[3]))), IY = v => H - B - (H - T - B) * 0.35 * v / imax;
+      svg.replaceChildren();
+      svg.append(el('path', { d: 'M' + X(XMIN) + ',' + (H - B) + ' ' + pts.map(a => 'L' + X(a[0]).toFixed(1) + ',' + IY(a[3]).toFixed(1)).join(' ') + ' L' + X(XMAX) + ',' + (H - B) + ' Z', fill: 'var(--accent-soft)', stroke: 'none', opacity: 0.9 }));
+      svg.append(el('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'axis' }));
+      for (let v = XMIN; v <= XMAX; v += 2) svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(v)));
+      svg.append(el('polyline', { points: pts.map(a => X(a[0]).toFixed(1) + ',' + Y(a[1]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('polyline', { points: pts.map(a => X(a[0]).toFixed(1) + ',' + Y(a[2]).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2.2, 'stroke-dasharray': '7 5' }));
+      svg.append(el('text', { x: L + 4, y: T + 12, class: 't-sm t-b', fill: 'var(--accent)' }, 'p(x)' + (bi ? ' zweigipflig' : ' = N(0, σp²)')), el('text', { x: L + 4, y: T + 28, class: 't-sm t-b', fill: 'var(--safe)' }, 'q(x) = N(μq, σq²)'));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'blaue Fläche: Integrand p · log(p/q), Vorzeichen zählt'));
+      $('#kl-pq').textContent = de(dpq, 3); $('#kl-qp').textContent = de(dqp, 3); $('#kl-hp').textContent = de(hp, 3); $('#kl-ce').textContent = de(hp + dpq, 3);
+      const ratio = dqp / Math.max(dpq, 1e-9);
+      $('#kl-msg').textContent = bi
+        ? (sigq > 1.5 && Math.abs(muq) < 1 ? 'Breites q in der Mitte: D(p‖q) = ' + de(dpq, 3) + ' ist klein, weil q beide Gipfel abdeckt; D(q‖p) = ' + de(dqp, 3) + ' ist groß, weil q Masse in der Senke hat (Abbildung 3.6 links).'
+          : sigq < 1 && Math.abs(Math.abs(muq) - 2) < 0.6 ? 'Schmales q auf einem Gipfel: D(q‖p) = ' + de(dqp, 3) + ' ist klein, D(p‖q) = ' + de(dpq, 3) + ' groß, weil der andere Gipfel von p ohne Masse in q bleibt (Abbildung 3.6 rechts).'
+            : 'Probiere σq groß und μq = 0 (Mitte) gegen σq klein und μq = ±2 (ein Gipfel): Jede Richtung bevorzugt eine andere Lösung.')
+        : (Math.abs(muq) < 0.05 && Math.abs(sigq - sigp) < 0.03 ? 'p und q sind gleich: beide Divergenzen null, Kreuzentropie = Entropie.'
+          : ratio > 1.5 ? 'D(q‖p) ist ' + de(ratio, 1) + '-mal so groß wie D(p‖q): q ist breiter als p und hat Masse, wo p fast keine hat; das kostet in der Rückwärtsrichtung.'
+            : ratio < 0.67 ? 'D(p‖q) ist ' + de(1 / ratio, 1) + '-mal so groß wie D(q‖p): q ist schmaler als p und lässt Masse von p aus; das kostet in der Vorwärtsrichtung.'
+              : Math.abs(sigq - sigp) < 0.05 ? 'Beide Richtungen gleich: Bei gleicher Breite sind beide Divergenzen (μp − μq)² / (2σ²) = ' + de(muq * muq / (2 * sigp * sigp), 3) + '; die Asymmetrie entsteht erst durch verschiedene Breiten.' : 'Beide Richtungen ähnlich groß: Die Verschiebung dominiert, der Breitenunterschied ist klein.');
+    };
+    ['muq', 'sigq', 'sigp'].forEach(i => $('#kl-' + i).addEventListener('input', draw));
+    $('#kl-bimodal').addEventListener('change', draw);
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

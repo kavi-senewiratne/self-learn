@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 13 · Lineare Faktormodelle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="13">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-12.html">← Kapitel 12</a> · <span class="eyebrow">Kapitel 13 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Lineare Faktormodelle</h1>
+    <p class="lead">Bis hierher haben die Netze Eingaben in Ausgaben verwandelt. Ab jetzt fragt das Buch, wie die Daten selbst entstanden sein könnten: aus wenigen verborgenen Ursachen, die linear gemischt und verrauscht werden. Dieses kurze Kapitel ist das einfachste Modell dieser Art, und jedes spätere generative Modell, vom Autoencoder bis zum Diffusionsmodell, ist eine Verfeinerung davon.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>lineares Faktormodell</b> <span class="en">(linear factor model)</span> erzählt die Entstehung der Daten in zwei Schritten: Erst werden unabhängige <b>latente Faktoren</b> <span class="en">(latent variables)</span> <span class="m">h</span> gezogen, dann wird <span class="m">x</span> = Wh + <span class="m">b</span> + Rauschen gebildet. Die Familie unterscheidet sich nur in der Wahl des Priors <span class="m">p(h)</span> und des Rauschens.</span></li>
+      <li><span class="n">2</span><span><b>Probabilistische PCA</b> und <b>Faktoranalyse</b> <span class="en">(probabilistic PCA, factor analysis)</span> nehmen einen Gauß-Prior. Dann ist auch <span class="m">x</span> gaußsch mit Kovarianz WW<span class="m">ᵀ + ψ</span>; für <span class="m">σ → 0</span> wird aus probabilistischer PCA die gewöhnliche PCA.</span></li>
+      <li><span class="n">3</span><span><b>ICA</b> <span class="en">(independent component analysis)</span> verlangt einen <b>nicht-gaußschen</b> Prior und trennt gemischte Signale (Stimmen an Mikrofonen, Herz und Augen im EEG). Mit Gauß-Prior wäre <span class="m">W</span> nicht identifizierbar: Jede Drehung ergibt dieselbe Verteilung.</span></li>
+      <li><span class="n">4</span><span><b>Langsame Merkmale</b> <span class="en">(slow feature analysis, SFA)</span> nutzen Zeit statt Prior: Wichtiges ändert sich langsam, Pixel schnell. Drei Nebenbedingungen (Nullmittel, Einheitsvarianz, Dekorrelation) machen das Problem eindeutig und in geschlossener Form lösbar.</span></li>
+      <li><span class="n">5</span><span><b>Sparse Coding</b> <span class="en">(sparse coding)</span> nimmt einen spitzen Prior (Laplace) und einen Encoder, der <span class="m">λ</span>‖<span class="m">h</span>‖₁ + <span class="m">β</span>‖<span class="m">x</span> − Wh‖²₂ minimiert. Gute Merkmale, schlechte Stichproben (faktorieller Prior). Die <b>Mannigfaltigkeits-Sicht</b> <span class="en">(manifold interpretation)</span>: PCA als flacher Pfannkuchen hoher Dichte.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Oben das gemeinsame Rezept aller linearen Faktormodelle: Faktoren ziehen, linear mischen, Rauschen addieren. Unten die fünf Mitglieder der Familie, die sich nur in Prior und Rauschen unterscheiden.">
+        <defs><marker id="a13" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="190" height="66" rx="8" class="s-box"/><text x="105" y="48" text-anchor="middle" class="t-b">Faktoren h ~ p(h)</text><text x="105" y="68" text-anchor="middle" class="t-sm">unabhängig, p(h) = Π p(hᵢ)</text>
+        <rect x="270" y="14" width="260" height="82" rx="8" class="s-acc"/><text x="400" y="42" text-anchor="middle" class="t-b">x = W h + b + Rauschen</text><text x="400" y="62" text-anchor="middle" class="t-sm">linearer stochastischer Decoder</text><text x="400" y="82" text-anchor="middle" class="t-sm s-muted">Gleichungen 13.1 und 13.2</text>
+        <rect x="600" y="22" width="190" height="66" rx="8" class="s-box"/><text x="695" y="48" text-anchor="middle" class="t-b">Daten x</text><text x="695" y="68" text-anchor="middle" class="t-sm">beobachtet, p(x) = E_h p(x | h)</text>
+        <path d="M200 55 L268 55" class="s-line" marker-end="url(#a13)"/>
+        <path d="M530 55 L598 55" class="s-line" marker-end="url(#a13)"/>
+        <text x="400" y="122" text-anchor="middle" class="t-sm s-muted">dieselbe Gleichung, fünf Entscheidungen über Prior und Rauschen</text>
+        <rect x="10" y="140" width="148" height="70" rx="8" class="s-box"/><text x="84" y="162" text-anchor="middle" class="t-b">pPCA, Faktoranalyse</text><text x="84" y="180" text-anchor="middle" class="t-sm">Gauß-Prior</text><text x="84" y="198" text-anchor="middle" class="t-sm s-muted">σ²I oder diag(σ²)</text>
+        <rect x="170" y="140" width="148" height="70" rx="8" class="s-box"/><text x="244" y="162" text-anchor="middle" class="t-b">ICA</text><text x="244" y="180" text-anchor="middle" class="t-sm">nicht-gaußscher Prior</text><text x="244" y="198" text-anchor="middle" class="t-sm s-muted">meist ohne Rauschen</text>
+        <rect x="330" y="140" width="148" height="70" rx="8" class="s-box"/><text x="404" y="162" text-anchor="middle" class="t-b">SFA</text><text x="404" y="180" text-anchor="middle" class="t-sm">Zeit statt Prior</text><text x="404" y="198" text-anchor="middle" class="t-sm s-muted">geschlossene Form</text>
+        <rect x="490" y="140" width="148" height="70" rx="8" class="s-acc"/><text x="564" y="162" text-anchor="middle" class="t-b">Sparse Coding</text><text x="564" y="180" text-anchor="middle" class="t-sm">Laplace-Prior, L1</text><text x="564" y="198" text-anchor="middle" class="t-sm s-muted">Encoder = Optimierung</text>
+        <rect x="650" y="140" width="140" height="70" rx="8" class="s-safe"/><text x="720" y="162" text-anchor="middle" class="t-b">Mannigfaltigkeit</text><text x="720" y="180" text-anchor="middle" class="t-sm">Pfannkuchen-Gauß</text><text x="720" y="198" text-anchor="middle" class="t-sm s-muted">Brücke zu Kapitel 14</text>
+        <path d="M400 104 L400 132" class="s-line" marker-end="url(#a13)"/>
+      </svg>
+      </div>
+      <figcaption>Oben das Rezept, das alle Mitglieder teilen; unten die vier Modelle des Kapitels und die geometrische Deutung, die zu den Autoencodern in Kapitel 14 überleitet.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellows Foliensatz zu Kapitel 13 ist mit acht Folien der knappste des Buchs: <a href="https://www.deeplearningbook.org/lecture_slides.html">Lecture slides auf deeplearningbook.org</a>. Er zeigt vor allem, worauf der Autor den Blick lenkt: eine Gleichung, vier Entscheidungen, zwei Bilder. Die Folien mit den Buchabbildungen stehen unten dort, wo das Bild erklärt wird.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-13/folie-002.webp" alt="Folie Linear Factor Models: drei latente Knoten h1 bis h3 zeigen mit Pfeilen auf drei beobachtete Knoten x1 bis x3, darunter x = Wh + b + noise" loading="lazy"><figcaption><b>Folie 2</b>: die ganze Familie in einem Bild. Jeder beobachtete Wert hängt von allen Faktoren ab, die Faktoren voneinander nicht. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 13 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-13/folie-003.webp" alt="Folie Probabilistic PCA and Factor Analysis: lineares Faktormodell, Gauß-Prior, erweitert PCA; liefert eine Verteilung über Codes statt eines einzelnen Codes, schätzt eine Dichte, kann Stichproben erzeugen" loading="lazy"><figcaption><b>Folie 3</b>: was probabilistische PCA der gewöhnlichen PCA voraushat. Drei Punkte, die das Buch verstreut nennt: Verteilung über Codes statt eines Codes, eine Dichte, Stichproben. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 13 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Das Rezept: Faktoren ziehen, linear mischen, Rauschen addieren<span class="oneline">Was ein latentes Modell ist, warum das Buch mit dem linearen anfängt, und was die Gleichung 13.2 verspricht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Modell der Eingabe:</b> Viele Forschungsfronten des Deep Learning bauen ein Wahrscheinlichkeitsmodell <span class="m">p</span><sub>Modell</sub>(x). Wer es hat, kann jede Variable aus jeder anderen vorhersagen, Lücken füllen, Ausreißer erkennen und neue Beispiele erzeugen.</p>
+        <p><b>Latente Variablen:</b> Die meisten dieser Modelle haben <b>latente Variablen</b> <span class="en">(latent variables)</span> <span class="m">h</span>, die man nie beobachtet, die aber die Daten erklären sollen:</p>
+        <span class="eq">p<sub>Modell</sub>(x) = E<sub>h</sub> p<sub>Modell</sub>(x | h)</span>
+        <p>Die latenten Variablen sind eine zweite Art, Daten darzustellen. Verteilte Repräsentationen auf dieser Basis bringen dieselben Vorteile wie die gelernten Merkmale der Netze aus Teil II, nur dass sie aus einer Erzählung über die <i>Entstehung</i> der Daten kommen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Schritt 1: Faktoren ziehen</h4><p><span class="m">h ~ p(h)</span>, wobei <span class="m">p(h)</span> <b>faktoriell</b> ist: <span class="m">p(h) = Π</span><sub><span class="m">i</span></sub> <span class="m">p</span>(h<sub><span class="m">i</span></sub>). Jeder Faktor wird unabhängig gezogen, deshalb ist das Ziehen leicht.</p></div>
+          <div class="tile"><h4>Schritt 2: linear mischen</h4><p><span class="m">x</span> = Wh + <span class="m">b</span> + Rauschen. Die Matrix <span class="m">W</span> sagt, wie stark jeder Faktor in jede beobachtete Dimension eingeht; <span class="m">b</span> verschiebt.</p></div>
+          <div class="tile"><h4>Schritt 3: Rauschen</h4><p>Meist gaußsch und <b>diagonal</b>, also unabhängig über die Dimensionen. Alle Abhängigkeiten zwischen den <span class="m">x</span><sub><span class="m">i</span></sub> müssen dann über <span class="m">h</span> laufen.</p></div>
+        </div>
+        <div class="note def"><b class="h">Definition</b><p>Ein <b>lineares Faktormodell</b> ist durch einen <b>stochastischen linearen Decoder</b> definiert: Er erzeugt <span class="m">x</span>, indem er auf eine lineare Transformation von <span class="m">h</span> Rauschen addiert. Alles Weitere, Prior und Rauschform, ist Wahl, und die Wahl gibt dem Modell seinen Namen.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-13/fig-13-1.png" alt="Gerichteter Graph: drei Kreise h1, h2, h3 oben, drei Kreise x1, x2, x3 unten, von jedem h ein Pfeil zu jedem x; darunter x = Wh + b + Rauschen" loading="lazy" style="max-width:177px"><figcaption><b>Abbildung 13.1</b> aus dem Buch: das gerichtete graphische Modell der Familie. Zwischen den <span class="m">h</span> gibt es keine Kanten (unabhängig), jedes <span class="m">x</span> bekommt Pfeile von allen <span class="m">h</span>. Probabilistische PCA, Faktoranalyse und ICA unterscheiden sich nur in Prior und Rauschen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p><b>Warum mit dem linearen Fall beginnen?</b> Das Buch nennt drei Gründe:</p>
+        <ul>
+          <li><b>Zuerst verstanden:</b> Die Einfachheit des Decoders machte diese Modelle zu den ersten gründlich untersuchten latenten Modellen.</li>
+          <li><b>Bausteine:</b> Sie tauchen in Mischmodellen und in tiefen probabilistischen Modellen als Bestandteile wieder auf.</li>
+          <li><b>Dieselben Fragen:</b> Wie wählt man den Prior, wie schließt man von <span class="m">x</span> auf <span class="m">h</span>, warum sehen Stichproben schlecht aus? Hier in geschlossener Form beantwortet, ab Kapitel 16 wieder offen.</li>
+        </ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein Roboter mit 30 Gelenken bewegt sich beim Gehen fast nie in 30 unabhängigen Richtungen; wenige Faktoren (Gangphase, Schrittweite, Lehnen) erklären den Großteil. Genau diese Annahme steckt in <span class="m">x</span> = Wh + <span class="m">b</span> + Rauschen.</p></div>
+        <details>
+          <summary><span class="ttl">Die Begriffe sortiert: generativ, Prior, Encoder, Decoder</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Begriff</th><th>Im linearen Faktormodell</th><th>Später im Buch</th></tr></thead>
+              <tbody>
+                <tr><td><b>Prior</b> <span class="m">p(h)</span></td><td>fest gewählt: Gauß (pPCA), nicht-gaußsch (ICA), Laplace (Sparse Coding)</td><td>gelernt oder tief (Kapitel 20)</td></tr>
+                <tr><td><b>Decoder</b> <span class="m">p(x | h)</span></td><td>linear plus Rauschen</td><td>nichtlineares Netz (Autoencoder, VAE)</td></tr>
+                <tr><td><b>Encoder</b> <span class="m">p(h | x)</span> oder <span class="m">f(x)</span></td><td>geschlossene Formel (pPCA), Matrixinverse (ICA) oder Optimierung (Sparse Coding)</td><td>gelerntes Netz, Kapitel 14 und 19</td></tr>
+                <tr><td><b>Generativ</b></td><td>wenn <span class="m">p(x)</span> dargestellt wird oder man daraus ziehen kann; viele ICA-Varianten und SFA erfüllen das nicht</td><td>Kapitel 20 nimmt diese Definition wieder auf</td></tr>
+                <tr><td><b>Lernen</b></td><td>Maximum Likelihood, EM (pPCA) oder Wechsel zwischen Code und Decoder (Sparse Coding)</td><td>Kapitel 19 begründet den Wechsel als Näherung an Maximum Likelihood</td></tr>
+              </tbody>
+            </table></div>
+            <p>Das Buch legt Wert auf die Unterscheidung „generativ“: Ein Modell, das nur zwischen <span class="m">x</span> und <span class="m">h</span> umrechnen kann, ohne <span class="m">p(h)</span> zu kennen, legt keine Verteilung über <span class="m">x</span> fest. Es ist ein Analysewerkzeug, kein Erzeuger.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Probabilistische PCA und Faktoranalyse<span class="oneline">Gauß-Prior, Gauß-Rauschen, und warum dann alles gaußsch bleibt; der Grenzfall σ → 0.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die zwei ältesten Mitglieder der Familie teilen den Prior und unterscheiden sich nur im Rauschen. Bei der <b>Faktoranalyse</b> <span class="en">(factor analysis)</span> ist der Prior die Standardnormalverteilung, und die beobachteten Variablen sind <b>bedingt unabhängig</b> gegeben <span class="m">h</span>, mit einer eigenen Rauschvarianz pro Dimension:</p>
+        <span class="eq">h ~ N(h; 0, I)</span>
+        <span class="eq">ψ = diag(σ²),   σ² = [σ²₁, σ²₂, …, σ²ₙ]ᵀ</span>
+        <p>Die Rolle der latenten Variablen ist damit klar: Sie fangen die <b>Abhängigkeiten zwischen den beobachteten Variablen</b> ein, denn das Rauschen darf das nicht. Weil Prior und Rauschen gaußsch sind und der Decoder linear, ist auch <span class="m">x</span> gaußsch:</p>
+        <span class="eq">x ~ N(x; b, WWᵀ + ψ)</span>
+        <div class="cols">
+          <div class="tile"><h4>Faktoranalyse</h4><p>Rauschen <span class="m">ψ</span> = diag<span class="m">(σ²)</span>: jede Dimension hat ihr eigenes Rauschen. Passend, wenn die Sensoren verschieden genau sind.</p></div>
+          <div class="tile"><h4>Probabilistische PCA</h4><p>Alle Rauschvarianzen gleich, <span class="m">ψ = σ²I</span>. Kovarianz von <span class="m">x</span> ist WW<span class="m">ᵀ + σ²I</span>; die Parameter <span class="m">W</span> und <span class="m">σ²</span> schätzt EM (Tipping und Bishop, 1999).</p></div>
+          <div class="tile"><h4>Grenzfall <span class="m">σ → 0</span></h4><p>Probabilistische PCA wird zu PCA: <span class="m">E[h | x]</span> ist die orthogonale Projektion von <span class="m">x − b</span> auf den Spaltenraum von <span class="m">W</span>.</p></div>
+        </div>
+        <span class="eq">x = Wh + b + σz,   z ~ N(z; 0, I)</span>
+        <p><b>Die Idee:</b> Der Großteil der Variation in den Daten wird von den <span class="m">d</span> Faktoren getragen, übrig bleibt ein kleiner <b>Rekonstruktionsfehler</b> <span class="m">σ²</span>.</p>
+        <div class="note limit"><b class="h">Die Kehrseite</b><p>Für <span class="m">σ → 0</span> wird die Dichte sehr scharf um die <span class="m">d</span> Dimensionen, die <span class="m">W</span> aufspannt. Liegen die Daten nicht wirklich nahe einer Hyperebene, bekommen sie eine winzige Likelihood.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Faktoranalyse über Gelenkwinkel (Radiant) und Fußkräfte (Newton) braucht die diagonale <span class="m">ψ</span>: Ein Kraftsensor rauscht anders als ein Encoder. Probabilistische PCA würde beiden dieselbe Rauschvarianz aufzwingen.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: probabilistische PCA an 2-D-Daten<span class="oneline">Rauschen σ gegen Faktorladung ‖w‖: Wann findet das Modell die Faktorrichtung, wann versinkt sie im Rauschen?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="ppca">
+              <div class="controls">
+                <label for="ppca-sig">Rauschen <span class="m">σ</span> = <output id="ppca-sig-out">0,30</output><input id="ppca-sig" type="range" min="0.05" max="1.5" step="0.05" value="0.3"></label>
+                <label for="ppca-w">Faktorladung ‖<span class="m">w</span>‖ = <output id="ppca-w-out">1,50</output><input id="ppca-w" type="range" min="0.1" max="3" step="0.1" value="1.5"></label>
+                <label for="ppca-ang">Richtung von <span class="m">w</span> = <output id="ppca-ang-out">30</output>°<input id="ppca-ang" type="range" min="0" max="175" step="5" value="30"></label>
+                <label for="ppca-n">Punkte <span class="m">n</span> = <output id="ppca-n-out">120</output><input id="ppca-n" type="range" min="20" max="400" step="20" value="120"></label>
+              </div>
+              <div class="fig"><svg id="ppca-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Streudiagramm der erzeugten Punkte, die wahre Faktorrichtung, die geschätzte Faktorrichtung und die Zwei-Sigma-Ellipse der geschätzten Kovarianz"></svg></div>
+              <div class="readout">
+                <div><b id="ppca-s2">0</b><span>geschätztes <span class="m">σ²</span> (wahr: <span id="ppca-s2-true">0</span>)</span></div>
+                <div><b id="ppca-wn">0</b><span>geschätzte Ladung ‖ŵ‖ (wahr: <span id="ppca-wn-true">0</span>)</span></div>
+                <div><b id="ppca-err">0</b><span>Winkelfehler in Grad</span></div>
+                <div><b id="ppca-snr">0</b><span>Anteil der Varianz im Faktor</span></div>
+              </div>
+              <div class="row"><button type="button" id="ppca-again">Neu würfeln</button></div>
+              <p id="ppca-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Jeder Punkt entsteht genau nach Gleichung 13.6: ein Faktor <span class="m">h ~ N(0, 1)</span>, dann <span class="m">x = w h + σ z</span> in zwei Dimensionen. Die Daten sind erzeugt, nicht gemessen.</p>
+            <ul>
+              <li><b>Lösung ohne EM:</b> Für <span class="m">d = 1</span> ist <span class="m">σ̂²</span> der kleinere Eigenwert der Stichprobenkovarianz; ŵ zeigt entlang des größten Eigenvektors mit Länge <span class="m">√(λ₁ − σ̂²)</span>.</li>
+              <li><b>Signal gegen Rauschen:</b> Solange ‖<span class="m">w</span>‖² deutlich über <span class="m">σ²</span> liegt, trifft die Schätzung die Richtung. Schiebst du <span class="m">σ</span> hoch oder ‖<span class="m">w</span>‖ runter, wird die Ellipse rund und die Richtung beliebig.</li>
+              <li><b>Grenzfall PCA:</b> Mit kleinem <span class="m">σ</span> liegen alle Punkte auf einer Geraden, und die Dichte ist scharf.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung: Warum x gaußsch ist und wie man σ² und W aus der Kovarianz liest</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine lineare Abbildung einer Gauß-Variablen bleibt gaußsch, und die Summe zweier unabhängiger Gauß-Variablen auch. Mit <span class="m">h ~ N(0, I)</span> und Rauschen <span class="m">ε ~ N(0, ψ)</span>:</p>
+            <span class="eq">E[x] = W E[h] + b + E[ε] = b</span>
+            <span class="eq">Cov[x] = W Cov[h] Wᵀ + Cov[ε] = WWᵀ + ψ</span>
+            <p>Die Kovarianz zerfällt also in einen <b>Signalanteil</b> vom Rang <span class="m">d</span> und einen <b>Rauschanteil</b>. Für probabilistische PCA mit <span class="m">ψ = σ²I</span> gibt es dafür eine geschlossene Maximum-Likelihood-Lösung (Tipping und Bishop, 1999), die das Buch nur erwähnt, die aber zeigt, was EM am Ende findet:</p>
+            <ul>
+              <li><span class="m">σ̂²</span> = Mittel der <span class="m">D − d</span> kleinsten Eigenwerte der Stichprobenkovarianz, also die Varianz, die die Faktoren nicht erklären.</li>
+              <li>Ŵ = <span class="m">U</span><sub><span class="m">d</span></sub> (Λ<sub><span class="m">d</span></sub> − <span class="m">σ̂²I</span>)<sup>1/2</sup> <span class="m">R</span>, mit den <span class="m">d</span> größten Eigenvektoren <span class="m">U</span><sub><span class="m">d</span></sub>, den Eigenwerten <span class="m">Λ</span><sub><span class="m">d</span></sub> und einer beliebigen Drehung <span class="m">R</span>.</li>
+            </ul>
+            <p>Die Drehung <span class="m">R</span> ist der erste Hinweis auf ein Thema, das bei ICA zentral wird: Mit Gauß-Prior sind die Faktoren nur bis auf eine Drehung bestimmt, denn WRR<span class="m">ᵀWᵀ</span> = WWᵀ.</p>
+            <p><b>Zahlenbeispiel</b> mit <span class="m">D = 2</span>, <span class="m">d = 1</span>, <span class="m">w = [2, 0]ᵀ</span>, <span class="m">σ² = 0,5</span>:</p>
+            <ul>
+              <li>WWᵀ = [[4, 0], [0, 0]], also Cov<span class="m">[x] = [[4,5, 0], [0, 0,5]]</span></li>
+              <li>Eigenwerte 4,5 und 0,5; <span class="m">σ̂² = 0,5</span>, ‖ŵ‖ = <span class="m">√(4,5 − 0,5) = 2</span>: die wahren Werte</li>
+              <li>Anteil der Varianz im Faktor: 4,5 / 5 = 0,9</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: der Posterior über h und der Grenzfall PCA</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Weil alles gaußsch ist, ist auch <span class="m">p(h | x)</span> gaußsch. Mit <span class="m">M = WᵀW + σ²I</span> (eine <span class="m">d</span> × d-Matrix):</p>
+                <span class="eq">p(h | x) = N(h; M⁻¹Wᵀ(x − b), σ²M⁻¹)</span>
+                <ul>
+                  <li><b>Grenzfall <span class="m">σ → 0</span>:</b> <span class="m">M → WᵀW</span>, der Erwartungswert wird zu <span class="m">(WᵀW)⁻¹Wᵀ(x − b)</span>: die orthogonale Projektion von <span class="m">x − b</span> auf den Spaltenraum von <span class="m">W</span>, also PCA.</li>
+                  <li><b>Code wird deterministisch:</b> Die Posterior-Varianz <span class="m">σ²M⁻¹</span> geht gegen null.</li>
+                  <li><b>Folie 3 sagt dasselbe:</b> Probabilistische PCA liefert eine <i>Verteilung</i> über Codes, PCA einen Punkt.</li>
+                </ul>
+                <p>Die Log-Likelihood eines Datensatzes mit Stichprobenkovarianz <span class="m">S</span> lautet, bis auf Konstanten, mit <span class="m">C</span> = WW<span class="m">ᵀ + σ²I</span>:</p>
+                <span class="eq">log p(X) = −(n/2) [D log(2π) + log det C + tr(C⁻¹S)]</span>
+                <p>Daran sieht man die Warnung des Buchs: Für <span class="m">σ → 0</span> wird <span class="m">C</span> fast singulär, <span class="m">log</span> det <span class="m">C → −∞</span> treibt die Likelihood von Punkten <i>auf</i> der Ebene hoch, tr<span class="m">(C⁻¹S)</span> bestraft jeden Abstand von der Ebene fast unendlich.</p>
+              </div>
+            </details>
+                <details>
+                  <summary><span class="ttl">Code: probabilistische PCA in NumPy, geschlossene Lösung</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import numpy as np
+
+def ppca_fit(X, d):
+    """Closed-form maximum likelihood for probabilistic PCA (Tipping &amp; Bishop 1999)."""
+    mu = X.mean(0)
+    S = np.cov(X - mu, rowvar=False)             # sample covariance, D x D
+    lam, U = np.linalg.eigh(S)                    # ascending eigenvalues
+    lam, U = lam[::-1], U[:, ::-1]                # descending
+    D = X.shape[1]
+    sigma2 = lam[d:].mean()                       # noise = what the d factors leave over
+    W = U[:, :d] * np.sqrt(np.maximum(lam[:d] - sigma2, 0))
+    return W, mu, sigma2
+
+def ppca_posterior_mean(X, W, mu, sigma2):
+    M = W.T @ W + sigma2 * np.eye(W.shape[1])
+    return (X - mu) @ W @ np.linalg.inv(M).T      # E[h | x] for every row
+
+rng = np.random.default_rng(0)
+h = rng.standard_normal((500, 1))
+X = h @ np.array([[2.0, 0.0]]) + np.sqrt(0.5) * rng.standard_normal((500, 2))
+W, mu, s2 = ppca_fit(X, d=1)
+print(np.linalg.norm(W), s2)                      # about 2 and 0.5</code></pre>
+                    <p>Die Zeile <code>lam[d:].mean()</code> ist die ganze Trennung von Signal und Rauschen. Für Faktoranalyse (diagonales <span class="m">ψ</span>) gibt es keine solche Formel; dort braucht es EM.</p>
+                  </div>
+                </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Unabhängige Komponentenanalyse (ICA)<span class="oneline">Gemischte Signale trennen: Stimmen an Mikrofonen, Herz und Augen im EEG. Der Prior muss nicht-gaußsch sein.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Unabhängige Komponentenanalyse</b> <span class="en">(independent component analysis, ICA)</span> gehört zu den ältesten Algorithmen des Repräsentationslernens (Herault und Ans, 1984; Comon, 1994; Hyvärinen, 1999). Sie zerlegt ein beobachtetes Signal in zugrunde liegende Signale, die skaliert und addiert wurden.</p>
+        <p><b>Unabhängig, nicht nur dekorreliert:</b> Die Faktoren sollen vollständig unabhängig sein. Das ist der Unterschied zu PCA (Abschnitt 3.8 des Buchs).</p>
+        <div class="cols">
+          <div class="tile"><h4>Das Modell</h4><p>Die Variante, die den anderen Modellen des Kapitels am nächsten steht (Pham et al., 1992): <span class="m">p(h)</span> vom Nutzer fest gewählt, dann deterministisch <span class="m">x</span> = Wh. Kein Rauschen.</p></div>
+          <div class="tile"><h4>Die Dichte</h4><p>Weil <span class="m">x</span> = Wh eine Variablentransformation ist, folgt <span class="m">p(x)</span> aus <span class="m">p(h)</span> und der Determinante von <span class="m">W</span> (Gleichung 3.47). Lernen per Maximum Likelihood.</p></div>
+          <div class="tile"><h4>Der Zweck</h4><p>Nicht abstrakte Ursachen, sondern <b>vermischte Signale</b> zurückgewinnen: Jedes Trainingsbeispiel ist ein Zeitpunkt, jedes <span class="m">x</span><sub><span class="m">i</span></sub> ein Sensor, jedes <span class="m">h</span><sub><span class="m">i</span></sub> eine Schätzung eines Originalsignals.</p></div>
+        </div>
+        <span class="eq">p(x) = p(h) · |det(W⁻¹)|   mit   h = W⁻¹x</span>
+        <figure class="slide"><img src="bilder/folien/kapitel-13/folie-004.webp" alt="Folie Independent Components Analysis: faktorieller, aber nicht-gaußscher Prior; lernt Komponenten, die näher an statistischer Unabhängigkeit sind als die Rohmerkmale; trennt Stimmen von n Sprechern aus n Mikrofonen oder EEG-Signale; viele Varianten" loading="lazy"><figcaption><b>Folie 4</b>: die vier Sätze, auf die der Autor ICA eindampft. „Näher an statistischer Unabhängigkeit als die Rohmerkmale“ ist ehrlich: vollständige Unabhängigkeit ist das Ziel, nicht die Garantie. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 13 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Das Cocktailparty-Problem</b><p><span class="m">n</span> Personen sprechen gleichzeitig, <span class="m">n</span> Mikrofone stehen an verschiedenen Orten. Jedes Mikrofon hört alle Stimmen, nur mit anderer Lautstärke.</p>
+          <ul>
+            <li><b>Was ICA tut:</b> Sie erkennt diese Lautstärkeunterschiede und trennt die Signale, sodass jedes <span class="m">h</span><sub><span class="m">i</span></sub> nur eine Person enthält.</li>
+            <li><b>EEG als Alltag:</b> Herz und Augenbewegungen sind so stark, dass sie die Hirnsignale an der Kopfhaut überdecken. ICA trennt die Signatur des Herzens von der des Gehirns und Hirnregionen voneinander.</li>
+          </ul></div>
+        <div class="note def"><b class="h">Warum nicht-gaußsch?</b><p>Alle ICA-Varianten verlangen, dass <span class="m">p(h)</span> <b>nicht gaußsch</b> ist.</p>
+          <ul>
+            <li><b>Nicht identifizierbar:</b> Wäre der Prior unabhängig <i>und</i> gaußsch, ergäben viele Werte von <span class="m">W</span> dieselbe Verteilung <span class="m">p(x)</span>.</li>
+            <li><b>Gegenteil von pPCA:</b> Probabilistische PCA und Faktoranalyse <i>brauchen</i> den Gauß-Prior, damit vieles geschlossen rechenbar bleibt.</li>
+            <li><b>Typische Wahl:</b> <span class="m">p</span>(h<sub><span class="m">i</span></sub>) = <span class="m">d</span>/dh<sub><span class="m">i</span></sub> <span class="m">σ</span>(h<sub><span class="m">i</span></sub>), die Ableitung der logistischen Sigmoide.</li>
+            <li><b>Dünn besetzt nebenbei:</b> Solche Verteilungen haben eine höhere Spitze bei 0 als die Gaußverteilung, weshalb ICA-Implementierungen auch als Lerner dünn besetzter Merkmale gelten.</li>
+          </ul></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Inertialeinheit im Rumpf misst Gang, Motorvibration und Stöße als Summe. ICA kann die Anteile trennen, wenn sie unabhängig und nicht-gaußsch sind; Motorvibration ist beides.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: zwei Signale mischen und wieder trennen<span class="oneline">Stell die Mischmatrix ein, lass ICA die Drehung suchen, und schalte die Quellen auf gaußsch, um die Identifizierbarkeit zu verlieren.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="ica">
+              <div class="controls">
+                <label for="ica-a">Mischung <span class="m">A₁₂</span> = <output id="ica-a-out">0,60</output><input id="ica-a" type="range" min="-1.5" max="1.5" step="0.05" value="0.6"></label>
+                <label for="ica-b">Mischung <span class="m">A₂₁</span> = <output id="ica-b-out">−0,40</output><input id="ica-b" type="range" min="-1.5" max="1.5" step="0.05" value="-0.4"></label>
+                <label for="ica-noise">Sensorrauschen = <output id="ica-noise-out">0,00</output><input id="ica-noise" type="range" min="0" max="0.6" step="0.05" value="0"></label>
+                <label class="toggle" for="ica-gauss"><input type="checkbox" id="ica-gauss">Gaußsche Quellen</label>
+              </div>
+              <div class="fig"><svg id="ica-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Drei Zeilen mit je zwei Signalverläufen: oben die wahren Quellen, in der Mitte die beiden Mikrofonsignale, unten die von ICA getrennten Komponenten"></svg></div>
+              <div class="readout">
+                <div><b id="ica-theta">0</b><span>gefundene Drehung in Grad</span></div>
+                <div><b id="ica-c1">0</b><span>|Korrelation| Komponente 1 mit Quelle</span></div>
+                <div><b id="ica-c2">0</b><span>|Korrelation| Komponente 2 mit Quelle</span></div>
+                <div><b id="ica-kurt">0</b><span>Exzess-Kurtosis der Quellen</span></div>
+              </div>
+              <p id="ica-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Quelle 1 ist eine Sinuswelle, Quelle 2 ein Sägezahn; die Mischmatrix <span class="m">A = [[1, A₁₂], [A₂₁, 1]]</span> macht daraus zwei „Mikrofone“. Der Algorithmus kennt <span class="m">A</span> nicht.</p>
+            <ul>
+              <li><b>Weißen, dann drehen:</b> Zentrieren, Kovarianz auf I bringen (das schafft PCA), dann die Drehung suchen, bei der die Komponenten am wenigsten gaußsch aussehen, gemessen an der Kurtosis. Das ist der Kern von FastICA.</li>
+              <li><b>Gaußsche Quellen:</b> Die Kurtosis wird null, jede Drehung sieht gleich aus, die Korrelation mit den wahren Quellen bricht ein. Das ist die Nicht-Identifizierbarkeit aus dem Buch, sichtbar gemacht.</li>
+              <li><b>Singuläre Mischung:</b> Bei <span class="m">A₁₂ · A₂₁ = 1</span> hören beide Mikrofone dasselbe, und keine Methode kann trennen.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Varianten, Kurtosis, und was keine generativen Modelle sind</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>„ICA“ ist ein Sammelname. Das Buch nennt die Abweichungen von der Maximum-Likelihood-Variante:</p>
+            <ul>
+              <li><b>Rauschen im Decoder:</b> Manche Varianten addieren Rauschen beim Erzeugen von <span class="m">x</span> statt eines deterministischen Decoders.</li>
+              <li><b>Ohne Likelihood:</b> Die meisten maximieren nicht die Likelihood, sondern machen die Elemente von <span class="m">h = W⁻¹x</span> möglichst unabhängig, mit verschiedenen Kriterien. Ein beliebtes: die <b>Stichproben-Kurtosis</b> von <span class="m">h</span> vergrößern, denn hohe Kurtosis zeigt an, dass <span class="m">p(h)</span> nicht gaußsch ist, ohne <span class="m">p(h)</span> je aufzuschreiben.</li>
+              <li><b>Orthogonales <span class="m">W</span>:</b> Gleichung 3.47 braucht die Determinante von <span class="m">W</span>, teuer und numerisch heikel. Manche Varianten zwingen <span class="m">W</span> orthogonal und umgehen das.</li>
+            </ul>
+            <p>Viele dieser Varianten sind <b>keine generativen Modelle</b> im Sinn des Buchs: Sie können zwischen <span class="m">x</span> und <span class="m">h</span> umrechnen, aber <span class="m">p(h)</span> nicht darstellen und legen deshalb keine Verteilung über <span class="m">x</span> fest. ICA wird eben meist als Analysewerkzeug gebraucht, nicht zum Erzeugen von Daten.</p>
+            <div class="note def"><b class="h">Kurtosis in einem Satz</b><p>Die Exzess-Kurtosis <span class="m">E[h⁴]/E[h²]² − 3</span> ist null für die Gaußverteilung, positiv für spitze Verteilungen mit schweren Rändern (Laplace: 3) und negativ für flache (Gleichverteilung: −1,2; Sinus: −1,5). ICA braucht nur, dass sie <i>ungleich null</i> ist; das Labor oben maximiert ihren Betrag.</p></div>
+            <details>
+              <summary><span class="ttl">Nichtlineare Erweiterungen: NICE, Subräume, topographische ICA</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>So wie PCA zu den nichtlinearen Autoencodern in Kapitel 14 verallgemeinert wird, kann ICA zu einem nichtlinearen generativen Modell werden, in dem eine nichtlineare Funktion <span class="m">f</span> die Daten erzeugt (Hyvärinen und Pajunen, 1999; Roberts und Everson, 2001). Drei Richtungen nennt das Buch:</p>
+                <div class="tbl"><table>
+                  <thead><tr><th>Erweiterung</th><th>Idee</th><th>Was man gewinnt</th></tr></thead>
+                  <tbody>
+                    <tr><td><b>NICE</b> (Dinh et al., 2014)</td><td>Eine Folge <b>invertierbarer</b> Transformationen, deren Jacobi-Determinante jeweils billig ist</td><td>Exakte Likelihood wie bei ICA, aber mit nichtlinearem Encoder; Ziehen ist leicht, weil der Decoder die perfekte Umkehrung ist</td></tr>
+                    <tr><td><b>Unabhängige Subraumanalyse</b></td><td>Gruppen von Merkmalen: Abhängigkeit innerhalb einer Gruppe erlaubt, zwischen Gruppen unerwünscht</td><td>Merkmale, die zusammengehören, dürfen es auch sein</td></tr>
+                    <tr><td><b>Topographische ICA</b></td><td>Jede verdeckte Einheit bekommt räumliche Koordinaten, überlappende Gruppen aus Nachbarn</td><td>Auf Bildern: Gabor-Filter, bei denen Nachbarn ähnliche Orientierung, Lage oder Frequenz haben; Pooling über kleine Regionen ergibt Verschiebungsinvarianz</td></tr>
+                  </tbody>
+                </table></div>
+                <p>NICE ist der Anfang der <b>Normalizing Flows</b>: Die Determinante einer Dreiecks-Jacobimatrix ist das Produkt der Diagonale, deshalb bleibt <span class="m">log p(x) = log p(h) + log</span> |det <span class="m">∂h/∂x</span>| exakt rechenbar, Schicht für Schicht. Kapitel 20 kommt darauf zurück.</p>
+              </div>
+            </details>
+                <details>
+                  <summary><span class="ttl">Code: ICA mit Kurtosis-Suche auf zwei Signalen</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import numpy as np
+
+def whiten(X):
+    """Center and whiten rows of X (n x 2): covariance becomes the identity."""
+    Xc = X - X.mean(0)
+    lam, U = np.linalg.eigh(np.cov(Xc, rowvar=False))
+    return Xc @ U / np.sqrt(lam)
+
+def kurt(y):
+    return (y**4).mean() / (y**2).mean()**2 - 3.0
+
+def ica2(X):
+    """Two-source ICA: whiten, then pick the rotation with maximal |kurtosis|."""
+    Z = whiten(X)
+    best, best_th = -1.0, 0.0
+    for th in np.deg2rad(np.arange(0, 180, 0.5)):
+        R = np.array([[np.cos(th), -np.sin(th)], [np.sin(th), np.cos(th)]])
+        Y = Z @ R.T
+        score = abs(kurt(Y[:, 0])) + abs(kurt(Y[:, 1]))
+        if score &gt; best: best, best_th = score, th
+    R = np.array([[np.cos(best_th), -np.sin(best_th)], [np.sin(best_th), np.cos(best_th)]])
+    return Z @ R.T, best_th
+
+t = np.linspace(0, 1, 400)
+S = np.stack([np.sin(2 * np.pi * 3 * t), 2 * ((5 * t) % 1) - 1], 1)   # sine, sawtooth
+A = np.array([[1.0, 0.6], [-0.4, 1.0]])
+X = S @ A.T
+Y, th = ica2(X)
+print(np.round(np.corrcoef(S.T, Y.T)[:2, 2:], 3))   # one entry per row near +-1</code></pre>
+                    <p>Nach dem Weißen bleibt nur eine Drehung übrig; für zwei Quellen ist das ein einziger Winkel, den man durchprobieren kann. FastICA macht dasselbe für viele Dimensionen per Fixpunktiteration. Die Vorzeichen und die Reihenfolge der Komponenten bleiben unbestimmt, das ist bei ICA immer so.</p>
+                  </div>
+                </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Langsame Merkmale (Slow Feature Analysis)<span class="oneline">Zeit als Lehrer: Wichtiges ändert sich langsam, Pixel schnell. Drei Nebenbedingungen und eine geschlossene Lösung.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Slow Feature Analysis</b> <span class="en">(slow feature analysis, SFA)</span> ist ein lineares Faktormodell, das Information aus <b>Zeitsignalen</b> nutzt, um invariante Merkmale zu lernen (Wiskott und Sejnowski, 2002).</p>
+        <p><b>Langsamkeitsprinzip</b> <span class="en">(slowness principle)</span>: Die wichtigen Eigenschaften einer Szene ändern sich langsam im Vergleich zu den einzelnen Messwerten, die sie beschreiben.</p>
+        <div class="note def"><b class="h">Das Zebra</b><p>Läuft ein Zebra von links nach rechts durchs Bild, springt ein einzelnes Pixel rasch von schwarz nach weiß und zurück, sobald die Streifen darüberziehen.</p>
+          <ul>
+            <li><b>Gar nicht ändert sich:</b> das Merkmal „ein Zebra ist im Bild“.</li>
+            <li><b>Langsam ändert sich:</b> das Merkmal „Position des Zebras“.</li>
+            <li><b>Folgerung:</b> Ein Modell sollte Merkmale bevorzugen, die sich über die Zeit langsam ändern.</li>
+          </ul></div>
+        <p>Das Prinzip ist älter als SFA und passt zu jedem differenzierbaren Modell, das mit Gradientenabstieg trainiert wird: Man hängt einen Term an die Kostenfunktion.</p>
+        <span class="eq">λ Σ<sub>t</sub> L(f(x<sup>(t+1)</sup>), f(x<sup>(t)</sup>))</span>
+        <p>Dabei ist <span class="m">λ</span> die Stärke der Langsamkeits-Regularisierung, <span class="m">t</span> der Zeitindex, <span class="m">f</span> der zu regularisierende Merkmalsextraktor und <span class="m">L</span> ein Abstand, meist die mittlere quadratische Differenz. SFA ist die besonders effiziente Anwendung dieses Prinzips: Weil <span class="m">f</span> <b>linear</b> ist, lässt sich das Problem in geschlossener Form lösen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Ziel</h4><p>Minimiere die mittlere quadratische Änderung jedes Merkmals von einem Zeitschritt zum nächsten.</p></div>
+          <div class="tile"><h4>Nullmittel</h4><p><span class="m">E</span><sub><span class="m">t</span></sub> <span class="m">f</span>(x<sup>(t)</sup>)<sub><span class="m">i</span></sub> = 0, sonst wäre jede Verschiebung um eine Konstante eine gleich gute Lösung.</p></div>
+          <div class="tile"><h4>Einheitsvarianz</h4><p><span class="m">E</span><sub><span class="m">t</span></sub>[f(x<sup>(t)</sup>)²<sub><span class="m">i</span></sub>] = 1, sonst kollabieren alle Merkmale auf null, das langsamste Signal überhaupt.</p></div>
+          <div class="tile"><h4>Dekorrelation</h4><p><span class="m">E</span><sub><span class="m">t</span></sub>[f<sub><span class="m">i</span></sub> <span class="m">f</span><sub><span class="m">j</span></sub>] = 0 für <span class="m">i &lt; j</span>, sonst lernen alle Merkmale dasselbe langsamste Signal.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-13/folie-005.webp" alt="Folie Slow Feature Analysis: Merkmale lernen, die sich über die Zeit langsam ändern; der SFA-Algorithmus tut das in geschlossener Form für ein lineares Modell; tiefe SFA durch Verketten vieler Modelle mit festen Merkmalsexpansionen wie der quadratischen" loading="lazy"><figcaption><b>Folie 5</b>: SFA in drei Zeilen, mit dem Rezept für tiefe SFA, das der Buchtext erst am Ende des Abschnitts nennt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 13 (nur privat).</span></figcaption></figure>
+        <p>Wie bei PCA sind die SFA-Merkmale <b>geordnet</b>: Das erste ist das langsamste. Wie ICA und manche Autoencoder ist SFA <b>kein generatives Modell</b> im strengen Sinn: Sie definiert eine lineare Abbildung vom Eingaberaum in den Merkmalsraum, aber keinen Prior über den Merkmalsraum und damit keine Verteilung <span class="m">p(x)</span>.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Aus den schnellen Gelenkwinkel-Verläufen eines Gangs wäre das langsamste Merkmal die Gangphase oder die Laufrichtung; die Fußaufsetzer wären die „Zebrastreifen“.</p></div>
+
+        <details>
+          <summary><span class="ttl">Das Optimierungsproblem, tiefe SFA und was sie im Gehirn wiederfindet</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Mit <span class="m">f(x; θ)</span> linear lautet die Aufgabe (Gleichungen 13.8 bis 13.11):</p>
+            <span class="eq">min<sub>θ</sub> E<sub>t</sub> (f(x<sup>(t+1)</sup>)<sub>i</sub> − f(x<sup>(t)</sup>)<sub>i</sub>)²</span>
+            <span class="eq">unter   E<sub>t</sub> f(x<sup>(t)</sup>)<sub>i</sub> = 0,   E<sub>t</sub>[f(x<sup>(t)</sup>)²<sub>i</sub>] = 1,   ∀i &lt; j: E<sub>t</sub>[f(x<sup>(t)</sup>)<sub>i</sub> f(x<sup>(t)</sup>)<sub>j</sub>] = 0</span>
+            <p>Man könnte die Merkmale auch anders zur Vielfalt zwingen, etwa über einen Rekonstruktionsfehler; aber die Dekorrelation hat wegen der Linearität eine einfache Lösung, die ein Lineare-Algebra-Paket liefert.</p>
+            <p><b>Nichtlinear durch Basiserweiterung.</b> SFA lernt meist nichtlineare Merkmale, indem man <span class="m">x</span> vorher durch eine nichtlineare Basis schickt, typisch die <b>quadratische Erweiterung</b> mit allen Produkten <span class="m">x</span><sub><span class="m">i</span></sub><span class="m">x</span><sub><span class="m">j</span></sub>. <b>Tiefe SFA</b> stapelt: lineare SFA, quadratische Erweiterung ihrer Ausgabe, wieder lineare SFA, und so fort.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Trainiert auf</th><th>Was SFA lernt</th><th>Quelle</th></tr></thead>
+              <tbody>
+                <tr><td>kleine Bildausschnitte aus Videos natürlicher Szenen, quadratische Basis</td><td>Merkmale mit vielen Eigenschaften der komplexen Zellen in V1</td><td>Berkes und Wiskott, 2005</td></tr>
+                <tr><td>Videos zufälliger Bewegung in gerenderten 3-D-Umgebungen, tiefe SFA</td><td>Merkmale, die den Navigationsneuronen im Rattenhirn ähneln</td><td>Franzius et al., 2007</td></tr>
+                <tr><td>Objekte und Posen</td><td>Merkmale für Objekterkennung und Posenschätzung</td><td>Franzius et al., 2008</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Der große Vorzug:</b> Man kann theoretisch vorhersagen, welche Merkmale SFA lernt, sogar im tiefen nichtlinearen Fall.</p>
+            <ul>
+              <li><b>Was man wissen muss:</b> die Dynamik der Umgebung im Konfigurationsraum, bei der gerenderten Welt die Verteilung über Position und Geschwindigkeit der Kamera.</li>
+              <li><b>Was man dann kann:</b> die optimalen Funktionen analytisch bestimmen. Experimente auf simulierten Daten finden sie tatsächlich.</li>
+              <li><b>Zum Vergleich:</b> Bei anderen Lernverfahren hängt die Kostenfunktion so stark an einzelnen Pixelwerten, dass man kaum sagen kann, was gelernt wird.</li>
+            </ul>
+            <div class="note limit"><b class="h">Die Einschränkung des Buchs</b><p>Bis 2016 war das Langsamkeitsprinzip die Basis keiner Spitzenanwendung. Die Autoren spekulieren über den Grund:</p>
+              <ul>
+                <li><b>Prior zu stark:</b> Statt „Merkmale bleiben fast konstant“ sollte man verlangen, dass sie <b>von einem Zeitschritt zum nächsten leicht vorhersagbar</b> sind.</li>
+                <li><b>Das Beispiel:</b> Die Position eines Objekts ist nützlich, egal ob es schnell oder langsam ist. Langsamkeit bringt das Modell dazu, schnelle Objekte zu ignorieren.</li>
+              </ul></div>
+            <details>
+              <summary><span class="ttl">Mathematik: die geschlossene Lösung als verallgemeinertes Eigenwertproblem</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">x</span> zentriert und <span class="m">f(x) = wᵀx</span>. Mit der Kovarianz der Daten <span class="m">C = E</span><sub><span class="m">t</span></sub><span class="m">[x xᵀ]</span> und der Kovarianz der Zeitdifferenzen Ċ = <span class="m">E</span><sub><span class="m">t</span></sub>[ẋ ẋᵀ], ẋ = <span class="m">x</span><sup><span class="m">(t+1)</span></sup> − <span class="m">x</span><sup>(t)</sup>:</p>
+                <span class="eq">Langsamkeit: E<sub>t</sub>(ẋᵀw)² = wᵀ Ċ w</span>
+                <span class="eq">Einheitsvarianz: wᵀ C w = 1</span>
+                <span class="eq">Lösung: Ċ w = λ C w,   kleinste λ zuerst</span>
+                <p>Der Eigenvektor zum kleinsten verallgemeinerten Eigenwert ist das langsamste Merkmal, der zweite der zweitlangsamste, und die Dekorrelation <span class="m">w</span><sub><span class="m">i</span></sub><span class="m">ᵀ C w</span><sub><span class="m">j</span></sub> = 0 ist die C-Orthogonalität der Eigenvektoren, gratis dabei. Der Eigenwert <span class="m">λ</span><sub><span class="m">i</span></sub> ist selbst die mittlere quadratische Änderung des Merkmals pro Schritt: die Langsamkeit als Zahl.</p>
+                <p><b>Zahlenbeispiel</b> mit zwei Eingängen: <span class="m">x₁</span> eine langsame Welle, <span class="m">x₂</span> schnelles Flackern, beide mit Varianz 1 und unkorreliert, also <span class="m">C = I</span>. Die Differenzen hätten etwa Ċ = diag(0,01, 1,5):</p>
+                <ul>
+                  <li>Eigenwerte von Ċ bezüglich <span class="m">C = I</span>: 0,01 und 1,5</li>
+                  <li>Langsamstes Merkmal: <span class="m">w = [1, 0]ᵀ</span>, also <span class="m">x₁</span> allein; zweites: [0, 1]ᵀ</li>
+                  <li>Wäre <span class="m">x₂</span> eine Kopie von <span class="m">x₁</span> plus Flackern, würde SFA die Differenz <span class="m">x₂ − x₁</span> als schnelles und <span class="m">x₁</span> als langsames Merkmal trennen, die Mischung herausrechnen</li>
+                </ul>
+              </div>
+            </details>
+                <details>
+                  <summary><span class="ttl">Code: lineare SFA in zehn Zeilen</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import numpy as np
+from scipy.linalg import eigh
+
+def sfa(X, k):
+    """Linear slow feature analysis. X: T x D time series. Returns the k slowest directions."""
+    Xc = X - X.mean(0)
+    C = Xc.T @ Xc / len(Xc)                      # covariance of the signal
+    dX = np.diff(Xc, axis=0)
+    Cd = dX.T @ dX / len(dX)                     # covariance of its time differences
+    lam, W = eigh(Cd, C)                         # generalized eigenproblem Cd w = lam C w, ascending
+    return W[:, :k], lam[:k]                     # columns are C-orthonormal: unit variance, decorrelated
+
+t = np.arange(2000) * 0.01
+slow, fast = np.sin(0.5 * t), np.sign(np.sin(40 * t))
+X = np.stack([slow + 0.3 * fast, 0.5 * slow - fast, fast], 1) + 0.05 * np.random.randn(2000, 3)
+W, lam = sfa(X, 2)
+print(np.round(lam, 4))                          # first eigenvalue tiny: the slow wave was found
+print(np.round(np.corrcoef((X - X.mean(0)) @ W[:, 0], slow)[0, 1], 3))</code></pre>
+                    <p>Die quadratische Erweiterung ist eine Zeile davor: <code>X = np.hstack([X, X[:, :, None] * X[:, None, :]).reshape(len(X), -1)])</code>; danach dieselbe Funktion. Tiefe SFA ist eine Schleife darum.</p>
+                  </div>
+                </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Sparse Coding<span class="oneline">Ein spitzer Prior, ein Encoder, der optimiert statt rechnet, und Stichproben, die trotzdem nach nichts aussehen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Sparse Coding</b> (Olshausen und Field, 1996) ist das lineare Faktormodell, das am intensivsten als Verfahren zum unüberwachten Merkmalslernen untersucht wurde.</p>
+        <p><b>Zwei Wörter:</b> Streng genommen meint „Sparse Coding“ das Schließen auf <span class="m">h</span> und „Sparse Modeling“ das Entwerfen und Lernen des Modells; im Sprachgebrauch heißt beides Sparse Coding.</p>
+        <p><b>Der Decoder:</b> linear mit isotropem Gauß-Rauschen der Präzision <span class="m">β</span>:</p>
+        <span class="eq">p(x | h) = N(x; Wh + b, (1/β) I)</span>
+        <p>Der Prior <span class="m">p(h)</span> hat <b>scharfe Spitzen bei 0</b>: faktorisierte Laplace-, Cauchy- oder Student-t-Verteilungen. Die Laplace-Verteilung, parametrisiert über den Dünnbesetzungs-Koeffizienten <span class="m">λ</span>, und der Student-t-Prior:</p>
+        <span class="eq">p(h<sub>i</sub>) = Laplace(h<sub>i</sub>; 0, 2/λ) = (λ/4) e<sup>−(1/2) λ |h<sub>i</sub>|</sup></span>
+        <span class="eq">p(h<sub>i</sub>) ∝ 1 / (1 + h<sub>i</sub>²/ν)<sup>(ν+1)/2</sup></span>
+        <figure class="slide"><img src="bilder/folien/kapitel-13/folie-006.webp" alt="Folie Sparse Coding mit drei Gleichungen: der Gauß-Decoder 13.12, der Laplace-Prior 13.13 und das Optimierungsproblem 13.18, argmin über h von λ mal L1-Norm von h plus β mal quadrierter L2-Norm von x minus Wh" loading="lazy"><figcaption><b>Folie 6</b>: die drei Gleichungen, die der Autor für das Wesentliche hält: Decoder, Prior, und das Problem, das der Encoder löst. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 13 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Der Encoder ist ein Optimierungsalgorithmus</b><p>Bei PCA war der Encoder eine Matrixmultiplikation. Bei Sparse Coding ist der Encoder <b>nicht parametrisch</b>: Er sucht den wahrscheinlichsten Code <span class="m">h*</span> = argmax<sub><span class="m">h</span></sub> <span class="m">p(h | x)</span>. Mit Laplace-Prior und Gauß-Decoder wird daraus, nach Weglassen aller Terme ohne <span class="m">h</span> und Teilen durch positive Faktoren:</p></div>
+        <span class="eq">h* = argmin<sub>h</sub> λ‖h‖₁ + β‖x − Wh‖²₂</span>
+        <ul>
+          <li><b>Dünn besetzt durch L1:</b> Die <span class="m">L¹</span>-Norm erzwingt ein dünn besetztes <span class="m">h*</span> (Abschnitt 7.1.2).</li>
+          <li><b>Lernen im Wechsel:</b> Minimieren nach <span class="m">h</span> (Codes finden), dann nach <span class="m">W</span> (Decoder verbessern).</li>
+          <li><b><span class="m">β</span> bleibt 1:</b> Es gilt als Hyperparameter, weil seine Rolle mit der von <span class="m">λ</span> zusammenfällt. Wollte man <span class="m">β</span> lernen, müsste man die weggelassenen Terme wieder einfügen, sonst kollabiert <span class="m">β</span> auf 0.</li>
+        </ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein taktiler Sensor mit 256 Zellen meldet beim Greifen meist wenige aktive Muster: Kante, Ecke, Fläche. Ein dünn besetzter Code mit wenigen aktiven Wörterbucheinträgen passt zu dieser Physik.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Sparse Coding mit λ und Anzahl aktiver Koeffizienten<span class="oneline">Ein Signal aus drei Wörterbuch-Atomen plus Rauschen; dreh λ und sieh, wie viele Koeffizienten überleben.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="sparse">
+              <div class="controls">
+                <label for="sparse-lam">Dünnbesetzung <span class="m">λ</span> = <output id="sparse-lam-out">0,30</output><input id="sparse-lam" type="range" min="0" max="2.5" step="0.05" value="0.3"></label>
+                <label for="sparse-noise">Rauschen <span class="m">σ</span> = <output id="sparse-noise-out">0,10</output><input id="sparse-noise" type="range" min="0" max="0.6" step="0.05" value="0.1"></label>
+                <label for="sparse-it">Iterationen des Encoders = <output id="sparse-it-out">100</output><input id="sparse-it" type="range" min="1" max="300" step="1" value="100"></label>
+              </div>
+              <div class="fig"><svg id="sparse-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Links Balken für die zwölf Koeffizienten: wahrer Code und vom Encoder gefundener Code; rechts die acht Dimensionen des Signals und seiner Rekonstruktion"></svg></div>
+              <div class="readout">
+                <div><b id="sparse-k">0</b><span>aktive Koeffizienten (wahr: 3)</span></div>
+                <div><b id="sparse-hit">0</b><span>davon richtige Atome</span></div>
+                <div><b id="sparse-rec">0</b><span>Rekonstruktionsfehler ‖<span class="m">x</span> − Wh‖²</span></div>
+                <div><b id="sparse-obj">0</b><span>Zielfunktion <span class="m">λ</span>‖<span class="m">h</span>‖₁ + ‖<span class="m">x</span> − Wh‖²</span></div>
+              </div>
+              <div class="row"><button type="button" id="sparse-again">Neues Signal</button></div>
+              <p id="sparse-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Ein festes Wörterbuch <span class="m">W</span> mit 12 Atomen in 8 Dimensionen (überkomplett, wie im echten Sparse Coding). Das Signal ist eine Mischung aus drei Atomen plus Rauschen.</p>
+            <ul>
+              <li><b>Der Encoder:</b> löst Gleichung 13.18 mit <span class="m">β = 1</span> per ISTA, ein Gradientenschritt mit <b>weichem Schwellwert</b>: Alles unter <span class="m">λ</span> mal Schrittweite wird genau null.</li>
+              <li><b><span class="m">λ = 0</span>:</b> Fast alle 12 Koeffizienten werden benutzt, der Rekonstruktionsfehler ist minimal, die Deutung wertlos.</li>
+              <li><b><span class="m">λ</span> wächst:</b> Zuerst sterben die Atome, die nur Rauschen erklären; bei sehr großem <span class="m">λ</span> bleibt nichts, und die Rekonstruktion ist der Nullvektor.</li>
+              <li><b>Wenig Iterationen:</b> zeigen, warum der nichtparametrische Encoder teuer ist. Er ist noch nicht fertig.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Stärken und Schwächen des nichtparametrischen Encoders</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="cols">
+              <div class="tile"><h4>Kein Generalisierungsfehler im Encoder</h4><p>Ein parametrischer Encoder muss lernen, <span class="m">x</span> auf <span class="m">h</span> abzubilden, und kann bei ungewöhnlichen <span class="m">x</span> scheitern. Die Optimierung findet für jedes <span class="m">x</span> den optimalen Code, denn das Problem ist konvex (bis auf Entartungen wie doppelte Gewichtsvektoren). Steigen die Kosten auf fremden Punkten, liegt es am Decoder <span class="m">W</span>, nicht am Encoder.</p></div>
+              <div class="tile"><h4>Bessere Merkmale für Klassifikatoren</h4><p>Coates und Ng (2011) zeigten, dass Sparse-Coding-Merkmale bei Objekterkennung besser generalisieren als die eines verwandten Modells mit parametrischem Encoder (linear-sigmoider Autoencoder). Goodfellow et al. <span class="m">(2013d)</span>: Eine Variante generalisiert am besten, wenn extrem wenige Labels da sind (zwanzig oder weniger pro Klasse).</p></div>
+              <div class="tile"><h4>Nachteil: Zeit</h4><p>Der Encoder läuft einen iterativen Algorithmus; der parametrische Autoencoder aus Kapitel 14 braucht eine feste Zahl Schichten, oft eine.</p></div>
+              <div class="tile"><h4>Nachteil: kein Rückwärtspass</h4><p>Durch den nichtparametrischen Encoder lässt sich nicht einfach zurückpropagieren; unüberwacht vortrainieren und überwacht feinjustieren ist schwierig. Näherungen existieren (Bagnell und Bradley, 2009), sind aber wenig verbreitet.</p></div>
+            </div>
+            <div class="note def"><b class="h">Sparsam ist nur der Encoder</b><p>Nicht jeder Sparse-Coding-Ansatz baut explizit <span class="m">p(h)</span> und <span class="m">p(x | h)</span>; oft will man nur ein Wörterbuch, dessen Aktivierungen beim Inferieren meist null sind.</p>
+              <ul>
+                <li><b>Laplace-Prior:</b> Ein exakter Nullwert ist beim Ziehen ein Ereignis mit Wahrscheinlichkeit null. Das generative Modell ist nicht sparsam, nur der Merkmalsextraktor.</li>
+                <li><b>Spike-and-Slab:</b> Goodfellow et al. <span class="m">(2013d)</span> beschreiben ein Modell, dessen Prior echte Nullen erzeugt.</li>
+              </ul></div>
+            <figure class="book"><img src="bilder/buch/kapitel-13/fig-13-2.png" alt="Links ein Raster von 100 Stichproben eines Spike-and-Slab-Sparse-Coding-Modells auf MNIST: verwaschene, überlagerte Striche, keine erkennbaren Ziffern. Rechts 100 Gewichtsvektoren desselben Modells auf grauem Grund: einzelne Striche und teils ganze Ziffern" loading="lazy" style="max-width:398px"><figcaption><b>Abbildung 13.2</b> aus dem Buch: Stichproben (links) und Gewichte (rechts) eines Spike-and-Slab-Sparse-Coding-Modells auf MNIST. Die Stichproben sehen nach nichts aus; auf den ersten Blick scheint das Modell schlecht angepasst. Die Gewichte zeigen aber Federstriche und ganze Ziffern: nützliche Merkmale. Das Problem ist der <b>faktorielle Prior</b>, der zufällige Teilmengen der Merkmale kombiniert, und nur wenige Teilmengen ergeben eine lesbare Ziffer. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Die wichtigste Lehre des Kapitels:</b> Sparse Coding erzeugt, wie andere lineare Faktormodelle, schlechte Stichproben, selbst wenn es die Daten gut rekonstruiert und gute Merkmale liefert.</p>
+            <ul>
+              <li><b>Der Grund:</b> Jedes Merkmal ist für sich gut gelernt, aber der faktorielle Prior schließt jedes Merkmal unabhängig ein oder aus.</li>
+              <li><b>Die Folge:</b> tiefere Modelle, die auf der tiefsten Codeschicht eine <b>nicht-faktorielle</b> Verteilung erzwingen können, und ausgefeiltere flache Modelle.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik: von p(h | x) zu Gleichung 13.18, und der weiche Schwellwert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Bayes und Logarithmus, mit Laplace-Prior und Gauß-Decoder:</p>
+                <span class="eq">log p(h | x) = log p(x | h) + log p(h) − log p(x)</span>
+                <span class="eq">log p(x | h) = −(β/2) ‖x − Wh − b‖²₂ + const</span>
+                <span class="eq">log p(h) = Σ<sub>i</sub> [log(λ/4) − (λ/2) |h<sub>i</sub>|] = −(λ/2) ‖h‖₁ + const</span>
+                <p>Negieren, mit 2 multiplizieren, Konstanten und <span class="m">b</span> weglassen:</p>
+                <span class="eq">h* = argmin<sub>h</sub> λ‖h‖₁ + β‖x − Wh‖²₂</span>
+                <p>Die Terme, die von <span class="m">β</span> abhängen, aber nicht von <span class="m">h</span>, sind <span class="m">(D/2) log β</span> aus der Normierung der Gaußverteilung. Ohne sie wäre <span class="m">β = 0</span> immer optimal: Das ist der Kollaps, vor dem das Buch warnt.</p>
+                <p><b>ISTA</b> (iterative shrinkage-thresholding) löst das Problem mit der Schrittweite <span class="m">η = 1/(2β L)</span>, wobei <span class="m">L</span> der größte Eigenwert von <span class="m">WᵀW</span> ist:</p>
+                <span class="eq">g = 2β Wᵀ(Wh − x)</span>
+                <span class="eq">h ← soft(h − ηg, ηλ),   soft(u, τ) = sign(u) · max(|u| − τ, 0)</span>
+                <p>Der weiche Schwellwert ist der Proximaloperator der <span class="m">L¹</span>-Norm. Er setzt kleine Koeffizienten exakt auf null, deshalb entstehen echte Nullen, nicht nur kleine Werte. Genau das rechnet das Labor oben.</p>
+              </div>
+            </details>
+                <details>
+                  <summary><span class="ttl">Code: Sparse Coding mit ISTA und Wörterbuchlernen</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import numpy as np
+
+def soft(u, tau):
+    return np.sign(u) * np.maximum(np.abs(u) - tau, 0.0)
+
+def encode(X, W, lam, iters=100):
+    """Nonparametric encoder: solve argmin_h lam*|h|_1 + |x - W h|^2 by ISTA, one column per sample."""
+    L = np.linalg.eigvalsh(W.T @ W).max()
+    eta = 1.0 / (2.0 * L)
+    H = np.zeros((W.shape[1], X.shape[1]))
+    for _ in range(iters):
+        G = 2.0 * W.T @ (W @ H - X)
+        H = soft(H - eta * G, eta * lam)
+    return H
+
+def learn(X, k, lam, rounds=20):
+    """Alternate: codes for fixed W, then least-squares W for fixed codes, columns renormalised."""
+    rng = np.random.default_rng(0)
+    W = rng.standard_normal((X.shape[0], k)); W /= np.linalg.norm(W, axis=0)
+    for _ in range(rounds):
+        H = encode(X, W, lam)
+        W = X @ H.T @ np.linalg.pinv(H @ H.T + 1e-6 * np.eye(k))
+        W /= np.linalg.norm(W, axis=0) + 1e-12         # otherwise W grows and h shrinks for free
+    return W, H
+
+X = np.random.default_rng(1).standard_normal((8, 200))   # replace with image patches, columns
+W, H = learn(X, k=12, lam=0.3)
+print((np.abs(H) &gt; 1e-8).mean())                       # fraction of active coefficients</code></pre>
+                    <p>Die Renormierung der Spalten ist nicht Dekoration: Ohne sie könnte das Modell <span class="m">W</span> vergrößern und <span class="m">h</span> verkleinern und die <span class="m">L¹</span>-Strafe umgehen. Das ist dieselbe Entartung, die das Buch bei <span class="m">β</span> beschreibt.</p>
+                  </div>
+                </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Die Mannigfaltigkeits-Sicht auf PCA<span class="oneline">Ein flacher Pfannkuchen hoher Dichte, Eigenwerte als Varianzen, und der Rekonstruktionsfehler als Summe der weggelassenen Eigenwerte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Mannigfaltigkeit</b> <span class="en">(manifold)</span>: Lineare Faktormodelle, PCA und Faktoranalyse eingeschlossen, lassen sich als Lernen einer Mannigfaltigkeit deuten (Hinton et al., 1997).</p>
+        <ul>
+          <li><b>Der Pfannkuchen:</b> Probabilistische PCA definiert eine dünne Region hoher Wahrscheinlichkeit, eine Gaußverteilung, die entlang mancher Achsen sehr schmal ist (wie ein Pfannkuchen senkrecht) und entlang anderer lang gezogen (wie ein Pfannkuchen in der Fläche).</li>
+          <li><b>Was PCA tut:</b> Sie richtet diesen Pfannkuchen an einer <b>linearen Mannigfaltigkeit</b> im höherdimensionalen Raum aus.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-13/fig-13-3.png" alt="Schrägansicht einer Ebene, aus der eine flache elliptische Kuppel herausragt; rote Pfeile zeigen zwei lange Achsen in der Ebene und einen kurzen Pfeil senkrecht dazu" loading="lazy" style="max-width:375px"><figcaption><b>Abbildung 13.3</b> aus dem Buch: der flache Gauß-Pfannkuchen über der „Mannigfaltigkeitsebene“, die durch seine Mitte geht; gezeigt ist die obere Hälfte. Die Varianz senkrecht zur Ebene ist winzig (kurzer Pfeil) und darf als <b>Rauschen</b> gelten, die Varianzen in der Ebene sind groß (lange Pfeile) und bilden das <b>Signal</b> und zugleich ein Koordinatensystem für die reduzierten Daten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Diese Deutung gilt nicht nur für die klassische PCA, sondern für jeden <b>linearen Autoencoder</b>, der Matrizen <span class="m">W</span> und <span class="m">V</span> lernt, damit die Rekonstruktion möglichst nahe an <span class="m">x</span> liegt:</p>
+        <span class="eq">Encoder:   h = f(x) = Wᵀ(x − μ)</span>
+        <span class="eq">Decoder:   x̂ = g(h) = b + Vh</span>
+        <span class="eq">Ziel:   min E[‖x − x̂‖²]</span>
+        <div class="cols">
+          <div class="tile"><h4>Die Lösung</h4><p><span class="m">V = W</span>, <span class="m">μ = b = E[x]</span>, und die Spalten von <span class="m">W</span> bilden eine Orthonormalbasis desselben Unterraums wie die Haupt-Eigenvektoren der Kovarianz <span class="m">C = E[(x − μ)(x − μ)ᵀ]</span>.</p></div>
+          <div class="tile"><h4>Eigenwerte = Varianzen</h4><p>Bei PCA sind die Spalten von <span class="m">W</span> genau diese Eigenvektoren, nach Eigenwert geordnet (alle reell und nicht negativ). Der Eigenwert <span class="m">λ</span><sub><span class="m">i</span></sub> ist die Varianz von <span class="m">x</span> in Richtung <span class="m">v</span><sup>(i)</sup>.</p></div>
+          <div class="tile"><h4>Zwei Wege, ein Ziel</h4><p>Dieselbe Lösung erhält man, wenn man statt des Rekonstruktionsfehlers die Varianzen der Elemente von <span class="m">h</span> unter orthogonalem <span class="m">W</span> <b>maximiert</b>.</p></div>
+        </div>
+        <p>Für <span class="m">x ∈ ℝ</span><sup><span class="m">D</span></sup> und <span class="m">h ∈ ℝ</span><sup><span class="m">d</span></sup> mit <span class="m">d &lt; D</span> ist der optimale Rekonstruktionsfehler die Summe der weggelassenen Eigenwerte:</p>
+        <span class="eq">min E[‖x − x̂‖²] = Σ<sub>i=d+1</sub><sup>D</sup> λ<sub>i</sub></span>
+        <p>Hat die Kovarianz Rang <span class="m">d</span>, sind <span class="m">λ</span><sub><span class="m">d+1</span></sub> bis <span class="m">λ</span><sub><span class="m">D</span></sub> null, und der Rekonstruktionsfehler ist null: Die Daten liegen dann exakt auf der Mannigfaltigkeit.</p>
+        <div class="note def"><b class="h">Der Übergang zu Teil III</b><p><b>Die einfachsten:</b> Lineare Faktormodelle sind die einfachsten generativen Modelle und die einfachsten Modelle, die eine Repräsentation lernen.</p><p><b>Die Erweiterung:</b> Wie lineare Klassifikatoren zu tiefen Netzen wurden, werden sie zu Autoencodern (Kapitel 14) und tiefen probabilistischen Modellen (Kapitel 16 bis 20), die dieselben Aufgaben mit einer viel mächtigeren Modellfamilie lösen.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Summe der weggelassenen Eigenwerte ist eine Zahl, die man einem Entwurf anheften kann: „drei Faktoren erklären 94 % der Gelenkbewegung beim Gehen“. Die restlichen 6 % sind das, was eine Policy mit drei latenten Stellgrößen nie ausführen könnte.</p></div>
+        <details>
+          <summary><span class="ttl">Rechenbeispiel: Eigenwerte, Anteil und Fehler</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eine Kovarianz mit <span class="m">D = 5</span> habe die Eigenwerte 5, 3, 1, 0,5 und 0,1 (Summe 9,6):</p>
+            <ul>
+              <li><span class="m">d = 1</span>: Fehler = 3 + 1 + 0,5 + 0,1 = 4,6; erklärt 5 / 9,6 ≈ 52 %</li>
+              <li><span class="m">d = 2</span>: Fehler = 1 + 0,5 + 0,1 = 1,6; erklärt 8 / 9,6 ≈ 83 %</li>
+              <li><span class="m">d = 3</span>: Fehler = 0,5 + 0,1 = 0,6; erklärt 9 / 9,6 ≈ 94 %</li>
+              <li><span class="m">d = 5</span>: Fehler 0, aber keine Reduktion</li>
+            </ul>
+            <p>Der Pfannkuchen hat hier zwei lange Achsen (5 und 3) und drei kurze. Probabilistische PCA mit <span class="m">d = 2</span> würde <span class="m m-wrap">σ̂² = (1 + 0,5 + 0,1)/3 ≈ 0,53</span> als Rauschen schätzen und die Ladungen <span class="m">√(5 − 0,53) ≈ 2,11</span> und <span class="m">√(3 − 0,53) ≈ 1,57</span>.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: warum die Eigenvektoren den Rekonstruktionsfehler minimieren</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Mit orthonormalem <span class="m">W (WᵀW = I)</span> und zentrierten Daten ist <span class="m">x̂</span> = WW<span class="m">ᵀx</span> die Projektion auf den Spaltenraum. Der Fehler zerlegt sich nach Pythagoras:</p>
+                <span class="eq">E[‖x − WWᵀx‖²] = E[‖x‖²] − E[‖Wᵀx‖²] = tr(C) − tr(WᵀCW)</span>
+                <p>tr(C) ist fest, also minimiert man den Fehler, indem man tr(WᵀCW) = <span class="m">Σ</span><sub><span class="m">i</span></sub> Var[h<sub><span class="m">i</span></sub>] maximiert: Das ist der zweite Weg aus dem Buch. Nach dem Satz von Ky Fan ist das Maximum von tr(WᵀCW) über orthonormale <span class="m">W</span> die Summe der <span class="m">d</span> größten Eigenwerte, angenommen bei den zugehörigen Eigenvektoren. Der Rest, tr(C) minus diese Summe, ist genau <span class="m">Σ</span><sub><span class="m">i&gt;d</span></sub> <span class="m">λ</span><sub><span class="m">i</span></sub>.</p>
+              </div>
+            </details>
+                <details>
+                  <summary><span class="ttl">Code: linearer Autoencoder gegen PCA in PyTorch</span><span class="lv">Ebene 3</span></summary>
+                  <div class="body">
+<pre><code>import torch
+
+torch.manual_seed(0)
+D, d, n = 5, 2, 4000
+lam_true = torch.tensor([5.0, 3.0, 1.0, 0.5, 0.1])
+X = torch.randn(n, D) * lam_true.sqrt()               # diagonal covariance with those eigenvalues
+X = X - X.mean(0)
+
+enc = torch.nn.Linear(D, d, bias=False)                # W^T
+dec = torch.nn.Linear(d, D, bias=True)                 # V and b
+opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=1e-2)
+for step in range(3000):
+    loss = ((dec(enc(X)) - X) ** 2).sum(1).mean()      # E ||x - x_hat||^2
+    opt.zero_grad(); loss.backward(); opt.step()
+
+print(float(loss))                                     # approaches 1.6 = 1 + 0.5 + 0.1
+C = X.T @ X / n
+print(torch.linalg.eigvalsh(C).flip(0)[d:].sum())      # the same number from the eigenvalues</code></pre>
+                    <p>Der Autoencoder findet denselben Unterraum, aber nicht dieselbe Basis: Seine Spalten sind eine beliebige invertierbare Mischung der Eigenvektoren. PCA zeichnet die Basis durch Ordnung und Orthogonalität aus; der Fehler ist in beiden Fällen 1,6.</p>
+                  </div>
+                </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchtexts, der Folien und dessen, was seit 2016 passiert ist.</p>
+    <div class="note limit"><b class="h">Linear heißt: eine Ebene, auch wenn die Daten gekrümmt sind</b><p>Alle vier Modelle legen eine lineare Mannigfaltigkeit in den Datenraum. Bilder, Gelenktrajektorien und Sprache liegen auf gekrümmten Flächen; der Pfannkuchen passt nur lokal. Das Buch sagt es selbst: Für <span class="m">σ → 0</span> bekommt alles abseits der Ebene fast keine Likelihood.</p></div>
+    <div class="note limit"><b class="h">Der faktorielle Prior erzeugt Unsinn</b><p>Abbildung 13.2 ist die ehrlichste Abbildung des Kapitels: gute Merkmale, unbrauchbare Stichproben, weil jedes Merkmal unabhängig ein- oder ausgeschaltet wird. Jedes spätere generative Modell ist ein Versuch, Abhängigkeiten zwischen den latenten Variablen zuzulassen.</p></div>
+    <div class="note limit"><b class="h">Identifizierbarkeit ist ein Geschenk, kein Standard</b><p>ICA ist identifizierbar, weil der Prior nicht-gaußsch ist; probabilistische PCA ist es nur bis auf eine Drehung; nichtlineare ICA ist ohne Zusatzannahmen überhaupt nicht identifizierbar (Hyvärinen und Pajunen, 1999). Wer „die wahren Faktoren“ aus einem Modell lesen will, braucht einen Beweis, dass es sie überhaupt eindeutig gibt.</p></div>
+    <div class="note limit"><b class="h">Der nichtparametrische Encoder ist langsam und undifferenzierbar</b><p>Sparse Coding muss pro Beispiel optimieren und lässt keinen Rückwärtspass zu. Das Buch nennt Näherungen, die „nicht weit verbreitet“ sind. In der Praxis hat sich der schnelle, parametrische Encoder des Autoencoders durchgesetzt, obwohl er schlechter generalisiert.</p></div>
+    <div class="note limit"><b class="h">Langsamkeit ist der falsche Prior, Vorhersagbarkeit der richtige</b><p>Die Spekulation des Buchs zu SFA hat sich als Programm erwiesen: Nicht „Merkmale sollen konstant bleiben“, sondern „Merkmale sollen vorhersagbar sein“. Das ist die Idee hinter prädiktiven Weltmodellen und den JEPA-Architekturen der 2020er; SFA selbst blieb eine Nische.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p>Jedes Modell des Kapitels hat seit 2016 einen Nachfolger bekommen:</p>
+      <ul>
+        <li><b>NICE zu Flows zu Diffusion:</b> Aus der Fußnote NICE wurden die Normalizing Flows (RealNVP 2017, Glow 2018), die Diffusionsmodelle (ab 2020) als Standard der Bilderzeugung ablösten; Flow Matching (2023) verbindet beide.</li>
+        <li><b>Sparse Coding zurück:</b> Sparse Autoencoders zerlegen seit 2023 die Aktivierungen großer Sprachmodelle in dünn besetzte, deutbare Merkmale, mit dem <span class="m">L¹</span>-Ziel aus Gleichung 13.18 und einem parametrischen Encoder.</li>
+        <li><b>ICA nichtlinear identifizierbar:</b> wenn Zeit oder Hilfsvariablen den Prior verändern (Hyvärinen und Morioka, 2016; Khemakhem et al., 2020), die theoretische Grundlage für kontrastives Lernen.</li>
+        <li><b>pPCA lebt im VAE:</b> linearer Decoder, Gauß-Prior, Gauß-Posterior ist der Spezialfall des VAE aus Kapitel 20.</li>
+      </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Was bedeuten lineare Faktormodelle für gelernte Policies eines Humanoiden, also für Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle und Sim-to-Real?</p>
+    <ul>
+      <li><b>Nicht die Modelle, ihre Fragen:</b> Wie viele Faktoren, welcher Prior, identifizierbar oder nicht, Stichproben aus faktoriellen Codes. Das taucht in jeder dieser Methoden wieder auf.</li>
+      <li><b>Prüfen statt hoffen:</b> Zum Prüfen gelernter Policies siehe den <a href="../validierung-kurs/index.html">Schwesterkurs Validierung</a>.</li>
+    </ul>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Faktoren und Ladungen</b> <span class="m">x</span> = Wh + <span class="m">b</span></td><td><b>Bewegungssynergien:</b> wenige Faktoren erklären die Gelenkwinkel beim Greifen oder Gehen; ein latenter Aktionsraum für Policies, die statt 30 Gelenken 3 bis 8 Stellgrößen ausgeben</td><td>Kontakt macht die Abbildung nichtlinear und unstetig; die Synergien eines Griffs gelten nicht für den nächsten</td></tr>
+        <tr><td><b>Faktoranalyse</b> mit <span class="m">ψ</span> = diag<span class="m">(σ²)</span></td><td><b>Sensorfusion:</b> IMU, Encoder, Kraftsensoren mit je eigenem Rauschen; der Posterior über <span class="m">h</span> ist ein Zustandsschätzer in geschlossener Form</td><td>Rauschen ist selten stationär: Beim Fußaufsetzen springt es, das diagonale <span class="m">ψ</span> kennt keine Zeit</td></tr>
+        <tr><td><b>ICA</b></td><td><b>Quellentrennung:</b> Motorvibration, Gang und Stoß in einem IMU-Signal; Muskel- oder EMG-Signale für Teleoperation</td><td>Mischungen sind oft nicht instantan (Laufzeiten, Filter), und Quellen sind nicht immer unabhängig</td></tr>
+        <tr><td><b>Langsame Merkmale</b></td><td><b>Latenter Zustand aus Video:</b> Gangphase, Objektlage, Aufgabenfortschritt ändern sich langsam, Pixel schnell; der Kern vieler Weltmodelle</td><td>Das Buch sagt es: Schnelle Objekte werden ignoriert. Ein fallendes Werkstück ist schnell und wichtig</td></tr>
+        <tr><td><b>Sparse Coding</b></td><td><b>Taktile und visuelle Wörterbücher:</b> wenige aktive Atome pro Kontakt; Sparse Autoencoders zum Deuten, was eine VLA-Policy intern repräsentiert</td><td>Der Encoder ist zu langsam für eine Regelschleife mit 1 kHz; parametrische Encoder generalisieren schlechter</td></tr>
+        <tr><td><b>Faktorieller Prior</b> und Abbildung 13.2</td><td><b>Warum Diffusion-Policies gewannen:</b> Aktionen aus unabhängigen latenten Faktoren zu ziehen ergibt unkoordinierte Bewegungen; Diffusion lernt die gemeinsame Verteilung ganzer Aktionsfolgen</td><td>Die gemeinsame Verteilung ist mächtig, aber nicht deutbar; welche Faktoren die Policy wirklich nutzt, bleibt offen</td></tr>
+        <tr><td><b>Pfannkuchen-Dichte</b> und <span class="m">σ → 0</span></td><td><b>Verteilungsverschiebung erkennen:</b> Die Likelihood einer probabilistischen PCA über Zustände fällt ab, sobald der Roboter die Trainingsmannigfaltigkeit verlässt, ein billiger Sim-to-Real-Detektor</td><td>Ein zu scharfer Pfannkuchen schlägt bei jeder harmlosen Abweichung Alarm; die Schwelle ist eine Entscheidung, keine Messung</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Wo die Ideen des Kapitels in modernen Robotik-Methoden stecken</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Latente Aktionsräume</b><p><b>Wie viele Faktoren?</b> Diffusion-Policies und VLA-Modelle geben Aktionsfolgen oft über einen gelernten latenten Raum aus; die Eigenwertsumme aus Abschnitt 6 ist der schnellste Test, wie viel Varianz der Demonstrationen bei <span class="m">d</span> Dimensionen unerklärt bleibt.</p><p><b>Eingebauter Fehler:</b> Ein Policy-Ausgaberaum, der 6 % der Bewegung nicht darstellen kann, hat diese 6 % als festen Fehler.</p></div>
+        <div class="note robot"><b class="h">Weltmodelle und Langsamkeit</b><p><b>Vorhersagbar statt konstant:</b> Weltmodelle lernen einen latenten Zustand, der sich vorhersagbar entwickelt, genau die Korrektur, die das Buch an SFA vorschlägt.</p><p><b>Kollaps-Vermeidung:</b> Die SFA-Nebenbedingungen (Nullmittel, Einheitsvarianz, Dekorrelation) kehren in selbstüberwachten Verfahren wieder; ohne sie wäre der konstante latente Zustand die beste Lösung.</p></div>
+        <div class="note robot"><b class="h">Identifizierbarkeit und Sim-to-Real</b><p>Wenn eine Policy im Simulator gelernte Faktoren nutzt, die nur bis auf Drehung bestimmt sind, kann dieselbe Realität in anderen Faktoren landen. ICAs Lehre: Ohne nicht-gaußsche Struktur oder Hilfsvariablen (Zeit, Aufgabe, Domäne) gibt es keine eindeutigen Faktoren. Domänen-Randomisierung liefert, nebenbei, genau solche Hilfsvariablen.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Prüfen statt hoffen: die Brücke zum Validierungskurs</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Likelihood als Metrik</b><p><b>Metrik:</b> Die Log-Likelihood einer probabilistischen PCA, auf sicheren Demonstrationen angepasst, sagt, wie weit ein Lauf von der gewohnten Mannigfaltigkeit entfernt ist.</p><p><b>Spezifikation:</b> Mit einer Schwelle wird daraus wahr oder falsch; die Robustheit ist der Abstand zur Schwelle, wie im Schwesterkurs.</p></div>
+        <div class="note robot"><b class="h">Was man damit nicht prüft</b><p>Eine hohe Likelihood heißt „sieht aus wie die Trainingsdaten“, nicht „sicher“. Fehler, die innerhalb der Mannigfaltigkeit liegen (eine gewohnte Bewegung zur falschen Zeit), sieht das Faktormodell nicht. Dafür braucht es die Spezifikationen und die Fehlersuche des Validierungskurses.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Synergien mit Kontakt</b><p><b>Die Lücke:</b> Lineare Faktoren erklären Gelenkbewegungen gut, bis Kontakt entsteht.</p><p><b>Der Ansatz:</b> eine Mischung linearer Faktormodelle (das Buch nennt sie als Bausteine), deren Mischkomponente vom Kontaktzustand abhängt, als deutbares Zwischending zwischen PCA und Diffusion-Policy.</p><p><b>Messbar:</b> Rekonstruktionsfehler pro Kontaktphase, Zahl der Faktoren pro Phase.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: der Pfannkuchen als Wächter</b><p><b>Der Ansatz:</b> Eine probabilistische PCA über die latenten Zustände einer VLA-Policy, angepasst auf sicheren Demonstrationen, liefert eine Likelihood pro Zeitschritt.</p><p><b>Die Frage:</b> Welches <span class="m">σ²</span> trennt echte Verteilungsverschiebung von harmloser Variation, und wie kalibriert man die Schwelle mit den Werkzeugen des Validierungskurses (konforme Vorhersage über Robustheitsmargen)?</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Sparse Autoencoders für Roboter-Policies</b><p><b>Die Lücke:</b> Sparse Autoencoders zerlegen Sprachmodelle in deutbare Merkmale; für eine Roboter-Policy ist unklar, ob die Atome physikalisch sinnvoll sind (Griffarten, Hindernisse, Gangphasen) oder Artefakte des <span class="m">L¹</span>-Ziels.</p><p><b>Der Versuch:</b> bekannte Faktoren in der Simulation (die Umgebung erzeugt die wahren <span class="m">h</span>), dann Identifizierbarkeit messen, wie das Buch es für SFA beschreibt: Vorhersage aus der Dynamik, Vergleich mit dem Gelernten.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Situationen aus Training, Sensorik und Roboterbetrieb; es zählt das Denkmuster, nicht die Formel.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Kovarianz, Eigenwerte, Rekonstruktionsfehler (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Kovarianz:</b> Ein probabilistisches PCA-Modell in <span class="m">D = 3</span> hat <span class="m">w = [1, 2, 0]ᵀ</span>, <span class="m">b = 0</span> und <span class="m">σ² = 0,25</span>. Schreibe die Kovarianz von <span class="m">x</span> auf.</li>
+          <li><b>(b) Eigenwerte:</b> Was sind ihre Eigenwerte, und wie liest du daraus <span class="m">σ²</span> und ‖<span class="m">w</span>‖ zurück?</li>
+          <li><b>(c) Fehler:</b> Eine andere Kovarianz hat die Eigenwerte 6, 2, 1, 1. Welcher Rekonstruktionsfehler bleibt bei <span class="m">d = 1</span>, welcher bei <span class="m">d = 2</span>, und welchen Anteil der Varianz erklärt <span class="m">d = 2</span>?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a)</b> ww<span class="m m-wrap">ᵀ + 0,25 I = [[1,25, 2, 0], [2, 4,25, 0], [0, 0, 0,25]]</span>.</li>
+          <li><b>(b)</b> Eigenwerte: ‖<span class="m">w</span>‖² + σ² = 5,25 in Richtung <span class="m">w</span>, dazu zweimal 0,25. Also <span class="m">σ² = 0,25</span> (Mittel der beiden kleinsten), ‖<span class="m">w</span>‖ = <span class="m">√(5,25 − 0,25) = √5 ≈ 2,24</span>.</li>
+          <li><b>(c)</b> <span class="m">d = 1</span>: 2 + 1 + 1 = 4; <span class="m">d = 2</span>: 1 + 1 = 2; erklärt 8 / 10 = 80 %.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · ICA gegen PCA auf zwei gemischten Signalen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Erzeuge zwei Quellen (Sinus und Sägezahn, 2000 Abtastwerte) und mische sie mit <span class="m">A = [[1, 0,8], [0,5, 1]]</span>.</p>
+        <ul>
+          <li><b>(1) PCA:</b> Zeichne die zwei Hauptkomponenten. Entsprechen sie den Quellen?</li>
+          <li><b>(2) Kurtosis-Suche:</b> Implementiere das Verfahren aus Abschnitt 3 (Weißen, dann Winkel durchprobieren) und vergleiche die Korrelation mit den Quellen.</li>
+          <li><b>(3) Gauß-Quellen:</b> Ersetze beide Quellen durch gaußsches Rauschen und wiederhole (2) zehnmal mit verschiedenen Seeds. Wie verteilt sich der gefundene Winkel?</li>
+          <li><b>(4) Gemischte Kurtosis:</b> Gib einer Quelle eine Laplace-Verteilung (positive Kurtosis) und der anderen eine Gleichverteilung (negative). Funktioniert die Suche über den Betrag der Kurtosis noch?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> PCA findet die Richtungen größter Varianz, die mit den Quellen nichts zu tun haben, sobald <span class="m">A</span> nicht orthogonal ist; die Komponenten sind dekorreliert, aber Mischungen.</li>
+          <li><b>(2)</b> Die Korrelation liegt nahe 1 für beide Quellen, Vorzeichen und Reihenfolge sind beliebig.</li>
+          <li><b>(3)</b> Der Winkel streut gleichmäßig über [0°, 180°): Mit Gauß-Quellen ist jede Drehung gleich gut, das ist die Nicht-Identifizierbarkeit.</li>
+          <li><b>(4)</b> Ja, weil beide Kurtosen ungleich null sind. Eine Suche, die nur die Kurtosis <i>maximiert</i> statt ihren Betrag, würde die gleichverteilte Quelle verfehlen.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Faktoren einer Gangbewegung und was eine Policy damit verliert (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Daten:</b> eine Gelenkwinkel-Trajektorie eines gehenden Humanoiden aus einem Simulator oder einem öffentlichen Bewegungsdatensatz; ersatzweise ein synthetischer Gang aus Sinussen mit Phasenversatz (20 Gelenke, 2000 Schritte).</p>
+        <ul>
+          <li><b>(1) PCA:</b> Zeichne die kumulierte erklärte Varianz über <span class="m">d</span>. Wie viele Faktoren brauchst du für 95 %?</li>
+          <li><b>(2) SFA:</b> Rechne sie auf denselben Daten. Was ist das langsamste Merkmal, und wie korreliert es mit der Gangphase?</li>
+          <li><b>(3) Likelihood:</b> Passe eine probabilistische PCA mit dem gewählten <span class="m">d</span> an und berechne die Log-Likelihood pro Zeitschritt für (a) weitere Gangdaten, (b) einen Stolperer oder Stoß, (c) Stehen. Wo fällt sie ab, und wo nicht?</li>
+          <li><b>(4) Argument:</b> Fünf Sätze dazu, was eine Policy mit <span class="m">d</span> latenten Stellgrößen nicht ausführen kann und ob das sicherheitsrelevant ist.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> Periodische Gänge brauchen oft nur 3 bis 6 Faktoren für 95 %, weil die Gelenke phasenverschobene Kopien derselben Welle sind.</li>
+          <li><b>(2)</b> Das langsamste SFA-Merkmal ist meist eine langsame Drift (Laufrichtung, Tempo); die Gangphase selbst ist schnell und erscheint erst bei quadratischer Basiserweiterung als Paar (Sinus, Kosinus).</li>
+          <li><b>(3)</b> Stolperer liegen abseits der Mannigfaltigkeit und bekommen eine tiefe Likelihood. Stehen liegt <i>auf</i> der Mannigfaltigkeit (konstante Phase) und wird nicht erkannt: Likelihood misst Ähnlichkeit, nicht Korrektheit.</li>
+          <li><b>(4)</b> Die weggelassenen Eigenwerte sind Bewegungen, die die Policy nicht darstellen kann, etwa ein schnelles Ausfallschritt-Muster, das in den Demonstrationen selten war. Selten in den Daten heißt nicht selten nötig.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das lineare Faktormodell</td><td>linear factor model</td><td>Faktoren ziehen, linear mischen, Rauschen addieren: <span class="m">x</span> = Wh + <span class="m">b</span> + Rauschen</td></tr>
+        <tr><td>die latente Variable</td><td>latent variable</td><td>nie beobachtete Größe <span class="m">h</span>, die die Daten erklären soll</td></tr>
+        <tr><td>der faktorielle Prior</td><td>factorial prior</td><td><span class="m">p(h) = Π p</span>(h<sub><span class="m">i</span></sub>): jeder Faktor unabhängig; leicht zu ziehen, schlecht zum Erzeugen</td></tr>
+        <tr><td>der stochastische lineare Decoder</td><td>stochastic linear decoder</td><td>lineare Abbildung von <span class="m">h</span> plus Rauschen; definiert die Familie</td></tr>
+        <tr><td>die Faktoranalyse</td><td>factor analysis</td><td>Gauß-Prior, Rauschen diagonal mit eigener Varianz pro Dimension</td></tr>
+        <tr><td>die probabilistische PCA</td><td>probabilistic PCA</td><td>Gauß-Prior, isotropes Rauschen <span class="m">σ²I</span>; für <span class="m">σ → 0</span> wird sie zur PCA</td></tr>
+        <tr><td>die bedingte Unabhängigkeit</td><td>conditional independence</td><td>die <span class="m">x</span><sub><span class="m">i</span></sub> sind gegeben <span class="m">h</span> unabhängig; alle Abhängigkeit läuft über <span class="m">h</span></td></tr>
+        <tr><td>die unabhängige Komponentenanalyse</td><td>independent component analysis (ICA)</td><td>gemischte Signale in unabhängige Quellen trennen; Prior nicht-gaußsch</td></tr>
+        <tr><td>die Identifizierbarkeit</td><td>identifiability</td><td>ob die Parameter aus der Verteilung eindeutig folgen; bei Gauß-Prior nur bis auf Drehung</td></tr>
+        <tr><td>die Kurtosis</td><td>kurtosis</td><td>viertes Moment; null bei Gauß, Maß für Nicht-Gaußheit in ICA</td></tr>
+        <tr><td>das Langsamkeitsprinzip</td><td>slowness principle</td><td>wichtige Merkmale ändern sich langsam im Vergleich zu den Messwerten</td></tr>
+        <tr><td>die Analyse langsamer Merkmale</td><td>slow feature analysis (SFA)</td><td>lineare Merkmale mit kleinster zeitlicher Änderung unter Nullmittel, Einheitsvarianz, Dekorrelation</td></tr>
+        <tr><td>die Basiserweiterung</td><td>basis expansion</td><td>feste nichtlineare Vorverarbeitung, etwa alle Produkte <span class="m">x</span><sub><span class="m">i</span></sub><span class="m">x</span><sub><span class="m">j</span></sub>, vor einem linearen Modell</td></tr>
+        <tr><td>das Sparse Coding</td><td>sparse coding</td><td>spitzer Prior plus Encoder, der <span class="m">λ</span>‖<span class="m">h</span>‖₁ + <span class="m">β</span>‖<span class="m">x</span> − Wh‖² minimiert</td></tr>
+        <tr><td>der nichtparametrische Encoder</td><td>nonparametric encoder</td><td>ein Optimierungsalgorithmus statt einer gelernten Funktion</td></tr>
+        <tr><td>das Wörterbuch</td><td>dictionary</td><td>die Spalten von <span class="m">W</span>, die Atome, aus denen Signale gemischt werden</td></tr>
+        <tr><td>der weiche Schwellwert</td><td>soft thresholding</td><td>Koeffizienten um <span class="m">τ</span> zur Null schrumpfen und darunter exakt null setzen</td></tr>
+        <tr><td>die Mannigfaltigkeit</td><td>manifold</td><td>niedrigdimensionale Fläche, nahe der die Daten liegen; bei PCA eine Ebene</td></tr>
+        <tr><td>der Rekonstruktionsfehler</td><td>reconstruction error</td><td><span class="m">E</span>[‖<span class="m">x − x̂</span>‖²]; bei PCA die Summe der weggelassenen Eigenwerte</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <span><span class="eyebrow">Als Nächstes</span> · <a href="kapitel-14.html">Kapitel 14 · Autoencoder →</a></span>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 13, Seiten 485 bis 498 · Folien „Linear Factor Models“ von Ian Goodfellow (2016-09-27) zu Kapitel 13 · kein Vorlesungsvideo zu diesem Kapitel · Tipping und Bishop (1999) für die geschlossene pPCA-Lösung. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege passt probabilistische PCA mit d = 4 auf 30 Gelenkwinkel aus Gangdaten an. Trainings-Likelihood: enorm hoch, geschätztes σ² fast null. Auf neuen Läufen desselben Roboters ist die Likelihood winzig. Was folgt?', opts: ['EM ist in einem lokalen Optimum hängen geblieben; mit anderem Startwert neu anpassen', 'Die Dichte ist zu scharf um die Hyperebene; neue Läufe liegen knapp daneben', 'Das Rauschen muss diagonal statt isotrop gewählt werden, also Faktoranalyse', 'd ist zu klein; mehr Faktoren heben die Likelihood auf neuen Läufen an'], a: 1, why: 'Denkmuster: Für σ → 0 wird die pPCA-Dichte ein unendlich dünner Pfannkuchen. Alles auf der Ebene bekommt riesige Dichte, alles knapp daneben fast null. Das Buch nennt genau diese Falle: niedrige Likelihood, wenn die Daten nicht wirklich an einer Hyperebene liegen. σ² nach unten zu begrenzen oder ehrlich zu schätzen ist der Schritt.' },
+  { q: 'Für die Quellentrennung eines IMU-Signals schlägt ein Kollege ICA mit Gauß-Prior vor: „Dann haben wir geschlossene Formeln wie bei pPCA.“ Was ist der Fehler?', opts: ['Gauß-Prior macht die Determinante von W numerisch instabil und teuer', 'Mit Gauß-Prior ist der Encoder nicht mehr linear berechenbar', 'W ist dann nicht identifizierbar: Jede Drehung ergibt dasselbe p(x)', 'Gauß-Prior erzwingt Rauschen im Decoder, das ICA nicht vorsieht'], a: 2, why: 'Denkmuster: Identifizierbarkeit kommt aus der Nicht-Gaußheit. Ein unabhängiger Gauß-Prior ist drehsymmetrisch, deshalb liefern viele W dieselbe Verteilung über x; genau das Buch-Argument, warum alle ICA-Varianten einen nicht-gaußschen Prior verlangen. Geschlossene Formeln gäbe es, aber sie wären bedeutungslos.' },
+  { q: 'Im EEG eines Probanden überdecken Herzschlag und Augenbewegungen die Hirnsignale. Ein Kollege will PCA nehmen: „Die erste Komponente ist das Herz, die werfe ich weg.“ Was folgt?', opts: ['PCA liefert nur dekorrelierte Richtungen, keine unabhängigen Quellen; ICA trennt', 'Das klappt, weil das Herzsignal die größte Varianz hat und PCA genau diese Varianz maximiert', 'PCA braucht dafür eine quadratische Basiserweiterung wie SFA', 'Weder PCA noch ICA helfen, weil die Elektroden den gleichen Ort messen'], a: 0, why: 'Denkmuster: Dekorreliert ist nicht unabhängig. PCA findet orthogonale Varianzrichtungen, die Mischungen aller Quellen sind; ICA sucht Komponenten, die statistisch unabhängig sind, und trennt so Herz, Augen und Hirnregionen, das Buch-Beispiel für ICA in der Neurowissenschaft.' },
+  { q: 'Du trainierst SFA mit acht Merkmalen auf Roboter-Video. Alle acht Merkmale sehen am Ende identisch aus und zeigen dieselbe langsame Welle. Was fehlt?', opts: ['Die Nullmittel-Bedingung; ohne sie driften alle Merkmale gemeinsam', 'Die quadratische Basiserweiterung vor der linearen SFA', 'Ein kleineres λ für den Langsamkeitsterm in der Kostenfunktion', 'Die Dekorrelations-Nebenbedingung E[fᵢ fⱼ] = 0 für i < j'], a: 3, why: 'Denkmuster: Jede Nebenbedingung schließt eine Entartung aus. Ohne Dekorrelation (Gleichung 13.11) fangen alle Merkmale das eine langsamste Signal ein, sagt das Buch wörtlich. Nullmittel sorgt für Eindeutigkeit, Einheitsvarianz gegen den Kollaps auf null, Dekorrelation für Vielfalt.' },
+  { q: 'Ein Kollege meldet stolz: „Unsere SFA hat Langsamkeitsziel exakt 0 erreicht.“ Beim Nachsehen sind alle Merkmale konstant null. Was ist der Fehler?', opts: ['Die Daten haben zu wenige Zeitschritte für eine geschlossene Lösung', 'Die Einheitsvarianz-Bedingung fehlt; null ist das langsamste Signal überhaupt', 'Das Modell braucht einen Prior über den Merkmalsraum, um generativ zu sein', 'Die Merkmale sind nur bis auf Drehung bestimmt und wurden falsch ausgerichtet'], a: 1, why: 'Denkmuster: Eine Zielfunktion ohne Normierung belohnt die triviale Lösung. Das Buch nennt Gleichung 13.10 ausdrücklich als Schutz vor der „pathologischen Lösung, bei der alle Merkmale auf 0 kollabieren“. Ein Ziel von exakt null ist hier ein Alarmsignal, kein Erfolg.' },
+  { q: 'Ein Sparse-Coding-Modell auf Griffbildern rekonstruiert die Trainingsbilder gut und liefert einem Klassifikator exzellente Merkmale. Die gezogenen Stichproben sehen aber aus wie Strichsalat. Dein Teamleiter will das Modell verwerfen. Was folgt?', opts: ['Verwerfen, weil schlechte Stichproben immer schlechte Anpassung bedeuten', 'λ erhöhen, bis die Stichproben Ziffern ähneln, dann weiter benutzen', 'Behalten: Der faktorielle Prior mischt zufällige Teilmengen guter Merkmale', 'β lernen statt fest auf 1 zu setzen, damit das Rauschen passt'], a: 2, why: 'Denkmuster: Merkmalsgüte und Stichprobengüte sind zwei Fragen. Abbildung 13.2 zeigt genau dieses Bild: Gewichte sind Federstriche und Ziffern, die Stichproben Unsinn, weil der faktorielle Prior jedes Merkmal unabhängig ein- oder ausschaltet. Das Modell taugt als Merkmalsextraktor; zum Erzeugen braucht es einen nicht-faktoriellen Code.' },
+  { q: 'Für eine Regelschleife mit 1 kHz soll ein taktiler Sensor per Sparse Coding kodiert werden. Der Encoder braucht 40 ms pro Messung, ein Autoencoder 0,2 ms, generalisiert aber messbar schlechter. Was folgt?', opts: ['Der Encoder ist eine Optimierung; in der Schleife den Autoencoder nehmen, Sparse Coding offline', 'Den Sparse-Coding-Encoder nach weniger Iterationen abbrechen; am Ergebnis ändert das nichts', 'Sparse Coding mit Rückwärtspass feinjustieren, dann wird er so schnell wie der Autoencoder', 'Die Schleife auf 20 Hz senken, weil taktile Merkmale sich langsam ändern'], a: 0, why: 'Denkmuster: Nichtparametrischer Encoder heißt iterativer Algorithmus pro Beispiel; das Buch nennt die Zeit als Hauptnachteil und das fehlende Rückpropagieren als zweiten. Vorzeitiges Abbrechen liefert einen anderen, noch nicht dünn besetzten Code (siehe Labor). Offline Merkmale lernen, online den schnellen Encoder fahren.' },
+  { q: 'Ein Kollege setzt im Sparse Coding λ = 0: „Der Laplace-Prior ist spitz genug, h wird von allein dünn besetzt.“ Was ist der Fehler?', opts: ['Bei λ = 0 wird die Determinante von W unendlich und die Likelihood divergiert', 'Bei λ = 0 kollabiert β auf null, weil beide Hyperparameter dieselbe Rolle haben', 'Ein Laplace-Prior erzeugt echte Nullen, aber nur beim Ziehen aus p(h), nicht beim Kodieren', 'λ steht vor der L1-Norm; bei λ = 0 fehlt die Strafe, und h wird dicht'], a: 3, why: 'Denkmuster: Sparsamkeit entsteht im Encoder durch die L1-Strafe, nicht im Prior. Gleichung 13.18 ohne λ ist kleinste Quadrate, der Code benutzt alle Atome. Umgekehrt gilt: Selbst mit λ > 0 zieht man aus dem Laplace-Prior nie exakte Nullen; nur der Merkmalsextraktor ist sparsam.' },
+  { q: 'Die Kovarianz der Gelenkwinkel hat die Eigenwerte 5, 3, 1, 0,5 und 0,1. Ein Kollege behauptet, mit d = 2 bleibe ein Rekonstruktionsfehler von 2,5. Was folgt?', opts: ['Richtig: Der Fehler ist der Mittelwert der weggelassenen Eigenwerte, (1 + 0,5 + 0,1)/3 ≈ 0,53, plus Rest 2', 'Falsch: Der Fehler ist die Summe der weggelassenen Eigenwerte, 1 + 0,5 + 0,1 = 1,6', 'Falsch: Der Fehler ist der kleinste behaltene Eigenwert, also 3', 'Richtig, falls W nicht orthonormal ist; sonst ist der Fehler 8'], a: 1, why: 'Denkmuster: Gleichung 13.23: min E‖x − x̂‖² = Σ der Eigenwerte d+1 bis D. Mit d = 2 bleiben 1, 0,5 und 0,1, zusammen 1,6; erklärt sind 8 von 9,6. Der Mittelwert der kleinen Eigenwerte ist eine andere Größe: die pPCA-Schätzung von σ².' },
+  { q: 'Ein Datensatz mischt Gelenkencoder (Rauschen ≈ 0,001 rad²) und Kraftsensoren (Rauschen ≈ 4 N²). Ein Kollege wählt probabilistische PCA, „weil es dafür eine geschlossene Lösung gibt“. Was folgt?', opts: ['Passt: pPCA schätzt pro Sensor eine eigene Rauschvarianz direkt aus den Daten', 'Passt, wenn man d groß genug wählt, damit die Faktoren das Rauschen aufnehmen', 'pPCA zwingt allen Sensoren ein σ² auf; Faktoranalyse erlaubt eigene Varianzen', 'Keines von beiden passt, weil lineare Faktormodelle nur eine Einheit zulassen'], a: 2, why: 'Denkmuster: Der Unterschied zwischen Faktoranalyse und pPCA ist genau die Rauschform. Isotropes σ²I würde die Encoder viel zu verrauscht und die Kräfte viel zu sauber modellieren; ein Faktor würde dann die Kraftvarianz „erklären“, die in Wahrheit Rauschen ist. Der Preis der Faktoranalyse: EM statt Eigenwertformel.' },
+  { q: 'Was wäre, wenn du im pPCA-Labor das Rauschen σ gegen null schiebst?', opts: ['Alle Punkte rücken auf eine Gerade, E[h | x] wird zur orthogonalen Projektion: pPCA wird PCA', 'Die geschätzte Faktorladung ‖ŵ‖ geht ebenfalls gegen null, weil Signal und Rauschen gekoppelt sind', 'Die Ellipse wird rund, weil ohne Rauschen keine Vorzugsrichtung mehr existiert', 'Die Richtung von ŵ wird beliebig, weil der kleinere Eigenwert null ist'], a: 0, why: 'Folge: Für σ → 0 wird aus dem Pfannkuchen eine Gerade, der Posterior über h wird deterministisch, und sein Erwartungswert ist die Projektion von x − b auf den Spaltenraum von W; das ist die PCA, wie Tipping und Bishop zeigen. Die Richtung ist dann besonders gut bestimmt, nicht beliebig.' },
+  { q: 'Was wäre, wenn im ICA-Labor beide Quellen gaußsches Rauschen wären?', opts: ['Die Mischmatrix wäre singulär, und beide Mikrofone hörten dasselbe', 'Die Trennung würde besser, weil Gaußverteilungen am leichtesten zu modellieren sind', 'Das Weißen allein würde die Quellen schon trennen, die Drehung danach wäre überflüssig', 'Jede Drehung der geweißten Daten sähe gleich aus, die Komponenten blieben Mischungen'], a: 3, why: 'Folge: Nach dem Weißen bleibt nur eine Drehung zu bestimmen, und die Gaußverteilung ist drehsymmetrisch. Die Kurtosis ist null in jeder Richtung, das Kriterium hat kein Maximum, W ist nicht identifizierbar. Das Weißen (PCA) liefert dekorrelierte, aber gemischte Komponenten.' },
+  { q: 'Was wäre, wenn man in SFA die Nullmittel-Bedingung streicht, aber Einheitsvarianz und Dekorrelation behält?', opts: ['Alle Merkmale kollabieren auf null, weil nichts sie mehr an einer Varianz hindert', 'Die Lösung wäre nicht mehr eindeutig: Jede Konstante addiert ergibt gleiche Langsamkeit', 'Die Merkmale wären nicht mehr geordnet, das langsamste könnte an jeder Stelle stehen', 'Die geschlossene Lösung würde zu einem nichtkonvexen Problem, das Gradientenabstieg braucht'], a: 1, why: 'Folge: Das Langsamkeitsziel misst nur Differenzen aufeinanderfolgender Werte; eine Konstante ändert keine Differenz. Das Buch begründet Gleichung 13.9 genau damit: ohne Nullmittel könnte man allen Merkmalswerten eine Konstante hinzufügen und eine andere Lösung mit gleichem Zielwert erhalten.' },
+  { q: 'Was wäre, wenn du im Sparse-Coding-Labor λ sehr groß wählst, etwa das Zehnfache des größten Koeffizienten?', opts: ['Der Encoder findet dieselben drei Atome, nur mit kleineren Werten', 'Alle Koeffizienten werden exakt null; Wh = 0 und der Fehler ist ‖x‖²', 'Die Rekonstruktion wird perfekt, weil die Strafe das Rauschen unterdrückt', 'Die Zielfunktion wird negativ, weil die L1-Strafe die Rekonstruktion überwiegt'], a: 1, why: 'Folge: Der weiche Schwellwert setzt alles unter ηλ auf null, und der Gradientenschritt kann nie darüber hinaus. Mit h = 0 ist Wh = 0, der Fehler ist ‖x‖², die Zielfunktion bleibt positiv. Zwischen „alles aktiv“ (λ = 0) und „nichts aktiv“ liegt der Bereich, in dem λ die Zahl der Atome steuert.' },
+  { q: 'Was wäre, wenn die Kovarianz der Daten exakt Rang d hat und du PCA mit d Faktoren anpasst?', opts: ['Die Eigenwerte d+1 bis D sind null, also ist der Rekonstruktionsfehler null', 'Der Rekonstruktionsfehler ist d, weil jeder Faktor einen Eigenwert kostet', 'pPCA schätzt σ² = 1, weil kein Rauschen mehr übrig bleibt', 'Die Lösung existiert nicht, weil eine singuläre Kovarianz nicht invertierbar ist'], a: 0, why: 'Folge: Gleichung 13.23 summiert genau die Eigenwerte, die bei Rang d null sind. Für pPCA heißt das σ̂² = 0, also der scharfe Pfannkuchen aus Frage 1; die Likelihood ist dann für alle Daten auf der Ebene unendlich und daneben null. PCA selbst braucht keine Inverse, nur die Eigenvektoren.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: self-contained toy models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('-', '−').replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  /* eigen-decomposition of a symmetric 2x2 matrix [[a,b],[b,c]]: returns {l1,l2,v1,v2} with l1 >= l2 */
+  const eig2 = (a, b, c) => { const tr = a + c, det = a * c - b * b, s = Math.sqrt(Math.max(0, tr * tr / 4 - det)); const l1 = tr / 2 + s, l2 = tr / 2 - s; let v1 = Math.abs(b) > 1e-12 ? [l1 - c, b] : (a >= c ? [1, 0] : [0, 1]); const n1 = Math.hypot(v1[0], v1[1]); v1 = [v1[0] / n1, v1[1] / n1]; return { l1, l2, v1, v2: [-v1[1], v1[0]] }; };
+
+  /* --- Lab 1: probabilistic PCA on 2-D data, x = w h + sigma z --- */
+  const ppca = $('#ppca');
+  if (ppca) {
+    const svg = $('#ppca-svg'), W = 640, H = 300, CX = 320, CY = 150, SC = 42;
+    let seed = 7, z = [];
+    const roll = () => { const r = mkRng(seed); z = []; for (let i = 0; i < 400; i++) z.push([r.g(), r.g(), r.g()]); };
+    const X = v => CX + SC * v, Y = v => CY - SC * v;
+    const draw = () => {
+      const sg = +$('#ppca-sig').value, wn = +$('#ppca-w').value, ang = +$('#ppca-ang').value, n = +$('#ppca-n').value;
+      $('#ppca-sig-out').textContent = de(sg, 2); $('#ppca-w-out').textContent = de(wn, 2); $('#ppca-ang-out').textContent = ang; $('#ppca-n-out').textContent = n;
+      const th = ang * Math.PI / 180, w = [wn * Math.cos(th), wn * Math.sin(th)];
+      const pts = z.slice(0, n).map(([h, z1, z2]) => [w[0] * h + sg * z1, w[1] * h + sg * z2]);
+      const mx = pts.reduce((s, p) => s + p[0], 0) / n, my = pts.reduce((s, p) => s + p[1], 0) / n;
+      let a = 0, b = 0, c = 0; pts.forEach(([x, y]) => { a += (x - mx) ** 2; b += (x - mx) * (y - my); c += (y - my) ** 2; }); a /= n; b /= n; c /= n;
+      const e = eig2(a, b, c), s2 = e.l2, wl = Math.sqrt(Math.max(0, e.l1 - s2));
+      const estAng = Math.atan2(e.v1[1], e.v1[0]) * 180 / Math.PI;
+      let err = Math.abs(((estAng - ang) % 180 + 180) % 180); if (err > 90) err = 180 - err;
+      const share = e.l1 > 0 ? (e.l1 - s2) / (e.l1 + e.l2) : 0;
+      svg.replaceChildren();
+      svg.append(el('line', { x1: 0, x2: W, y1: CY, y2: CY, class: 'axis' }), el('line', { x1: CX, x2: CX, y1: 0, y2: H, class: 'axis' }));
+      /* model ellipse: 2 sigma of estimated covariance W W^T + s2 I */
+      const r1 = 2 * Math.sqrt(e.l1) * SC, r2 = 2 * Math.sqrt(Math.max(e.l2, 1e-6)) * SC;
+      svg.append(el('ellipse', { cx: X(mx), cy: Y(my), rx: r1, ry: r2, transform: 'rotate(' + (-estAng) + ' ' + X(mx) + ' ' + Y(my) + ')', fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.2, opacity: 0.7 }));
+      pts.forEach(([x, y]) => svg.append(el('circle', { cx: X(x), cy: Y(y), r: 2.4, fill: 'var(--ink)', opacity: 0.55 })));
+      /* true w */
+      const tl = 3.6;
+      svg.append(el('line', { x1: X(-tl * Math.cos(th)), y1: Y(-tl * Math.sin(th)), x2: X(tl * Math.cos(th)), y2: Y(tl * Math.sin(th)), stroke: 'var(--muted)', 'stroke-dasharray': '5 4', 'stroke-width': 1.3 }));
+      svg.append(el('line', { x1: X(0), y1: Y(0), x2: X(w[0]), y2: Y(w[1]), stroke: 'var(--safe)', 'stroke-width': 3 }), el('circle', { cx: X(w[0]), cy: Y(w[1]), r: 4, fill: 'var(--safe)' }));
+      /* estimated w (sign chosen to align with true w) */
+      const sgn = e.v1[0] * w[0] + e.v1[1] * w[1] >= 0 ? 1 : -1, we = [sgn * wl * e.v1[0], sgn * wl * e.v1[1]];
+      svg.append(el('line', { x1: X(mx), y1: Y(my), x2: X(mx + we[0]), y2: Y(my + we[1]), stroke: 'var(--fail)', 'stroke-width': 2.2 }), el('circle', { cx: X(mx + we[0]), cy: Y(my + we[1]), r: 3.5, fill: 'none', stroke: 'var(--fail)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: 12, y: 18, class: 't-sm t-b', fill: 'var(--safe)' }, 'w wahr'), el('text', { x: 12, y: 34, class: 't-sm t-b', fill: 'var(--fail)' }, 'ŵ geschätzt'), el('text', { x: 12, y: 50, class: 't-sm', fill: 'var(--accent)' }, '2σ-Ellipse des Modells'));
+      svg.append(el('text', { x: W - 10, y: H - 8, 'text-anchor': 'end', class: 't-sm s-muted' }, 'x₁'), el('text', { x: CX + 8, y: 14, class: 't-sm s-muted' }, 'x₂'));
+      $('#ppca-s2').textContent = de(s2, 2); $('#ppca-s2-true').textContent = de(sg * sg, 2);
+      $('#ppca-wn').textContent = de(wl, 2); $('#ppca-wn-true').textContent = de(wn, 2);
+      $('#ppca-err').textContent = de(err, 1) + '°'; $('#ppca-snr').textContent = de(share, 2);
+      const ratio = wn * wn / (sg * sg);
+      $('#ppca-msg').textContent = sg <= 0.1 ? 'Grenzfall PCA: Fast alle Varianz liegt in der Faktorrichtung, die Ellipse ist ein Strich. Die Dichte ist so scharf, dass ein Punkt abseits der Geraden fast keine Likelihood hätte.'
+        : ratio < 1 ? 'Rauschen dominiert: ‖w‖² = ' + de(wn * wn, 2) + ' liegt unter σ² = ' + de(sg * sg, 2) + '. Die Ellipse ist fast rund, die geschätzte Richtung springt beim Neuwürfeln; die Faktorrichtung ist nicht mehr aus den Daten lesbar.'
+          : err > 15 ? 'Signal und Rauschen liegen nahe beieinander (Verhältnis ' + de(ratio, 1) + '). Die Richtung wird mit ' + de(err, 1) + '° Fehler getroffen; mehr Punkte helfen, weniger Rauschen mehr.'
+            : 'Der kleinere Eigenwert (' + de(s2, 2) + ') ist die Rauschschätzung, der größere minus Rauschen ergibt ‖ŵ‖² = ' + de(wl * wl, 2) + '. Das ist die geschlossene Maximum-Likelihood-Lösung, die EM finden würde.';
+    };
+    roll();
+    ['sig', 'w', 'ang', 'n'].forEach(i => $('#ppca-' + i).addEventListener('input', draw));
+    $('#ppca-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: ICA on two mixed signals, whitening + kurtosis search over the rotation angle --- */
+  const ica = $('#ica');
+  if (ica) {
+    const svg = $('#ica-svg'), W = 640, H = 300, T = 200;
+    const gr = mkRng(3), gauss = [], nr = mkRng(11), noise = [];
+    for (let t = 0; t < T; t++) { gauss.push([gr.g(), gr.g()]); noise.push([nr.g(), nr.g()]); }
+    const mean = v => v.reduce((s, x) => s + x, 0) / v.length;
+    const corr = (u, v) => { const mu = mean(u), mv = mean(v); let a = 0, b = 0, c = 0; for (let i = 0; i < u.length; i++) { a += (u[i] - mu) * (v[i] - mv); b += (u[i] - mu) ** 2; c += (v[i] - mv) ** 2; } return b > 0 && c > 0 ? a / Math.sqrt(b * c) : 0; };
+    const kurt = v => { const m = mean(v); let m2 = 0, m4 = 0; v.forEach(x => { m2 += (x - m) ** 2; m4 += (x - m) ** 4; }); m2 /= v.length; m4 /= v.length; return m2 > 0 ? m4 / (m2 * m2) - 3 : 0; };
+    const trace = (vals, x0, x1, y0, y1, color, width) => {
+      let mx = 0; vals.forEach(v => { mx = Math.max(mx, Math.abs(v)); }); mx = mx || 1;
+      const ym = (y0 + y1) / 2, amp = (y1 - y0) / 2 - 2;
+      svg.append(el('line', { x1: x0, x2: x1, y1: ym, y2: ym, class: 'axis' }));
+      svg.append(el('polyline', { points: vals.map((v, t) => (x0 + (x1 - x0) * t / (T - 1)).toFixed(1) + ',' + (ym - amp * v / mx).toFixed(1)).join(' '), fill: 'none', stroke: color, 'stroke-width': width || 1.4 }));
+    };
+    const draw = () => {
+      const a = +$('#ica-a').value, b = +$('#ica-b').value, nz = +$('#ica-noise').value, g = $('#ica-gauss').checked;
+      $('#ica-a-out').textContent = de(a, 2); $('#ica-b-out').textContent = de(b, 2); $('#ica-noise-out').textContent = de(nz, 2);
+      const s1 = [], s2 = [];
+      for (let t = 0; t < T; t++) { const u = t / T; s1.push(g ? gauss[t][0] : Math.sin(2 * Math.PI * 3 * u)); s2.push(g ? gauss[t][1] : 2 * ((5 * u) % 1) - 1); }
+      const x1 = [], x2 = [];
+      for (let t = 0; t < T; t++) { x1.push(s1[t] + a * s2[t] + nz * noise[t][0]); x2.push(b * s1[t] + s2[t] + nz * noise[t][1]); }
+      /* whiten */
+      const m1 = mean(x1), m2 = mean(x2); let ca = 0, cb = 0, cc = 0;
+      for (let t = 0; t < T; t++) { ca += (x1[t] - m1) ** 2; cb += (x1[t] - m1) * (x2[t] - m2); cc += (x2[t] - m2) ** 2; } ca /= T; cb /= T; cc /= T;
+      const e = eig2(ca, cb, cc), z1 = [], z2 = [], inv1 = 1 / Math.sqrt(Math.max(e.l1, 1e-9)), inv2 = 1 / Math.sqrt(Math.max(e.l2, 1e-9));
+      for (let t = 0; t < T; t++) { const d1 = x1[t] - m1, d2 = x2[t] - m2; z1.push((d1 * e.v1[0] + d2 * e.v1[1]) * inv1); z2.push((d1 * e.v2[0] + d2 * e.v2[1]) * inv2); }
+      /* rotation search */
+      let best = -1, bth = 0, y1 = [], y2 = [];
+      for (let deg = 0; deg < 180; deg += 1) {
+        const th = deg * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th), u = [], v = [];
+        for (let t = 0; t < T; t++) { u.push(cs * z1[t] - sn * z2[t]); v.push(sn * z1[t] + cs * z2[t]); }
+        const sc = Math.abs(kurt(u)) + Math.abs(kurt(v));
+        if (sc > best) { best = sc; bth = deg; y1 = u; y2 = v; }
+      }
+      /* match components to sources */
+      const c11 = Math.abs(corr(y1, s1)), c12 = Math.abs(corr(y1, s2)), c21 = Math.abs(corr(y2, s1)), c22 = Math.abs(corr(y2, s2));
+      const straight = c11 + c22 >= c12 + c21, r1 = straight ? c11 : c12, r2 = straight ? c22 : c21;
+      svg.replaceChildren();
+      const rows = [['Quellen', [s1, s2], 'var(--accent)'], ['Mikrofone x = A s', [x1, x2], 'var(--muted)'], ['ICA-Komponenten', [y1, y2], null]];
+      rows.forEach(([label, sig, color], i) => {
+        const y0 = 8 + i * 98, y1r = y0 + 78;
+        svg.append(el('text', { x: 8, y: y0 + 10, class: 't-sm s-muted' }, label));
+        sig.forEach((v, j) => { const x0 = 110 + j * 268, x1r = x0 + 250; const ok = (j === 0 ? r1 : r2) > 0.95; trace(v, x0, x1r, y0 + 14, y1r, color || (ok ? 'var(--safe)' : 'var(--fail)'), color ? 1.4 : 1.8); });
+      });
+      $('#ica-theta').textContent = bth + '°'; $('#ica-c1').textContent = de(r1, 2); $('#ica-c2').textContent = de(r2, 2); $('#ica-kurt').textContent = de(kurt(s1), 1) + ' / ' + de(kurt(s2), 1);
+      const det = 1 - a * b;
+      $('#ica-msg').textContent = Math.abs(det) < 0.08 ? 'Die Mischmatrix ist fast singulär (det A = ' + de(det, 2) + '): Beide Mikrofone hören dieselbe Mischung, der zweite Eigenwert ist nahe null, und keine Drehung kann zwei Quellen zurückholen.'
+        : g ? 'Gaußsche Quellen: Die Kurtosis ist in jeder Richtung etwa null, der Winkel ' + bth + '° ist Zufall, und die Komponenten bleiben Mischungen (Korrelation ' + de(r1, 2) + ' und ' + de(r2, 2) + '). Das ist die Nicht-Identifizierbarkeit mit Gauß-Prior.'
+          : nz >= 0.3 ? 'Mit Sensorrauschen ' + de(nz, 2) + ' ist das Modell x = Wh verletzt; die Drehung wird noch gefunden, aber die Komponenten tragen Rauschen mit (Korrelation ' + de(Math.min(r1, r2), 2) + ').'
+            : 'Weißen macht die Kovarianz zur Einheitsmatrix, die Drehung um ' + bth + '° maximiert den Betrag der Kurtosis. Die Komponenten stimmen mit den Quellen bis auf Vorzeichen und Reihenfolge überein (Korrelation ' + de(r1, 2) + ' und ' + de(r2, 2) + ').';
+    };
+    ['a', 'b', 'noise'].forEach(i => $('#ica-' + i).addEventListener('input', draw));
+    $('#ica-gauss').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 3: sparse coding with a fixed overcomplete dictionary, encoder = ISTA --- */
+  const sparse = $('#sparse');
+  if (sparse) {
+    const svg = $('#sparse-svg'), W = 640, H = 300, D = 8, K = 12;
+    /* fixed dictionary, columns normalised */
+    const dr = mkRng(42), Wd = [];
+    for (let j = 0; j < K; j++) { const col = []; let n2 = 0; for (let i = 0; i < D; i++) { const v = dr.g(); col.push(v); n2 += v * v; } Wd.push(col.map(v => v / Math.sqrt(n2))); }
+    /* largest eigenvalue of W^T W by power iteration */
+    const gram = Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => Wd[i].reduce((s, v, d) => s + v * Wd[j][d], 0)));
+    let pv = new Array(K).fill(1), L = 1;
+    for (let it = 0; it < 60; it++) { const nv = gram.map(row => row.reduce((s, g, j) => s + g * pv[j], 0)); L = Math.sqrt(nv.reduce((s, v) => s + v * v, 0)); pv = nv.map(v => v / L); }
+    let seed = 5, htrue = [], zn = [];
+    const roll = () => { const r = mkRng(seed); htrue = new Array(K).fill(0); const idx = []; while (idx.length < 3) { const j = Math.floor(r() * K); if (!idx.includes(j)) idx.push(j); } idx.forEach(j => { htrue[j] = (r() < 0.5 ? -1 : 1) * (0.8 + 1.2 * r()); }); zn = []; for (let i = 0; i < D; i++) zn.push(r.g()); };
+    const soft = (u, t) => Math.sign(u) * Math.max(Math.abs(u) - t, 0);
+    const draw = () => {
+      const lam = +$('#sparse-lam').value, sg = +$('#sparse-noise').value, iters = +$('#sparse-it').value;
+      $('#sparse-lam-out').textContent = de(lam, 2); $('#sparse-noise-out').textContent = de(sg, 2); $('#sparse-it-out').textContent = iters;
+      const x = Array.from({ length: D }, (_, i) => Wd.reduce((s, col, j) => s + col[i] * htrue[j], 0) + sg * zn[i]);
+      const eta = 1 / (2 * L); let h = new Array(K).fill(0);
+      const recon = hh => Array.from({ length: D }, (_, i) => Wd.reduce((s, col, j) => s + col[i] * hh[j], 0));
+      for (let it = 0; it < iters; it++) { const xr = recon(h); const g = Wd.map(col => 2 * col.reduce((s, v, i) => s + v * (xr[i] - x[i]), 0)); h = h.map((v, j) => soft(v - eta * g[j], eta * lam)); }
+      const xr = recon(h), rec = xr.reduce((s, v, i) => s + (v - x[i]) ** 2, 0), l1 = h.reduce((s, v) => s + Math.abs(v), 0), obj = lam * l1 + rec;
+      const active = h.filter(v => Math.abs(v) > 1e-9).length, hits = h.filter((v, j) => Math.abs(v) > 1e-9 && htrue[j] !== 0).length;
+      svg.replaceChildren();
+      /* left: coefficients */
+      const LX = 36, LW = 380, Y0 = 150, SY = 42, bw = LW / K;
+      svg.append(el('text', { x: LX, y: 16, class: 't-sm s-muted' }, 'Koeffizienten h: grau wahr, farbig vom Encoder'), el('line', { x1: LX, x2: LX + LW, y1: Y0, y2: Y0, class: 'axis' }));
+      for (let j = 0; j < K; j++) {
+        const x0 = LX + j * bw;
+        svg.append(el('rect', { x: x0 + 2, y: Math.min(Y0, Y0 - SY * htrue[j]), width: bw / 2 - 2, height: Math.abs(SY * htrue[j]) || 0.5, fill: 'var(--muted)', opacity: 0.45 }));
+        svg.append(el('rect', { x: x0 + bw / 2, y: Math.min(Y0, Y0 - SY * h[j]), width: bw / 2 - 2, height: Math.abs(SY * h[j]) || 0.5, fill: htrue[j] !== 0 ? 'var(--safe)' : 'var(--fail)', opacity: Math.abs(h[j]) > 1e-9 ? 0.9 : 0.2 }));
+        svg.append(el('text', { x: x0 + bw / 2, y: H - 36, 'text-anchor': 'middle', class: 't-sm s-muted' }, String(j + 1)));
+      }
+      svg.append(el('text', { x: LX, y: H - 18, class: 't-sm s-muted' }, 'grün: Atom gehört zum Signal, rot: Atom erklärt nur Rauschen'));
+      /* right: signal vs reconstruction */
+      const RX = 450, RW = 170, bw2 = RW / D;
+      svg.append(el('text', { x: RX, y: 16, class: 't-sm s-muted' }, 'x (grau) und Wh (blau)'), el('line', { x1: RX, x2: RX + RW, y1: Y0, y2: Y0, class: 'axis' }));
+      const sy2 = 48;
+      for (let i = 0; i < D; i++) {
+        const x0 = RX + i * bw2;
+        svg.append(el('rect', { x: x0 + 2, y: Math.min(Y0, Y0 - sy2 * x[i]), width: bw2 / 2 - 2, height: Math.abs(sy2 * x[i]) || 0.5, fill: 'var(--muted)', opacity: 0.45 }));
+        svg.append(el('rect', { x: x0 + bw2 / 2, y: Math.min(Y0, Y0 - sy2 * xr[i]), width: bw2 / 2 - 2, height: Math.abs(sy2 * xr[i]) || 0.5, fill: 'var(--accent)', opacity: 0.85 }));
+      }
+      svg.append(el('text', { x: RX, y: H - 18, class: 't-sm s-muted' }, '8 Dimensionen des Signals'));
+      $('#sparse-k').textContent = active; $('#sparse-hit').textContent = hits + ' von 3'; $('#sparse-rec').textContent = de(rec, 3); $('#sparse-obj').textContent = de(obj, 3);
+      const hmax = Math.max(...htrue.map(Math.abs));
+      $('#sparse-msg').textContent = active === 0 ? 'λ = ' + de(lam, 2) + ' ist größer als jeder Gradientenschritt zulässt: Der weiche Schwellwert löscht alles, h = 0, und der Fehler ist ‖x‖² = ' + de(x.reduce((s, v) => s + v * v, 0), 3) + '.'
+        : iters < 20 ? 'Nach ' + iters + ' Iterationen ist der Encoder noch unterwegs: ' + active + ' aktive Koeffizienten, Fehler ' + de(rec, 3) + '. Das ist der Preis des nichtparametrischen Encoders: Er muss pro Beispiel konvergieren.'
+          : lam < 0.05 ? 'Fast ohne L1-Strafe benutzt der Encoder ' + active + ' von 12 Atomen: kleinster Fehler, aber das Wörterbuch ist überkomplett, und die Erklärung ist beliebig.'
+            : active === 3 && hits === 3 ? 'Genau die drei wahren Atome, Fehler ' + de(rec, 3) + ' (davon Rauschen ' + de(sg * sg * D, 2) + ' erwartet). Die Werte sind leicht zur Null geschrumpft; das ist der Bias der L1-Strafe.'
+              : hits < 3 ? 'Ein wahres Atom ist unter die Schwelle gefallen; ein rotes Ersatzatom übernimmt einen Teil seines Beitrags, denn das Wörterbuch ist überkomplett. Fehler ' + de(rec, 3) + ' statt des Rauschanteils ' + de(sg * sg * D, 2) + '.'
+              : active > 3 ? active + ' aktive Atome, davon ' + hits + ' richtige: Die übrigen erklären Rauschen. Größeres λ räumt sie zuerst ab, weil ihre Koeffizienten klein sind.'
+                : 'Nur ' + active + ' Atome überleben λ = ' + de(lam, 2) + '; der kleinste wahre Koeffizient (' + de(Math.min(...htrue.filter(v => v !== 0).map(Math.abs)), 2) + ', größter ' + de(hmax, 2) + ') fällt unter die Schwelle.';
+    };
+    roll();
+    ['lam', 'noise', 'it'].forEach(i => $('#sparse-' + i).addEventListener('input', draw));
+    $('#sparse-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

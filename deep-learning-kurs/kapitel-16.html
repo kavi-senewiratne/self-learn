@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 16 · Strukturierte probabilistische Modelle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="16">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-15.html">← Kapitel 15</a> · <span class="eyebrow">Kapitel 16 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Strukturierte probabilistische Modelle</h1>
+    <p class="lead">Eine Wahrscheinlichkeitsverteilung über tausend Variablen als Tabelle aufzuschreiben ist unmöglich: Die Tabelle hätte mehr Einträge, als es Atome im Universum gibt. Dieses Kapitel zeigt den Ausweg, den die ganze Forschung in Teil III benutzt: ein Graph sagt, welche Variablen sich direkt beeinflussen, und alles andere ergibt sich indirekt. Daraus folgen gerichtete und ungerichtete Modelle, die Frage, wann zwei Variablen unabhängig sind, und wie man aus solchen Modellen Stichproben zieht.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Eine Verteilung über <span class="m">n</span> Variablen mit je <span class="m">k</span> Werten braucht als <b>Tabelle</b> <span class="m">kⁿ</span> Einträge: zu viel für Speicher, Daten und Rechenzeit. Ein <b>strukturiertes probabilistisches Modell</b> <span class="en">(structured probabilistic model, graphical model)</span> speichert nur <b>direkte</b> Wechselwirkungen; gespart wird durch Kanten, die <b>fehlen</b>.</span></li>
+      <li><span class="n">2</span><span><b>Gerichtete Modelle</b> <span class="en">(directed models, Bayesian networks)</span> zerlegen die Verteilung in lokale bedingte Verteilungen jeder Variable gegeben ihre Eltern, entlang der Pfeile. Für den Staffellauf schrumpft die Tabelle von 999 999 auf 19 899 Einträge.</span></li>
+      <li><span class="n">3</span><span><b>Ungerichtete Modelle</b> <span class="en">(Markov random fields)</span> multiplizieren Faktoren <span class="m">φ(C)</span> über Cliquen und teilen durch die <b>Zustandssumme</b> <span class="en">(partition function)</span> <span class="m">Z</span>, die meist unberechenbar ist. <b>Energiebasierte Modelle</b> schreiben <span class="m">p̃(x) = exp(−E(x))</span>, damit nie eine Wahrscheinlichkeit null wird.</span></li>
+      <li><span class="n">4</span><span>Welche Variablen bei Beobachtung anderer unabhängig werden, liest man am Graphen ab: <b>Separation</b> bei ungerichteten, <b>d-Separation</b> bei gerichteten Modellen. Die Falle ist die <b>V-Struktur</b>: Beobachtet man ein gemeinsames Kind, werden die Eltern abhängig <span class="en">(explaining away)</span>.</span></li>
+      <li><span class="n">5</span><span><b>Stichproben</b>: aus gerichteten Modellen per <b>Ancestral Sampling</b> in einem Durchlauf, aus ungerichteten mühsam per <b>Gibbs-Sampling</b>. Deep Learning nutzt Graphen anders als die klassische Schule: viele latente Variablen in Schichten, dichte Matrizen, Toleranz für Unberechenbares; Musterbeispiel <b>RBM</b>.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: von der unmöglichen Tabelle über den Graphen zu gerichteten und ungerichteten Modellen, Separation, Stichproben und dem Deep-Learning-Stil">
+        <defs><marker id="a16" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="20" width="150" height="64" rx="8" class="s-box"/><text x="85" y="46" text-anchor="middle" class="t-b">Tabelle</text><text x="85" y="66" text-anchor="middle" class="t-sm">kⁿ Einträge, Abschnitt 16.1</text>
+        <rect x="200" y="12" width="190" height="80" rx="8" class="s-acc"/><text x="295" y="38" text-anchor="middle" class="t-b">Graph</text><text x="295" y="58" text-anchor="middle" class="t-sm">Knoten = Variablen</text><text x="295" y="76" text-anchor="middle" class="t-sm">Kanten = direkte Einflüsse</text>
+        <path d="M160 52 L198 52" class="s-line" marker-end="url(#a16)"/>
+        <rect x="430" y="12" width="160" height="34" rx="8" class="s-box"/><text x="510" y="34" text-anchor="middle" class="t-sm t-b">gerichtet: p(xᵢ | Pa)</text>
+        <rect x="430" y="58" width="160" height="34" rx="8" class="s-box"/><text x="510" y="80" text-anchor="middle" class="t-sm t-b">ungerichtet: Π φ(C) / Z</text>
+        <path d="M390 40 L428 29" class="s-line" marker-end="url(#a16)"/><path d="M390 64 L428 75" class="s-line" marker-end="url(#a16)"/>
+        <rect x="630" y="12" width="160" height="80" rx="8" class="s-safe"/><text x="710" y="38" text-anchor="middle" class="t-b">(d-)Separation</text><text x="710" y="58" text-anchor="middle" class="t-sm">Unabhängigkeit ablesen,</text><text x="710" y="76" text-anchor="middle" class="t-sm">V-Struktur beachten</text>
+        <path d="M590 29 L628 40" class="s-line" marker-end="url(#a16)"/><path d="M590 75 L628 64" class="s-line" marker-end="url(#a16)"/>
+        <rect x="10" y="140" width="170" height="64" rx="8" class="s-box"/><text x="95" y="164" text-anchor="middle" class="t-b">Umwandeln</text><text x="95" y="184" text-anchor="middle" class="t-sm">Moralisieren, Chordalisieren</text>
+        <rect x="200" y="140" width="150" height="64" rx="8" class="s-box"/><text x="275" y="164" text-anchor="middle" class="t-b">Faktorgraph</text><text x="275" y="184" text-anchor="middle" class="t-sm">jeder Faktor ein Kasten</text>
+        <rect x="370" y="140" width="190" height="64" rx="8" class="s-acc"/><text x="465" y="164" text-anchor="middle" class="t-b">Stichproben</text><text x="465" y="184" text-anchor="middle" class="t-sm">Ancestral Sampling, Gibbs</text>
+        <rect x="580" y="140" width="210" height="64" rx="8" class="s-rob"/><text x="685" y="164" text-anchor="middle" class="t-b">Deep-Learning-Stil</text><text x="685" y="184" text-anchor="middle" class="t-sm">Schichten, latente Variablen, RBM</text>
+        <path d="M510 92 L510 110 L95 110 L95 138" class="s-line" marker-end="url(#a16)"/><path d="M275 110 L275 138" class="s-line" marker-end="url(#a16)"/><path d="M465 110 L465 138" class="s-line" marker-end="url(#a16)"/><path d="M685 110 L685 138" class="s-line" marker-end="url(#a16)"/>
+        <path d="M710 92 L710 110" class="s-line"/>
+        <text x="400" y="224" text-anchor="middle" class="t-sm s-muted">oben die Sprache, unten das, was man damit macht; Kapitel 17 bis 20 bauen darauf auf</text>
+      </svg>
+      </div>
+      <figcaption>Oben die Sprache des Kapitels: Tabelle, Graph, zwei Modellfamilien und das Ablesen von Unabhängigkeiten. Unten die vier Dinge, die man mit dieser Sprache tut.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellow hat zu jedem Kapitel einen Foliensatz veröffentlicht: <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Für Kapitel 16 sind es 34 Folien (Stand 2016-10-04); die meisten wiederholen die Figuren des Buchs, neun davon ergänzen etwas und stehen hier an der passenden Stelle. Zwei als Einstieg:</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-16/folie-005.webp" alt="Folie Cost of Tabular Approach: k hoch n, k = Werte pro Variable (256 für BEGAN-Gesichter), n = Zahl der Variablen (128 mal 128 = 16384); etwa zehn hoch vierzigtausend mal mehr Punkte als Atome im Universum" loading="lazy"><figcaption><b>Folie 5</b>: die Rechnung mit Zahlen, die im Buch nicht stehen. Ein Gesichtsbild mit 128 × 128 Pixeln und 256 Graustufen pro Pixel hat <span class="m">k = 256</span> und <span class="m">n = 16 384</span>; die Tabelle hätte 256<sup>16 384</sup> Einträge, rund 10<sup>40 000</sup>-mal mehr als Atome im Universum. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-16/folie-008.webp" alt="Folie Insight of Model Structure: die meisten Variablen beeinflussen einander, aber nicht direkt; Kanten stehen für direkten, Pfade für indirekten Einfluss; Ersparnis kommt aus weggelassenen Kanten" loading="lazy"><figcaption><b>Folie 8</b>: der ganze Gedanke in vier Zeilen. Fast alle Variablen hängen zusammen, aber fast keine direkt. Kanten sind direkter Einfluss, Pfade indirekter, und gespart wird durch das, was man weglässt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum eine Tabelle nicht reicht<span class="oneline">Vier Aufgaben, die ein Modell der ganzen Verteilung brauchen, und warum kⁿ Einträge unmöglich sind.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Klassifikator liest ein Bild und gibt ein Etikett aus. Dabei darf er fast alles ignorieren, etwa den Hintergrund. Viele andere Aufgaben erlauben das nicht: Sie brauchen ein Verständnis der <b>ganzen</b> Eingabe und oft viele Ausgaben zugleich.</p>
+        <div class="cols">
+          <div class="tile"><h4>Dichteschätzung</h4><p>Zu einem Bild <span class="m">x</span> die Wahrscheinlichkeit <span class="m">p(x)</span> angeben. Eine Ausgabe, aber schon ein einziges unpassendes Pixel muss die Zahl drücken.</p></div>
+          <div class="tile"><h4>Entrauschen</h4><p>Aus einer beschädigten Eingabe <span class="m">x̃</span> das Original schätzen, etwa Kratzer aus einem alten Foto entfernen. Viele Ausgaben, jedes Pixel eine.</p></div>
+          <div class="tile"><h4>Fehlende Werte</h4><p>Einige Elemente von <span class="m">x</span> sind bekannt, der Rest wird geschätzt. Jedes Element könnte fehlen, also muss das Modell alle verstehen.</p></div>
+          <div class="tile"><h4>Stichproben</h4><p>Neue <span class="m">x</span> aus <span class="m">p(x)</span> ziehen, etwa Sprachsignale. Ein falsch gezogenes Element, und die Stichprobe ist unbrauchbar.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-1.png" alt="Oben ein Raster mit 32×32-Pixel-Farbbildern aus CIFAR-10 (Tiere, Fahrzeuge), unten ein Raster mit unscharfen Stichproben eines Modells, jede an der Position des nächsten Trainingsbilds" loading="lazy" style="max-width:398px"><figcaption><b>Abbildung 16.1</b> aus dem Buch: oben Trainingsbilder aus CIFAR-10, unten Stichproben eines strukturierten probabilistischen Modells, jede an der Stelle des Trainingsbilds, das ihr im euklidischen Abstand am nächsten liegt. Die Stichproben sind unscharf, aber neu: Das Modell kopiert nicht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Tabelle, die nicht in das Universum passt</b><p><b>Schon ein kleines Bild sprengt alles:</b> Ein binäres Farbbild mit 32 × 32 Pixeln hat 2³⁰⁷² mögliche Zustände, über 10⁸⁰⁰-mal mehr als Atome im Universum. Allgemein braucht ein Vektor aus <span class="m">n</span> Variablen mit je <span class="m">k</span> Werten als Tabelle <span class="m">kⁿ</span> Einträge.</p><ul><li><b>Speicher:</b> Die Tabelle passt in keinen Rechner.</li><li><b>Statistische Effizienz:</b> Jeder Parameter will Daten, sonst Überanpassung.</li><li><b>Inferenz:</b> Eine Randverteilung summiert über die ganze Tabelle.</li><li><b>Stichproben:</b> Im schlimmsten Fall wird die ganze Tabelle durchlaufen.</li></ul></div>
+        <p>Die Rettung ist eine Beobachtung über echte Daten: Die meisten Variablen beeinflussen einander nur <b>indirekt</b>. Beim Staffellauf mit Alice, Bob und Carol hängt Carols Zeit von Alice ab, aber nur über Bob. Kennt man Bobs Zeit, sagt Alices Zeit nichts mehr über Carol. Also reichen zwei direkte Wechselwirkungen statt drei.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die Gelenkwinkel eines Humanoiden sind so eine Verteilung: 30 Gelenke, jedes grob in 100 Stufen, ergäbe als Tabelle 100³⁰ Einträge. Dass Kniewinkel und Fingerwinkel nur über Rumpf und Aufgabe zusammenhängen, ist genau die Struktur, die dieses Kapitel ausnutzt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Tabelle gegen faktorisiertes Modell<span class="oneline">Stell Variablenzahl, Wertezahl und die größte Elternzahl ein und sieh, wie weit die Parameterzahlen auseinanderlaufen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="par">
+              <div class="controls">
+                <label for="par-n">Variablen <span class="m">n</span> = <output id="par-n-out">3</output><input id="par-n" type="range" min="1" max="24" step="1" value="3"></label>
+                <label for="par-k">Werte je Variable <span class="m">k</span> = <output id="par-k-out">100</output><input id="par-k" type="range" min="2" max="100" step="1" value="100"></label>
+                <label for="par-m">Faktorgröße m = <output id="par-m-out">2</output><input id="par-m" type="range" min="1" max="6" step="1" value="2"></label>
+              </div>
+              <div class="fig"><svg id="par-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Parameterzahl der Tabelle und des faktorisierten Modells auf einer Zehnerpotenz-Achse, aufgetragen über der Variablenzahl"></svg></div>
+              <div class="readout">
+                <div><b id="par-tab">0</b><span>Tabelle: <span class="m">k<sup>n</sup> − 1</span> Parameter</span></div>
+                <div><b id="par-fac">0</b><span>faktorisiert: Summe der lokalen Tabellen</span></div>
+                <div><b id="par-ratio">0</b><span>Faktor der Ersparnis</span></div>
+              </div>
+              <p id="par-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Die Tabelle wächst wie <span class="m">kⁿ</span>, auf der Zehnerpotenz-Achse eine Gerade. Das faktorisierte Modell gibt Variable <span class="m">i</span> höchstens <span class="m">m − 1</span> Eltern; jede lokale Tabelle kostet <span class="m">(k − 1) · k<sup>Eltern</sup></span> Einträge.</p><ul><li><b>Staffellauf des Buchs:</b> <span class="m">n = 3</span>, <span class="m">k = 100</span>, <span class="m">m = 2</span> ergibt 999 999 gegen 19 899.</li><li><b>m hochschieben:</b> Sobald jeder Faktor fast alle Variablen enthält, ist die Ersparnis weg.</li><li><b>Die Pointe:</b> Die Kosten hängen von m ab, nicht von <span class="m">n</span>.</li></ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-16/folie-025.webp" alt="Folie Tabular Case: Speicher, Sampling und Inferenz sind exponentiell in der Zahl der Variablen im größten Faktor, nicht in der Gesamtzahl der Knoten; bei RBMs haben alle Faktoren Größe 1 oder 2" loading="lazy"><figcaption><b>Folie 25</b>: dieselbe Aussage als Regel. Alle Kosten sind exponentiell in der Größe des größten Faktors; bei einer RBM sind das 2 oder 1, egal wie viele Einheiten das Modell hat. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Code: die beiden Parameterzahlen nachrechnen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>def table_params(n, k):
+    """One probability per joint outcome, minus one for the sum-to-one constraint."""
+    return k ** n - 1
+
+def factored_params(n, k, m):
+    """Chain-like DAG: variable i has min(i, m - 1) parents, each CPT needs (k - 1) * k**parents."""
+    return sum((k - 1) * k ** min(i, m - 1) for i in range(n))
+
+print(table_params(3, 100))        # 999999
+print(factored_params(3, 100, 2))  # 99 + 9900 + 9900 = 19899
+print(table_params(3, 100) / factored_params(3, 100, 2))   # ≈ 50.3</code></pre>
+                <p>Die 19 899 des Buchs entstehen so: 99 Werte für <span class="m">t<sub>0</sub></span>, dann 9 900 für <span class="m">t<sub>1</sub></span> gegeben <span class="m">t<sub>0</sub></span> (100 Spalten mit je 99 freien Werten), dasselbe für <span class="m">t<sub>2</sub></span> gegeben <span class="m">t<sub>1</sub></span>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Gerichtete Modelle<span class="oneline">Pfeile sagen, welche bedingte Verteilung wen als Eingabe nimmt. Bayes-Netze, der Staffellauf, und was ein Graph nicht sagen kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Gerichtetes graphisches Modell</b> <span class="en">(directed graphical model, belief network, Bayesian network)</span>: ein gerichteter azyklischer Graph <span class="m">G</span>, jeder Knoten eine Zufallsvariable.</p><ul><li><b>Ein Pfeil <span class="m">a → b</span></b> sagt: Die Verteilung von <span class="m">b</span> ist als bedingte Verteilung mit <span class="m">a</span> rechts vom Strich definiert.</li><li><b>Lokale bedingte Verteilung:</b> Zu jedem Knoten gehört eine Verteilung gegeben seine Eltern im Graphen.</li></ul>
+        <span class="eq">p(x) = Π<sub>i</sub> p(x<sub>i</sub> | Pa<sub>G</sub>(x<sub>i</sub>))</span>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-2.png" alt="Drei Knoten t0 (Alice), t1 (Bob), t2 (Carol) in einer Reihe, Pfeile von t0 nach t1 und von t1 nach t2" loading="lazy" style="max-width:171px"><figcaption><b>Abbildung 16.2</b> aus dem Buch: der Staffellauf als gerichtetes Modell. Alices Zielzeit <span class="m">t<sub>0</sub></span> beeinflusst Bobs Zeit <span class="m">t<sub>1</sub></span>, weil Bob erst loslaufen darf, wenn Alice fertig ist; Bobs Zeit beeinflusst Carols Zeit <span class="m">t<sub>2</sub></span>. Kein Pfeil von Alice zu Carol: Ihr Einfluss läuft nur über Bob. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <span class="eq">p(t<sub>0</sub>, t<sub>1</sub>, t<sub>2</sub>) = p(t<sub>0</sub>) p(t<sub>1</sub> | t<sub>0</sub>) p(t<sub>2</sub> | t<sub>1</sub>)</span>
+        <p>Teilt man die zehn Minuten des Rennens in Sechs-Sekunden-Stücke, hat jede Zeit 100 mögliche Werte. Die volle Tabelle hätte 100³ − 1 = 999 999 Einträge; die drei lokalen Tabellen zusammen 19 899. Das ist ein Faktor über 50, bei nur drei Variablen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Kosten</h4><p>Hat jede bedingte Verteilung höchstens m Variablen (auf beiden Seiten des Strichs), kosten die Tabellen <span class="m">O(k<sup>m</sup>)</span> statt <span class="m">O(k<sup>n</sup>)</span>. Solange m ≪ <span class="m">n</span>, ist die Ersparnis dramatisch.</p></div>
+          <div class="tile"><h4>Struktur hilft auch beim Rechnen</h4><p>Ist der Graph zum Beispiel ein Baum, lassen sich Rand- und bedingte Verteilungen effizient berechnen. Das ist die Welt der klassischen Inferenzalgorithmen.</p></div>
+          <div class="tile"><h4>Was der Graph nicht sagt</h4><p>Der Graph kodiert nur bedingte Unabhängigkeiten. Weitere Annahmen, etwa „Bobs Laufzeit hängt nicht von Alice ab, nur sein Start“, stehen in der Form der bedingten Verteilung, nicht im Graphen.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-16/folie-022.webp" alt="Folie Sampling from directed models: faire Stichproben aus dem ganzen Modell sind leicht; Ancestral Sampling in topologischer Ordnung; schwer wird es, einige Knoten gegeben andere zu ziehen, außer die beobachteten stehen am Anfang" loading="lazy"><figcaption><b>Folie 22</b>: was gerichtete Modelle leicht und was sie schwer machen. Eine Stichprobe des ganzen Vektors ist ein Durchlauf; eine bedingte Stichprobe nur dann, wenn die beobachteten Variablen am Anfang der Ordnung stehen (mehr in Abschnitt 6). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Policy, die aus einem Bild erst einen Plan und dann die Gelenkziele ableitet, ist ein gerichtetes Modell <span class="m">p</span>(Bild) <span class="m">p</span>(Plan | Bild) <span class="m">p</span>(Aktion | Plan): Pfeile dort, wo die Kausalität klar in eine Richtung läuft.</p></div>
+
+        <details>
+          <summary><span class="ttl">Der Staffellauf nachgerechnet und ein Modell mit O(k) Parametern</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Die Tabellenzählung:</b> Jede Spalte einer bedingten Tabelle muss zu 1 summieren, also sind je Spalte <span class="m">k − 1</span> Werte frei.</p>
+            <ul>
+              <li><span class="m">p(t<sub>0</sub>)</span>: 100 Werte, einer redundant, also 99</li>
+              <li><span class="m">p(t<sub>1</sub> | t<sub>0</sub>)</span>: 100 Spalten mit je 99 freien Werten, also 9 900</li>
+              <li><span class="m">p(t<sub>2</sub> | t<sub>1</sub>)</span>: ebenso 9 900</li>
+              <li>zusammen 19 899; die volle Tabelle 999 999; Verhältnis 50,3</li>
+            </ul>
+            <p><b>Noch billiger ohne neuen Graphen:</b> Nimm an, Bob läuft immer gleich, egal wie Alice lief. Seine Zielzeit ist dann „Alices Zielzeit plus Bobs Laufzeit“, und die Verteilung über Bobs Laufzeit hat nur <span class="m">k − 1</span> Parameter statt <span class="m">k · k − 1</span>.</p><ul><li><b>Der Pfeil bleibt:</b> <span class="m">t₀ → t₁</span> steht weiter im Graphen, denn <span class="m">t₁</span> ist die absolute Zielzeit und hängt von <span class="m">t₀</span> ab.</li><li><b>Wo die Annahme steckt:</b> in der Formel der bedingten Verteilung, nicht im Graphen.</li><li><b>Was der Graph vorschreibt:</b> nur, welche Variablen eine bedingte Verteilung als Argumente nehmen darf, nicht, wie sie aussieht.</li></ul>
+            <details>
+              <summary><span class="ttl">Code: ein kleines Bayes-Netz als Tabellen in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+K = 100                                   # time bins of 6 s
+rng = np.random.default_rng(0)
+
+p_t0 = rng.dirichlet(np.ones(K))          # p(t0): one row
+p_t1 = rng.dirichlet(np.ones(K), size=K)  # p(t1 | t0): row t0, column t1
+p_t2 = rng.dirichlet(np.ones(K), size=K)  # p(t2 | t1)
+
+def joint(t0, t1, t2):
+    return p_t0[t0] * p_t1[t0, t1] * p_t2[t1, t2]
+
+# marginal over t2 without ever building the 100^3 table:
+p_t2_marg = p_t0 @ p_t1 @ p_t2           # shape (K,), two matrix products
+print(p_t2_marg.sum())                    # 1.0
+print(p_t0.size + p_t1.size + p_t2.size)  # 20100 stored values (19899 free)</code></pre>
+                <p>Die Randverteilung über <span class="m">t<sub>2</sub></span> entsteht als zwei Matrixprodukte entlang der Kette, nie als Summe über die volle Tabelle. Das ist im Kleinen das, was Inferenzalgorithmen auf Bäumen im Großen tun.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Ungerichtete Modelle, Zustandssumme und Energie<span class="oneline">Faktoren über Cliquen, die Konstante Z, die niemand berechnen kann, und warum man lieber eine Energie lernt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Nicht jede Wechselwirkung hat eine Richtung:</b> Dein Mitbewohner kann dich anstecken und du ihn, eine klare Kausalrichtung gibt es nicht. Dafür gibt es <b>ungerichtete Modelle</b> <span class="en">(undirected models, Markov random fields, Markov networks)</span>.</p><p><b>Eine Kante</b> heißt wieder „beeinflussen sich direkt“, trägt aber keinen Pfeil und keine bedingte Verteilung.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-3.png" alt="Drei Knoten h r, h y und h c in einer Reihe, verbunden durch zwei Kanten ohne Pfeile" loading="lazy" style="max-width:171px"><figcaption><b>Abbildung 16.3</b> aus dem Buch: Gesundheit des Mitbewohners <span class="m">h<sub>r</sub></span>, deine Gesundheit <span class="m">h<sub>y</sub></span>, Gesundheit des Kollegen <span class="m">h<sub>c</sub></span>. Mitbewohner und Kollege kennen sich nicht, also keine Kante zwischen ihnen; sie stecken sich nur über dich an. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Formal: Für jede <b>Clique</b> <span class="m">C</span> des Graphen (eine Menge paarweise verbundener Knoten) gibt es einen <b>Faktor</b> <span class="m">φ(C)</span> <span class="en">(clique potential)</span>, der misst, wie gut die Variablen der Clique zu jedem gemeinsamen Zustand „passen“. Faktoren sind nicht negativ. Ihr Produkt ist eine <b>unnormierte</b> Verteilung:</p>
+        <span class="eq">p̃(x) = Π<sub>C ∈ G</sub> φ(C)</span>
+        <div class="note def"><b class="h">Der Faktor für dich und deinen Kollegen</b><p>Mit 1 = gesund, 0 = erkältet könnte <span class="m">φ(h<sub>y</sub>, h<sub>c</sub>)</span> so aussehen: beide gesund 10, beide krank 2, nur einer krank 1. Beide gesund ist der häufigste Zustand, nur einer krank der seltenste, beide krank liegt dazwischen, weil einer den anderen angesteckt hat. Das sind Affinitäten, keine Wahrscheinlichkeiten: Sie summieren nicht zu 1.</p></div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-4.png" alt="Sechs Knoten a bis f in zwei Reihen; Kanten a–b, b–c, a–d, b–e, e–f ohne Pfeile" loading="lazy" style="max-width:180px"><figcaption><b>Abbildung 16.4</b> aus dem Buch: Dieser Graph bedeutet <span class="m m-wrap">p(a, …, f) = φ<sub>a,b</sub> φ<sub>b,c</sub> φ<sub>a,d</sub> φ<sub>b,e</sub> φ<sub>e,f</sub> / Z</span>, ein Faktor je Kante. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-5.png" alt="Derselbe Graph mit sechs Knoten a bis f und fünf ungerichteten Kanten" loading="lazy" style="max-width:180px"><figcaption><b>Abbildung 16.5</b> aus dem Buch: derselbe Graph, gelesen als Energie <span class="m m-wrap">E = E<sub>a,b</sub> + E<sub>b,c</sub> + E<sub>a,d</sub> + E<sub>b,e</sub> + E<sub>e,f</sub></span>; jeder Faktor ist <span class="m">exp(−E)</span> seines Terms. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <p>Das Produkt der Faktoren summiert nicht zu 1. Die <b>Zustandssumme</b> <span class="en">(partition function)</span> <span class="m">Z</span> normiert es; der Name stammt aus der statistischen Physik, eine normierte Produktverteilung heißt auch Gibbs-Verteilung:</p>
+        <span class="eq">p(x) = p̃(x) / Z, Z = ∫ p̃(x) dx</span>
+        <div class="cols">
+          <div class="tile"><h4><span class="m">Z</span> ist meist unberechenbar</h4><p><span class="m">Z</span> summiert über alle Zustände. Im Deep Learning ist das praktisch nie exakt möglich; Kapitel 18 handelt nur von Näherungen dafür. Wenn die Faktoren Parameter haben, hängt <span class="m">Z</span> von ihnen ab, auch wenn man das Argument meist weglässt.</p></div>
+          <div class="tile"><h4><span class="m">Z</span> kann fehlen</h4><p>Mit <span class="m">φ(x) = x²</span> über <span class="m">x ∈ ℝ</span> divergiert das Integral, es gibt keine Verteilung. Bei <span class="m">φ(x; β) = exp(−βx²)</span> entscheidet das Vorzeichen von <span class="m">β</span>: positiv ergibt eine Gauß-Verteilung, alles andere nichts.</p></div>
+          <div class="tile"><h4>Der Wertebereich entscheidet</h4><p>Dieselben Faktoren <span class="m">exp(bᵢ xᵢ)</span>, einer je Element, ergeben je nach Bereich von <span class="m">x</span> keine Verteilung, <span class="m">n</span> unabhängige Sigmoid-Variablen oder einen Softmax. Details in Ebene 2.</p></div>
+        </div>
+        <div class="note def"><b class="h">Energiebasierte Modelle</b><p><b>Nie Wahrscheinlichkeit null:</b> Viele Sätze über ungerichtete Modelle brauchen <span class="m">p̃(x) &gt; 0</span> für alle <span class="m">x</span>. Ein <b>energiebasiertes Modell</b> <span class="en">(energy-based model, EBM)</span> erzwingt das durch <span class="m">p̃(x) = exp(−E(x))</span> mit einer frei wählbaren <b>Energiefunktion</b> <span class="m">E</span>.</p><ul><li><b>Warum <span class="m">exp</span>:</b> immer positiv, also kommt die Wahrscheinlichkeit beliebig nahe an null, erreicht sie aber nie.</li><li><b>Vorteil beim Lernen:</b> <span class="m">E</span> darf jede Funktion sein, Nebenbedingungen entfallen.</li><li><b>Namen:</b> Jede Verteilung dieser Form heißt <b>Boltzmann-Verteilung</b>, solche Modelle <b>Boltzmann-Maschinen</b>; heute meint der Name meist Modelle mit latenten Variablen, solche ohne heißen Markov-Felder oder logarithmisch-lineare Modelle.</li></ul></div>
+        <p><b>Cliquen sind Summanden:</b> Weil <span class="m">exp(a) exp(b) = exp(a + b)</span>, entspricht jede Clique einem Term der Energie.</p><ul><li><b>Produkt von Experten</b> <span class="en">(product of experts)</span>: Jeder Term ist ein Experte, der eine weiche Bedingung auf wenigen Variablen prüft; multipliziert erzwingen sie zusammen eine komplizierte Bedingung im hohen Raum.</li><li><b>Das Minuszeichen</b> in <span class="m">exp(−E)</span> hat keinen Nutzen fürs Lernen; es hält nur die Verbindung zur Physik, wo <span class="m">E</span> echte Energie ist.</li></ul>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Energie über Fußkräfte und Rumpfneigung, die stabile Posen niedrig und Stürze hoch bewertet, ist ein ungerichtetes Modell: Kein Pfeil, nur ein „passt zusammen“. Genau so bauen Diffusion-Policies ihre Bewertung von Trajektorien, siehe Robotik-Brücke.</p></div>
+
+        <details>
+          <summary><span class="ttl">Derselbe Faktor, drei Verteilungen: der Wertebereich von x</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein Modell mit einer Clique je Element und Faktoren <span class="m">exp(bᵢ xᵢ)</span> ist ohne den Wertebereich von <span class="m">x</span> nicht definiert:</p>
+            <ul>
+              <li><span class="m">x ∈ ℝ<sup>n</sup></span>: <span class="m">Z</span> = ∫ <span class="m">exp(bᵀx)</span> dx divergiert, keine Verteilung.</li>
+              <li><span class="m">x ∈ {0, 1}ⁿ</span>: <span class="m">p(x)</span> zerfällt in <span class="m">n</span> unabhängige Verteilungen mit <span class="m">p(x<sub>i</sub> = 1) = σ(b<sub>i</sub>)</span>.</li>
+              <li><span class="m">x</span> ein Einheitsvektor (genau eine 1): <span class="m">p(x)</span> = softmax(b); ein großes <span class="m">b<sub>i</sub></span> senkt dann die Wahrscheinlichkeit aller anderen <span class="m">x<sub>j</sub> = 1</span>.</li>
+            </ul>
+            <p>Die Zahlen dahinter für den binären Fall: <span class="m">Z = Π<sub>i</sub> (1 + exp(b<sub>i</sub>))</span>, also <span class="m m-wrap">p(x<sub>i</sub> = 1) = exp(b<sub>i</sub>) / (1 + exp(b<sub>i</sub>)) = σ(b<sub>i</sub>)</span>. Mit einem geschickt gewählten Wertebereich holt man komplexes Verhalten aus einfachen Faktoren; Abschnitt 20.6 des Buchs nutzt das.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: freie Energie und was Lernalgorithmen wirklich brauchen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Die meisten Algorithmen brauchen nicht <span class="m">p(x)</span>, sondern nur <span class="m">log p̃(x)</span>. Hat das Modell latente Variablen <span class="m">h</span>, schreibt die Physik dafür die <b>freie Energie</b>:</p>
+                <span class="eq">F(x) = −log Σ<sub>h</sub> exp(−E(x, h))</span>
+                <p>Das Buch bleibt bei <span class="m">log p̃(x) = −F(x)</span>, weil es allgemeiner ist. Smolensky nannte die negative Energie „Harmonie“ und ließ das Minus weg; durchgesetzt hat sich das nicht.</p>
+<pre><code>import numpy as np
+def log_p_tilde(x, cliques):
+    """Unnormalised log-probability: sum of per-clique log-potentials = minus energy."""
+    return sum(np.log(phi(x[idx])) for idx, phi in cliques)
+
+# Z for a tiny binary model is still a sum over all 2**n states:
+def log_Z(n, cliques):
+    from itertools import product
+    return np.logaddexp.reduce([log_p_tilde(np.array(s), cliques) for s in product([0, 1], repeat=n)])</code></pre>
+                <p>Für <span class="m">n = 20</span> sind das schon eine Million Summanden, für <span class="m">n = 784</span> (MNIST) unerreichbar. Das ist der Grund für Kapitel 18.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Separation und d-Separation<span class="oneline">Welche Variablen werden unabhängig, wenn man andere beobachtet? Aktive und blockierte Pfade, und die Falle der V-Struktur.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Kanten sagen, wer direkt wechselwirkt. Oft will man wissen, wer <b>indirekt</b> wechselwirkt, und ob eine Beobachtung diese Verbindung kappt. Gesucht sind also die bedingten Unabhängigkeiten, die der Graph impliziert.</p>
+        <div class="note def"><b class="h">Separation (ungerichtet)</b><p>Eine Menge <span class="m">A</span> ist von <span class="m">B</span> gegeben <span class="m">S</span> <b>separiert</b>, wenn jeder Pfad von <span class="m">A</span> nach <span class="m">B</span> durch eine beobachtete Variable aus <span class="m">S</span> läuft. Ein Pfad nur über unbeobachtete Variablen ist <b>aktiv</b>, einer mit beobachteter Variable <b>inaktiv</b>. Beobachtete Knoten werden grau gezeichnet.</p></div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-6.png" alt="Zweimal die Kette a–s–b; links s weiß (unbeobachtet, Pfad aktiv), rechts s grau (beobachtet, Pfad blockiert)" loading="lazy" style="max-width:331px"><figcaption><b>Abbildung 16.6</b> aus dem Buch: (a) <span class="m">s</span> unbeobachtet, der Pfad ist aktiv, <span class="m">a</span> und <span class="m">b</span> sind nicht separiert. (b) <span class="m">s</span> beobachtet, der einzige Pfad ist blockiert: <span class="m">a</span> und <span class="m">b</span> sind separiert gegeben <span class="m">s</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-7.png" alt="Vier Knoten: a und d links verbunden, beide mit dem grauen b verbunden, b mit c" loading="lazy" style="max-width:171px"><figcaption><b>Abbildung 16.7</b> aus dem Buch: <span class="m">b</span> ist beobachtet. Der einzige Pfad von <span class="m">a</span> nach <span class="m">c</span> läuft über <span class="m">b</span>, also sind sie separiert. Zwischen <span class="m">a</span> und <span class="m">d</span> ist der Pfad über <span class="m">b</span> blockiert, aber die direkte Kante bleibt aktiv: nicht separiert. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <p>Für gerichtete Modelle heißt dasselbe <b>d-Separation</b> (das <span class="m">d</span> steht für „dependence“). Die Definition ist gleich, aber ob ein Pfad aktiv ist, hängt jetzt von den Pfeilrichtungen ab. Es gibt genau vier Fälle für einen Pfad der Länge zwei:</p>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-8.png" alt="Vier Fälle: (a) Ketten a→s→b und a←s←b, (b) gemeinsame Ursache a←s→b, (c) V-Struktur a→s←b mit grauem s, (d) V-Struktur mit grauem Nachfahren c unter s" loading="lazy" style="max-width:400px"><figcaption><b>Abbildung 16.8</b> aus dem Buch: alle aktiven Pfade der Länge zwei. (a) Kette: blockiert, sobald <span class="m">s</span> beobachtet ist. (b) Gemeinsame Ursache: Hurrikan <span class="m">s</span>, Windstärke an zwei Stationen <span class="m">a</span> und <span class="m">b</span>; weiß man, dass ein Hurrikan tobt, sagt <span class="m">a</span> nichts mehr über <span class="m">b</span>. (c) V-Struktur: <span class="m">a</span> und <span class="m">b</span> sind Eltern von <span class="m">s</span>; der Pfad ist aktiv, <b>wenn</b> <span class="m">s</span> beobachtet ist. (d) Auch wenn nur ein Nachfahre <span class="m">c</span> von <span class="m">s</span> beobachtet ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Explaining away, die Falle der V-Struktur</b><p><b>Die Szene:</b> <span class="m">s</span> = „Kollegin ist nicht im Büro“, <span class="m">a</span> = „sie ist krank“, <span class="m">b</span> = „sie hat Urlaub“. Ohne Beobachtung sind Krankheit und Urlaub unabhängig.</p><ul><li><b>Fehlen beobachtet:</b> Eines von beiden ist wahrscheinlich, aber kaum beides.</li><li><b>Dann „Urlaub“ erfahren:</b> Das erklärt ihr Fehlen, und „krank“ wird unwahrscheinlich. Die Ursachen sind durch das beobachtete Kind <b>abhängig</b> geworden.</li><li><b>Ein Nachfahre reicht:</b> Dasselbe passiert bei <span class="m">c</span> = „ihr Bericht ist nicht angekommen“. Blockiert ist der Pfad nur, wenn <b>kein</b> Nachfahre des Kindes beobachtet ist.</li></ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-9.png" alt="Gerichteter Graph: a und b zeigen auf c, c zeigt auf d und e" loading="lazy" style="max-width:152px"><figcaption><b>Abbildung 16.9</b> aus dem Buch: Ablesen am Beispiel. <span class="m">a</span> und <span class="m">b</span> sind d-separiert gegeben nichts; <span class="m">a</span> und <span class="m">e</span> gegeben <span class="m">c</span>; <span class="m">d</span> und <span class="m">e</span> gegeben <span class="m">c</span>. Aber <span class="m">a</span> und <span class="m">b</span> sind <b>nicht</b> d-separiert gegeben <span class="m">c</span>, und auch nicht gegeben <span class="m">d</span>. Das Labor darunter rechnet genau das vor. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Der Graph verspricht nur eine Richtung</h4><p>Separation sagt, welche Unabhängigkeiten der Graph <b>garantiert</b>. Er muss nicht alle Unabhängigkeiten der Verteilung zeigen; der vollständige Graph zeigt gar keine und ist trotzdem erlaubt.</p></div>
+          <div class="tile"><h4>Kontextabhängige Unabhängigkeit</h4><p>Wenn <span class="m">b</span> und <span class="m">c</span> bei <span class="m">a = 0</span> unabhängig sind, bei <span class="m">a = 1</span> aber gleich, braucht der Graph eine Kante <span class="m">b</span>–<span class="m">c</span> und kann die Unabhängigkeit bei <span class="m">a = 0</span> nicht ausdrücken. Ein Graph behauptet nie eine falsche Unabhängigkeit, aber er kann eine echte verschweigen.</p></div>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die V-Struktur ist der Alltag der Diagnose am Roboter: „Greifer verfehlt“ hat als Eltern „Kamera dejustiert“ und „Objekt verrutscht“. Sobald der Fehler beobachtet ist, erklärt der Beleg für die eine Ursache die andere weg; ohne Beobachtung sind beide unabhängig.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: d-Separation am Graphen aus Abbildung 16.9<span class="oneline">Beobachte Knoten, wähle ein Paar und lies ab, ob ein aktiver Pfad bleibt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="dsep">
+              <div class="controls">
+                <label class="toggle" for="dsep-a"><input type="checkbox" id="dsep-a"> <span class="m">a</span> beobachtet</label>
+                <label class="toggle" for="dsep-b"><input type="checkbox" id="dsep-b"> <span class="m">b</span> beobachtet</label>
+                <label class="toggle" for="dsep-c"><input type="checkbox" id="dsep-c"> <span class="m">c</span> beobachtet</label>
+                <label class="toggle" for="dsep-d"><input type="checkbox" id="dsep-d"> <span class="m">d</span> beobachtet</label>
+                <label class="toggle" for="dsep-e"><input type="checkbox" id="dsep-e"> <span class="m">e</span> beobachtet</label>
+              </div>
+              <div class="fig"><svg id="dsep-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links der gerichtete Graph mit a und b über c, darunter d und e; beobachtete Knoten grau, das gewählte Paar hervorgehoben, aktive Pfade farbig. Rechts die Liste aller Paare mit d-separiert oder abhängig."></svg></div>
+              <div class="readout">
+                <div><b id="dsep-pair"><span class="m">a</span> – <span class="m">b</span></b><span>gewähltes Paar</span></div>
+                <div><b id="dsep-verdict">–</b><span>Urteil gegeben der Beobachtung</span></div>
+                <div><b id="dsep-count">0</b><span>von 10 Paaren d-separiert</span></div>
+              </div>
+              <div class="row"><button type="button" id="dsep-next">Nächstes Paar</button><button type="button" id="dsep-reset">Nichts beobachten</button></div>
+              <p id="dsep-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Das Labor läuft den Bayes-Ball-Algorithmus (Koller und Friedman, Algorithmus 3.1) und verfolgt Pfade von einem Knoten aus.</p><ul><li><b>Kette und gemeinsame Ursache</b> blockieren, sobald der mittlere Knoten beobachtet ist; eine <b>V-Struktur</b> öffnet sich erst, wenn ihr Kind oder ein Nachfahre beobachtet ist.</li><li><b>Fünf Aussagen prüfen:</b> <span class="m">a</span>–<span class="m">b</span> ohne Beobachtung separiert, mit <span class="m">c</span> oder <span class="m">d</span> abhängig; <span class="m">a</span>–<span class="m">e</span> und <span class="m">d</span>–<span class="m">e</span> gegeben <span class="m">c</span> separiert.</li><li><b>Liste rechts:</b> alle zehn Paare auf einmal; beobachtete Knoten sind ausgeblendet, weil die Frage für sie keinen Sinn hat.</li></ul>
+            <details>
+              <summary><span class="ttl">Code: d-Separation als Erreichbarkeit (Bayes-Ball)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>def reachable(parents, children, x, observed):
+    """Nodes that have an active path from x given 'observed' (Koller &amp; Friedman, Alg. 3.1)."""
+    anc, stack = set(), list(observed)          # ancestors of observed nodes (incl. themselves)
+    while stack:
+        v = stack.pop()
+        if v not in anc: anc.add(v); stack += parents[v]
+    seen, out, todo = set(), set(), [(x, 'up')]
+    while todo:
+        y, d = todo.pop()
+        if (y, d) in seen: continue
+        seen.add((y, d))
+        if y not in observed: out.add(y)
+        if d == 'up' and y not in observed:        # came from a child: go anywhere
+            todo += [(p, 'up') for p in parents[y]] + [(c, 'down') for c in children[y]]
+        elif d == 'down':                          # came from a parent
+            if y not in observed: todo += [(c, 'down') for c in children[y]]
+            if y in anc: todo += [(p, 'up') for p in parents[y]]   # v-structure opened
+    return out - {x}
+
+parents  = {'a': [], 'b': [], 'c': ['a', 'b'], 'd': ['c'], 'e': ['c']}
+children = {'a': ['c'], 'b': ['c'], 'c': ['d', 'e'], 'd': [], 'e': []}
+print('b' in reachable(parents, children, 'a', set()))      # False: d-separated
+print('b' in reachable(parents, children, 'a', {'d'}))      # True: explaining away via descendant</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Umwandeln und Faktorgraphen<span class="oneline">Jede Verteilung passt in beide Sprachen, aber nicht ohne Verlust: Moralisieren, Chordalisieren, und was ein Faktorgraph klarer macht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Man sagt „die RBM ist ungerichtet“ und „Sparse Coding ist gerichtet“, aber kein Modell ist von Natur aus das eine oder andere. Jede Verteilung lässt sich in beiden Sprachen beschreiben, zur Not mit dem <b>vollständigen Graphen</b>, der alle Kanten enthält und darum keine einzige Unabhängigkeit verspricht.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-10.png" alt="Links vier Knoten mit allen sechs ungerichteten Kanten, rechts vier Knoten mit Pfeilen von jedem zu jedem späteren in einer Ordnung" loading="lazy" style="max-width:228px"><figcaption><b>Abbildung 16.10</b> aus dem Buch: vollständige Graphen über vier Variablen. Ungerichtet gibt es genau einen; gerichtet wählt man eine Ordnung und zieht von jedem Knoten einen Pfeil zu jedem späteren, also gibt es so viele wie Ordnungen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Nützlich ist ein Graph nur durch die Kanten, die fehlen. Gesucht ist darum der Graph, der <b>möglichst viele</b> Unabhängigkeiten impliziert, aber keine falsche. Und hier unterscheiden sich die Sprachen: Jede kann Unabhängigkeiten ausdrücken, die der anderen fehlen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Gerichtet nach ungerichtet: Moralisieren</h4><p>Für jede Kante eine ungerichtete Kante, und zusätzlich eine Kante zwischen je zwei Eltern desselben Kindes. Das Ergebnis heißt <b>moralisierter Graph</b> <span class="en">(moralized graph)</span>, der Witz dahinter: unverheiratete Eltern. Eine <b>Immoralität</b> (zwei Eltern ohne Kante) ist das, was ungerichtete Modelle nicht ausdrücken können.</p></div>
+          <div class="tile"><h4>Ungerichtet nach gerichtet: Chordalisieren</h4><p>Ein gerichteter Graph kann keinen Kreis der Länge ≥ 4 ohne <b>Sehne</b> <span class="en">(chord)</span> darstellen. Man fügt Sehnen ein, bis alle Kreise aus Dreiecken bestehen (<b>chordaler</b> oder triangulierter Graph), und gibt den Kanten dann Richtungen entlang einer Ordnung, damit kein gerichteter Kreis entsteht.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-11.png" alt="Oben drei gerichtete Graphen (Kette a→b→c, V-Struktur a→c←b, drei h über drei v mit allen Pfeilen), unten die moralisierten Fassungen: Kette unverändert, Dreieck a–b–c, und h1,h2,h3 zusätzlich untereinander verbunden" loading="lazy" style="max-width:371px"><figcaption><b>Abbildung 16.11</b> aus dem Buch: Moralisieren. Links die Kette, die ohne Verlust ungerichtet wird. Mitte die einzelne Immoralität <span class="m">a → c</span> ← <span class="m">b</span>: Weil <span class="m">a</span> und <span class="m">b</span> bei beobachtetem <span class="m">c</span> abhängig sind, braucht das ungerichtete Modell die Clique aus allen dreien und verliert <span class="m">a</span> ⊥ <span class="m">b</span>. Rechts Sparse Coding: Alle versteckten Einheiten sind Eltern derselben sichtbaren, also bekommen sie quadratisch viele neue Kanten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-12.png" alt="Drei Bilder eines Vierecks a, b, c, d: links ungerichtet ohne Diagonale, Mitte mit Diagonale a–c, rechts mit Pfeilen a→b, a→d, a→c, b→c, c→d" loading="lazy" style="max-width:349px"><figcaption><b>Abbildung 16.12</b> aus dem Buch: Chordalisieren. Das Viereck links kodiert <span class="m">a</span> ⊥ <span class="m">c | {b, d}</span> und <span class="m">b</span> ⊥ <span class="m">d | {a, c}</span> zugleich, was kein gerichteter Graph kann. Mitte: Sehne <span class="m">a</span>–<span class="m">c</span> eingefügt (alternativ <span class="m">b</span>–<span class="m">d</span>). Rechts: Richtungen in alphabetischer Ordnung, ohne gerichteten Kreis. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Faktorgraphen</b><p><b>Die Zweideutigkeit:</b> Ein ungerichteter Graph mit einer Dreier-Clique sagt nicht, ob ein Faktor über alle drei Variablen gemeint ist oder drei Faktoren über je zwei.</p><ul><li><b>Faktorgraph</b> <span class="en">(factor graph)</span>: jeder Faktor ein Quadrat, verbunden mit seinen Variablen (Kreise). Variablen hängen nie an Variablen, Faktoren nie an Faktoren.</li><li><b>Warum das zählt:</b> Drei Paar-Faktoren sind asymptotisch billiger in Darstellung, Inferenz und Lernen als ein Dreier-Faktor, bei gleichem ungerichtetem Graphen.</li></ul></div>
+        <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-13.png" alt="Links ein Dreieck a, b, c; Mitte ein Faktorgraph mit einem Quadrat f1, das an a, b und c hängt; rechts ein Faktorgraph mit drei Quadraten f1, f2, f3 zwischen je zwei Variablen" loading="lazy" style="max-width:400px"><figcaption><b>Abbildung 16.13</b> aus dem Buch: Links das zweideutige Dreieck. Mitte ein Faktor über drei Variablen, rechts drei Faktoren über je zwei. Beide gehören zum selben ungerichteten Graphen; der Faktorgraph macht den Unterschied sichtbar. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Beim Umwandeln von Sparse Coding entstehen quadratisch viele Kanten zwischen versteckten Einheiten. Für eine Policy mit tausend latenten Merkmalen heißt das: Die Sprache, in der man ein Modell beschreibt, entscheidet mit, ob Inferenz überhaupt handhabbar bleibt.</p></div>
+
+        <details>
+          <summary><span class="ttl">Wann welche Sprache? Eine Entscheidungstabelle</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Frage</th><th>Gerichtet</th><th>Ungerichtet</th></tr></thead>
+              <tbody>
+                <tr><td>Kausalität klar in eine Richtung?</td><td>ja, Staffellauf</td><td>nein, Ansteckung</td></tr>
+                <tr><td>Definition</td><td>direkt über bedingte Verteilungen, immer normiert</td><td>über Faktoren <span class="m">φ</span>, Normierung durch <span class="m">Z</span> nachträglich</td></tr>
+                <tr><td>Was nur hier geht</td><td>Immoralität <span class="m">a → c</span> ← <span class="m">b</span>: Eltern unabhängig, bis das Kind beobachtet ist</td><td>Kreis der Länge 4 ohne Sehne: zwei Unabhängigkeiten zugleich</td></tr>
+                <tr><td>Stichproben</td><td>Ancestral Sampling in einem Durchlauf</td><td>Gibbs-Sampling, viele Durchläufe</td></tr>
+                <tr><td>Näherungsinferenz</td><td>möglich</td><td>natürlicher, Kapitel 19 (Gleichung 19.56)</td></tr>
+                <tr><td>Typische Deep-Learning-Modelle</td><td>Sparse Coding, VAE, Diffusion</td><td>RBM, DBM, Energiemodelle</td></tr>
+              </tbody>
+            </table></div>
+            <p>Auch innerhalb eines Problems wechselt man die Sprache: zum Ziehen von Stichproben die gerichtete, zum Herleiten einer Näherungsinferenz die ungerichtete. Das Buch sagt ausdrücklich, dass keine der beiden überlegen ist.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Stichproben ziehen<span class="oneline">Ancestral Sampling in topologischer Ordnung für gerichtete Modelle, Gibbs-Sampling in vielen Durchläufen für ungerichtete.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Ancestral Sampling</b> <span class="en">(ancestral sampling)</span>: das einfache Verfahren für gerichtete Modelle. Man sortiert die Variablen <b>topologisch</b>, so dass jede nach ihren Eltern kommt, und zieht sie der Reihe nach.</p><ul><li><b>Der Ablauf:</b> erst <span class="m">x₁</span> ∼ <span class="m">P(x₁)</span>, dann <span class="m">x₂</span> gegeben seine Eltern, und so weiter bis <span class="m">xₙ</span>.</li><li><b>Warum es reicht:</b> Ist jede bedingte Verteilung leicht zu ziehen, ist das ganze Modell leicht zu ziehen; die Sortierung garantiert nur, dass die Eltern schon Werte haben.</li><li><b>Mehrere Ordnungen</b> sind möglich, jede funktioniert.</li></ul>
+        <div class="cols">
+          <div class="tile"><h4>Schnell und bequem</h4><p>Ein Durchlauf, eine faire Stichprobe aus der gemeinsamen Verteilung. Genau das, was man für Bildsynthese oder Sprachsynthese will.</p></div>
+          <div class="tile"><h4>Grenze 1: nur gerichtet</h4><p>Ungerichtete Modelle haben keine Ordnung und keinen Anfang: Jede Variable hängt von allen Nachbarn ab, zyklisch.</p></div>
+          <div class="tile"><h4>Grenze 2: bedingte Stichproben</h4><p>Will man einige Variablen gegeben andere ziehen, klappt das nur, wenn die beobachteten in der Ordnung vorn stehen. Sonst braucht man die Posterior-Verteilung, die das Modell nicht hergibt: Inferenz, oft teuer.</p></div>
+        </div>
+        <div class="note def"><b class="h">Gibbs-Sampling für ungerichtete Modelle</b><p><b>Der Schritt:</b> Jede Variable <span class="m">xᵢ</span> wird der Reihe nach gezogen, bedingt auf alle anderen. Wegen der Separation reicht es, auf die <b>Nachbarn</b> zu bedingen.</p><ul><li><b>Ein Durchlauf reicht nicht:</b> Danach hat man noch keine faire Stichprobe; der Durchlauf wird mit den aktualisierten Nachbarn wiederholt, und erst nach vielen Wiederholungen nähert sich das Verfahren der richtigen Verteilung.</li><li><b>Wann es so weit ist,</b> ist schwer zu sagen; Kapitel 17 vertieft das.</li></ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-16/folie-023.webp" alt="Folie Sampling from undirected models: braucht meist Markov-Ketten, geht meist nicht exakt, braucht meist mehrere Iterationen schon für eine Näherung, Kapitel 17" loading="lazy"><figcaption><b>Folie 23</b>: die Gegenseite in vier Zeilen. Markov-Ketten, nicht exakt, viele Durchläufe. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Diffusion-Policy zieht eine Trajektorie durch viele Entrauschungsschritte: Das ist eine Markov-Kette wie beim Gibbs-Sampling, nur mit festem Schrittplan. Dass Stichproben „mehrere Durchläufe“ kosten, ist dort die Latenz auf dem Roboter.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Ancestral Sampling Schritt für Schritt<span class="oneline">Zieh den Staffellauf in topologischer Ordnung: erst Alice, dann Bob gegeben Alice, dann Carol gegeben Bob.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="anc">
+              <div class="controls">
+                <label for="anc-mu">Rundenzeit je Läuferin <span class="m">μ</span> = <output id="anc-mu-out">2,5</output> Minuten<input id="anc-mu" type="range" min="1.5" max="3.5" step="0.1" value="2.5"></label>
+                <label for="anc-sd">Streuung <span class="m">σ</span> = <output id="anc-sd-out">0,30</output> Minuten<input id="anc-sd" type="range" min="0.1" max="0.8" step="0.05" value="0.3"></label>
+              </div>
+              <div class="fig"><svg id="anc-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Drei Zeilen Alice, Bob, Carol über einer Zeitachse von 0 bis 10 Minuten; je Zeile die bedingte Verteilung der Zielzeit gegeben die schon gezogenen Eltern und der gezogene Wert als Punkt"></svg></div>
+              <div class="readout">
+                <div><b id="anc-step">0 von 3</b><span>gezogene Variablen</span></div>
+                <div><b id="anc-t0">–</b><span><span class="m">t<sub>0</sub></span> Alice in Minuten</span></div>
+                <div><b id="anc-t1">–</b><span><span class="m">t<sub>1</sub></span> Bob in Minuten</span></div>
+                <div><b id="anc-t2">–</b><span><span class="m">t<sub>2</sub></span> Carol in Minuten</span></div>
+              </div>
+              <div class="row"><button type="button" id="anc-next">Nächster Schritt</button><button type="button" id="anc-new">Neuer Lauf</button><button type="button" id="anc-many">200 Läufe auf einmal</button></div>
+              <p id="anc-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Das Modell ist <span class="m">p(t₀) p(t₁ | t₀) p(t₂ | t₁)</span> mit <span class="m">t₀</span> ∼ <span class="m">N(μ, σ²)</span>, <span class="m">t₁ = t₀ + N(μ, σ²)</span>, <span class="m">t₂ = t₁ + N(μ, σ²)</span>. Bob läuft immer gleich, nur sein Start hängt von Alice ab (die <span class="m">O(k)</span>-Annahme aus Abschnitt 2).</p><ul><li><b>Vor dem ersten Schritt</b> kennt man nur Alices Verteilung.</li><li><b>Jeder Schritt</b> zieht eine Variable und <b>verschiebt</b> die Verteilung der nächsten, weil ihr Elternwert jetzt feststeht.</li><li><b>200 Läufe auf einmal:</b> Carols Zielzeiten streuen mit <span class="m">σ√3</span>, breiter als jede einzelne Runde, weil sich die Unsicherheit entlang der Kette aufsummiert.</li><li><b>Eigene Vereinfachung:</b> Das Modell ist fürs Labor gebaut, nicht aus dem Buch.</li></ul>
+            <details>
+              <summary><span class="ttl">Code: Ancestral Sampling und Block-Gibbs in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+rng = np.random.default_rng(1)
+
+def ancestral(mu=2.5, sd=0.3):
+    """Topological order t0 &lt; t1 &lt; t2: each draw only needs its parents."""
+    t0 = rng.normal(mu, sd)
+    t1 = t0 + rng.normal(mu, sd)          # p(t1 | t0)
+    t2 = t1 + rng.normal(mu, sd)          # p(t2 | t1)
+    return t0, t1, t2
+
+def gibbs_rbm(W, b, c, v, steps=1000):
+    """Block Gibbs for a binary RBM: all h given v, then all v given h."""
+    sig = lambda z: 1 / (1 + np.exp(-z))
+    for _ in range(steps):
+        h = rng.random(W.shape[1]) &lt; sig(v @ W + c)   # p(h | v) factorises
+        v = rng.random(W.shape[0]) &lt; sig(W @ h + b)   # p(v | h) factorises
+    return v.astype(int), h.astype(int)</code></pre>
+                <p>Die erste Funktion ist fertig nach drei Zeilen; die zweite braucht ein Argument <code>steps</code>, dessen richtiger Wert niemand kennt. Das ist der Unterschied zwischen gerichtet und ungerichtet in Code.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Lernen, Inferenz und der Deep-Learning-Stil<span class="oneline">Latente Variablen statt Struktursuche, Inferenz ist #P-schwer, und wie Deep Learning Graphen anders benutzt als die klassische Schule. Beispiel RBM.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Der Hauptgewinn:</b> weniger Kosten bei Darstellung, Lernen und Inferenz, bei gerichteten Modellen auch beim Ziehen. Der Mechanismus ist immer derselbe: <b>Kanten weglassen</b>.</p><p><b>Der weichere Vorteil:</b> Wissen (die Struktur) und Lernen (die Parameter) sind getrennt. So lassen sich Lern- und Inferenzalgorithmen für ganze Graphklassen entwickeln und mit beliebigen Modellen kombinieren.</p>
+        <div class="cols">
+          <div class="tile"><h4>Weg 1: Struktur lernen</h4><p><b>Strukturlernen</b> <span class="en">(structure learning)</span>: Graphen vorschlagen, Modell trainieren, bewerten (Anpassung minus Komplexität), Kanten hinzufügen oder entfernen, weiter. Eine gierige diskrete Suche mit vielen Trainingsrunden.</p></div>
+          <div class="tile"><h4>Weg 2: latente Variablen</h4><p>Eine feste Struktur mit vielen versteckten Variablen <span class="m">h</span>. Abhängigkeiten zwischen sichtbaren <span class="m">v<sub>i</sub></span> und <span class="m">v<sub>j</sub></span> laufen über <span class="m">h</span>. Keine diskrete Suche, nur Parameterlernen per Gradient. Das ist der Weg des Deep Learning.</p></div>
+          <div class="tile"><h4>Bonus</h4><p><span class="m">h</span> ist zugleich eine neue Darstellung von <span class="m">v</span>: <span class="m">E[h | v]</span> oder der wahrscheinlichste Wert von <span class="m">h</span> taugt als Merkmal, wie beim Mischmodell (Kategorie) oder bei Sparse Coding (Kapitel 14).</p></div>
+        </div>
+        <div class="cols">
+          <figure class="slide"><img src="bilder/folien/kapitel-16/folie-028.webp" alt="Folie Structure learning strategy: mehrere Graphen ausprobieren, nach Kriterium bewerten (Trainingsanpassung bei kleiner Komplexität, Validierung), iterative Suche mit Kante entfernen, hinzufügen, umdrehen" loading="lazy"><figcaption><b>Folie 28</b>: Strukturlernen als Suchschleife mit drei Zügen: Kante weg, Kante dazu, Kante umdrehen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-16/folie-029.webp" alt="Folie Latent variable strategy: eine Graphstruktur, viele latente Variablen, dichte Verbindungen zu den beobachteten, Parameter lernen, welche latente Variable mit welchen beobachteten stark wechselwirkt; trainierbar per Gradientenabstieg" loading="lazy"><figcaption><b>Folie 29</b>: die Gegenstrategie. Eine Struktur, viele latente Variablen, dichte Verbindungen; die Parameter lernen, welche Verbindung zählt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Inferenz ist #P-schwer</b><p><b>Inferenz</b> heißt: einige Variablen gegeben andere vorhersagen, etwa <span class="m">p(h | v)</span>. Man braucht sie für Merkmale und für das Lernen selbst, denn mit Maximum-Likelihood gilt (Gleichung 16.9):</p><span class="eq">log p(v) = E<sub>h ∼ p(h | v)</sub>[log p(h, v) − log p(h | v)]</span><ul><li><b>Meist unberechenbar:</b> Der Graph macht die Darstellung billig, aber die Graphen tiefer Modelle sind nicht eng genug für effiziente Inferenz.</li><li><b>#<span class="m">P</span> statt NP:</b> NP fragt, ob eine Lösung existiert, #<span class="m">P</span> zählt die Lösungen. Die Randverteilung eines allgemeinen graphischen Modells ist #P-schwer.</li><li><b>Der Beweis</b> baut ein 3-SAT-Problem als Graph nach, mit einem Reduktionsbaum latenter Variablen, dessen Wurzel „alle Klauseln erfüllt“ meldet; ihre Randverteilung ist der Anteil erfüllender Belegungen.</li><li><b>Darum Näherungsinferenz:</b> im Deep Learning meist variationell mit einem <span class="m">q(h | v)</span> nahe an <span class="m">p(h | v)</span> (Kapitel 19).</li></ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-16/folie-031.webp" alt="Folie Inference and Approximate Inference: Rand- oder bedingte Verteilung einiger Knoten gegeben andere ist #P-schwer; NP beschreibt Entscheidungs-, #P Zählprobleme; meist Näherungsinferenz, Kapitel 19" loading="lazy"><figcaption><b>Folie 31</b>: NP gegen #<span class="m">P</span> in zwei Sätzen. Zählen, wie viele Lösungen ein Problem hat, dessen Lösen schon NP-schwer ist. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Merkmal</th><th>Klassische graphische Modelle</th><th>Deep-Learning-Ansatz</th></tr></thead>
+          <tbody>
+            <tr><td>Tiefe</td><td>meist flach; Tiefe = längster Pfad einer latenten Variable zu einer beobachteten</td><td>oft wenige Schichten latenter Variablen, aber tiefe Rechengraphen in den bedingten Verteilungen</td></tr>
+            <tr><td>Latente Variablen</td><td>wenige, mit vorab festgelegter Bedeutung (Thema, Krankheit); interpretierbar, mit Garantien</td><td>sehr viele, mehr als beobachtete; das Training erfindet ihre Bedeutung, schwer zu lesen</td></tr>
+            <tr><td>Verbindungen</td><td>wenige, einzeln entworfen; Terme höherer Ordnung, Strukturlernen</td><td>Gruppen von Einheiten dicht verbunden, eine Matrix pro Schichtpaar; verteilte Darstellung</td></tr>
+            <tr><td>Inferenz</td><td>exakte Inferenz oder Loopy Belief Propagation auf dünnen Graphen</td><td>Loopy BP praktisch nie; Modelle so gebaut, dass Gibbs-Sampling oder variationelle Inferenz effizient sind</td></tr>
+            <tr><td>Rechnen</td><td>Einzelknoten</td><td>Matrixprodukte, Blockmatrizen, Faltungen</td></tr>
+            <tr><td>Haltung</td><td>Modell vereinfachen, bis alles exakt berechenbar ist</td><td>„Toleranz für das Unbekannte“: Modell verstärken, bis es gerade noch trainierbar ist; mit Näherungen leben, solange ein Gradientenschätzer existiert</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-16/folie-033.webp" alt="Folie Deep Learning Stylistic Tendencies: Knoten in Schichten, viel Konnektivität zwischen Schichten, Beispiele RBMs, DBMs, GANs, VAEs; darunter die RBM aus Abbildung 16.14" loading="lazy"><figcaption><b>Folie 33</b>: der Stil in drei Zeilen, mit GANs und VAEs als Beispielen, die das Buchkapitel selbst nicht nennt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 16 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Die „Toleranz für das Unbekannte“ ist genau die Haltung hinter VLA-Policies: Niemand kann <span class="m">p</span>(Aktion | Bild) exakt ausrechnen, aber ein Gradientenschätzer reicht zum Trainieren. Die Robotik-Brücke fragt, was man dann noch prüfen kann.</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Restricted Boltzmann Machine als Musterbeispiel<span class="oneline">Zwei Schichten, eine Matrix, keine Kanten innerhalb einer Schicht: darum faktorisieren beide bedingten Verteilungen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Restricted Boltzmann Machine</b> <span class="en">(RBM, harmonium)</span>: kein tiefes Modell, aber das reinste Beispiel des Stils.</p><ul><li><b>Zwei Schichten:</b> Einheiten in zwei großen Gruppen, Verbindungen als Matrix, dicht.</li><li><b>Gebaut für Gibbs-Sampling</b>, und die latenten Variablen bekommen ihre Bedeutung erst durch das Training.</li></ul><p><b>Das kanonische Modell</b> hat binäre sichtbare <span class="m">v</span> und versteckte <span class="m">h</span>:</p>
+            <span class="eq">E(v, h) = −bᵀv − cᵀh − vᵀWh</span>
+            <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-14.png" alt="Vier Knoten h1 bis h4 in einer oberen Reihe, drei Knoten v1 bis v3 darunter, jedes h mit jedem v verbunden, keine Kanten innerhalb einer Reihe" loading="lazy" style="max-width:235px"><figcaption><b>Abbildung 16.14</b> aus dem Buch: die RBM als Markov-Netz. Jede sichtbare Einheit hängt an jeder versteckten, aber keine zwei sichtbaren und keine zwei versteckten aneinander: daher „restricted“. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p>Die fehlenden Kanten innerhalb einer Schicht sind der Gewinn. Gegeben <span class="m">v</span> sind alle <span class="m">h<sub>i</sub></span> voneinander separiert (jeder Pfad zwischen ihnen läuft über ein beobachtetes <span class="m">v</span>), also faktorisiert die bedingte Verteilung, und umgekehrt:</p>
+            <span class="eq">p(h | v) = Π<sub>i</sub> p(h<sub>i</sub> | v), p(v | h) = Π<sub>i</sub> p(v<sub>i</sub> | h)</span>
+            <span class="eq">P(h<sub>i</sub> = 1 | v) = σ(vᵀW<sub>:,i</sub> + c<sub>i</sub>)</span>
+            <p>Das erlaubt <b>Block-Gibbs-Sampling</b>: alle <span class="m">h</span> auf einmal ziehen, dann alle <span class="m">v</span> auf einmal, im Wechsel. Und weil die Energie linear in den Parametern ist, sind die Ableitungen trivial:</p>
+            <span class="eq">∂E(v, h) / ∂W<sub>i,j</sub> = −v<sub>i</sub> h<sub>j</sub></span>
+            <p>Effizientes Gibbs-Sampling plus effiziente Ableitungen machen das Training bequem; Kapitel 18 zeigt, wie man ungerichtete Modelle mit solchen Ableitungen an Stichproben aus dem Modell trainiert. Nach dem Training dient der Erwartungswert von <span class="m">h</span> gegeben <span class="m">v</span> als Merkmalsvektor für <span class="m">v</span>.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-16/fig-16-15.png" alt="Links ein Raster handgeschriebener Ziffern, jede Spalte eine Gibbs-Kette, die Zeilen sich nur langsam ändernd; rechts ein Raster von Gewichtsvektoren als kleine Bildflecken mit Strichen und Punkten" loading="lazy" style="max-width:398px"><figcaption><b>Abbildung 16.15</b> aus dem Buch: links Stichproben einer auf MNIST trainierten RBM per Gibbs-Sampling, jede Spalte eine eigene Kette, jede Zeile 1 000 Schritte später; aufeinanderfolgende Stichproben sind stark korreliert. Rechts die Gewichtsvektoren. Die Stichproben sind besser als beim linearen Faktormodell in Abbildung 13.2, weil der RBM-Prior <span class="m">p(h)</span> nicht faktorisieren muss; dafür faktorisiert der Posterior <span class="m">p(h | v)</span>, anders als bei Sparse Coding. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <details>
+              <summary><span class="ttl">Mathematik: warum p(h | v) faktorisiert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Setze die Energie in <span class="m">p̃(v, h) = exp(−E)</span> ein und halte <span class="m">v</span> fest:</p>
+                <span class="eq">p̃(v, h) = exp(bᵀv) · Π<sub>j</sub> exp(c<sub>j</sub> h<sub>j</sub> + h<sub>j</sub> vᵀW<sub>:,j</sub>)</span>
+                <p>Das Produkt läuft über <span class="m">j</span>, jeder Faktor hängt nur von einem <span class="m">h<sub>j</sub></span> ab. Normiert man über alle Werte von <span class="m">h</span>, zerfällt die Summe in ein Produkt von Zweiersummen:</p>
+                <span class="eq">p(h<sub>j</sub> = 1 | v) = exp(c<sub>j</sub> + vᵀW<sub>:,j</sub>) / (1 + exp(c<sub>j</sub> + vᵀW<sub>:,j</sub>)) = σ(c<sub>j</sub> + vᵀW<sub>:,j</sub>)</span>
+                <p>Das ist genau das Argument aus Abschnitt 3 (Faktoren <span class="m">exp(b<sub>i</sub> x<sub>i</sub>)</span> über binären Variablen), nur dass der „Bias“ jetzt vom Zustand der anderen Schicht abhängt. Für die Zustandssumme <span class="m">Z</span> des ganzen Modells gilt kein solcher Trick: Sie summiert über 2ⁿ⁺ᵐ Zustände.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels, der Folien und dessen, was seit 2016 passiert ist.</p>
+    <div class="note limit"><b class="h">Der Graph sagt nicht, wie die Verteilung aussieht</b><p>Das Kapitel sagt es selbst: Der Graph legt nur fest, welche Argumente eine bedingte Verteilung nehmen darf. Ob Bob „immer gleich läuft“, steht in der Formel, nicht im Bild. Zwei Modelle mit identischem Graphen können völlig verschieden sein. Wer nur den Graphen prüft, prüft wenig.</p></div>
+    <div class="note limit"><b class="h"><span class="m">Z</span> bleibt das Loch in der Mitte</b><p>Ungerichtete Modelle sind elegant, bis man eine Wahrscheinlichkeit braucht. Die Zustandssumme ist im Deep Learning „üblicherweise unberechenbar“, und Kapitel 18 liefert nur Näherungen. Jeder Likelihood-Vergleich zwischen Energiemodellen steht auf diesen Näherungen.</p></div>
+    <div class="note limit"><b class="h">Inferenz ist #P-schwer, und zwar auch in der Praxis</b><p>Das 3-SAT-Beispiel ist konstruiert, aber das Buch sagt, NP-schwere Graphen seien im Alltag häufig. Variationelle Inferenz liefert eine untere Schranke, nicht den Wert; wie weit sie daneben liegt, weiß man im Allgemeinen nicht.</p></div>
+    <div class="note limit"><b class="h">Latente Variablen ohne Bedeutung</b><p>Der Deep-Learning-Stil lässt das Training die Bedeutung von <span class="m">h</span> erfinden. Das skaliert, aber es kostet Interpretierbarkeit und Garantien, beides hat die klassische Schule. Für eine Policy, die ein Prüfer absegnen soll, ist das kein Detail.</p></div>
+    <div class="note limit"><b class="h">Gibbs-Sampling: niemand weiß, wann es fertig ist</b><p>„Es kann schwer sein zu bestimmen, wann die Stichproben gut genug sind“, schreibt das Buch. Abbildung 16.15 zeigt, wie stark 1 000 Schritte noch korreliert sind. Mischzeiten sind Thema von Kapitel 17 und bleiben ein offenes Problem.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Die Sprache blieb, die Modelle wechselten:</b> RBMs und Deep Belief Networks spielen in der Praxis kaum noch eine Rolle.</p><ul><li><b>Gerichtete Generatoren:</b> autoregressive Transformer (topologische Ordnung über Token, Ancestral Sampling Token für Token) und <b>Diffusionsmodelle</b> (Markov-Kette fester Länge, näher an Gibbs als an Ancestral Sampling).</li><li><b>Energiemodelle leben weiter</b> als Score-Matching und in Diffusion, ohne dass <span class="m">Z</span> je berechnet würde.</li><li><b>Inferenz:</b> Variationelle Inferenz (VAE) ist Standard, Loopy Belief Propagation bleibt im Deep Learning so selten wie 2016.</li><li><b>Neu ist die Dimension:</b> statt <span class="m">n = 3 072</span> binärer Pixel Milliarden Token mit <span class="m">k ≈ 10⁵</span>. Die „Struktur“ heißt jetzt „jedes Token hängt von allen vorherigen ab, aber durch eine gemeinsame Funktion“, also <span class="m">m = n</span> im Graphen und Sparsamkeit allein in den Parametern.</li><li><b>Die Lehre ergänzen:</b> Kosten hängen von der Faktorgröße ab, heute auch von der Form der bedingten Verteilung.</li></ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Eigene Einordnung: Was bedeutet die Sprache der graphischen Modelle für gelernte Policies eines Humanoiden, ob aus Demonstrationen (Imitationslernen), als Vision-Language-Action-Modell, als Diffusion-Policy oder mit Weltmodell? Zum Prüfen solcher Policies gehört der Schwesterkurs <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Tabelle gegen Struktur</b></td><td>Eine Policy über 30 Gelenke und Kamerabilder ist nur als strukturiertes Modell möglich; die Struktur steckt im Netz, nicht in einem gezeichneten Graphen</td><td>Welche Unabhängigkeiten das Netz wirklich annimmt, sieht man ihm nicht an; es gibt keine Separation zum Ablesen</td></tr>
+        <tr><td><b>Gerichtete Modelle</b></td><td>Imitationslernen ist <span class="m">p(a | o)</span> entlang der Kausalrichtung Beobachtung → Aktion; Weltmodelle sind <span class="m">p(o<sub>t+1</sub> | o<sub>t</sub>, a<sub>t</sub>)</span>, eine Kette wie der Staffellauf</td><td>Verdeckte Ursachen (die Absicht des Demonstrators) sind unbeobachtete Eltern: Ohne sie verwechselt die Policy Korrelation mit Ursache</td></tr>
+        <tr><td><b>Energiebasierte Modelle</b></td><td>Diffusion-Policies lernen den Gradienten einer Energie über Trajektorien; „gute Bewegung“ heißt niedrige Energie</td><td><span class="m">Z</span> ist unbekannt, also gibt es keine kalibrierte Wahrscheinlichkeit für eine Trajektorie, nur „besser als“</td></tr>
+        <tr><td><b>Explaining away</b></td><td>Fehlerdiagnose: Ein beobachteter Fehlgriff koppelt die Ursachen „Kamera“ und „Objekt“; Belege für die eine entlasten die andere</td><td>Eine Policy, die nur auf <span class="m">p(a | o)</span> trainiert ist, kennt dieses Schließen nicht; man braucht ein Modell der Ursachen</td></tr>
+        <tr><td><b>Ancestral Sampling</b></td><td>Ein VLA-Modell erzeugt Aktionen autoregressiv: Token für Token in topologischer Ordnung</td><td>Bedingte Stichproben „gegeben, die Hand soll am Ende hier sein“ liegen gegen die Ordnung und brauchen Inferenz statt eines Durchlaufs</td></tr>
+        <tr><td><b>Gibbs-Sampling und Mischzeit</b></td><td>Diffusion-Policies ziehen über viele Entrauschungsschritte; das ist die Latenz auf dem Roboter</td><td>Weniger Schritte mischen schlechter; wie viele reichen, ist nur empirisch bekannt</td></tr>
+        <tr><td><b>Latente Variablen ohne Semantik</b></td><td>Die inneren Zustände eines Weltmodells sind gelernt, nicht entworfen; sie erlauben Planung im latenten Raum</td><td>Für die Zulassung will man „Abstand zum Menschen“ als Variable, nicht Einheit 4 711; das Kapitel sagt ehrlich, dass der Stil hier wenig Garantien gibt</td></tr>
+        <tr><td><b>Sim-to-Real</b></td><td>Simulator und Realität teilen den Graphen (Physik, Kontakt), aber nicht die bedingten Verteilungen</td><td>Genau das, was der Graph nicht ausdrückt (die Form der Verteilung), ist die Lücke; Domänenrandomisierung verbreitert die Faktoren, ohne die Struktur zu ändern</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Sprache der Graphen für das Prüfen einer Policy hergibt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Unabhängigkeit als Prüfgröße</b><p><b>Beispiel:</b> Der Gelenkbefehl des linken Arms soll nicht von der Farbe der Tischdecke abhängen. Im Graphen wäre das eine fehlende Kante; im Netz ist es eine Hypothese.</p><p><b>Test per Intervention:</b> Tischdecke ändern, Aktion vergleichen. Das ist Separation von Hand; der Validierungskurs nennt es Falsifikation durch Suche nach Eingaben, die die Annahme brechen.</p></div>
+        <div class="note robot"><b class="h">V-Strukturen in Fehlerbäumen</b><p>Fehlerbäume der Sicherheitstechnik sind gerichtete Modelle mit vielen V-Strukturen: Ein Sturz hat die Eltern „Fußkontakt verloren“ und „Reglerfehler“. Beobachtet man den Sturz, werden die Ursachen abhängig, und ein Beleg für die eine senkt die andere. Wer Vorfälle am Roboter auswertet, rechnet d-Separation, ob er es so nennt oder nicht.</p></div>
+        <div class="note robot"><b class="h">Toleranz für das Unbekannte trifft Zulassung</b><p><b>Der Konflikt:</b> Der Deep-Learning-Stil nimmt unberechenbare Randverteilungen in Kauf, solange man Stichproben ziehen kann. Eine Zulassung fragt aber nach der Wahrscheinlichkeit eines Sturzes, also einer Randverteilung.</p><p><b>Der Ausweg:</b> die Zahl aus Stichproben <b>schätzen</b> und die Unsicherheit der Schätzung mitliefern, statt sie aus dem Modell zu berechnen.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: der Graph, den ein Weltmodell wirklich gelernt hat</b><p><b>Die Frage:</b> Ein gelerntes Weltmodell eines Humanoiden hat eine implizite Struktur. Welche Beobachtungen beeinflussen welche Vorhersagen?</p><ul><li><b>Vorgehen:</b> die Struktur per Interventionen als Graph extrahieren und mit dem physikalischen Graphen (Kontaktketten, Kinematik) vergleichen.</li><li><b>Fehlende Kanten</b> im gelernten Graphen wären Vorhersagen, die der Roboter nicht machen kann.</li><li><b>Überflüssige Kanten</b> wären Korrelationen aus den Trainingsdaten, die in der Realität brechen (Sim-to-Real).</li></ul></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Explaining away als Diagnosewerkzeug</b><p><b>Schritt 1:</b> Aus Vorfallsdaten eines Roboters ein kleines gerichtetes Modell über Ursachen und Symptome bauen und prüfen, ob d-Separation die Abhängigkeiten in den Daten trifft.</p><ul><li><b>Schritt 2:</b> Verhält sich die gelernte Policy so, als kenne sie die V-Strukturen, reagiert sie also auf einen Beleg für Ursache <span class="m">A</span> mit weniger Vorsicht gegenüber <span class="m">B</span>?</li><li><b>Was man gewinnt:</b> Eine Policy, die das tut, zieht falsche Schlüsse aus unvollständiger Beobachtung; das ließe sich systematisch messen.</li></ul></div>
+    <div class="note idea"><b class="h">Messbare Frage: Wie viele Gibbs-Schritte braucht eine Diffusion-Policy wirklich?</b><p><b>Die Lücke:</b> Bei Gibbs-Sampling weiß man laut Buch nicht, wann die Stichproben gut sind. Für eine Diffusion-Policy ist die Schrittzahl eine Stellgröße mit direkter Latenzwirkung.</p><ul><li><b>Der Versuch:</b> Schrittzahl variieren, Erfolgsrate und eine Sicherheitsmetrik (kleinster Abstand zum Menschen) messen.</li><li><b>Die Hypothese:</b> Unterhalb einer Schwelle kollabiert die Verteilung der Trajektorien sichtbar (weniger Moden). Das gäbe eine Regel statt einer Daumenzahl.</li></ul></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Fragen: zehn Situationen aus Training und Roboterbetrieb, dann fünf „Was wäre, wenn“.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Parameter zählen und Pfade lesen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul><li><b>(a) Parameter zählen:</b> Fünf binäre Variablen in einer Kette <span class="m">x₁ → x₂ → x₃ → x₄ → x₅</span>. Wie viele freie Parameter hat die volle Tabelle, wie viele das gerichtete Modell?</li><li><b>(b) Ohne Labor:</b> Sind im Graphen aus Abbildung 16.9 d und <span class="m">e</span> gegeben nichts d-separiert? Gegeben <span class="m">a</span>?</li><li><b>(c) Moralisieren:</b> Zeichne den moralisierten Graphen zu Abbildung 16.9 und nenne die Unabhängigkeit, die dabei verloren geht.</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(a)</b> Tabelle: 2⁵ − 1 = 31. Kette: 1 + 4 · 2 = 9 (Wurzel ein Parameter, jede weitere Variable zwei, einen je Elternwert).</li><li><b>(b)</b> Nein: <span class="m">d</span> ← <span class="m">c → e</span> ist eine gemeinsame Ursache, der Pfad ist ohne Beobachtung von <span class="m">c</span> aktiv. Gegeben <span class="m">a</span> ändert sich nichts, <span class="m">a</span> liegt nicht auf dem Pfad.</li><li><b>(c)</b> <span class="m">a</span> und <span class="m">b</span> sind Eltern von <span class="m">c</span>, also kommt die Kante <span class="m">a</span>–<span class="m">b</span> dazu; verloren geht <span class="m">a</span> ⊥ <span class="m">b</span> gegeben die leere Menge.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · d-Separation gegen Daten prüfen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> Implementiere den Graphen aus Abbildung 16.9 als gerichtetes Modell über binäre Variablen mit zufälligen bedingten Tabellen.</p><ul><li><b>(1) Ziehen:</b> 100 000 Stichproben per Ancestral Sampling.</li><li><b>(2) Schätzen:</b> die bedingte gegenseitige Information <span class="m">I(a; b | c)</span>, <span class="m">I(a; b)</span>, <span class="m">I(a; e | c)</span> und <span class="m">I(a; b | d)</span> aus den Stichproben.</li><li><b>(3) Vergleichen:</b> Welche sind nahe null, welche nicht, und passt das zu den Aussagen des Buchs?</li><li><b>(4) Kante <span class="m">a → b</span> hinzufügen</b> und wiederholen: Was passiert mit <span class="m">I(a; b)</span>?</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Nahe null:</b> <span class="m">I(a; b)</span> und <span class="m">I(a; e | c)</span>, nur Schätzrauschen von der Größenordnung <span class="m">1/N</span>.</li><li><b>Deutlich darüber:</b> <span class="m">I(a; b | c)</span> und <span class="m">I(a; b | d)</span>, explaining away über das Kind und über den Nachfahren.</li><li><b>Mit Kante <span class="m">a → b</span>:</b> <span class="m">I(a; b)</span> ist positiv; der Graph verspricht die Unabhängigkeit nicht mehr, kann sie aber zufällig enthalten, wenn die Tabelle von <span class="m">b</span> nicht von <span class="m">a</span> abhängt.</li><li><b>Der Satz dahinter:</b> Ein Graph behauptet nie eine falsche Unabhängigkeit, verschweigt aber manchmal eine echte.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Ein Fehlerbaum für den Humanoiden als Bayes-Netz (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Die Lage:</b> Der Humanoid stürzt gelegentlich beim Tragen einer Kiste. Ursachen: Fußkontakt verloren (F), Reglerfehler (R), Kiste rutscht (K); beobachtbar: Sturz (S), Fußkraftsensor meldet Null (N), Greifkraft fällt ab (G).</p><ul><li><b>(1) Graph:</b> Zeichne einen gerichteten Graphen mit plausiblen Pfeilen.</li><li><b>(2) V-Strukturen:</b> Nenne alle und sage für jede, welche Beobachtung die Eltern koppelt.</li><li><b>(3) Vorfallsbericht</b> „Sturz, Greifkraft fiel ab“: Welche Ursache wird wahrscheinlicher, welche unwahrscheinlicher, und warum?</li><li><b>(4) Policy prüfen:</b> Welche Unabhängigkeit müsste eine gelernte Policy respektieren, und wie würdest du sie am Roboter prüfen?</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> Typisch: <span class="m">F → S</span>, <span class="m">R → S</span>, <span class="m">K → S</span>, <span class="m">F → N</span>, <span class="m">K → G</span>.</li><li><b>(2)</b> V-Struktur bei <span class="m">S</span> mit drei Eltern: Beobachtet man den Sturz, werden <span class="m">F</span>, <span class="m">R</span> und <span class="m">K</span> paarweise abhängig.</li><li><b>(3)</b> „Greifkraft fiel ab“ ist ein Beleg für <span class="m">K</span>; <span class="m">K</span> erklärt den Sturz, also werden <span class="m">F</span> und <span class="m">R</span> unwahrscheinlicher (explaining away), ohne dass man über sie etwas direkt gemessen hat.</li><li><b>(4)</b> Ohne Sturzbeobachtung sind <span class="m">F</span> und <span class="m">K</span> d-separiert; die Policy sollte ihre Fußplatzierung nicht von der Greifkraft abhängig machen, solange nichts gestürzt ist. Prüfen per Intervention: Greifkraft senken, Fußplatzierung vergleichen; der Validierungskurs liefert die Statistik.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das strukturierte probabilistische Modell</td><td>structured probabilistic model, graphical model</td><td>Verteilung, deren direkte Wechselwirkungen ein Graph beschreibt</td></tr>
+        <tr><td>das gerichtete Modell</td><td>directed model, Bayesian network, belief network</td><td>Pfeile und lokale bedingte Verteilungen jeder Variable gegeben ihre Eltern</td></tr>
+        <tr><td>das ungerichtete Modell</td><td>undirected model, Markov random field, Markov network</td><td>Faktoren über Cliquen, normiert durch <span class="m">Z</span></td></tr>
+        <tr><td>die Clique</td><td>clique</td><td>Knotenmenge, in der jeder mit jedem verbunden ist</td></tr>
+        <tr><td>der Faktor, das Cliquenpotential</td><td>factor, clique potential</td><td>nicht negative Funktion, die die Affinität der Clique zu einem Zustand misst</td></tr>
+        <tr><td>die Zustandssumme</td><td>partition function</td><td>Normierungskonstante <span class="m">Z</span>, Summe oder Integral über alle Zustände; meist unberechenbar</td></tr>
+        <tr><td>das energiebasierte Modell</td><td>energy-based model (EBM)</td><td><span class="m">p̃(x) = exp(−E(x))</span>, Wahrscheinlichkeit nie null</td></tr>
+        <tr><td>die Boltzmann-Verteilung, die Boltzmann-Maschine</td><td>Boltzmann distribution, Boltzmann machine</td><td>Verteilung in Energieform; Modell dieser Form, heute meist mit latenten Variablen</td></tr>
+        <tr><td>das Produkt von Experten</td><td>product of experts</td><td>jeder Energieterm eine weiche Bedingung, multipliziert ergeben sie eine komplexe</td></tr>
+        <tr><td>die freie Energie</td><td>free energy</td><td><span class="m">F(x) = −log Σ<sub>h</sub> exp(−E(x, h))</span>, das Negative von <span class="m">log p̃(x)</span></td></tr>
+        <tr><td>die Separation</td><td>separation</td><td>ungerichtet: alle Pfade laufen durch beobachtete Knoten</td></tr>
+        <tr><td>die d-Separation</td><td>d-separation</td><td>dasselbe für gerichtete Graphen, mit Regeln für Pfeilrichtungen</td></tr>
+        <tr><td>der aktive Pfad</td><td>active path</td><td>Pfad, über den Einfluss fließt; blockiert durch Beobachtung</td></tr>
+        <tr><td>die V-Struktur, der Kollider</td><td>V-structure, collider</td><td>zwei Eltern, ein Kind; wird durch Beobachtung des Kindes aktiv</td></tr>
+        <tr><td>das Wegerklären</td><td>explaining away</td><td>ein Beleg für eine Ursache macht die andere unwahrscheinlicher</td></tr>
+        <tr><td>die Immoralität</td><td>immorality</td><td>zwei Eltern ohne Kante; ungerichtet nicht darstellbar</td></tr>
+        <tr><td>der moralisierte Graph</td><td>moralized graph</td><td>Pfeile entfernt und Eltern gemeinsamer Kinder verbunden</td></tr>
+        <tr><td>der chordale Graph</td><td>chordal (triangulated) graph</td><td>jeder Kreis ab Länge vier hat eine Sehne</td></tr>
+        <tr><td>der Faktorgraph</td><td>factor graph</td><td>Variablen als Kreise, Faktoren als Quadrate, Kanten nur dazwischen</td></tr>
+        <tr><td>das Ancestral Sampling</td><td>ancestral sampling</td><td>Variablen in topologischer Ordnung gegeben ihre Eltern ziehen</td></tr>
+        <tr><td>das Gibbs-Sampling</td><td>Gibbs sampling</td><td>jede Variable gegeben ihre Nachbarn ziehen, viele Durchläufe</td></tr>
+        <tr><td>das Strukturlernen</td><td>structure learning</td><td>gierige Suche über Graphen mit Bewertung</td></tr>
+        <tr><td>die latente Variable</td><td>latent (hidden) variable</td><td>nicht beobachtete Variable, über die sichtbare indirekt zusammenhängen</td></tr>
+        <tr><td>die Inferenz</td><td>inference</td><td>Variablen gegeben andere vorhersagen, etwa <span class="m">p(h | v)</span>; allgemein #P-schwer</td></tr>
+        <tr><td>die Restricted Boltzmann Machine</td><td>restricted Boltzmann machine (RBM), harmonium</td><td>zwei Schichten, eine Gewichtsmatrix, keine Kanten innerhalb einer Schicht</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <a href="kapitel-17.html">Kapitel 17 →</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 16 „Structured Probabilistic Models for Deep Learning“, Seiten 555 bis 586, in eigenen Worten · Folien von Ian Goodfellow zu Kapitel 16 (2016-10-04), 9 von 34 eingebunden · kein Vorlesungsvideo zu diesem Kapitel · Koller und Friedman, <i>Probabilistic Graphical Models</i> (2009) für den Bayes-Ball-Algorithmus. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege will die Verteilung der Gelenkwinkel eines Humanoiden (30 Gelenke, je 100 Stufen) als Nachschlagetabelle speichern, „dann haben wir alles exakt“. Was folgt?', opts: ['Machbar, wenn man die Tabelle als Float16 speichert und komprimiert', 'Machbar, sobald genug Demonstrationen für jede Zelle vorliegen', 'Unmöglich: 100³⁰ Einträge; nur direkte Wechselwirkungen modellieren', 'Unmöglich, weil Gelenkwinkel stetig sind und Tabellen nur diskrete Werte fassen'], a: 2, why: 'Denkmuster: Tabellen kosten kⁿ, hier 100³⁰ = 10⁶⁰ Einträge, mehr als Speicher, Daten und Rechenzeit je hergeben. Strukturierte Modelle speichern nur direkte Wechselwirkungen, und die Kosten hängen dann von der größten Faktorgröße ab, nicht von n.' },
+  { q: 'Staffellauf wie im Buch. Eine Kollegin kennt Bobs Zielzeit t₁ und will zusätzlich Alices Zeit t₀ abfragen, um Carols Zeit t₂ besser zu schätzen. Was folgt?', opts: ['Nichts gewonnen: gegeben t₁ ist t₂ von t₀ d-separiert', 'Besser: zwei Eltern liefern mehr Information als einer', 'Nur besser, wenn Alice und Carol direkt verbunden werden', 'Besser, weil Alices Zeit die Streuung von Carol verringert'], a: 0, why: 'Denkmuster: Kette t₀ → t₁ → t₂; ist der mittlere Knoten beobachtet, ist der Pfad blockiert. Carols Zeit hängt von Alice nur über Bob ab, und Bob ist bekannt. Das ist genau die Unabhängigkeit, die der Graph einspart.' },
+  { q: 'Jemand definiert ein ungerichtetes Modell über x ∈ ℝ mit einem einzigen Faktor φ(x) = x² und wundert sich, dass das Training „divergiert“. Was ist der Fehler?', opts: ['Lernrate zu groß; mit kleinerer Lernrate konvergiert Z', 'Energie braucht ein Minuszeichen vor x², sonst ist sie keine Energie', 'Das Modell braucht latente Variablen, sonst ist Z nicht definiert', 'Z = ∫x² dx divergiert: Es gibt keine Verteilung zu diesem φ'], a: 3, why: 'Denkmuster: Ungerichtete Modelle sind erst Verteilungen, wenn Z existiert. Bei stetigen Variablen kann das Integral über p̃ divergieren; dann gibt es nichts zu trainieren. Bei φ(x; β) = exp(−βx²) entscheidet das Vorzeichen von β darüber.' },
+  { q: 'Fehlgriff am Roboter. Ein Kollege: „Kamera dejustiert und Objekt verrutscht sind unabhängige Ursachen, also bleibt die Diagnose unabhängig, auch nachdem wir den Fehlgriff gesehen haben.“ Was ist der Fehler?', opts: ['Keiner: Unabhängige Ursachen bleiben unter jeder Beobachtung unabhängig', 'V-Struktur: Das beobachtete Kind koppelt die Eltern (explaining away)', 'Die Ursachen waren nie unabhängig, weil beide denselben Roboter betreffen', 'Die Unabhängigkeit gilt nur in ungerichteten Modellen, nicht in gerichteten'], a: 1, why: 'Denkmuster: Zwei Eltern eines beobachteten Kindes sind abhängig. Ein Beleg für „Kamera“ erklärt den Fehlgriff und macht „Objekt“ unwahrscheinlicher. Ohne die Beobachtung des Fehlgriffs wären beide tatsächlich unabhängig.' },
+  { q: 'Graph aus Abbildung 16.9 (a → c ← b, c → d, c → e). Eine Kollegin beobachtet nur d und sagt: „a und b bleiben unabhängig, c ist ja unbeobachtet.“ Was folgt?', opts: ['Stimmt: Nur das Kind selbst kann eine V-Struktur öffnen', 'Stimmt, solange e ebenfalls unbeobachtet bleibt', 'Falsch: Ein beobachteter Nachfahre von c öffnet a–c–b', 'Falsch, weil a und b über d direkt verbunden sind'], a: 2, why: 'Denkmuster: Eine V-Struktur wird aktiv, wenn das Kind oder irgendein Nachfahre des Kindes beobachtet ist (Abbildung 16.8 d). Der Bericht, der nicht ankommt, verrät die Abwesenheit, und die Abwesenheit koppelt Krankheit und Urlaub.' },
+  { q: 'Ein Team wandelt ein Sparse-Coding-Modell mit 1 000 latenten Variablen, die alle Eltern jeder sichtbaren Variable sind, in ein ungerichtetes Modell um, „damit Gibbs-Sampling geht“. Was folgt?', opts: ['Moralisieren verbindet alle latenten paarweise: ~500 000 neue Kanten', 'Verlustfrei: Gerichtete Modelle haben immer ein ungerichtetes Abbild', 'Unmöglich, weil Sparse Coding Kreise ohne Sehne enthält', 'Die Umwandlung entfernt Kanten und macht das Modell dünner'], a: 0, why: 'Denkmuster: Moralisieren verbindet alle Eltern eines gemeinsamen Kindes. 1 000 latente Eltern ergeben 1 000 · 999 / 2 ≈ 500 000 Kanten, und alle Unabhängigkeiten zwischen ihnen gehen verloren (Abbildung 16.11 rechts). Die Sprache entscheidet mit über die Kosten.' },
+  { q: 'Ein ungerichtetes Viereck a–b–c–d–a kodiert a ⊥ c | {b, d} und b ⊥ d | {a, c}. Ein Kollege zeichnet dazu ein gerichtetes Modell und behauptet, beide Unabhängigkeiten zu behalten. Was ist der Fehler?', opts: ['Keiner, solange die Pfeile keinen gerichteten Kreis im Graphen bilden', 'Keiner, wenn er die Reihenfolge a, b, c, d einhält', 'Er muss das Viereck zuerst moralisieren, dann gehen beide', 'Ohne Sehne geht es nicht; mit Sehne fällt eine Unabhängigkeit weg'], a: 3, why: 'Denkmuster: Gerichtete Modelle können keinen Kreis der Länge ≥ 4 ohne Sehne darstellen. Chordalisieren fügt a–c oder b–d ein, und genau diese Unabhängigkeit ist dann weg (Abbildung 16.12). Beide Sprachen haben Lücken.' },
+  { q: 'Eine Diffusion-Policy liefert nach 5 Entrauschungsschritten fast immer dieselbe Trajektorie, nach 50 Schritten vielfältige. Ein Kollege nennt die 5-Schritt-Fassung „stabiler“. Was folgt aus dem Befund?', opts: ['Bei 5 Schritten ist das Modell deterministisch geworden', 'Die Kette ist nicht gemischt: zu wenige Schritte, wie bei Gibbs', 'Die 50-Schritt-Fassung überanpasst und erfindet Varianten', 'Ancestral Sampling braucht mindestens 50 Variablen in der Ordnung'], a: 1, why: 'Denkmuster: Stichproben aus Markov-Ketten sind erst nach vielen Durchläufen fair; zu früh abgebrochen hängen sie am Start und decken die Moden nicht ab. „Stabil“ ist hier ein Symptom, keine Tugend. Das Buch sagt, wann es reicht, sei schwer zu bestimmen.' },
+  { q: 'Zur RBM schlägt ein Kollege vor, Kanten zwischen den versteckten Einheiten hinzuzufügen, „für mehr Ausdruckskraft“. Was folgt?', opts: ['p(h | v) faktorisiert nicht mehr; Block-Gibbs wird unbrauchbar', 'Nichts ändert sich, weil Z ohnehin nicht berechenbar ist', 'Die Energie wird nichtlinear in W, Ableitungen gehen verloren', 'Erlaubt, aber dann muss man die sichtbaren Kanten entfernen'], a: 0, why: 'Denkmuster: Die Faktorisierung von p(h | v) folgt aus der Separation der versteckten Einheiten gegeben v. Kanten innerhalb der Schicht zerstören sie; dann ist jede Einheit gegeben die anderen zu ziehen, also kein Block-Gibbs mehr. „Restricted“ ist der Grund für die Effizienz.' },
+  { q: 'Die Zulassung fragt nach P(Sturz). Ein Kollege will die Randverteilung exakt aus dem gelernten Weltmodell ausrechnen. Was folgt?', opts: ['Machbar per Ancestral Sampling, das Randverteilungen exakt liefert', 'Machbar, weil Weltmodelle gerichtet sind und Inferenz dort leicht ist', 'Allgemein #P-schwer: schätzen aus Stichproben, mit Unsicherheit', 'Nur machbar nach Umwandlung in ein ungerichtetes Modell'], a: 2, why: 'Denkmuster: Randverteilungen allgemeiner graphischer Modelle sind #P-schwer, und tiefe Modelle sind selten eng genug für exakte Inferenz. Der Weg ist Schätzung aus Stichproben mit Konfidenz, wie im Validierungskurs; Ancestral Sampling liefert Stichproben, keine exakten Zahlen.' },
+  { q: 'Was wäre, wenn im Labor zu Abschnitt 1 die größte Faktorgröße m bis auf n steigt?', opts: ['Die Ersparnis wächst, weil mehr Eltern mehr Struktur bedeuten', 'Die Parameterzahl sinkt auf n·(k−1), weil jede Variable alle kennt', 'Nichts: Die Kosten hängen nur von n und k ab', 'Die Ersparnis verschwindet: Das Modell ist wieder die volle Tabelle'], a: 3, why: 'Folge: Mit m = n hat die letzte Variable alle anderen als Eltern, ihre Tabelle allein hat (k − 1)·kⁿ⁻¹ Einträge, zusammen kⁿ − 1 wie die volle Tabelle. Die Ersparnis lebt von m ≪ n.' },
+  { q: 'Was wäre, wenn im Staffellauf Bob doch direkt auf Alices Tempo reagiert, also schneller läuft, wenn sie schnell war?', opts: ['Ein Pfeil t₀ → t₂ kommt hinzu, weil Alice jetzt Carol beeinflusst', 'Der Graph bleibt gleich; nur p(t₁ | t₀) braucht k·k − 1 statt k − 1 Werte', 'Das Modell wird ungerichtet, weil der Einfluss nun in beide Richtungen wirkt', 'Der Pfeil t₀ → t₁ wird überflüssig, weil Bobs Laufzeit ihn ersetzt'], a: 1, why: 'Folge: Der Pfeil t₀ → t₁ war ohnehin da; was sich ändert, ist die Form der bedingten Verteilung, die jetzt eine volle Tabelle statt einer Verschiebung ist. Der Graph sagt, welche Argumente erlaubt sind, nicht, wie die Funktion aussieht.' },
+  { q: 'Was wäre, wenn man in Abbildung 16.9 genau den Knoten c beobachtet?', opts: ['a und e werden unabhängig, a und b werden abhängig', 'Alle Paare werden unabhängig, weil c der einzige Mittelknoten ist', 'a und b bleiben unabhängig, d und e werden abhängig', 'Nichts ändert sich; nur Wurzeln zu beobachten wirkt'], a: 0, why: 'Folge: c blockiert die Kette a → c → e und die gemeinsame Ursache d ← c → e, öffnet aber die V-Struktur a → c ← b. Eine Beobachtung schließt Pfade und öffnet andere zugleich; genau das zeigt das Labor.' },
+  { q: 'Was wäre, wenn man im Faktorgraphen den einen Faktor f₁ über a, b, c durch drei Paar-Faktoren ersetzt?', opts: ['Der ungerichtete Graph bekommt drei Kanten mehr', 'Die Darstellung wird teurer, weil drei Tabellen statt einer nötig sind', 'Gleicher ungerichteter Graph, aber Tabellen mit k² statt k³ Einträgen', 'Der Faktorgraph wird mehrdeutig und muss moralisiert werden'], a: 2, why: 'Folge: Beide Faktorgraphen gehören zum selben Dreieck a–b–c, aber drei Paar-Faktoren kosten 3k² statt k³ Einträge, und Inferenz und Lernen werden entsprechend billiger (Abbildung 16.13). Der Faktorgraph macht diesen Unterschied sichtbar, der ungerichtete Graph verbirgt ihn.' },
+  { q: 'Was wäre, wenn man beim Gibbs-Sampling in einem ungerichteten Modell nur einen Durchlauf über alle Variablen macht und das Ergebnis als Stichprobe nimmt?', opts: ['Eine faire Stichprobe, weil jede Variable gegeben alle anderen gezogen wurde', 'Eine faire Stichprobe, sofern die Reihenfolge topologisch war', 'Exakt wie Ancestral Sampling, nur langsamer', 'Keine faire Stichprobe: Der Zustand hängt noch am Start, viele Durchläufe nötig'], a: 3, why: 'Folge: Nach einem Durchlauf ist jede Variable gegeben die alten Werte ihrer Nachbarn gezogen, die selbst noch vom Startzustand abhängen. Erst nach vielen Wiederholungen nähert sich die Kette der Zielverteilung. Ungerichtete Modelle haben keine Ordnung, also kein Ancestral Sampling.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: self-contained JS and SVG, no dependencies. Models are deliberately simplified. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const big = x => x < 1e15 ? Math.round(x).toLocaleString('de-DE') : de(x / Math.pow(10, Math.floor(Math.log10(x))), 1) + ' · 10^' + Math.floor(Math.log10(x));
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Lab 1: lookup table vs factorised directed model --- */
+  const par = $('#par');
+  if (par) {
+    const svg = $('#par-svg'), W = 640, H = 280, L = 48, R = 16, T = 18, B = 36, NMAX = 24, YMAX = 50;
+    const logTab = (n, k) => n * Math.log10(k);                       // log10(k^n), the -1 is invisible on this scale
+    const fac = (n, k, m) => { let s = 0; for (let i = 0; i < n; i++) s += (k - 1) * Math.pow(k, Math.min(i, m - 1)); return s; };
+    const X = n => L + (W - L - R) * (n - 1) / (NMAX - 1), Y = v => T + (H - T - B) * (1 - Math.min(YMAX, v) / YMAX);
+    const draw = () => {
+      const n = +$('#par-n').value, k = +$('#par-k').value, m = +$('#par-m').value;
+      $('#par-n-out').textContent = n; $('#par-k-out').textContent = k; $('#par-m-out').textContent = m;
+      svg.replaceChildren();
+      [0, 10, 20, 30, 40, 50].forEach(v => { svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'axis' }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, '10^' + v)); });
+      [1, 6, 12, 18, 24].forEach(v => svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'n = ' + v)));
+      svg.append(el('text', { x: W - R, y: H - 1, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Parameter (Zehnerpotenzen) über der Variablenzahl'));
+      const pts = f => { const o = []; for (let i = 1; i <= NMAX; i++) o.push(X(i).toFixed(1) + ',' + Y(f(i)).toFixed(1)); return o.join(' '); };
+      svg.append(el('polyline', { points: pts(i => logTab(i, k)), fill: 'none', stroke: 'var(--fail)', 'stroke-width': 2.2 }));
+      svg.append(el('polyline', { points: pts(i => Math.log10(fac(i, k, m))), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2 }));
+      svg.append(el('line', { x1: X(n), x2: X(n), y1: T, y2: H - B, stroke: 'var(--muted)', 'stroke-dasharray': '4 3' }));
+      const lt = logTab(n, k), lf = Math.log10(fac(n, k, m));
+      svg.append(el('circle', { cx: X(n), cy: Y(lt), r: 5, fill: 'var(--fail)' }), el('circle', { cx: X(n), cy: Y(lf), r: 5, fill: 'var(--accent)' }));
+      const anch = n > 16 ? 'end' : 'start', dx = n > 16 ? -9 : 9;
+      svg.append(el('text', { x: X(n) + dx, y: Y(lt) - 6, 'text-anchor': anch, class: 't-sm t-b', fill: 'var(--fail)' }, 'Tabelle kⁿ'));
+      svg.append(el('text', { x: X(n) + dx, y: Y(lf) + 16, 'text-anchor': anch, class: 't-sm t-b', fill: 'var(--accent)' }, 'faktorisiert, m = ' + m));
+      const tab = Math.pow(k, n) - 1, fc = fac(n, k, m), ratio = tab / fc;
+      $('#par-tab').textContent = big(tab); $('#par-fac').textContent = big(fc); $('#par-ratio').textContent = ratio < 1000 ? de(ratio, 1) : big(ratio);
+      $('#par-msg').textContent = m >= n ? 'Mit m ≥ n hat die letzte Variable alle anderen als Eltern: Das faktorisierte Modell ist wieder die volle Tabelle, die Ersparnis ist null.'
+        : (n === 3 && k === 100 && m === 2) ? 'Der Staffellauf des Buchs: 999 999 gegen 19 899, ein Faktor über 50. Schiebe n hoch und beobachte, dass die blaue Kurve linear wächst, die rote exponentiell.'
+          : ratio > 1e6 ? 'Die Tabelle braucht ' + big(ratio) + '-mal mehr Parameter. Jeder davon will Daten; das faktorisierte Modell lernt aus einem Bruchteil davon zuverlässig.'
+            : 'Die Kosten des faktorisierten Modells wachsen wie n · k^m: linear in n, exponentiell nur in der Faktorgröße m.';
+    };
+    ['n', 'k', 'm'].forEach(i => $('#par-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 2: d-separation on the graph of figure 16.9 (Bayes ball reachability) --- */
+  const dsep = $('#dsep');
+  if (dsep) {
+    const svg = $('#dsep-svg'), W = 640, H = 280;
+    const nodes = ['a', 'b', 'c', 'd', 'e'];
+    const parents = { a: [], b: [], c: ['a', 'b'], d: ['c'], e: ['c'] };
+    const children = { a: ['c'], b: ['c'], c: ['d', 'e'], d: [], e: [] };
+    const pos = { a: [70, 48], b: [250, 48], c: [160, 130], d: [70, 222], e: [250, 222] };
+    const pairs = []; nodes.forEach((u, i) => nodes.slice(i + 1).forEach(v => pairs.push([u, v])));
+    let sel = 0;
+    const observed = () => new Set(nodes.filter(n => $('#dsep-' + n).checked));
+    /* returns {reach:Set, trail:[edges]} for an active path from x to y given obs (Koller & Friedman, Alg. 3.1) */
+    const reach = (x, obs) => {
+      const anc = new Set(), st = [...obs];
+      while (st.length) { const v = st.pop(); if (!anc.has(v)) { anc.add(v); st.push(...parents[v]); } }
+      const seen = new Set(), prev = new Map(), out = new Set(), todo = [[x, 'up', null]];
+      while (todo.length) {
+        const [y, d, from] = todo.shift(); const key = y + d;
+        if (seen.has(key)) continue; seen.add(key); prev.set(key, from);
+        if (!obs.has(y)) out.add(y);
+        if (d === 'up' && !obs.has(y)) { parents[y].forEach(p => todo.push([p, 'up', key])); children[y].forEach(c => todo.push([c, 'down', key])); }
+        else if (d === 'down') { if (!obs.has(y)) children[y].forEach(c => todo.push([c, 'down', key])); if (anc.has(y)) parents[y].forEach(p => todo.push([p, 'up', key])); }
+      }
+      out.delete(x);
+      const trailTo = y => { let k = ['up', 'down'].map(d => y + d).find(k => prev.has(k)); const path = []; while (k) { path.push(k[0]); k = prev.get(k); } return path.reverse(); };
+      return { out, trailTo };
+    };
+    const draw = () => {
+      const obs = observed(); const [u, v] = pairs[sel];
+      const r = reach(u, obs); const dep = r.out.has(v) && !obs.has(u) && !obs.has(v);
+      const trail = dep ? r.trailTo(v) : [];
+      const onTrail = (p, q) => { for (let i = 0; i + 1 < trail.length; i++) if ((trail[i] === p && trail[i + 1] === q) || (trail[i] === q && trail[i + 1] === p)) return true; return false; };
+      svg.replaceChildren();
+      svg.append(el('defs', {}));
+      const mk = el('marker', { id: 'dsep-arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }); mk.append(el('path', { d: 'M0 0L10 5L0 10z', fill: 'var(--muted)' })); svg.firstChild.append(mk);
+      const mk2 = el('marker', { id: 'dsep-arr2', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto' }); mk2.append(el('path', { d: 'M0 0L10 5L0 10z', fill: 'var(--fail)' })); svg.firstChild.append(mk2);
+      nodes.forEach(p => children[p].forEach(c => {
+        const [x1, y1] = pos[p], [x2, y2] = pos[c], dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+        const hot = onTrail(p, c);
+        svg.append(el('line', { x1: x1 + ux * 24, y1: y1 + uy * 24, x2: x2 - ux * 26, y2: y2 - uy * 26, stroke: hot ? 'var(--fail)' : 'var(--muted)', 'stroke-width': hot ? 3 : 1.6, 'marker-end': hot ? 'url(#dsep-arr2)' : 'url(#dsep-arr)' }));
+      }));
+      nodes.forEach(n => {
+        const [x, y] = pos[n], isSel = n === u || n === v;
+        svg.append(el('circle', { cx: x, cy: y, r: 22, fill: obs.has(n) ? 'var(--sunk)' : 'var(--surface)', stroke: isSel ? 'var(--accent)' : 'var(--ink)', 'stroke-width': isSel ? 3.5 : 1.5 }));
+        svg.append(el('text', { x, y: y + 5, 'text-anchor': 'middle', class: 't-b', fill: 'var(--ink)' }, n));
+        if (obs.has(n)) svg.append(el('text', { x, y: y + 38, 'text-anchor': 'middle', class: 't-sm s-muted' }, 'beobachtet'));
+      });
+      svg.append(el('text', { x: 160, y: 268, 'text-anchor': 'middle', class: 't-sm s-muted' }, dep ? 'aktiver Pfad rot' : 'kein aktiver Pfad'));
+      /* right side: all pairs */
+      svg.append(el('text', { x: 340, y: 30, class: 't-sm t-b' }, 'Alle Paare gegeben ' + (obs.size ? '{' + [...obs].join(', ') + '}' : '∅')));
+      let cnt = 0;
+      pairs.forEach(([p, q], i) => {
+        const x = 340 + (i % 2) * 150, y = 56 + Math.floor(i / 2) * 40;
+        let txt, col;
+        if (obs.has(p) || obs.has(q)) { txt = 'beobachtet'; col = 'var(--muted)'; }
+        else if (reach(p, obs).out.has(q)) { txt = 'abhängig'; col = 'var(--fail)'; }
+        else { txt = 'd-separiert'; col = 'var(--safe)'; cnt++; }
+        const selHere = i === sel;
+        svg.append(el('rect', { x: x - 6, y: y - 16, width: 140, height: 30, rx: 6, fill: selHere ? 'var(--accent-soft)' : 'none', stroke: selHere ? 'var(--accent)' : 'none', 'stroke-width': 1.5 }));
+        svg.append(el('text', { x, y, class: 't-sm t-b', fill: 'var(--ink)' }, p + ' – ' + q));
+        svg.append(el('text', { x: x + 40, y, class: 't-sm', fill: col }, txt));
+      });
+      $('#dsep-pair').textContent = u + ' – ' + v;
+      $('#dsep-verdict').textContent = obs.has(u) || obs.has(v) ? 'Knoten beobachtet' : dep ? 'abhängig' : 'd-separiert';
+      $('#dsep-count').textContent = cnt;
+      $('#dsep-msg').textContent = obs.has(u) || obs.has(v) ? 'Für ein Paar mit beobachtetem Knoten stellt sich die Frage nicht: Wähle ein anderes Paar oder hebe die Beobachtung auf.'
+        : dep && trail.length === 3 && trail[1] === 'c' && obs.has('c') && u !== 'c' && parents.c.includes(u) && parents.c.includes(v) ? 'Explaining away: c ist beobachtet, also sind seine Eltern a und b über die V-Struktur gekoppelt. Ohne Beobachtung wären sie unabhängig.'
+          : dep && obs.size && (obs.has('d') || obs.has('e')) && !obs.has('c') && parents.c.includes(u) && parents.c.includes(v) ? 'Ein beobachteter Nachfahre von c reicht: Der Pfad a–c–b ist aktiv, obwohl c selbst unbeobachtet ist (Abbildung 16.8 d).'
+            : dep ? 'Es gibt einen aktiven Pfad (rot): ' + trail.join(' – ') + '. Beobachte einen Knoten in der Mitte dieses Pfades, um ihn zu blockieren, außer er ist ein Kollider.'
+              : obs.size === 0 ? u + ' und ' + v + ' sind ohne Beobachtung d-separiert: Der einzige Pfad läuft durch die V-Struktur bei c, und die ist geschlossen, solange weder c noch d noch e beobachtet ist.'
+                : u + ' und ' + v + ' sind gegeben {' + [...obs].join(', ') + '} d-separiert: Jeder Pfad ist blockiert.';
+    };
+    nodes.forEach(n => $('#dsep-' + n).addEventListener('change', draw));
+    $('#dsep-next').addEventListener('click', () => { sel = (sel + 1) % pairs.length; draw(); });
+    $('#dsep-reset').addEventListener('click', () => { nodes.forEach(n => { $('#dsep-' + n).checked = false; }); draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: ancestral sampling on the relay race chain t0 -> t1 -> t2 --- */
+  const anc = $('#anc');
+  if (anc) {
+    const svg = $('#anc-svg'), W = 640, H = 280, L = 64, R = 16, TMAX = 12;
+    const rows = [['Alice', 't₀'], ['Bob', 't₁'], ['Carol', 't₂']], RY = [72, 158, 242], AMP = 50;
+    const lab = (x, y, cls, fill, txt) => svg.append(el('text', { x: x > 340 ? x - 6 : x + 6, y: Math.max(12, y), 'text-anchor': x > 340 ? 'end' : 'start', class: cls, fill }, txt));
+    let seed = 7, step = 0, many = null, vals = [];
+    const X = t => L + (W - L - R) * t / TMAX;
+    const dens = (mu, sd) => { const o = []; for (let i = 0; i <= 160; i++) { const t = TMAX * i / 160; o.push([t, Math.exp(-0.5 * ((t - mu) / sd) ** 2)]); } return o; };
+    const curve = (y0, mu, sd, scale, style) => svg.append(el('polyline', { points: dens(mu, sd).map(([t, v]) => X(t).toFixed(1) + ',' + (y0 - AMP * scale * v).toFixed(1)).join(' '), ...style }));
+    const sampleRun = r => { const mu = +$('#anc-mu').value, sd = +$('#anc-sd').value; const t0 = mu + sd * r.g(), t1 = t0 + mu + sd * r.g(), t2 = t1 + mu + sd * r.g(); return [t0, t1, t2]; };
+    const draw = () => {
+      const mu = +$('#anc-mu').value, sd = +$('#anc-sd').value;
+      $('#anc-mu-out').textContent = de(mu, 1); $('#anc-sd-out').textContent = de(sd, 2);
+      const r = mkRng(seed); vals = sampleRun(r);
+      svg.replaceChildren();
+      [0, 2, 4, 6, 8, 10, 12].forEach(t => { svg.append(el('line', { x1: X(t), x2: X(t), y1: 14, y2: H - 28, class: 'axis' }), el('text', { x: X(t), y: H - 12, 'text-anchor': 'middle', class: 't-sm s-muted' }, t + ' min')); });
+      rows.forEach(([name, sym], i) => {
+        const y0 = RY[i];
+        svg.append(el('line', { x1: L, x2: W - R, y1: y0, y2: y0, stroke: 'var(--line)', 'stroke-width': 1.2 }));
+        svg.append(el('text', { x: L - 8, y: y0 - 12, 'text-anchor': 'end', class: 't-sm t-b' }, name), el('text', { x: L - 8, y: y0 + 2, 'text-anchor': 'end', class: 't-sm s-muted' }, sym));
+        const parentDrawn = i === 0 || step >= i;
+        if (parentDrawn) {
+          const m = i === 0 ? mu : vals[i - 1] + mu;
+          curve(y0, m, sd, 1, { fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 1.8, opacity: 0.9 });
+          lab(X(m), y0 - AMP - 4, 't-sm', 'var(--accent)', i > 0 ? 'p(' + sym + ' | ' + rows[i - 1][1] + ' = ' + de(vals[i - 1], 1) + ')' : 'p(t₀)');
+        } else {
+          const m = (i + 1) * mu, s = sd * Math.sqrt(i + 1);
+          curve(y0, m, s, 1 / Math.sqrt(i + 1), { fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.4, 'stroke-dasharray': '4 3' });
+          lab(X(m), y0 - AMP / Math.sqrt(i + 1) - 4, 't-sm s-muted', 'var(--muted)', 'Randverteilung, Eltern noch nicht gezogen');
+        }
+        if (many) many.forEach(run => svg.append(el('line', { x1: X(run[i]), x2: X(run[i]), y1: y0 - 10, y2: y0, stroke: 'var(--robot)', opacity: 0.35, 'stroke-width': 1 })));
+        if (!many && step > i) {
+          if (i > 0) svg.append(el('line', { x1: X(vals[i - 1]), x2: X(vals[i - 1]), y1: RY[i - 1], y2: y0, stroke: 'var(--safe)', 'stroke-dasharray': '3 3' }));
+          svg.append(el('circle', { cx: X(vals[i]), cy: y0, r: 6, fill: 'var(--safe)' }), el('text', { x: X(vals[i]) + 9, y: y0 + 16, class: 't-sm t-b', fill: 'var(--safe)' }, sym + ' = ' + de(vals[i], 2)));
+        }
+      });
+      const shown = many ? [null, null, null] : vals.map((v, i) => step > i ? v : null);
+      $('#anc-step').textContent = many ? '200 × 3' : step + ' von 3';
+      ['t0', 't1', 't2'].forEach((k, i) => { $('#anc-' + k).textContent = many ? 'Ø ' + de(many.reduce((s, q) => s + q[i], 0) / many.length, 2) : shown[i] == null ? '–' : de(shown[i], 2); });
+      if (many) { const t2 = many.map(q => q[2]), m2 = t2.reduce((s, v) => s + v, 0) / t2.length, s2 = Math.sqrt(t2.reduce((s, v) => s + (v - m2) ** 2, 0) / t2.length);
+        $('#anc-msg').textContent = '200 vollständige Durchläufe (lila Striche). Carols Zielzeiten streuen mit ' + de(s2, 2) + ' min, erwartet σ√3 = ' + de(sd * Math.sqrt(3), 2) + ' min: Die Unsicherheit summiert sich entlang der Kette, die Randverteilung ist breiter als jede bedingte.'; }
+      else $('#anc-msg').textContent = step === 0 ? 'Vor dem ersten Schritt ist nur p(t₀) bekannt. Die gestrichelten Kurven sind Randverteilungen: breit, weil die Eltern noch offen sind. Klick auf „Nächster Schritt“.'
+        : step === 1 ? 'Alice ist gezogen: t₀ = ' + de(vals[0], 2) + '. Damit wird Bobs Verteilung zu p(t₁ | t₀), verschoben auf t₀ + μ und so schmal wie eine einzelne Runde.'
+          : step === 2 ? 'Bob ist gezogen; Carols Verteilung hängt jetzt nur von t₁ ab, nicht von t₀: Das ist die Unabhängigkeit, die der Graph einspart.'
+            : 'Fertig nach drei Ziehungen, ohne je die gemeinsame Verteilung auszurechnen. Ein ungerichtetes Modell hätte hier keinen Anfang.';
+    };
+    $('#anc-next').addEventListener('click', () => { if (many) { many = null; step = 1; } else step = Math.min(3, step + 1); draw(); });
+    $('#anc-new').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; many = null; step = 1; draw(); });
+    $('#anc-many').addEventListener('click', () => { const r = mkRng((Math.random() * 4294967296) >>> 0); many = []; for (let i = 0; i < 200; i++) many.push(sampleRun(r)); draw(); });
+    ['mu', 'sd'].forEach(i => $('#anc-' + i).addEventListener('input', () => { if (many) { const r = mkRng(seed + 1); many = []; for (let i = 0; i < 200; i++) many.push(sampleRun(r)); } draw(); }));
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

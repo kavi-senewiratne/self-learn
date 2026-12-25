@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 9 · Faltungsnetze</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="9">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-08.html">← Kapitel 8</a> · <span class="eyebrow">Kapitel 9 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Faltungsnetze</h1>
+    <p class="lead">Ein Kamerabild hat Millionen Pixel, aber eine Kante sieht an jeder Stelle gleich aus. Faltungsnetze nutzen genau das: Ein kleiner Filter wird über das ganze Bild geschoben, und dieselben paar Gewichte gelten überall. Das Kapitel erklärt, was Faltung ist, warum sie Speicher und Daten spart, was Pooling dazu beiträgt und welche Varianten die Praxis braucht.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Die <b>Faltung</b> <span class="en">(convolution)</span> ersetzt die Matrixmultiplikation: Ein kleiner <b>Kernel</b> gleitet über die Eingabe, an jeder Stelle entsteht ein Skalarprodukt mit dem Ausschnitt darunter; das Ergebnis heißt <b>Merkmalskarte</b> <span class="en">(feature map)</span>. Bibliotheken rechnen meist die <b>Kreuzkorrelation</b> ohne gespiegelten Kernel.</span></li>
+      <li><span class="n">2</span><span>Drei Ideen machen Faltung stark: <b>dünne Verbindungen</b> <span class="en">(sparse interactions)</span>, <b>Parameterteilung</b> <span class="en">(parameter sharing)</span> und <b>Äquivarianz</b> <span class="en">(equivariance)</span> gegenüber Verschiebung. Ein Kantendetektor braucht 2 Parameter statt über 8 Milliarden Matrixeinträge.</span></li>
+      <li><span class="n">3</span><span><b>Pooling</b> fasst eine Nachbarschaft zusammen (meist das Maximum) und macht die Darstellung ungefähr <b>invariant</b> gegen kleine Verschiebungen. Mit einer Schrittweite verkleinert es die Karte; Pooling über Kanäle lernt andere Invarianzen, etwa gegen Drehung.</span></li>
+      <li><span class="n">4</span><span>Faltung und Pooling sind ein <b>unendlich starker Prior</b> <span class="en">(infinitely strong prior)</span>: nur lokale Wechselwirkungen, überall dieselben Gewichte, kleine Verschiebungen egal. Stimmt die Annahme nicht, folgt Unteranpassung.</span></li>
+      <li><span class="n">5</span><span>Die Praxis braucht Varianten: mehrere Kanäle, <b>Schrittweite</b> <span class="en">(stride)</span>, <b>Nullrand</b> <span class="en">(zero padding)</span>, lokale und gekachelte Schichten, dazu die drei Operationen Faltung, transponierte Faltung und Gewichtsgradient. Vorbild im Sehzentrum V1: einfache Zellen als Detektoren, komplexe Zellen als Pooling.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 232" width="800" height="232" role="img" aria-label="Oben die drei Stufen einer Faltungsschicht von der Gittereingabe bis zur nächsten Schicht, unten die drei Ideen hinter der Faltung und das Vorbild aus dem Sehzentrum">
+        <defs><marker id="a9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="120" height="70" rx="8" class="s-box"/><text x="70" y="50" text-anchor="middle" class="t-b">Eingabe</text><text x="70" y="68" text-anchor="middle" class="t-sm">Gitter: Bild, Ton,</text><text x="70" y="83" text-anchor="middle" class="t-sm">Video (9.7)</text>
+        <rect x="152" y="22" width="150" height="70" rx="8" class="s-acc"/><text x="227" y="50" text-anchor="middle" class="t-b">Faltungsstufe</text><text x="227" y="68" text-anchor="middle" class="t-sm">Kernel gleitet, Kanäle,</text><text x="227" y="83" text-anchor="middle" class="t-sm">Stride, Nullrand (9.1, 9.5)</text>
+        <rect x="324" y="22" width="130" height="70" rx="8" class="s-box"/><text x="389" y="50" text-anchor="middle" class="t-b">Detektorstufe</text><text x="389" y="68" text-anchor="middle" class="t-sm">Nichtlinearität,</text><text x="389" y="83" text-anchor="middle" class="t-sm">etwa ReLU</text>
+        <rect x="476" y="22" width="140" height="70" rx="8" class="s-acc"/><text x="546" y="50" text-anchor="middle" class="t-b">Pooling-Stufe</text><text x="546" y="68" text-anchor="middle" class="t-sm">Maximum der Nachbarschaft,</text><text x="546" y="83" text-anchor="middle" class="t-sm">Downsampling (9.3)</text>
+        <rect x="638" y="22" width="152" height="70" rx="8" class="s-box"/><text x="714" y="50" text-anchor="middle" class="t-b">nächste Schicht</text><text x="714" y="68" text-anchor="middle" class="t-sm">… bis Klasse oder</text><text x="714" y="83" text-anchor="middle" class="t-sm">Pixelkarte (9.6)</text>
+        <path d="M130 57 L150 57" class="s-line" marker-end="url(#a9)"/><path d="M302 57 L322 57" class="s-line" marker-end="url(#a9)"/><path d="M454 57 L474 57" class="s-line" marker-end="url(#a9)"/><path d="M616 57 L636 57" class="s-line" marker-end="url(#a9)"/>
+        <rect x="6" y="140" width="178" height="62" rx="8" class="s-safe"/><text x="95" y="164" text-anchor="middle" class="t-b">dünne Verbindungen</text><text x="95" y="183" text-anchor="middle" class="t-sm">k statt m Eingaben je Einheit</text>
+        <rect x="200" y="140" width="170" height="62" rx="8" class="s-safe"/><text x="285" y="164" text-anchor="middle" class="t-b">Parameterteilung</text><text x="285" y="183" text-anchor="middle" class="t-sm">ein Kernel für alle Orte</text>
+        <rect x="390" y="140" width="170" height="62" rx="8" class="s-safe"/><text x="475" y="164" text-anchor="middle" class="t-b">Äquivarianz</text><text x="475" y="183" text-anchor="middle" class="t-sm">verschobene Eingabe,</text><text x="475" y="196" text-anchor="middle" class="t-sm">verschobene Ausgabe</text>
+        <rect x="580" y="140" width="210" height="62" rx="8" class="s-rob"/><text x="685" y="164" text-anchor="middle" class="t-b">Vorbild V1</text><text x="685" y="183" text-anchor="middle" class="t-sm">einfache Zellen = Detektor,</text><text x="685" y="196" text-anchor="middle" class="t-sm">komplexe Zellen = Pooling</text>
+        <path d="M285 138 L240 94" class="s-line" marker-end="url(#a9)"/><path d="M95 138 L190 94" class="s-line" marker-end="url(#a9)"/><path d="M475 138 L300 94" class="s-line" marker-end="url(#a9)"/><path d="M685 138 L560 94" class="s-line" marker-end="url(#a9)"/>
+        <text x="400" y="224" text-anchor="middle" class="t-sm s-muted">die Kästen oben kommen in jeder Schicht wieder; Labore: Faltung per Hand, rezeptives Feld, Pooling und Verschiebung</text>
+      </svg>
+      </div>
+      <figcaption>Oben die drei Stufen einer Faltungsschicht, wie das Buch sie zählt (eine Schicht = Faltung, Detektor, Pooling). Unten die Gründe, warum das funktioniert, und das biologische Vorbild.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p><b>Das Video:</b> <a href="https://www.youtube.com/watch?v=Xogn6veSyxA"><b>Vorlesung zu Kapitel 9 auf YouTube</b></a>, Ian Goodfellow in einer Lesegruppe, 150 Minuten, viele Fragen aus dem Publikum.</p>
+    <ul><li><b>Was es abdeckt:</b> das Ende von Kapitel 8 (Batch-Normalisierung, die ersten 40 Minuten) und ganz Kapitel 9. Die Zeitmarken unten beginnen bei Minute 40.</li><li><b>Ein Tab:</b> Alle YouTube-Links des Kurses nutzen denselben Browser-Tab; stell ihn einmal neben die Kursseite.</li></ul>
+    <div id="player" data-video="Xogn6veSyxA"></div>
+    <details class="overview">
+      <summary><span class="ttl">Vorlesung im Überblick (ab Minute 40)<span class="oneline">21 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2434s" data-t="2434"><span class="t">40:34</span></a><span><b>Was Faltungsnetze sind.</b> Neuronale Netze, die auf sehr große Eingaben skalieren, sobald die Daten auf einem regelmäßigen Gitter liegen: Bilder, aber auch Sequenzen, Spektrogramme mit Zeit und Frequenz als Achsen, Videos.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2497s" data-t="2497"><span class="t">41:37</span></a><span><b>Zwei Ideen, ein Nebeneffekt.</b> Dünne Verbindungen und Parameterteilung machen große Modelle bezahlbar. Nebenbei generalisieren sie besser: Eine um ein Pixel verschobene Katze ist für ein gewöhnliches Netz ein neues Bild, für ein Faltungsnetz dieselbe.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2575s" data-t="2575"><span class="t">42:55</span></a><span><b>Die Schlüsselidee.</b> Überall, wo im Netz eine Matrixmultiplikation steht, setzt man Faltung ein; alles andere bleibt gleich: Maximum-Likelihood, Backpropagation, auch bayessche Varianten.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2693s" data-t="2693"><span class="t">44:53</span></a><span><b>2-D-Faltung am Gitter.</b> Eingabe und Kernel liegen auf Gittern; der Kernel wird verschoben, jede Position liefert ein Ausgabepixel als Skalarprodukt mit dem Ausschnitt darunter: aw + bx + ey + fz für die linke obere Ecke.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=2898s" data-t="2898"><span class="t">48:18</span></a><span><b>Kanäle.</b> Ein Farbbild hat drei Werte pro Pixel, also eine dritte Achse. Jeder Ausgabekanal hat eigene Gewichte und findet ein anderes Merkmal; typisch 3 Eingabe-, 32 oder 64 Ausgabekanäle. Frage aus dem Saal: Gleich initialisierte Kanäle bleiben gleich, deshalb zufällige Initialisierung.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=3129s" data-t="3129"><span class="t">52:09</span></a><span><b>Drei Operationen.</b> Faltung, die sogenannte „Deconvolution“ (eigentlich die Multiplikation mit der transponierten Faltungsmatrix, für Backprop und Rekonstruktion) und der Gradient nach den Gewichten, der wegen der Parameterteilung Beiträge aller Orte aufsummiert.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=3740s" data-t="3740"><span class="t">1:02:20</span></a><span><b>Warum der Kernel klein ist.</b> Ein Kernel in Bildgröße wäre ein gewöhnliches Netz. Ein kleiner Kernel hat weniger Parameter, rechnet schneller und generalisiert: Ein Kernel, der wie ein ganzer Hund aussieht, kommt im Testset nie wieder vor, ein Helligkeitsunterschied zweier Pixel schon.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=3830s" data-t="3830"><span class="t">1:03:50</span></a><span><b>Dünne Verbindungen und wachsendes rezeptives Feld.</b> Dicht verbunden wächst die Zahl der Verbindungen quadratisch, mit Kernelbreite 3 beeinflusst jede Eingabe nur drei Ausgaben. Über zwei Schichten sieht <span class="m">g₃</span> trotzdem alle fünf Eingaben.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=4002s" data-t="4002"><span class="t">1:06:42</span></a><span><b>Parameterteilung.</b> Einen Kantendetektor lernt man einmal und wendet ihn überall an; ein dichtes Netz müsste Kanten für jedes Pixel neu entdecken. Frage: schwarzer Hut und weiße Schuhe weit auseinander? Braucht Tiefe, damit sich die Signale treffen, oder ein globales Max-Pooling.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=4175s" data-t="4175"><span class="t">1:09:35</span></a><span><b>Grenzen und andere Transformationen.</b> Eine Illusion mit zwölf Punkten, von denen niemand alle sieht: Auch Menschen haben Grenzen der Lokalität. Drehung oder Skalierung hart einzubauen kostet eine zusätzliche Achse, also <span class="m">O(N³)</span> statt <span class="m">O(N²)</span>; das hat sich bisher nicht ausgezahlt.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=4732s" data-t="4732"><span class="t">1:18:52</span></a><span><b>Kantendetektion und Effizienz.</b> Kernel [1, −1] auf dem Hundebild: hell nach dunkel wird schwarz, dunkel nach hell weiß. Faltung speichert 2 Zahlen und rechnet etwa 250 000 Operationen; eine dichte Matrix bräuchte über 8 Milliarden Einträge und 16 Milliarden Operationen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=4984s" data-t="4984"><span class="t">1:23:04</span></a><span><b>Lernt die dichte Matrix mehr?</b> Sie kann jede lineare Abbildung darstellen, aber 8 Milliarden Parameter auf 1,2 Millionen ImageNet-Bildern überanpassen hoffnungslos. Dazu Fragen zu Finanzdaten (nichtstationär) und dünn besetzten Bildern.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=5298s" data-t="5298"><span class="t">1:28:18</span></a><span><b>Bausteine und Max-Pooling vorgerechnet.</b> Eingabe, Faltung, Nichtlinearität, Pooling; Pooling ist seit einigen Jahren weniger beliebt. Aus 0,1, 1 und 0,2 wird das Maximum 1; nach einer Verschiebung um ein Pixel ändern sich alle Detektorwerte, aber nur die Hälfte der Pooling-Werte.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=5518s" data-t="5518"><span class="t">1:31:58</span></a><span><b>Ohne Pooling, Pooling über Kanäle, Maxout.</b> Das All Convolutional Net und DCGAN kommen ohne Pooling aus. Pooling über Kanäle (drei gedrehte Fünfen) lernt, wogegen es invariant sein will; das ist die Idee hinter Maxout, mit einem offenen Exkurs des Erfinders, warum es sich nicht durchsetzte.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=6031s" data-t="6031"><span class="t">1:40:31</span></a><span><b>Downsampling und Stride.</b> Pooling-Breite 3 mit Schritt 2 halbiert die Karte. Heute setzt man die Schrittweite lieber direkt in die Faltung; das ist dasselbe wie volle Faltung und anschließendes Wegwerfen jedes zweiten Werts, nur billiger.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=6340s" data-t="6340"><span class="t">1:45:40</span></a><span><b>Nullrand.</b> Ohne Nullrand ist die Ausgabe um Kernelbreite minus 1 schmaler und die Tiefe hart begrenzt; mit Nullrand bleibt die Größe, das Netz darf beliebig tief werden. Reflexions-Padding ist möglich, aber nicht verbreitet; bei Bildgeneratoren sind die Ränder anfangs sichtbar gestört.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=6586s" data-t="6586"><span class="t">1:49:46</span></a><span><b>Lokale Verbindungen, Kanalgruppen, gekachelte Faltung.</b> Lokale Verbindungen: Nachbarschaft der Faltung, aber eigene Gewichte je Ort (so war Googles großes Autoencoder-Projekt gebaut). Kanalgruppen stammen aus den 90ern; gekachelte Faltung wechselt zwischen Kernelsätzen, um 2010 in Mode.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=6906s" data-t="6906"><span class="t">1:55:06</span></a><span><b>Ein Label pro Pixel.</b> Ein rekurrentes Faltungsnetz schätzt Pixellabels, füttert sie in die verborgene Schicht zurück und räumt die Karte auf: Objekte bilden zusammenhängende Flächen, nicht „Straße, Auto, Straße, Auto“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=7144s" data-t="7144"><span class="t">1:59:04</span></a><span><b>Neurowissenschaft.</b> Die ersten Schichten des Sehsystems lernen Gabor-Funktionen: ein gaußsches Fenster mal eine Sinuswelle, kleine Kantendetektoren. Gelernte Filter sehen genauso aus. Nach den ersten Millisekunden kommen Rückkopplungen, die Faltungsnetze nicht nachbilden.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=7380s" data-t="7380"><span class="t">2:03:00</span></a><span><b>Architekturfamilien.</b> Spatial Transducer Net (nur Faltung, Ausgabegröße folgt der Eingabe), All Convolutional Net (Stride statt Pooling), Inception (wenige Multiplikationen) und ResNet: Jede Schicht addiert einen Unterschied, der Gradient hat einen Identitätspfad bis zur ersten Schicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=Xogn6veSyxA&t=7724s" data-t="7724"><span class="t">2:08:44</span></a><span><b>Rückkopplung von oben.</b> Ein Gesicht im Schatten: Kantendetektoren links sind unsicher, bis die höhere Ebene „Gesicht“ meldet und die schwachen Kanten bestätigt. In Faltungsnetzen hat das noch keinen großen Gewinn gebracht, außer beim Beschriften jedes Pixels.</span></li>
+      </ul></div>
+    </details>
+    <p class="en"><b>Buch:</b> Kapitel 9, Seiten 326 bis 366.</p>
+    <ul class="en"><li><b>Die Vorlesung lässt aus:</b> die Gabor-Formel (Gleichungen 9.16 bis 9.18), Tabelle 9.1 zu Datentypen, die effizienten Algorithmen (9.8: Fourier, separierbare Kernel), zufällige und unüberwachte Merkmale (9.9) und die Geschichte (9.11).</li><li><b>Die Vorlesung ergänzt:</b> Exkurse zu Maxout, ResNet und Inception, die das Buch nur streift.</li></ul>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Ian Goodfellows Folien zu Kapitel 9 (27 Seiten, September 2016) liegen auf <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Die meisten Folien zeigen die Buchfiguren; hier stehen die, die etwas ergänzen. Weitere Folien liegen in den Inhaltsboxen, dort, wo sie passen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-09/folie-002.webp" alt="Folie Convolutional Networks: Netze für sehr große Bilder und Videos skalieren, durch dünne Verbindungen und Parameterteilung; generalisieren automatisch über Verschiebungen; anwendbar auf jede Gittereingabe in 1-D, 2-D, 3-D" loading="lazy"><figcaption><b>Folie 2</b>: das Kapitel in vier Zeilen. Der Grund, Faltung zu nehmen, ist zuerst Größe (sehr große Bilder), dann Generalisierung über Verschiebungen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-09/folie-003.webp" alt="Folie Key Idea: Matrixmultiplikation in neuronalen Netzen durch Faltung ersetzen; alles andere bleibt gleich: Maximum-Likelihood, Backpropagation und so weiter" loading="lazy"><figcaption><b>Folie 3</b>: die Schlüsselidee in einem Satz. Ein Faltungsnetz ist ein gewöhnliches Netz, in dem mindestens eine Schicht Faltung statt Matrixmultiplikation nutzt; Training und Theorie aus Kapitel 6 bis 8 bleiben. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Die Faltungsoperation<span class="oneline">Vom gleitenden Mittelwert über eine Laserposition zum Kernel, der über ein Bild wandert.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Das Buch beginnt mit einem Lasersensor, der die Position <span class="m">x(t)</span> eines Raumschiffs misst, verrauscht. Um zu glätten, mittelt man über die letzten Messungen, und zwar gewichtet: Jüngere Messungen zählen mehr. Die Gewichtsfunktion <span class="m">w(a)</span> hängt vom Alter <span class="m">a</span> der Messung ab. Dieses gewichtete Mittel zu jedem Zeitpunkt ist die <b>Faltung</b>:</p>
+        <span class="eq">s(t) = ∫ x(a) · w(t − a) da = (x ∗ w)(t)</span>
+        <p>Das erste Argument heißt <b>Eingabe</b> <span class="en">(input)</span>, das zweite <b>Kernel</b> <span class="en">(kernel)</span>, das Ergebnis <b>Merkmalskarte</b> <span class="en">(feature map)</span>. Im Beispiel muss <span class="m">w</span> eine Wahrscheinlichkeitsdichte sein und für negative Argumente null, sonst schaut der Filter in die Zukunft. Allgemein gilt die Faltung für beliebige Funktionen, für die das Integral existiert.</p>
+        <div class="cols">
+          <div class="tile"><h4>Diskret</h4><p>Misst der Laser einmal pro Sekunde, wird das Integral zur Summe über ganzzahlige <span class="m">a</span>. Eingabe und Kernel sind dann Arrays, die außerhalb ihrer gespeicherten Werte null sind, also ist die Summe endlich.</p></div>
+          <div class="tile"><h4>Zwei Achsen</h4><p>Für ein Bild I nimmt man einen 2-D-Kernel <span class="m">K</span> und summiert über Zeilen und Spalten zugleich. Das Buch nennt mehrdimensionale Arrays Tensoren.</p></div>
+          <div class="tile"><h4>Gespiegelt oder nicht</h4><p>Die mathematische Faltung spiegelt den Kernel, damit sie kommutativ ist. Netzbibliotheken lassen das weg und rechnen die <b>Kreuzkorrelation</b> <span class="en">(cross-correlation)</span>; das Buch nennt beides Faltung.</p></div>
+        </div>
+        <span class="eq">S(i, j) = (I ∗ K)(i, j) = Σ<sub>m</sub> Σ<sub>n</sub> I(m, n) · K(i − m, j − n)</span>
+        <span class="eq">S(i, j) = (K ∗ I)(i, j) = Σ<sub>m</sub> Σ<sub>n</sub> I(i − m, j − n) · K(m, n)</span>
+        <span class="eq">Kreuzkorrelation: S(i, j) = Σ<sub>m</sub> Σ<sub>n</sub> I(i + m, j + n) · K(m, n)</span>
+        <p>Die Spiegelung spielt beim Lernen keine Rolle: Ein Algorithmus mit Spiegelung lernt einfach den gespiegelten Kernel. Und weil Faltung im Netz nie allein steht, sondern mit Nichtlinearitäten kombiniert wird, kommutiert die Gesamtfunktion ohnehin nicht.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-1.png" alt="Eingabe 3 mal 4 mit Buchstaben a bis l, Kernel 2 mal 2 mit w, x, y, z, Ausgabe 2 mal 3 mit Summen wie aw + bx + ey + fz; Pfeile zeigen, wie die linke obere Ausgabe aus dem linken oberen Ausschnitt entsteht" loading="lazy" style="max-width:335px"><figcaption><b>Abbildung 9.1</b> aus dem Buch: 2-D-Faltung ohne Spiegelung, nur an Positionen, an denen der Kernel ganz im Bild liegt („valid“). Aus einer 3×4-Eingabe und einem 2×2-Kernel wird eine 2×3-Ausgabe; jede Zelle ist ein Skalarprodukt aus vier Produkten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Faltung als Matrix</b><p><b>Gebundene Einträge:</b> Diskrete Faltung ist eine Multiplikation mit einer Matrix, deren Einträge aneinander gebunden sind. In 1-D ist jede Zeile die vorige um eins verschoben (<b>Toeplitz-Matrix</b>), in 2-D eine doppelt blockzirkulante Matrix.</p><p><b>Fast überall null:</b> weil der Kernel viel kleiner ist als das Bild.</p><p><b>Folge:</b> Jeder Algorithmus, der mit Matrixmultiplikation arbeitet und keine besondere Struktur voraussetzt, funktioniert unverändert mit Faltung.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein Tiefenbild der Greifszene ist ein Gitter; der Kraftverlauf eines Fingers über die Zeit ist ein 1-D-Gitter. Beide kann dieselbe Operation verarbeiten, nur mit anderer Dimension des Kernels (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: 2-D-Faltung per Hand<span class="oneline">Wähle Kernel, Position und Nullrand und lies das Skalarprodukt für eine Ausgabezelle ab.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="conv">
+              <div class="controls">
+                <label for="conv-k">Kernel: <output id="conv-k-out">Kante senkrecht [1, −1]</output><input id="conv-k" type="range" min="0" max="4" step="1" value="0"></label>
+                <label for="conv-p">Ausgabezelle Nr. <output id="conv-p-out">1</output><input id="conv-p" type="range" min="0" max="35" step="1" value="0"></label>
+                <label class="toggle" for="conv-same"><input id="conv-same" type="checkbox">Nullrand („same“)</label>
+                <label class="toggle" for="conv-flip"><input id="conv-flip" type="checkbox">Kernel spiegeln (echte Faltung)</label>
+              </div>
+              <div class="fig"><svg id="conv-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Eingabebild 6 mal 6 als Grauwerte, der Kernel und die Ausgabekarte; der aktuelle Ausschnitt und die zugehörige Ausgabezelle sind markiert"></svg></div>
+              <div class="readout">
+                <div><b id="conv-size">5 × 5</b><span>Ausgabegröße</span></div>
+                <div><b id="conv-val">0</b><span>Wert der markierten Zelle</span></div>
+                <div><b id="conv-par">2</b><span>Parameter im Kernel</span></div>
+                <div><b id="conv-ops">0</b><span>Multiplikationen für die ganze Karte</span></div>
+              </div>
+              <div class="row"><button type="button" id="conv-img">Anderes Bild</button></div>
+              <p id="conv-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Links das Eingabebild als 6×6-Grauwerte (0 dunkel, 1 hell), in der Mitte der Kernel, rechts die Merkmalskarte. Der Rahmen zeigt, welcher Ausschnitt gerade mit dem Kernel multipliziert wird; die Rechnung steht darunter.</p>
+            <ul><li><b>Nullrand:</b> Ohne ihn schrumpft die Karte um Kernelbreite minus 1; mit ihm bleibt sie 6×6, und die Randzellen rechnen mit Nullen außerhalb des Bilds.</li><li><b>Kantenkernel [1, −1]:</b> reagiert nur dort, wo nebeneinanderliegende Pixel verschieden hell sind, wie Abbildung 9.6.</li><li><b>Spiegelung:</b> ändert bei [1, −1] das Vorzeichen, beim symmetrischen Unschärfekernel gar nichts. Deshalb ist sie fürs Lernen egal.</li></ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Mathematik und Code: Faltung in NumPy</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Die Kreuzkorrelation aus Gleichung 9.6, so wie Bibliotheken sie rechnen, in zwei Schleifen über die Ausgabe:</p>
+<pre><code>import numpy as np
+
+def conv2d_valid(img, k):
+    """Cross-correlation (no kernel flip), output only where the kernel fits."""
+    H, W = img.shape
+    kh, kw = k.shape
+    out = np.zeros((H - kh + 1, W - kw + 1))
+    for i in range(out.shape[0]):
+        for j in range(out.shape[1]):
+            out[i, j] = np.sum(img[i:i + kh, j:j + kw] * k)
+    return out
+
+img = np.random.rand(6, 6)
+k = np.array([[1.0, -1.0]])          # vertical edge detector, 2 parameters
+print(conv2d_valid(img, k).shape)    # (6, 5)
+print(np.allclose(conv2d_valid(img, k[:, ::-1]), -conv2d_valid(img, k)))  # flipped kernel: sign flips</code></pre>
+            <p>In torch.nn.functional.conv2d heißt dieselbe Operation „Faltung“; scipy.signal.convolve2d spiegelt den Kernel dagegen wirklich. Wer beide vergleicht, sieht den Unterschied nur am Vorzeichen oder an der Anordnung der Gewichte, nie an dem, was ein Netz lernen kann.</p>
+            <details>
+              <summary><span class="ttl">Toeplitz: dieselbe Faltung als Matrix</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für eine 1-D-Eingabe der Länge 5 und den Kernel <span class="m">[w₁, w₂, w₃]</span> ohne Nullrand ist die Faltung eine 3×5-Matrix:</p>
+                <span class="eq">T = [[w₁, w₂, w₃, 0, 0], [0, w₁, w₂, w₃, 0], [0, 0, w₁, w₂, w₃]]</span>
+                <p>Drei freie Zahlen, fünfzehn Einträge, neun davon null. Jede Zeile ist die vorige um eine Spalte verschoben. Multiplikation mit <span class="m">Tᵀ</span> ist die transponierte Faltung aus Abschnitt 5, die Backpropagation braucht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Warum Faltung: drei Ideen<span class="oneline">Dünne Verbindungen, Parameterteilung, Äquivarianz, und was sie an Speicher und Rechenzeit sparen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Eine gewöhnliche Schicht verbindet jede Eingabe mit jeder Ausgabe: Bei m Eingaben und <span class="m">n</span> Ausgaben sind das <span class="m">m × n</span> Parameter und ebenso viele Operationen. Faltung ändert das auf drei Arten.</p>
+        <div class="cols">
+          <div class="tile"><h4>Dünne Verbindungen</h4><p>Der Kernel ist kleiner als die Eingabe. Jede Ausgabe hängt nur von <span class="m">k</span> Eingaben ab: <span class="m">k × n</span> Parameter und <span class="m">O(k × n)</span> Laufzeit, mit <span class="m">k</span> oft um Größenordnungen kleiner als m.</p></div>
+          <div class="tile"><h4>Parameterteilung</h4><p>Dieselben <span class="m">k</span> Gewichte werden an jeder Position benutzt („gebundene Gewichte“). Die Laufzeit bleibt <span class="m">O(k × n)</span>, der Speicher sinkt auf <span class="m">k</span> Parameter.</p></div>
+          <div class="tile"><h4>Äquivarianz</h4><p>Verschiebt man die Eingabe, verschiebt sich die Ausgabe genauso: <span class="m">f(g(x)) = g(f(x))</span> für Verschiebungen <span class="m">g</span>. Die Merkmalskarte ist eine Landkarte, wo etwas vorkommt.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-2.png" alt="Zwei Graphen mit Eingaben x1 bis x5 und Ausgaben s1 bis s5; oben bei Kernelbreite 3 beeinflusst x3 nur s2, s3, s4; unten bei dichter Verbindung alle fünf Ausgaben" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 9.2</b> aus dem Buch: dünne Verbindungen von unten gesehen. Oben beeinflusst die Eingabe <span class="m">x₃</span> bei Kernelbreite 3 nur drei Ausgaben, unten bei Matrixmultiplikation alle. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-3.png" alt="Dieselben zwei Graphen, diesmal ist die Ausgabe s3 markiert; oben hängt sie nur von x2, x3, x4 ab, unten von allen Eingaben" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 9.3</b> aus dem Buch: dieselbe Dünnheit von oben gesehen. Die Eingaben, die <span class="m">s₃</span> beeinflussen, heißen ihr <b>rezeptives Feld</b> <span class="en">(receptive field)</span>: oben drei, unten alle. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-4.png" alt="Drei Reihen x1 bis x5, h1 bis h5 und g1 bis g5 mit Kernelbreite 3; die markierte Ausgabe g3 hängt über h2, h3, h4 von allen fünf Eingaben ab" loading="lazy" style="max-width:388px"><figcaption><b>Abbildung 9.4</b> aus dem Buch: Das rezeptive Feld wächst mit der Tiefe. <span class="m">g₃</span> ist direkt nur mit drei Einheiten verbunden, indirekt aber mit allen fünf Eingaben. Stride und Pooling verstärken den Effekt. (Am oberen Rand steht noch ein Satzrest der vorigen Bildunterschrift.) <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-5.png" alt="Oben ein Faltungsmodell: Das mittlere Kernelelement ist als schwarzer Pfeil an allen fünf Positionen eingezeichnet; unten ein dichtes Modell, in dem der mittlere Matrixeintrag nur einmal als schwarzer Pfeil vorkommt" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 9.5</b> aus dem Buch: Parameterteilung. Schwarze Pfeile zeigen, wo ein bestimmter Parameter benutzt wird: oben das mittlere Element eines 3er-Kernels an jeder Position, unten ein Matrixeintrag genau einmal. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-6.png" alt="Links das Graustufenfoto eines Hundes, rechts das Ergebnis, in dem von jedem Pixel der linke Nachbar abgezogen wurde: nur die senkrechten Kanten bleiben als helle und dunkle Linien" loading="lazy" style="max-width:339px"><figcaption><b>Abbildung 9.6</b> aus dem Buch: Kantendetektion. Jedes Pixel minus sein linker Nachbar zeigt alle senkrechten Kanten. Beide Bilder sind 280 Pixel hoch, die Eingabe 320 breit, die Ausgabe 319. Der Kernel hat zwei Elemente. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Äquivariant ist nicht invariant</b><p>Äquivariant heißt: Die Ausgabe wandert mit. Bei Zeitreihen entsteht so eine Zeitleiste, wann ein Merkmal auftritt; bei Bildern eine Karte, wo es auftritt. Gegen Skalierung oder Drehung ist Faltung nicht äquivariant; dafür braucht es andere Mechanismen. <b>Invarianz</b> (die Ausgabe ändert sich gar nicht) liefert erst das Pooling in Abschnitt 3.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Greifpolicy soll die Kiste finden, egal wo sie auf dem Tisch steht. Äquivarianz der Faltung liefert die Karte „Kiste hier“, und erst die Schichten darüber entscheiden, ob der Ort zählt oder nur das Vorhandensein (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Die Zahlen aus Abbildung 9.6 nachgerechnet<span class="oneline">2 Parameter gegen 8 Milliarden; 268 000 Operationen gegen 16 Milliarden.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eingabe 320 × 280 Pixel, Ausgabe 319 × 280, Kernel mit zwei Elementen (1 und −1). Pro Ausgabepixel zwei Multiplikationen und eine Addition:</p>
+            <ul>
+              <li>Faltung: 319 · 280 · 3 = 267 960 Gleitkommaoperationen, 2 gespeicherte Parameter</li>
+              <li>Dichte Matrix: 320 · 280 Eingaben mal 319 · 280 Ausgaben = 8 002 329 600 Einträge, über 8 Milliarden; naive Multiplikation über 16 Milliarden Operationen</li>
+              <li>Dünn besetzte Matrix (nur Nicht-Null-Einträge): 2 · 319 · 280 = 178 640 Einträge, Rechenaufwand wie Faltung, aber mit Indexverwaltung</li>
+            </ul>
+            <p>Faltung ist also etwa vier Milliarden Mal sparsamer in der Darstellung und rund 60 000 Mal sparsamer im Rechnen als die dichte Matrix. Die Vorlesung ergänzt: Selbst mit unendlich schnellem Rechner würde die dichte Matrix nichts Brauchbares lernen, weil 8 Milliarden Parameter auf 1,2 Millionen ImageNet-Bildern hoffnungslos überanpassen.</p>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-013.webp" alt="Folie Efficiency of Convolution: Tabelle mit gespeicherten Floats und Multiplikationen für Faltung (2 und 267 960), dichte Matrix (über 8e9 und über 16e9) und dünne Matrix (178 640 und 267 960)" loading="lazy"><figcaption><b>Folie 13</b>: die Tabelle der Vorlesung zu Abbildung 9.6, drei Spalten für Faltung, dichte Matrix und dünn besetzte Matrix. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-012.webp" alt="Folie Edge Detection by Convolution: Hundefoto als Eingabe, Kernel mit den Werten 1 und −1, rechts das Kantenbild als Ausgabe" loading="lazy"><figcaption><b>Folie 12</b>: dieselbe Rechnung als Bild, mit dem Kernel [1, −1] ausgeschrieben, so wie im Labor oben. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Rezeptives Feld über Schichten<span class="oneline">Kernelbreite, Schrittweite und Tiefe verändern, und zusehen, wie viel vom Bild eine Einheit sieht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="rf">
+              <div class="controls">
+                <label for="rf-k">Kernelbreite <span class="m">k</span> = <output id="rf-k-out">3</output><input id="rf-k" type="range" min="2" max="7" step="1" value="3"></label>
+                <label for="rf-s">Schrittweite <span class="m">s</span> = <output id="rf-s-out">1</output><input id="rf-s" type="range" min="1" max="3" step="1" value="1"></label>
+                <label for="rf-l">Schichten <span class="m">L</span> = <output id="rf-l-out">3</output><input id="rf-l" type="range" min="1" max="5" step="1" value="3"></label>
+                <label class="toggle" for="rf-same"><input id="rf-same" type="checkbox">Nullrand („same“)</label>
+              </div>
+              <div class="fig"><svg id="rf-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Schichten eines 1-D-Faltungsnetzes von unten nach oben; eine Einheit der obersten Schicht und alle Eingaben, die sie beeinflussen, sind markiert"></svg></div>
+              <div class="readout">
+                <div><b id="rf-field">0</b><span>rezeptives Feld in Eingabepixeln</span></div>
+                <div><b id="rf-frac">0 %</b><span>Anteil der 32 Eingaben</span></div>
+                <div><b id="rf-width">0</b><span>Breite der obersten Schicht</span></div>
+                <div><b id="rf-params">0</b><span>Parameter je Schicht (ein Kanal)</span></div>
+              </div>
+              <p id="rf-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Eine 1-D-Eingabe mit 32 Pixeln, darüber <span class="m">L</span> Faltungsschichten mit Kernelbreite <span class="m">k</span> und Schrittweite <span class="m">s</span>. Die mittlere Einheit der obersten Schicht ist markiert, darunter alle Einheiten, die sie direkt oder indirekt beeinflussen.</p>
+            <ul><li><b>Wachstum des Felds:</b> je Schicht um <span class="m">(k − 1)</span> mal das Produkt der bisherigen Schrittweiten. Mit Schrittweite 1 linear, mit Schrittweite 2 exponentiell.</li><li><b>Ohne Nullrand:</b> schrumpft jede Schicht um <span class="m">k − 1</span>, bis irgendwann nichts mehr übrig ist. Mit Nullrand bleibt die Breite (geteilt durch <span class="m">s</span>) erhalten.</li><li><b>Parameter je Schicht:</b> immer <span class="m">k</span>, egal wie breit das Bild ist.</li></ul>
+            <details>
+              <summary><span class="ttl">Mathematik: Formeln für Feld und Breite</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Bei gleicher Kernelbreite <span class="m">k</span> und Schrittweite <span class="m">s</span> in jeder Schicht:</p>
+                <span class="eq">r<sub>L</sub> = 1 + (k − 1) · (1 + s + s² + … + s<sup>L−1</sup>)</span>
+                <span class="eq">ohne Nullrand: w<sub>l</sub> = ⌊(w<sub>l−1</sub> − k) / s⌋ + 1</span>
+                <span class="eq">mit Nullrand: w<sub>l</sub> = ⌈w<sub>l−1</sub> / s⌉</span>
+                <p>Beispiel aus Abbildung 9.4: <span class="m">k = 3</span>, <span class="m">s = 1</span>, zwei Schichten, also <span class="m">r₂ = 1 + 2 · (1 + 1) = 5</span>. Mit <span class="m">s = 2</span> wären es 1 + 2 · (1 + 2) = 7.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Pooling<span class="oneline">Drei Stufen einer Schicht, Max-Pooling, Invarianz gegen Verschiebung und das Schrumpfen der Karte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Drei Stufen</b> hat eine typische Faltungsschicht:</p>
+        <ul><li><b>Faltungsstufe:</b> Mehrere Faltungen laufen parallel und liefern lineare Aktivierungen.</li><li><b>Detektorstufe:</b> Jede Aktivierung geht durch eine Nichtlinearität wie ReLU.</li><li><b>Pooling-Stufe:</b> Eine <b>Pooling-Funktion</b> ersetzt den Wert an jedem Ort durch eine Zusammenfassung seiner Nachbarschaft. <b>Max-Pooling</b> nimmt das Maximum eines Rechtecks; andere Varianten sind Mittelwert, L2-Norm oder ein abstandsgewichtetes Mittel.</li></ul>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-7.png" alt="Zwei Blockdiagramme: links eine Faltungsschicht mit drei Stufen Faltung, Detektor und Pooling als ein Block, rechts dieselben drei Schritte als drei eigene Schichten" loading="lazy" style="max-width:345px"><figcaption><b>Abbildung 9.7</b> aus dem Buch: zwei Sprechweisen. Links die des Buchs: eine Schicht = ein Kerneltensor mit drei Stufen. Rechts zählt jeder Schritt als eigene Schicht, dann haben nicht alle „Schichten“ Parameter. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Invarianz gegen kleine Verschiebungen</b><p><b>Beobachtung:</b> Verschiebt man die Eingabe ein wenig, ändern sich die meisten Pooling-Ausgaben nicht.</p><p><b>Wann das lohnt:</b> wenn wichtiger ist, <i>ob</i> ein Merkmal da ist, als <i>wo genau</i>. Für „Gesicht?“ reicht ein Auge links und eines rechts; für eine Ecke aus zwei Kanten muss die Lage dagegen erhalten bleiben.</p><p><b>Als Prior:</b> Pooling ist ein unendlich starker Prior, dass die gelernte Funktion gegen kleine Verschiebungen invariant sein soll.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-8.png" alt="Oben Detektorwerte 0,1, 1, 0,2, 0,1 und darüber Max-Pooling-Werte 1, 1, 1, 0,2; unten dieselbe Reihe um ein Pixel nach rechts verschoben: Detektorwerte 0,3, 0,1, 1, 0,2, Pooling-Werte 0,3, 1, 1, 1" loading="lazy" style="max-width:316px"><figcaption><b>Abbildung 9.8</b> aus dem Buch: Max-Pooling mit Breite 3 und Schritt 1. Nach einer Verschiebung um ein Pixel hat sich jeder Detektorwert geändert, aber nur die Hälfte der Pooling-Werte, weil das Maximum in seiner Nachbarschaft geblieben ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-9.png" alt="Zwei Netze mit je drei Filtern, die eine handgeschriebene 5 in drei Drehlagen erkennen, und einer Pooling-Einheit darüber; links aktiviert eine schräge 5 den ersten Filter, rechts eine anders gedrehte 5 den dritten, die Pooling-Einheit reagiert beide Male stark" loading="lazy" style="max-width:358px"><figcaption><b>Abbildung 9.9</b> aus dem Buch: gelernte Invarianz. Pooling über drei getrennt gelernte Filter für eine gedrehte 5 wird invariant gegen die Drehung, egal welcher Detektor anspringt. So arbeiten Maxout-Netze. Pooling über den Raum ist von selbst verschiebungsinvariant; der Mehrkanal-Trick braucht es nur für andere Transformationen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p><b>Weniger Einheiten:</b> Weil Pooling eine ganze Nachbarschaft zusammenfasst, meldet man die Zusammenfassung nur alle <span class="m">k</span> Pixel. Die nächste Schicht hat dann rund k-mal weniger Eingaben.</p>
+        <p><b>Folge:</b> Hängt ihre Parameterzahl von der Eingabegröße ab (etwa eine voll verbundene Schicht), sinken auch Speicher und statistischer Aufwand.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-10.png" alt="Sechs Detektorwerte 0,1, 1, 0,2, 0,1, 0,0, 0,1 und darüber drei Pooling-Einheiten mit Werten 1, 0,2, 0,1; Pool-Breite 3, Schritt 2" loading="lazy" style="max-width:416px"><figcaption><b>Abbildung 9.10</b> aus dem Buch: Pooling mit Downsampling, Breite 3 und Schritt 2. Die Darstellung halbiert sich. Die rechte Pooling-Region ist kleiner, muss aber dabei sein, damit kein Detektor ignoriert wird. (Oben steht noch ein Wortrest der vorigen Bildunterschrift.) <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Variable Bildgrößen</b><p>Soll ein Klassifikator Bilder verschiedener Größe verarbeiten, muss seine letzte Schicht eine feste Eingabe bekommen. Pooling schafft das, indem der Abstand der Pooling-Regionen mit der Bildgröße wächst: Die letzte Pooling-Schicht liefert zum Beispiel immer vier Zusammenfassungen, eine je Bildviertel, egal wie groß das Bild ist.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-11.png" alt="Drei Säulen von Blockdiagrammen von der Eingabe 256 mal 256 mal 3 bis zum Softmax mit 1000 Klassen: links mit Umformen zu 16 384 Einheiten und Matrixmultiplikation, in der Mitte Pooling auf ein festes 3 mal 3-Gitter mit 576 Einheiten, rechts eine letzte Faltung mit 1000 Kanälen und Mittelwert-Pooling auf 1 mal 1" loading="lazy" style="max-width:358px"><figcaption><b>Abbildung 9.11</b> aus dem Buch: drei Klassifikationsarchitekturen, absichtlich flach. Links feste Bildgröße und Umformen in einen Vektor, in der Mitte Pooling auf ein festes 3×3-Gitter für variable Bildgrößen, rechts ganz ohne voll verbundene Schicht: eine Merkmalskarte je Klasse, über den Raum gemittelt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Für „Ist ein Mensch im Arbeitsbereich?“ ist Pooling richtig; für „Wo genau ist die Griffkante?“ wirft es die Information weg, die die Policy braucht. Das Buch nennt Architekturen, die nur einen Teil der Kanäle poolen (eigene Einordnung des Bezugs).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Max-Pooling und Verschiebung<span class="oneline">Verschiebe die Detektorreihe und zähle, welche Pooling-Werte sich ändern.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pool">
+              <div class="controls">
+                <label for="pool-d">Verschiebung = <output id="pool-d-out">1</output> Pixel<input id="pool-d" type="range" min="-3" max="3" step="1" value="1"></label>
+                <label for="pool-w">Pool-Breite = <output id="pool-w-out">3</output><input id="pool-w" type="range" min="2" max="4" step="1" value="3"></label>
+                <label for="pool-s">Schritt = <output id="pool-s-out">1</output><input id="pool-s" type="range" min="1" max="3" step="1" value="1"></label>
+                <label class="toggle" for="pool-avg"><input id="pool-avg" type="checkbox">Mittelwert statt Maximum</label>
+              </div>
+              <div class="fig"><svg id="pool-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Detektorreihe vor und nach der Verschiebung und die zugehörigen Pooling-Werte; geänderte Pooling-Werte sind rot markiert"></svg></div>
+              <div class="readout">
+                <div><b id="pool-det">0 von 0</b><span>Detektorwerte geändert</span></div>
+                <div><b id="pool-chg">0 von 0</b><span>Pooling-Werte geändert</span></div>
+                <div><b id="pool-n">0</b><span>Pooling-Einheiten</span></div>
+              </div>
+              <div class="row"><button type="button" id="pool-again">Neu würfeln</button></div>
+              <p id="pool-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Oben eine Detektorreihe mit zwölf Werten und dieselbe Reihe verschoben, darunter die Pooling-Werte vor und nach der Verschiebung.</p>
+            <ul><li><b>Maximum, Breite 3:</b> Bei Verschiebung um 1 ändern sich nur Pooling-Einheiten, deren Maximum die Region verlassen hat oder in die ein größerer Wert hereingekommen ist. Die übrigen bleiben, wie in Abbildung 9.8.</li><li><b>Mittelwert:</b> Fast jede Einheit ändert sich. Das Mittel ist zwar glatt, aber nicht invariant.</li><li><b>Größerer Schritt:</b> verkleinert die Reihe wie in Abbildung 9.10, verschiebt aber auch, welche Werte zusammen in einer Region liegen.</li></ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Exkurs aus der Vorlesung: Maxout und das Ende des Poolings<span class="oneline">Warum Pooling über Kanäle Maxout ist und warum man heute oft gar nicht mehr poolt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Maxout-Idee</b> (Goodfellow hat Maxout erfunden und erklärt es in der Vorlesung): Statt <span class="m">max(0, wᵀx)</span> wie bei ReLU nimmt eine Maxout-Einheit das Maximum zweier (oder bis zu fünf) linearer Funktionen, also elementweise das Maximum benachbarter Kanäle.</p>
+            <ul><li><b>Was sie kann:</b> ReLU, Betrag oder eine rein lineare Funktion nachbilden; Gradienten kommen leichter durch.</li><li><b>Warum nicht durchgesetzt:</b> mehr Implementierungsaufwand, und Batch-Norm und ResNets haben dieselben Probleme inzwischen anders gelöst.</li></ul>
+            <p><b>Pooling weglassen:</b> Das All Convolutional Net ersetzte Pooling-Schichten durch Faltung mit Schrittweite; DCGAN übernahm das. In generativen gegnerischen Netzen poolt seither fast niemand mehr, bei Objekterkennung gibt es beides.</p>
+            <p><b>Variable Bildgrößen ohne Pooling:</b> Die Vorlesung antwortet ehrlich: wenig untersucht, meist skaliert man die Bilder einfach auf eine feste Größe.</p>
+            <div class="tbl"><table>
+              <thead><tr><th>Einheit</th><th>Rechnung</th><th>Was sie kann</th></tr></thead>
+              <tbody>
+                <tr><td>ReLU</td><td><span class="m">max(0, wᵀx + b)</span></td><td>eine Knickstelle, Null auf einer Seite</td></tr>
+                <tr><td>Maxout (2 Stücke)</td><td><span class="m">max(w₁ᵀx + b₁, w₂ᵀx + b₂)</span></td><td>ReLU, Betrag, linear; beide Stücke beweglich</td></tr>
+                <tr><td>Max-Pooling über Raum</td><td>Maximum über ein Rechteck einer Karte</td><td>Invarianz gegen kleine Verschiebungen, eingebaut</td></tr>
+                <tr><td>Pooling über Kanäle</td><td>Maximum über mehrere Detektoren am selben Ort</td><td>Invarianz gegen das, was die Detektoren unterscheidet (Drehung, Beleuchtung)</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Faltung und Pooling als unendlich starker Prior<span class="oneline">Was ein Faltungsnetz voraussetzt, und wann diese Annahme schadet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Prior</b> (Abschnitt 5.6): eine Verteilung über die Parameter, bevor Daten gesehen wurden.</p>
+        <ul><li><b>Schwacher Prior:</b> hohe Entropie (eine breite Gaußverteilung); die Daten bewegen die Parameter frei.</li><li><b>Starker Prior:</b> niedrige Entropie; er bestimmt mit, wo die Parameter landen.</li><li><b>Unendlich starker Prior:</b> gibt manchen Parameterwerten die Wahrscheinlichkeit null, egal wie sehr die Daten sie stützen.</li></ul>
+        <div class="cols">
+          <div class="tile"><h4>Faltung als Prior</h4><p>Ein Faltungsnetz ist ein voll verbundenes Netz mit dem Prior: Die Gewichte einer Einheit sind die ihres Nachbarn, räumlich verschoben, und außerhalb des kleinen rezeptiven Felds null. Also: nur lokale Wechselwirkungen, äquivariant zur Verschiebung.</p></div>
+          <div class="tile"><h4>Pooling als Prior</h4><p>Jede Einheit soll gegen kleine Verschiebungen invariant sein. Das ist eine zweite, unabhängige Annahme über die Funktion, die gelernt werden darf.</p></div>
+          <div class="tile"><h4>Nur eine Denkhilfe</h4><p>So zu implementieren wäre Verschwendung. Aber die Sicht erklärt, wann Faltungsnetze versagen und mit wem man sie vergleichen darf.</p></div>
+        </div>
+        <div class="note limit"><b class="h">Erste Einsicht: Unteranpassung</b><p><b>Nur wenn die Annahme stimmt:</b> Wie jeder Prior nützt sie nur, wenn sie ungefähr zutrifft. Braucht eine Aufgabe genaue Ortsinformation, erhöht Pooling auf allen Kanälen den Trainingsfehler.</p><p><b>Ausweg:</b> Manche Architekturen poolen nur einen Teil der Kanäle, um invariante und ortstreue Merkmale zugleich zu haben.</p><p><b>Auch die Faltung:</b> Hängt die Aufgabe von weit entfernten Bildteilen ab, passt der Faltungs-Prior schlecht.</p></div>
+        <div class="note def"><b class="h">Zweite Einsicht: faire Vergleiche</b><p>Faltungsmodelle sollte man nur mit Faltungsmodellen vergleichen. Ein Modell ohne Faltung könnte auch lernen, wenn man alle Pixel permutiert; es muss die Topologie selbst entdecken. Für viele Bilddatensätze gibt es deshalb getrennte Ranglisten für <b>permutationsinvariante</b> Modelle und für Modelle, denen die räumliche Struktur eingebaut wurde.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Für Kamerabilder stimmt der Prior fast immer. Für einen Vektor aus Gelenkwinkeln, Kräften und Batteriestand stimmt er nicht: Die Nachbarschaft im Vektor bedeutet nichts, und ein Kernel, der über „Schulter, Ellbogen, Batterie“ gleitet, lernt Unsinn (eigene Einordnung).</p></div>
+        <details>
+          <summary><span class="ttl">Beispiel: Wann die Annahme bricht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Aufgabe</th><th>Passt der Prior?</th><th>Warum</th></tr></thead>
+              <tbody>
+                <tr><td>Hund irgendwo im Foto</td><td>ja</td><td>Kanten und Fell sehen überall gleich aus; der Ort ist egal</td></tr>
+                <tr><td>Gesicht, auf die Mitte zugeschnitten</td><td>teilweise</td><td>Oben sucht man Augenbrauen, unten ein Kinn: andere Merkmale je Ort, also lokal verbundene Schichten (Abschnitt 5)</td></tr>
+                <tr><td>Ecke aus zwei Kanten exakt lokalisieren</td><td>Faltung ja, Pooling nein</td><td>Die Lage der Kanten muss erhalten bleiben, um zu prüfen, ob sie sich treffen</td></tr>
+                <tr><td>Schwarzer Hut und weiße Schuhe (Frage aus der Vorlesung)</td><td>nur mit Tiefe</td><td>Weit entfernte Bildteile müssen sich treffen; braucht viele Schichten oder globales Pooling</td></tr>
+                <tr><td>Tabellendaten mit gemischten Spalten</td><td>nein</td><td>Keine Gitterstruktur; dieselben Gewichte über Noten und Testwerte zu schieben ergibt keinen Sinn (Abschnitt 9.7)</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Varianten der Faltung<span class="oneline">Mehrere Kanäle, Schrittweite, Nullrand, lokale Verbindungen, Kacheln, und die drei Operationen fürs Training.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>„Faltung“ im Netz</b> meint selten die reine Operation aus Abschnitt 1:</p>
+        <ul><li><b>Viele Kernel parallel:</b> weil ein Kernel nur ein Merkmal findet.</li><li><b>Gitter von Vektoren:</b> Ein Farbbild hat Rot, Grün und Blau an jedem Pixel; die zweite Schicht bekommt die Ausgaben aller Kernel der ersten.</li><li><b>Tensoren:</b> Eingabe und Ausgabe sind 3-D mit einer Kanalachse und zwei Raumachsen (in der Praxis 4-D mit Batch-Achse). Der Kerneltensor <span class="m">K</span> ist 4-D: Ausgabekanal, Eingabekanal, Zeilenversatz, Spaltenversatz.</li></ul>
+        <span class="eq">Z<sub>i,j,k</sub> = Σ<sub>l,m,n</sub> V<sub>l, j+m−1, k+n−1</sub> · K<sub>i,l,m,n</sub></span>
+        <p>Mit Kanälen ist die Operation nicht mehr kommutativ, auch nicht mit gespiegeltem Kernel, außer Ein- und Ausgabe haben gleich viele Kanäle. Das −1 stammt von der Zählung ab 1; in Python fällt es weg.</p>
+        <div class="cols">
+          <div class="tile"><h4>Schrittweite</h4><p>Nur jede s-te Position auswerten, um Rechenzeit zu sparen; die Merkmale werden gröber abgetastet. Gleichwertig zu voller Faltung mit anschließendem Downsampling, nur ohne die weggeworfenen Werte zu berechnen.</p></div>
+          <div class="tile"><h4>Nullrand</h4><p>Die Eingabe implizit mit Nullen verbreitern. Ohne ihn schrumpft die Karte je Schicht um <span class="m">k − 1</span>, und man muss zwischen kleinen Kerneln und schnellem Schrumpfen wählen.</p></div>
+          <div class="tile"><h4>Bias</h4><p>Pro Ausgabekanal ein Bias, geteilt über alle Orte. Bei fester Bildgröße geht auch ein Bias je Ort, etwa weil Randeinheiten mit Nullrand weniger Eingabe bekommen.</p></div>
+        </div>
+        <span class="eq">Z<sub>i,j,k</sub> = c(K, V, s)<sub>i,j,k</sub> = Σ<sub>l,m,n</sub> V<sub>l, (j−1)·s+m, (k−1)·s+n</sub> · K<sub>i,l,m,n</sub></span>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-12.png" alt="Oben Faltung mit Schrittweite 2 in einem Schritt: s1, s2, s3 aus x1 bis x5; unten dasselbe als volle Faltung zu z1 bis z5 und anschließendem Downsampling auf s1, s2, s3" loading="lazy" style="max-width:340px"><figcaption><b>Abbildung 9.12</b> aus dem Buch: Faltung mit Schrittweite 2, oben als eine Operation, unten als volle Faltung plus Downsampling. Der zweistufige Weg berechnet Werte, die er danach wegwirft. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="tbl"><table>
+          <thead><tr><th>Nullrand (MATLAB-Namen)</th><th>Ausgabebreite bei Eingabe m, Kernel <span class="m">k</span></th><th>Eigenschaft</th></tr></thead>
+          <tbody>
+            <tr><td><b>valid</b>: kein Nullrand</td><td><span class="m">m − k + 1</span></td><td>Jedes Ausgabepixel sieht gleich viele Eingaben; die Tiefe ist hart begrenzt</td></tr>
+            <tr><td><b>same</b>: gerade genug Nullen</td><td>m</td><td>Beliebig tief möglich; Randpixel beeinflussen weniger Ausgaben als Pixel in der Mitte</td></tr>
+            <tr><td><b>full</b>: jedes Pixel k-mal besucht</td><td><span class="m">m + k − 1</span></td><td>Randausgaben sehen weniger Eingaben; ein Kernel, der überall gut ist, wird schwer zu lernen</td></tr>
+          </tbody>
+        </table></div>
+        <p>Der beste Nullrand für die Testgenauigkeit liegt laut Buch meist zwischen „valid“ und „same“.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-13.png" alt="Oben ein Netz mit Kernelbreite 6 ohne Nullrand: Aus 16 Eingaben werden 11, dann 6, dann 1 Einheit, nur drei Schichten möglich; unten mit fünf Nullen je Seite bleibt jede Schicht 16 breit" loading="lazy" style="max-width:392px"><figcaption><b>Abbildung 9.13</b> aus dem Buch: Kernelbreite 6, kein Pooling. Oben ohne Nullrand schrumpft die Karte um 5 je Schicht, nach drei Schichten ist Schluss, und in der letzten bewegt sich der Kernel nicht einmal mehr. Unten mit fünf impliziten Nullen bleibt die Breite, und das Netz darf beliebig tief werden. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Lokal verbunden, Kanalgruppen, gekachelt<span class="oneline">Dieselbe Nachbarschaft, aber andere Regeln, wer Gewichte teilt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Lokal verbundene Schicht</b> <span class="en">(locally connected layer, unshared convolution)</span>: die Nachbarschaft der Faltung, aber ohne Parameterteilung. An jedem Ort eigene Gewichte in einem 6-D-Tensor <span class="m">W</span>: Ausgabekanal, Ausgabezeile, Ausgabespalte, Eingabekanal, Zeilen- und Spaltenversatz.</p>
+            <p><b>Wann sinnvoll:</b> wenn ein Merkmal nur in einem Teil des Bilds zu erwarten ist. Der Mund sitzt in der unteren Hälfte.</p>
+            <span class="eq">Z<sub>i,j,k</sub> = Σ<sub>l,m,n</sub> V<sub>l, j+m−1, k+n−1</sub> · w<sub>i,j,k,l,m,n</sub></span>
+            <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-14.png" alt="Drei Graphen über x1 bis x5 und s1 bis s5: oben lokale Verbindungen mit Kernelbreite 2 und neun verschiedenen Gewichten a bis i, in der Mitte Faltung mit nur a und b, die sich wiederholen, unten voll verbunden" loading="lazy" style="max-width:278px"><figcaption><b>Abbildung 9.14</b> aus dem Buch: Oben lokal verbunden (jede Kante ein eigener Buchstabe), in der Mitte Faltung mit derselben Nachbarschaft, aber nur zwei Gewichten, unten voll verbunden. Der Unterschied zwischen oben und Mitte liegt nicht in den Verbindungen, sondern im Teilen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Kanalgruppen:</b> Die ersten m Ausgabekanäle sehen nur die ersten <span class="m">n</span> Eingabekanäle, die nächsten m die nächsten <span class="m">n</span>, und so weiter. Weniger Parameter, weniger Speicher, weniger Rechnung, ohne weniger Einheiten. Die Vorlesung ordnet das den 90ern zu und ahnt ein Comeback.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-15.png" alt="Eingabe- und Ausgabetensor mit je zwei Kanalgruppen; Pfeile verbinden die erste Eingabegruppe nur mit der ersten Ausgabegruppe und die zweite nur mit der zweiten" loading="lazy" style="max-width:390px"><figcaption><b>Abbildung 9.15</b> aus dem Buch: Die ersten zwei Ausgabekanäle hängen nur an den ersten zwei Eingabekanälen, die zweiten zwei nur an den zweiten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Gekachelte Faltung</b> <span class="en">(tiled convolution)</span> liegt dazwischen: ein Satz von <span class="m">t</span> Kernen, der beim Wandern durch den Raum durchgewechselt wird.</p>
+            <ul><li><b>Wirkung:</b> Benachbarte Orte haben verschiedene Filter wie bei lokalen Verbindungen, aber der Speicher wächst nur um den Faktor <span class="m">t</span>.</li><li><b>Grenzfälle:</b> <span class="m">t = 1</span> ist gewöhnliche Faltung, <span class="m">t</span> gleich der Ausgabebreite eine lokal verbundene Schicht.</li></ul>
+            <span class="eq">Z<sub>i,j,k</sub> = Σ<sub>l,m,n</sub> V<sub>l, j+m−1, k+n−1</sub> · K<sub>i,l,m,n, j%t+1, k%t+1</sub></span>
+            <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-16.png" alt="Drei Graphen mit Kernelbreite 2: oben lokal verbunden mit Gewichten a bis i, in der Mitte gekachelte Faltung mit zwei Kernen, die Gewichte a, b, c, d, a, b, c, d, a wechseln sich ab, unten gewöhnliche Faltung mit a, b, a, b" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 9.16</b> aus dem Buch: lokal verbunden, gekachelt mit <span class="m">t = 2</span>, gewöhnlich. Bei der Kachelung teilen zwei Ausgaben die Gewichte, wenn ihr Abstand ein Vielfaches von <span class="m">t</span> ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p>Lokale und gekachelte Schichten vertragen sich gut mit Max-Pooling: Wenn ihre verschiedenen Filter verschiedene transformierte Versionen desselben Merkmals lernen, wird die gepoolte Einheit invariant gegen diese Transformation (Abbildung 9.9). Faltung allein ist fest auf Verschiebung festgelegt.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die drei Operationen fürs Training<span class="oneline">Faltung vorwärts, transponierte Faltung rückwärts zur Eingabe, Gewichtsgradient mit Summe über alle Orte.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Faltung als Matrix:</b> Faltung ist linear, also eine Matrixmultiplikation, wenn man die Eingabe zu einem Vektor umformt. Die Matrix ist dünn besetzt, jedes Kernelelement steht mehrfach darin.</p>
+            <ul><li><b>Transponierte Faltung:</b> bringt Fehlerableitungen von der Ausgabe zurück auf die Eingabe. Sie rekonstruiert auch sichtbare aus verborgenen Einheiten (Autoencoder, RBM, Sparse Coding in Teil III).</li><li><b>Gewichtsgradient:</b> die dritte Operation; sie muss wegen der Parameterteilung die Beiträge aller Orte aufsummieren.</li><li><b>Das reicht:</b> Diese drei Operationen genügen, um jedes tiefe Faltungsnetz zu trainieren.</li></ul>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-007.webp" alt="Folie Three Operations: Faltung wie Matrixmultiplikation; „Deconvolution“ wie Multiplikation mit der Transponierten, für Backprop zur Eingabe und Rekonstruktion; Gewichtsgradient für Backprop zu den Gewichten, berücksichtigt die Parameterteilung" loading="lazy"><figcaption><b>Folie 7</b>: die drei Operationen. Die Vorlesung nennt die zweite „Deconvolution“ und warnt, dass der Name falsch ist: Es ist keine Umkehrung, sondern die Transponierte. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+            <p>Die Transponierte muss zur Vorwärtsrechnung passen: Ihre Ausgabegröße hängt von Nullrand, Schrittweite und Größe der Ausgabekarte ab, und mehrere Eingabegrößen können dieselbe Ausgabegröße ergeben. Deshalb muss man ihr die ursprüngliche Eingabegröße mitteilen.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: Gleichungen 9.11 bis 9.14</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Sei <span class="m">Z = c(K, V, s)</span> die Faltung mit Schrittweite <span class="m">s</span> und <span class="m">G</span> der Gradient der Kosten <span class="m">J</span> nach Z. Der Gradient nach dem Kernel:</p>
+                <span class="eq">g(G, V, s)<sub>i,j,k,l</sub> = ∂J/∂K<sub>i,j,k,l</sub> = Σ<sub>m,n</sub> G<sub>i,m,n</sub> · V<sub>j, (m−1)·s+k, (n−1)·s+l</sub></span>
+                <p>Der Gradient nach der Eingabe, die transponierte Faltung:</p>
+                <span class="eq">h(K, G, s)<sub>i,j,k</sub> = ∂J/∂V<sub>i,j,k</sub> = Σ<sub>l,m: (l−1)·s+m=j</sub> Σ<sub>n,p: (n−1)·s+p=k</sub> Σ<sub>q</sub> K<sub>q,i,m,p</sub> · G<sub>q,l,n</sub></span>
+                <p>Für einen Faltungs-Autoencoder mit verborgenen Einheiten <span class="m">H</span> ist die Rekonstruktion <span class="m">R = h(K, H, s)</span>. Kommt der Gradient <span class="m">E</span> nach <span class="m">R</span> an, trainiert <span class="m">g(H, E, s)</span> den Decoder und <span class="m">c(K, E, s)</span> den Encoder. Die drei Funktionen rufen sich gegenseitig auf.</p>
+<pre><code>import torch, torch.nn.functional as F
+
+V = torch.randn(1, 3, 32, 32, requires_grad=True)   # batch, channels, rows, cols
+K = torch.randn(8, 3, 5, 5, requires_grad=True)     # out ch, in ch, kh, kw
+Z = F.conv2d(V, K, stride=2, padding=2)             # forward: c(K, V, s)
+print(Z.shape)                                      # torch.Size([1, 8, 16, 16])
+G = torch.randn_like(Z)                             # pretend: dJ/dZ
+Z.backward(G)                                       # autograd runs g() and h() for us
+dV_manual = F.conv_transpose2d(G, K, stride=2, padding=2, output_padding=1)
+print(torch.allclose(V.grad, dV_manual, atol=1e-4))  # True: transposed convolution = h(K, G, s)</code></pre>
+                <p>output_padding ist genau die Information, die das Buch meint: Ohne sie wüsste die Transponierte nicht, ob die Eingabe 32 oder 31 breit war.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Rechnung: Ausgabegrößen einer kleinen Architektur</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Eingabe 64×64×3. Ausgabebreite ohne Nullrand: ⌊<span class="m">(m − k) / s</span>⌋ + 1; mit Nullrand <span class="m">p</span> je Seite: ⌊<span class="m">(m + 2p − k) / s</span>⌋ + 1.</p>
+            <ul>
+              <li>Faltung 5×5, 16 Kanäle, <span class="m">s = 1</span>, <span class="m">p = 2</span>: Breite ⌊(64 + 4 − 5)/1⌋ + 1 = 64, also 64×64×16; Parameter 16 · 3 · 5 · 5 + 16 = 1216</li>
+              <li>Max-Pooling 2×2, <span class="m">s = 2</span>: 32×32×16, keine Parameter</li>
+              <li>Faltung 3×3, 32 Kanäle, <span class="m">s = 2</span>, <span class="m">p = 1</span>: ⌊(32 + 2 − 3)/2⌋ + 1 = 16, also 16×16×32; Parameter 32 · 16 · 3 · 3 + 32 = 4640</li>
+              <li>Umformen: 16 · 16 · 32 = 8192 Einheiten; voll verbunden auf 10 Klassen: 81 930 Parameter</li>
+            </ul>
+            <p>Die beiden Faltungsschichten zusammen haben 5856 Parameter, die eine voll verbundene Schicht am Ende 81 930. Das ist der Grund für das Mittelwert-Pooling in Abbildung 9.11 rechts: Wer die Karte vorher auf 1×1 mittelt, braucht statt 81 930 nur 330 Parameter.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Ausgaben, Datentypen, Effizienz, Merkmale ohne Überwachung<span class="oneline">Ein Label pro Pixel, Tabelle 9.1, Fourier und separierbare Kernel, Zufallsfilter.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Strukturierte Ausgaben:</b> Ein Faltungsnetz kann statt einer Klasse einen ganzen Tensor ausgeben, etwa <span class="m">S</span> mit <span class="m">S<sub>i,j,k</sub></span> als Wahrscheinlichkeit, dass Pixel <span class="m">(j, k)</span> zur Klasse <span class="m">i</span> gehört. So entstehen Masken entlang der Objektumrisse.</p>
+        <p><b>Das Problem:</b> Die Ausgabekarte ist oft kleiner als die Eingabe, vor allem durch Pooling mit großer Schrittweite. Auswege: kein Pooling, ein gröberes Labelgitter, oder Pooling mit Schritt 1.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-17.png" alt="Rekurrentes Faltungsnetz: Eingabe X führt mit Kernel U zu verborgenen Tensoren H1, H2, H3, Kernel V erzeugt daraus Labeltensoren Y1, Y2, Y3, und Kernel W führt die vorige Labelschätzung wieder in die nächste verborgene Schicht" loading="lazy" style="max-width:178px"><figcaption><b>Abbildung 9.17</b> aus dem Buch: Pixellabels iterativ verfeinern. Dieselben Kernel <span class="m">U</span>, <span class="m">V</span> und <span class="m">W</span> werden in jedem Schritt benutzt, die vorige Schätzung Ŷ fließt zurück: ein rekurrentes Netz im Sinn von Kapitel 10. Im ersten Schritt ist der W-Term null. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Nach der Pixelvorhersage folgt oft eine Segmentierung: Große zusammenhängende Pixelgruppen tragen meist dasselbe Label. Graphische Modelle beschreiben diese Nachbarschaftsbeziehungen, oder man trainiert das Faltungsnetz direkt auf eine Näherung ihres Ziels.</p>
+        <p><b>Datentypen.</b> Die Daten bestehen aus Kanälen, jeder die Beobachtung einer anderen Größe an einem Punkt in Raum oder Zeit. Tabelle 9.1 des Buchs in eigenen Worten:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Dimension</th><th>Ein Kanal</th><th>Mehrere Kanäle</th></tr></thead>
+          <tbody>
+            <tr><td><b>1-D</b></td><td>Audiowelle: Amplitude je Zeitschritt, gefaltet wird über die Zeit</td><td>Skelett-Animation: je Kanal der Winkel eines Gelenks um eine Achse, über die Zeit</td></tr>
+            <tr><td><b>2-D</b></td><td>Spektrogramm: Zeilen Frequenz, Spalten Zeit; Faltung über die Zeit gibt Zeit-Äquivarianz, über die Frequenz Oktav-Äquivarianz</td><td>Farbbild: Rot, Grün, Blau; der Kernel wandert über beide Bildachsen</td></tr>
+            <tr><td><b>3-D</b></td><td>Volumendaten, etwa CT-Aufnahmen</td><td>Farbvideo: Zeit, Höhe, Breite</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Variable Eingabegrößen</b><p><b>Ohne Umbau:</b> Der Kernel wird einfach öfter oder seltener angewendet, die Ausgabe skaliert mit. Soll am Ende eine feste Größe stehen (ein Label fürs ganze Bild), braucht es eine Pooling-Schicht, deren Regionen mit dem Bild wachsen.</p><p><b>Grenze:</b> Das gilt nur, wenn die Größe variiert, weil <i>mehr vom Gleichen</i> da ist. Fehlen bei manchen Bewerbern die Testwerte, ergibt es keinen Sinn, dieselben Gewichte über Noten und Testwerte zu falten.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Kraft-Drehmoment-Reihen aus dem Handgelenk sind 1-D-Mehrkanaldaten wie die Skelett-Animation in der Tabelle; eine 1-D-Faltung über die Zeit findet den Moment des Kontakts, egal wann er kommt (eigene Einordnung).</p></div>
+
+        <details>
+          <summary><span class="ttl">Effiziente Algorithmen: Fourier und separierbare Kernel</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Große Netze:</b> Moderne Netze haben über eine Million Einheiten; neben paralleler Hardware (Abschnitt 12.1) hilft die Wahl des Algorithmus.</p>
+            <p><b>Fourier:</b> Faltung ist gleichbedeutend mit: beide Signale in den Frequenzbereich bringen, punktweise multiplizieren, zurücktransformieren. Für manche Problemgrößen ist das schneller als die direkte Summe.</p>
+            <p>Ein d-dimensionaler Kernel heißt <b>separierbar</b>, wenn er das äußere Produkt von <span class="m">d</span> Vektoren ist. Dann ersetzt man die eine d-D-Faltung durch <span class="m">d</span> 1-D-Faltungen hintereinander:</p>
+            <span class="eq">naiv: O(w<sup>d</sup>) Laufzeit und Parameter, separierbar: O(w · d)</span>
+            <ul>
+              <li>Kernel 5×5: 25 Multiplikationen je Ausgabepixel naiv, 5 + 5 = 10 separierbar</li>
+              <li>Kernel 7×7×7 auf Video: 343 naiv, 21 separierbar</li>
+              <li>Nicht jeder Kernel ist separierbar; der Kantenkernel [1, −1] ist es trivial, ein gedrehter Gabor-Filter meist nicht</li>
+            </ul>
+            <p>Das Buch merkt an, dass selbst Beschleunigungen nur der Vorwärtsrechnung zählen: Kommerziell steckt mehr Rechenzeit im Einsatz eines Netzes als in seinem Training.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Zufällige oder unüberwachte Merkmale (9.9)</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Was teuer ist:</b> das Lernen der Merkmale. Die Ausgabeschicht ist billig, weil nach dem Pooling wenige Merkmale übrig sind.</p>
+            <ul><li><b>Drei Wege ohne überwachtes Training:</b> Kernel zufällig initialisieren, von Hand entwerfen (Kanten in bestimmten Richtungen) oder unüberwacht lernen, etwa k-Means auf kleinen Bildausschnitten mit jedem Zentrum als Kernel.</li><li><b>Dann:</b> Merkmale einmal für den ganzen Trainingssatz extrahieren und nur die letzte Schicht trainieren, ein konvexes Problem.</li></ul>
+            <ul>
+              <li><b>Zufallsfilter</b> funktionieren erstaunlich gut: Faltung plus Pooling wird mit Zufallsgewichten von selbst frequenzselektiv und verschiebungsinvariant. Billige Architektursuche: mehrere Architekturen nur mit trainierter letzter Schicht vergleichen, die beste dann ganz trainieren.</li>
+              <li><b>Schichtweises Vortraining</b>: erste Schicht allein trainieren, Merkmale einmal extrahieren, zweite Schicht darauf, und so weiter (konvolutionales Deep Belief Network). Mit Patch-Modellen geht das sogar, ohne beim Training je zu falten.</li>
+              <li>Beliebt etwa 2007 bis 2013, als Datensätze klein und Rechner langsam waren. Heute wird fast alles rein überwacht mit voller Vorwärts- und Rückwärtsrechnung trainiert. Ob der Nutzen Regularisierung war oder nur größere Modelle, bleibt unklar.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Das Vorbild im Gehirn und die Geschichte<span class="oneline">Hubel und Wiesel, V1, einfache und komplexe Zellen, Gabor-Funktionen, und warum Faltungsnetze die Fackel trugen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Biologisch inspiriert:</b> Faltungsnetze sind laut Buch die größte Erfolgsgeschichte biologisch inspirierter KI.</p>
+        <ul><li><b>Hubel und Wiesel:</b> zeichneten ab 1959 einzelne Neuronen im Sehsystem von Katzen auf. Frühe Neuronen reagieren stark auf sehr bestimmte Lichtmuster, etwa genau ausgerichtete Balken, und kaum auf anderes.</li><li><b>Karikatur von V1</b> <span class="en">(primary visual cortex)</span>: Licht trifft die Netzhaut, läuft über Sehnerv und Kniehöcker nach V1 am Hinterkopf.</li></ul>
+        <div class="cols">
+          <div class="tile"><h4>Räumliche Karte</h4><p>V1 ist zweidimensional angeordnet wie das Bild auf der Netzhaut; die untere Bildhälfte wirkt auf die entsprechende Hälfte von V1. Faltungsnetze: Merkmale als 2-D-Karten.</p></div>
+          <div class="tile"><h4>Einfache Zellen</h4><p>Ungefähr eine lineare Funktion des Bilds in einem kleinen rezeptiven Feld. Faltungsnetze: die Detektoreinheiten.</p></div>
+          <div class="tile"><h4>Komplexe Zellen</h4><p>Reagieren auf dieselben Merkmale, aber invariant gegen kleine Verschiebungen und manche Beleuchtungsänderungen. Faltungsnetze: Pooling, auch über Kanäle (Maxout).</p></div>
+        </div>
+        <p><b>Tiefer im Gehirn:</b> Detektion und Pooling wiederholen sich, bis Zellen auf ein Konzept reagieren und gegen fast alles invariant sind: die „Großmutterzellen“.</p>
+        <ul><li><b>Sie existieren:</b> im medialen Temporallappen. Das Buch erzählt vom Neuron, das auf Fotos, Zeichnungen und sogar den geschriebenen Namen einer Schauspielerin feuert.</li><li><b>Gegenstück zur letzten Schicht:</b> der inferotemporale Cortex (IT). In den ersten 100 ms fließt die Information vorwärts von der Netzhaut über V1, V2, V4 nach IT.</li><li><b>In diesem Fenster:</b> sagen Faltungsnetze die Feuerraten gut voraus und erkennen Objekte ähnlich wie zeitlich begrenzte Menschen.</li></ul>
+        <div class="note limit"><b class="h">Was anders ist</b><ul><li><b>Fovea und Sakkaden:</b> Das Auge sieht nur in der Fovea scharf, etwa daumennagelgroß auf Armlänge, und springt über die Szene. Faltungsnetze bekommen das ganze Bild in voller Auflösung.</li><li><b>Verwoben:</b> Sehen hängt mit Hören, Stimmung und Gedanken zusammen; Faltungsnetze sind rein visuell.</li><li><b>Szenen:</b> Das Sehsystem versteht ganze Szenen mit 3-D-Geometrie für den Körper.</li><li><b>Rückkopplung:</b> Schon V1 wird von oben rückgekoppelt, ohne dass Rückkopplung in Netzen bisher klar geholfen hat.</li><li><b>Zwischenrechnungen:</b> Ein Neuron ist wohl kein einzelner linearer Filter, und die Trennung „einfach“/„komplex“ ist vielleicht ein Kontinuum.</li></ul></div>
+
+        <details>
+          <summary><span class="ttl">Gabor-Funktionen: was einfache Zellen messen<span class="oneline">Gaußfenster mal Kosinuswelle, und warum fast jeder Lernalgorithmus Kantendetektoren findet.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Gewichte sichtbar machen:</b> In einem künstlichen Netz zeigt man den Kernel einfach als Bild. Bei echten Neuronen zeigt man dem Tier weißes Rauschen, zeichnet die Antworten auf und passt ein lineares Modell an (<b>Reverse Correlation</b>).</p>
+            <p><b>Ergebnis:</b> Die meisten V1-Zellen haben Gewichte, die eine <b>Gabor-Funktion</b> beschreibt: ein gaußsches Fenster um <span class="m">(x₀, y₀)</span> mal eine Kosinuswelle mit Frequenz <span class="m">f</span> und Phase <span class="m">φ</span> entlang einer um <span class="m">τ</span> gedrehten Achse.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-18.png" alt="Drei Raster von Gabor-Filtern als Grauwertbilder: links verschiedene Orte und Drehwinkel, in der Mitte verschiedene Breiten und Höhen des Gaußfensters, rechts verschiedene Frequenzen und Phasen der Welle" loading="lazy" style="max-width:440px"><figcaption><b>Abbildung 9.18</b> aus dem Buch: Gabor-Funktionen mit verschiedenen Parametern. Weiß positive, schwarz negative Gewichte, Grau null. Links wechseln Ort und Drehung <span class="m">τ</span>, in der Mitte die Gaußbreiten <span class="m">β<sub>x</sub></span> und <span class="m">β<sub>y</sub></span>, rechts Frequenz <span class="m">f</span> (von oben nach unten) und Phase <span class="m">φ</span> (von links nach rechts). <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Einfache Zelle:</b> antwortet auf eine bestimmte räumliche Frequenz der Helligkeit in einer bestimmten Richtung an einem bestimmten Ort. Am stärksten, wenn das Bild hell ist, wo die Gewichte positiv sind; am stärksten gehemmt, wenn es genau gegenphasig ist.</p>
+            <p><b>Komplexe Zelle:</b> rechnet in der Karikatur die L2-Norm zweier einfacher Zellen, die sich nur um eine Viertelphase unterscheiden (ein <b>Quadraturpaar</b>). Sie reagiert auf die Welle, egal in welcher Phase: invariant gegen kleine Verschiebungen in Richtung <span class="m">τ</span> und gegen Vertauschen von Schwarz und Weiß.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-09/fig-9-19.png" alt="Zwei Raster gelernter Filter auf grauem Grund: links Gewichte eines unüberwachten Sparse-Coding-Verfahrens, rechts Kernel der ersten Schicht eines überwachten Faltungs-Maxout-Netzes; beide zeigen überwiegend schräge Kanten und farbige Kantenpaare" loading="lazy" style="max-width:375px"><figcaption><b>Abbildung 9.19</b> aus dem Buch: gelernte Merkmale, die Gabor-Funktionen ähneln. Links unüberwacht (Spike-and-Slab Sparse Coding) auf kleinen Bildausschnitten, rechts die erste Schicht eines überwachten Maxout-Faltungsnetzes; dort treiben benachbarte Filterpaare dieselbe Maxout-Einheit. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Kein Beweis:</b> Weil so viele verschiedene Lernverfahren auf natürlichen Bildern Kantendetektoren finden, zeigt das nicht, dass ein bestimmtes Verfahren das Gehirn „richtig“ modelliert. Umgekehrt ist es ein schlechtes Zeichen, wenn ein Verfahren keine findet.</p>
+            <p><b>Vorlesung:</b> Hier ist die Entsprechung zwischen Deep Learning und Neurowissenschaft am engsten, anderswo bleibt sie vage.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: die Gabor-Formel (9.15 bis 9.18)</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Antwort einer einfachen Zelle auf das Bild I an den Orten <span class="m">X × Y</span> mit Gewichten <span class="m">w</span>:</p>
+                <span class="eq">s(I) = Σ<sub>x∈X</sub> Σ<sub>y∈Y</sub> w(x, y) · I(x, y)</span>
+                <span class="eq">w(x, y; α, β<sub>x</sub>, β<sub>y</sub>, f, φ, x₀, y₀, τ) = α · exp(−β<sub>x</sub> x′² − β<sub>y</sub> y′²) · cos(f x′ + φ)</span>
+                <span class="eq">x′ = (x − x₀) cos τ + (y − y₀) sin τ</span>
+                <span class="eq">y′ = −(x − x₀) sin τ + (y − y₀) cos τ</span>
+                <ul><li><b>Koordinaten:</b> <span class="m">x₀</span>, <span class="m">y₀</span> und <span class="m">τ</span> legen das Koordinatensystem fest (verschieben und drehen).</li><li><b>Gaußfaktor:</b> ein Tor, das nur nahe <span class="m">(x′, y′) = (0, 0)</span> öffnet; <span class="m">α</span> skaliert die Antwort, <span class="m">β<sub>x</sub></span> und <span class="m">β<sub>y</sub></span> bestimmen, wie schnell das Feld abfällt.</li><li><b>Kosinus:</b> mit Frequenz <span class="m">f</span> und Phase <span class="m">φ</span>; er sagt, wie die Zelle auf Helligkeitswechsel entlang <span class="m">x′</span> reagiert.</li><li><b>Komplexe Zelle:</b> <span class="m">c(I) = √(s₀(I)² + s₁(I)²)</span> mit <span class="m">s₁</span> um eine Viertelphase versetzt.</li></ul>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Geschichte und Architekturfamilien<span class="oneline">Neocognitron, TDNN, LeCun 1989, Schecks bei NCR, ImageNet 2012; und die vier Familien aus der Vorlesung.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Wenig über Training:</b> Die Neurowissenschaft hat kaum gesagt, wie man Faltungsnetze <i>trainiert</i>.</p>
+            <ul><li><b>Vorläufer:</b> Modelle mit geteilten Parametern über Orte reichen bis zu frühen konnektionistischen Sehmodellen zurück. Das Neocognitron (Fukushima 1980) hatte fast die ganze Architektur, lernte aber schichtweise unüberwacht.</li><li><b>Backpropagation:</b> Lang und Hinton (1988) trainierten Time-Delay-Netze, also 1-D-Faltungsnetze über Zeitreihen; LeCun et al. (1989) übertrugen das auf 2-D-Bilder.</li><li><b>90er Jahre:</b> Ein Faltungsnetz von AT&amp;T, von NCR eingesetzt, las über zehn Prozent aller Schecks in den USA; später folgten OCR- und Handschriftsysteme bei Microsoft.</li><li><b>Boom:</b> begann, als Krizhevsky et al. 2012 den ImageNet-Wettbewerb gewannen.</li></ul>
+            <div class="note def"><b class="h">Warum gerade Faltungsnetze?</b><p><b>Die Ersten:</b> Sie waren die ersten tiefen Netze, die mit Backpropagation funktionierten, während allgemeine tiefe Netze als gescheitert galten.</p><p><b>Vorsicht des Buchs:</b> Vielleicht waren sie nur billiger, sodass man mehr Experimente fahren und Hyperparameter tunen konnte; größere Netze trainieren sich ohnehin leichter. Vielleicht war die Hürde psychologisch, weil niemand erwartete, dass Netze funktionieren.</p><p><b>So oder so:</b> Faltungsnetze trugen die Fackel für den Rest des Deep Learning.</p></div>
+            <figure class="slide"><img src="bilder/folien/kapitel-09/folie-027.webp" alt="Folie Major Architectures: Spatial Transducer Net (Eingabegröße skaliert mit Ausgabe, alle Schichten Faltung), All Convolutional Net (kein Pooling, Faltung mit Stride), Inception (hohe Genauigkeit bei geringem Rechenaufwand), ResNet (Blöcke gleicher Größe, jede Schicht addiert auf denselben Puffer; sehr tief ohne verschwindenden Gradienten)" loading="lazy"><figcaption><b>Folie 27</b>: die vier Familien, die die Vorlesung nennt und das Buch nicht (die Autoren verzichten bewusst auf eine Architekturliste, weil alle paar Wochen eine neue gewinnt). ResNet fügt jeder Schicht einen Unterschied hinzu; der Gradient hat einen Identitätspfad bis zum Anfang. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 9 (nur privat).</span></figcaption></figure>
+            <div class="tbl"><table>
+              <thead><tr><th>Familie</th><th>Kennzeichen</th><th>Bezug zum Kapitel</th></tr></thead>
+              <tbody>
+                <tr><td>Spatial Transducer Net</td><td>nur Faltungsschichten, Ausgabegröße folgt der Eingabe</td><td>strukturierte Ausgaben (9.6), variable Größen (9.7)</td></tr>
+                <tr><td>All Convolutional Net</td><td>kein Pooling, Schrittweite verkleinert die Karte</td><td>Stride (9.5) statt Pooling (9.3)</td></tr>
+                <tr><td>Inception</td><td>1×1-Faltungen als Flaschenhals, parallele Zweige, wenig Multiplikationen</td><td>Kanalmischung ohne Raumkontext; Effizienz (9.8)</td></tr>
+                <tr><td>ResNet</td><td>Schichten addieren auf einen Puffer, Identitätspfad für den Gradienten</td><td>Tiefe ohne verschwindenden Gradienten (Kapitel 8); gleiche Größe über Nullrand und Stride 1</td></tr>
+              </tbody>
+            </table></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch und Vorlesung; die Hinweise auf spätere Entwicklungen stammen nicht aus dem Buch.</p>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Keine Empfehlung:</b> Das Buch sagt selbst, dass es keine Architektur empfiehlt, weil alle paar Wochen eine neue gewinnt.</p><ul><li><b>Seitdem Standard:</b> ResNets (im Buch nur in der Vorlesung); Batch-Norm, dann Gruppen- und Layer-Norm; Faltung mit Stride verdrängte Pooling weitgehend.</li><li><b>Ab 2020 Vision Transformer (ViT):</b> teilen das Bild in Patches und lassen Attention statt Faltung die Beziehungen lernen. Ein viel schwächerer Prior, der nur mit viel Daten oder Vortraining aufgeht.</li><li><b>ConvNeXt 2022:</b> zeigte, dass ein modernisiertes Faltungsnetz mithält.</li><li><b>Heute:</b> Diffusionsmodelle und viele Roboter-Policies nutzen U-Netze (Faltung mit Sprungverbindungen) oder Transformer-Encoder wie DINOv2 für Kamerabilder. Die Bausteine dieses Kapitels sind geblieben, ihr Monopol nicht.</li></ul></div>
+    <div class="note limit"><b class="h">Nur Verschiebung</b><p><b>Grenze:</b> Faltung ist äquivariant gegen Verschiebung, nicht gegen Drehung, Skalierung oder Perspektive. Das Buch verweist auf „andere Mechanismen“.</p><p><b>Warum teuer:</b> Jede eingebaute Transformation kostet eine Achse im Aktivierungstensor (Vorlesung). Gruppen-äquivariante Netze gibt es, sie sind Nischen geblieben; in der Praxis ersetzt Datenaugmentation (Kapitel 7) die fehlende Äquivarianz.</p></div>
+    <div class="note limit"><b class="h">Der Prior kann falsch sein</b><p>Abschnitt 4 nennt es selbst: Pooling wirft Ortsinformation weg, Faltung verbietet Fernwirkung. Wo eine Aufgabe weit entfernte Bildteile verknüpft, hilft nur Tiefe oder globales Pooling, beides mit Verlusten. Attention wurde später genau dafür erfunden.</p></div>
+    <div class="note limit"><b class="h">Der Rand</b><p>Kein Nullrand begrenzt die Tiefe, „same“ benachteiligt Randpixel, „full“ benachteiligt Randausgaben; das Buch sagt nur, das Optimum liege dazwischen. Die Vorlesung ergänzt, dass Bildgeneratoren anfangs sichtbar an den Rändern scheitern. Für einen Roboter, dessen Greifer oft am Bildrand erscheint, ist das kein Detail.</p></div>
+    <div class="note limit"><b class="h">Warum es funktioniert, ist unklar</b><p>Das Buch gibt zu, nicht zu wissen, warum Faltungsnetze gelangen, als allgemeine Backprop-Netze als gescheitert galten; die Gründe könnten Rechenkosten oder Psychologie sein. Auch bei zufälligen und unüberwachten Merkmalen bleibt offen, ob der Nutzen Regularisierung oder nur Größe war.</p></div>
+    <div class="note limit"><b class="h">Die Karikatur des Gehirns</b><p>Die Entsprechung zu V1 gilt für die ersten 100 ms Feedforward-Verarbeitung. Rückkopplung, Fovea und Sakkaden, Multisensorik, 3-D-Szenenverständnis: alles, was das Sehsystem darüber hinaus tut, fehlt. Die Vorlesung nennt das Rätsel der zehnfach zahlreicheren Rückwärtsverbindungen und spekuliert nur.</p></div>
+    <div class="note limit"><b class="h">Fehlende Werte und Nichtstationarität</b><p>Aus dem Publikum kamen zwei Fragen, auf die weder Buch noch Vorlesung eine fertige Antwort haben: Was tun, wenn Pixel fehlen (die Community behandelt fehlende Werte schlecht), und was, wenn sich die Regeln über die Zeit ändern wie bei Finanzdaten (Faltung über lange Sequenzen setzt Stationarität voraus).</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Fast jede visuomotorische Policy eines Humanoiden, ob aus Imitationslernen, als Diffusion-Policy, als Vision-Language-Action-Modell oder als Weltmodell, beginnt mit einem Bildencoder aus Faltung oder Patch-Attention.</p>
+    <p><b>Was das Kapitel entscheidet:</b> Die drei Ideen bestimmen, was dieser Encoder sehen kann und was er von sich aus ignoriert. Wie man eine solche Policy prüft, ist Thema des Schwesterkurses <a href="../validierung-kurs/index.html">Validierung lernender Systeme</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Äquivarianz</b></td><td>Die Kiste darf überall auf dem Tisch stehen; die Merkmalskarte wandert mit, die Policy muss den Ort nicht für jede Position neu lernen</td><td>Der Greifer hängt fest an der Kamera (Handkamera) oder die Kamera am Kopf: Verschiebung im Bild ist nicht Verschiebung in der Welt, Perspektive und Tiefe kommen dazu</td></tr>
+        <tr><td><b>Pooling und Invarianz</b></td><td>„Mensch im Arbeitsbereich?“ braucht Invarianz; Encoder mit globalem Pooling sind klein und robust</td><td>Greifen braucht Millimeter: Globales Pooling wirft genau die Lage weg; viele Policies ersetzen es durch Spatial Softmax oder Attention-Pooling</td></tr>
+        <tr><td><b>Unendlich starker Prior</b></td><td>Für Kamerabilder stimmt er; für Propriozeption (Gelenkwinkel, Kräfte) nicht, dort nimmt man MLPs oder 1-D-Faltung über die Zeit</td><td>Mischt man Bild und Zustand, muss die Architektur beide Prioren trennen; ein Kernel über „Schulter, Ellbogen, Batterie“ lernt Unsinn</td></tr>
+        <tr><td><b>Rezeptives Feld</b></td><td>Für ganze Szenen (Tisch, Mensch, Tür) muss das Feld das Bild abdecken: Tiefe, Stride oder Attention</td><td>Kleine Objekte in großen Bildern (die Vorlesung nennt es) verlangen hohe Auflösung und tiefe Netze zugleich, teuer bei 30 Hz auf dem Roboter</td></tr>
+        <tr><td><b>Nullrand</b></td><td>Der eigene Arm und der Greifer liegen oft am Bildrand; dort rechnet „same“ mit Nullen</td><td>Randartefakte können als Merkmal gelernt werden; bei Sim-to-Real ändert sich der Rand (anderes Objektiv) als Erstes</td></tr>
+        <tr><td><b>Strukturierte Ausgaben</b></td><td>Pixelweise Greifpunkt- oder Affordanzkarten, ein Label je Pixel, sind eine bewährte Form für Greifpolicies</td><td>Die Auflösung der Karte ist durch Pooling und Stride begrenzt; Verfeinerung braucht transponierte Faltung oder Rekurrenz (Abbildung 9.17)</td></tr>
+        <tr><td><b>Zufällige und vortrainierte Merkmale</b></td><td>Eingefrorene Encoder (ImageNet-, DINO-, CLIP-Vortraining) sind heute der Normalfall: nur der Policy-Kopf lernt aus wenigen Demonstrationen</td><td>Was ein eingefrorener Encoder nicht sieht (Transparenz, feine Textur, Kontakt), sieht die Policy nie; Abschnitt 9.9 warnt, dass man den Nutzen schwer zerlegen kann</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was gelernte Policies aus dem Kapitel erben</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Imitation aus Demonstrationen</b><p>Eine Policy, die aus 200 Teleoperations-Demonstrationen lernt, hat zu wenig Daten für eine dichte Matrix auf Pixeln; das Beispiel aus Abbildung 9.6 (8 Milliarden Parameter gegen 2) ist hier keine Übertreibung. Der Faltungs-Prior ersetzt Daten durch Annahmen. Welche Annahmen man dabei kauft, steht in Abschnitt 4.</p></div>
+        <div class="note robot"><b class="h">Diffusion-Policies und Weltmodelle</b><p><b>Diffusion-Policies:</b> erzeugen Aktionsfolgen mit einem 1-D-Faltungs-U-Net über die Zeitachse, genau die Zeitreihen-Faltung vom Anfang des Kapitels. Äquivarianz heißt hier: Ein Griff ist derselbe Griff, egal in welchem Zeitschritt er beginnt.</p><p><b>Weltmodelle:</b> die Bilder vorhersagen, nutzen die transponierte Faltung als Decoder, die Operation aus Abschnitt 5.</p></div>
+        <div class="note robot"><b class="h">Vision-Language-Action-Modelle</b><p><b>Transformer-Encoder:</b> VLA-Modelle ersetzen den Prior des Kapitels durch Vortraining auf Milliarden Bildern. Was bleibt, ist das Patch-Gitter als Eingabe und oft ein Faltungsstamm davor.</p><p><b>Neue Frage:</b> Aus „passt der Prior?“ wird „passt die Vortrainingsverteilung?“, und die Antwort ist für eine Fabrikhalle selten ja.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Sim-to-Real und das, was der Encoder nicht sieht</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Gelernte Filter als Prüfobjekt</b><p>Abschnitt 7 zeigt, wie man Kernel der ersten Schicht einfach anschaut. Für eine Policy aus der Simulation lohnt sich dasselbe: Sind die Filter Gabor-ähnlich (gut, allgemein) oder haben sie Rendering-Artefakte gelernt (Kantenglättung, Texturwiederholung)? Das ist ein billiger Test, bevor die Policy auf den Roboter kommt.</p></div>
+        <div class="note robot"><b class="h">Was Invarianz kostet</b><p><b>Blind für Zentimeter:</b> Eine Policy, die durch Pooling invariant gegen kleine Verschiebungen ist, sieht auch nicht, dass der Greifer zwei Zentimeter neben dem Ziel ist.</p><p><b>Für die Sicherheitsprüfung:</b> Die Spezifikation „Greifer innerhalb 5 mm“ kann der Encoder gar nicht auflösen, wenn seine letzte Karte 8×8 Zellen auf 640 Pixel hat, also 80 Pixel je Zelle.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Äquivarianz, die zur Kamera passt</b><p><b>Idee:</b> Bildverschiebung ist nicht Weltverschiebung. Eine Faltung auf dem Tiefenbild oder in einer Vogelperspektive-Projektion wäre äquivariant gegen Verschiebungen <i>auf dem Tisch</i>, nicht im Bild.</p><p><b>Messbar:</b> Wie viele Demonstrationen braucht eine Greifpolicy mit tischäquivariantem Encoder gegenüber einem Standard-Faltungsnetz, bei gleicher Erfolgsrate?</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Prüfen, was der Encoder auflöst</b><p><b>Idee:</b> Abschnitt 4 sagt, Pooling kann Unteranpassung verursachen, wenn der Ort zählt. Ein Prüfverfahren berechnet aus Stride, Pooling und Nullrand die räumliche Auflösung der letzten Karte und vergleicht sie mit den Toleranzen der Sicherheitsspezifikation, bevor ein einziger Rollout läuft.</p><p><b>Schwesterkurs:</b> eine statische Vorprüfung vor der Falsifikation.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Rand und Sim-to-Real</b><p><b>Behauptung der Vorlesung:</b> Ränder seien bei Erkennung unwichtig, bei Erzeugung sichtbar gestört. Für Roboter liegt der Greifer oft am Rand.</p><p><b>Experiment:</b> dieselbe Policy mit „valid“, „same“ und Reflexions-Padding trainieren, dann die Erfolgsrate getrennt nach Bildrandnähe des Ziels messen, in Simulation und auf dem Roboter. Das Buch lässt die Padding-Wahl ausdrücklich offen.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Fragen: zehn Situationen aus Training und Roboterbetrieb, dann fünf „Was wäre, wenn“.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle" for="chapter-done"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Faltung und Größen per Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul><li><b>(a) Falten:</b> das Bild [[1, 2, 0], [0, 1, 3], [2, 0, 1]] ohne Spiegelung („valid“) mit dem Kernel [[1, 0], [0, −1]].</li><li><b>(b) Größen:</b> Wie groß ist die Ausgabe einer 5×5-Faltung mit Schrittweite 2 und Nullrand 2 auf einem 28×28-Bild? Wie groß nach einem 2×2-Max-Pooling mit Schritt 2?</li><li><b>(c) Parameter:</b> Wie viele hat eine Faltungsschicht von 16 auf 32 Kanäle mit 3×3-Kernel und einem Bias je Ausgabekanal, und wie viele hätte eine voll verbundene Schicht zwischen 16×14×14 und 32×14×14 Einheiten?</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Zu (a):</b> Vier Ausgabewerte: oben links 1 · 1 + 1 · (−1) = 0, oben rechts 2 − 3 = −1, unten links 0 − 0 = 0, unten rechts 1 − 1 = 0, also [[0, −1], [0, 0]].</li><li><b>Zu (b):</b> ⌊(28 + 4 − 5)/2⌋ + 1 = 14, also 14×14; nach dem Pooling 7×7.</li><li><b>Zu (c):</b> Faltung: 32 · 16 · 9 + 32 = 4640. Voll verbunden: 3136 · 6272 ≈ 19,7 Millionen, ohne Bias. Faktor rund 4000.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Kantenfilter, Äquivarianz und Pooling in NumPy (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <ul><li><b>(1) Kreuzkorrelation:</b> Implementiere eine 2-D-Kreuzkorrelation mit Schrittweite und Nullrand und prüfe sie gegen torch.nn.functional.conv2d.</li><li><b>(2) Kantenkarte:</b> Wende [1, −1] und seine Transponierte auf ein Foto an und bilde die L2-Norm beider Antworten, wie in der Vorlesung beschrieben.</li><li><b>(3) Äquivarianz und Invarianz:</b> Verschiebe das Bild um 3 Pixel und zeige numerisch, dass die Faltungsausgabe um 3 Pixel mitwandert, die Ausgabe nach globalem Max-Pooling sich aber nicht ändert.</li><li><b>(4) Zählen:</b> Miss, wie viele Werte eines 3×3-Max-Poolings mit Schritt 1 sich bei Verschiebung um 1 Pixel ändern, und vergleiche mit Mittelwert-Pooling.</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Zu (3):</b> vergleiche conv(shift(I)) mit shift(conv(I)) auf dem Bereich, der nicht vom Rand betroffen ist. Am Rand bricht die Äquivarianz, weil Nullen hereinkommen.</li><li><b>Zu (4):</b> Beim Maximum ändern sich nur Zellen, deren Maximum die Region verlässt oder in die ein größeres hereinkommt; bei glatten Bildern sind das wenige. Beim Mittelwert praktisch alle, aber jeweils nur wenig.</li><li><b>Fazit:</b> Beide Aussagen aus Abbildung 9.8 gelten, mit verschiedenen Begriffen von „ändern“.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Auflösung einer Greifpolicy berechnen (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Aufbau:</b> Eine Greifpolicy bekommt 224×224-Bilder und nutzt einen Encoder mit Faltung 7×7 (Stride 2, Nullrand 3), Max-Pooling 3×3 (Stride 2, Nullrand 1), dann vier Blöcke mit je zwei 3×3-Faltungen (Stride 1, Nullrand 1), wobei jeder Block mit Stride 2 beginnt.</p>
+        <ul><li><b>(1) Letzte Karte:</b> Berechne ihre Breite und wie viele Bildpixel eine Zelle abdeckt.</li><li><b>(2) Rezeptives Feld:</b> einer Zelle der letzten Karte.</li><li><b>(3) Spezifikation:</b> Der Greifer muss 5 mm vom Tischrand bleiben; die Kamera bildet 1 mm auf 2 Pixel ab. Kann die letzte Karte das auflösen?</li><li><b>(4) Abhilfe:</b> Welche zwei Änderungen am Encoder würden helfen, und was kosten sie an Rechenzeit und Prior?</li></ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>Zu (1):</b> 224 → 112 (Faltung) → 56 (Pooling) → 28 → 14 → 7 → 4 nach den vier Blöcken mit Stride 2, bei „same“-Rundung nach oben. Also etwa 4×4 Zellen, jede rund 56 Pixel breit.</li><li><b>Zu (2):</b> Mit Gesamt-Stride 32 und zwölf Faltungen übersteigt das rezeptive Feld das Bild bei weitem; jede Zelle sieht praktisch alles.</li><li><b>Zu (3):</b> 5 mm sind 10 Pixel; eine Zelle deckt 56 Pixel ab, also nein, nicht aus der letzten Karte allein.</li><li><b>Zu (4):</b> Stride der späten Blöcke auf 1 (Rechenzeit steigt um den Faktor der Flächenvergrößerung, Prior bleibt), oder Sprungverbindungen zu frühen hochauflösenden Karten (U-Net; mehr Speicher, weniger Invarianz). Beides ist eigene Einordnung.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Faltung</td><td>convolution</td><td>gewichtete Summe über eine Nachbarschaft, mit gleitendem Kernel</td></tr>
+        <tr><td>der Kernel, der Filter</td><td>kernel, filter</td><td>die kleinen Gewichte, die über die Eingabe wandern</td></tr>
+        <tr><td>die Merkmalskarte</td><td>feature map</td><td>Ausgabe einer Faltung: wo im Bild ein Merkmal vorkommt</td></tr>
+        <tr><td>die Kreuzkorrelation</td><td>cross-correlation</td><td>Faltung ohne gespiegelten Kernel; das, was Bibliotheken rechnen</td></tr>
+        <tr><td>die dünnen Verbindungen</td><td>sparse interactions, sparse connectivity</td><td>jede Ausgabe hängt nur von <span class="m">k</span> Eingaben ab</td></tr>
+        <tr><td>die Parameterteilung</td><td>parameter sharing, tied weights</td><td>dieselben Gewichte an jedem Ort</td></tr>
+        <tr><td>die Äquivarianz</td><td>equivariance</td><td>Verschiebung der Eingabe verschiebt die Ausgabe genauso</td></tr>
+        <tr><td>die Invarianz</td><td>invariance</td><td>kleine Verschiebung ändert die Ausgabe nicht; Wirkung des Poolings</td></tr>
+        <tr><td>das rezeptive Feld</td><td>receptive field</td><td>die Eingaben, die eine Einheit direkt oder indirekt beeinflussen</td></tr>
+        <tr><td>die Detektorstufe</td><td>detector stage</td><td>Nichtlinearität nach der Faltung, meist ReLU</td></tr>
+        <tr><td>das Max-Pooling</td><td><span class="m">max</span> pooling</td><td>Maximum über eine rechteckige Nachbarschaft</td></tr>
+        <tr><td>die Schrittweite</td><td>stride</td><td>nur jede s-te Position auswerten; verkleinert die Karte</td></tr>
+        <tr><td>der Nullrand</td><td>zero padding</td><td>Nullen um die Eingabe, damit die Ausgabe nicht schrumpft (valid, same, full)</td></tr>
+        <tr><td>die lokal verbundene Schicht</td><td>locally connected layer, unshared convolution</td><td>Nachbarschaft wie Faltung, aber eigene Gewichte je Ort</td></tr>
+        <tr><td>die gekachelte Faltung</td><td>tiled convolution</td><td><span class="m">t</span> Kernel, die sich beim Wandern abwechseln</td></tr>
+        <tr><td>die transponierte Faltung</td><td>transposed convolution, „deconvolution“</td><td>Multiplikation mit der Transponierten der Faltungsmatrix; Backprop und Rekonstruktion</td></tr>
+        <tr><td>der unendlich starke Prior</td><td>infinitely strong prior</td><td>manche Parameterwerte sind verboten, egal was die Daten sagen</td></tr>
+        <tr><td>die Toeplitz-Matrix</td><td>Toeplitz matrix</td><td>jede Zeile ist die vorige, um eins verschoben; 1-D-Faltung als Matrix</td></tr>
+        <tr><td>der separierbare Kernel</td><td>separable kernel</td><td>äußeres Produkt von Vektoren; <span class="m">d</span> 1-D-Faltungen statt einer d-D-Faltung</td></tr>
+        <tr><td>die Gabor-Funktion</td><td>Gabor function</td><td>Gaußfenster mal Kosinuswelle; Gewichte einfacher Zellen in V1</td></tr>
+        <tr><td>die einfache und die komplexe Zelle</td><td>simple cell, complex cell</td><td>linearer Detektor im kleinen Feld; dasselbe Merkmal, aber verschiebungsinvariant</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="index.html">Alle Kapitel</a>
+    <span><span class="eyebrow">Als Nächstes: Sequenzmodellierung</span> · <a href="kapitel-10.html">Kapitel 10 →</a></span>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 9, Seiten 326 bis 366, Online-Fassung · Folien zu Kapitel 9 von Ian Goodfellow (2016-09-12) · Vorlesungsvideo <a href="https://www.youtube.com/watch?v=Xogn6veSyxA">Xogn6veSyxA</a> (Ende Kapitel 8 und Kapitel 9, Transkript gelesen). Robotik-Brücke und Promotionsideen sind eigene Einordnung. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege will für 256×256-Farbbilder als erste Schicht eine voll verbundene Schicht mit 1000 Einheiten, „weil sie alles lernen kann, was Faltung kann“. Der Trainingssatz hat 50 000 Bilder. Was folgt?', opts: ['Zustimmen: Die dichte Schicht enthält jede Faltung als Spezialfall und lernt mit genug Rechenzeit dasselbe oder mehr', 'Ablehnen: rund 197 Millionen Parameter in einer Schicht auf 50 000 Bildern; Faltung teilt wenige Gewichte über alle Orte', 'Zustimmen, aber die Einheiten auf 196 608 erhöhen, damit jede Eingabe ihre eigene Ausgabe mit eigenem Gewicht bekommt', 'Ablehnen, weil eine dichte Schicht keine Kanten erkennen kann; dafür braucht es die Spiegelung des Kernels der Faltung'], a: 1, why: 'Denkmuster: Parameter gegen Daten zählen. 256 · 256 · 3 · 1000 ≈ 197 Millionen Gewichte; Abbildung 9.6 zeigt dieselbe Rechnung mit 8 Milliarden gegen 2. Die dichte Schicht kann alles darstellen, aber ohne den Prior der Faltung überanpasst sie hoffnungslos.' },
+  { q: 'Beim Vergleich mit dem Lehrbuch fällt einem Kollegen auf, dass sein gelernter Kantenkernel gegenüber der Buchformel gespiegelt ist. Er will die Bibliothek „korrigieren“. Was folgt?', opts: ['Nichts ändern: Bibliotheken rechnen Kreuzkorrelation; mit Spiegelung lernt man nur den gespiegelten Kernel, dieselbe Funktion', 'Den Kernel vor jedem Training spiegeln, sonst gilt die Kommutativität nicht und Backpropagation liefert falsche Gradienten', 'Auf echte Faltung umstellen, weil nur sie mit der Nichtlinearität danach kommutiert und das Training dadurch stabil hält', 'Die Lernrate halbieren, weil ein gespiegelter Kernel ein typisches Zeichen für zu große Gradientenschritte im Training ist'], a: 0, why: 'Denkmuster: Was gelernt wird, ist die Funktion, nicht die Parametrisierung. Die Spiegelung dient nur der Kommutativität in Beweisen; im Netz steht die Faltung nie allein, und die Gesamtfunktion kommutiert ohnehin nicht.' },
+  { q: 'Nach dem Umbau einer Greifpolicy mit globalem Max-Pooling vor dem Ausgabekopf erkennt sie „Objekt vorhanden“ so gut wie vorher, trifft den Griff mit 2 cm Toleranz aber deutlich seltener. Was folgt?', opts: ['Mehr Demonstrationen sammeln: Globales Pooling braucht mehr Beispiele, um die Positionen trotzdem noch zu lernen', 'Die Lernrate senken: Pooling-Schichten haben keine Parameter, deshalb brauchen die Schichten darunter kleinere Schritte', 'Der Prior passt nicht: Pooling wirft die Lage weg, die das Greifen braucht; Unteranpassung, nicht Datenmangel', 'Ein Fehler in der Implementierung: Max-Pooling kann die Erkennung nicht verbessern und das Greifen verschlechtern'], a: 2, why: 'Denkmuster: Pooling ist ein unendlich starker Prior für Invarianz gegen Verschiebung. Für „vorhanden?“ stimmt er, für „wo genau?“ nicht; das Buch nennt genau diesen Fall als Ursache von Unteranpassung und empfiehlt, nur einen Teil der Kanäle zu poolen.' },
+  { q: 'Ein Netz aus drei 3×3-Faltungen mit Schrittweite 1 soll Objekte erkennen, die 40 Pixel breit sind. Ein Kollege sagt, drei Schichten reichen, weil der Kernel ja über das ganze Bild wandert. Was folgt?', opts: ['Reicht: Durch die Parameterteilung sieht jede Einheit das ganze Bild, der Kernel kommt an jedem Ort vorbei', 'Reicht nicht: Das rezeptive Feld ist 1 + 3 · 2 = 7 Pixel; es braucht mehr Tiefe, Schrittweite oder Pooling', 'Reicht, wenn man den Nullrand auf 20 Pixel erhöht, weil ein größerer Nullrand das rezeptive Feld vergrößert', 'Reicht nicht, weil ein 3×3-Kernel nur 9 Parameter hat und 40 Pixel mindestens 40 Parameter je Schicht brauchen'], a: 1, why: 'Denkmuster: Wandern ist nicht Sehen. Dass derselbe Kernel überall angewendet wird, sagt nichts darüber, wie viel eine einzelne Ausgabe sieht. Das rezeptive Feld wächst je Schicht um k − 1, bei Stride um ein Vielfaches davon (Abbildung 9.4).' },
+  { q: 'Ein Kollege rechnet: 32×32-Eingabe, 5×5-Kernel, Schrittweite 2, kein Nullrand, also 16×16 Ausgabe. Was ist der Fehler?', opts: ['Kein Fehler: Schrittweite 2 halbiert die Karte immer, 32 geteilt durch 2 ist 16, der Kernel spielt keine Rolle', 'Es sind 28×28, weil die Schrittweite nur die Rechenzeit betrifft und die Ausgabegröße allein vom Kernel abhängt', 'Es sind 36×36, weil die Faltung ohne Nullrand im Modus „full“ läuft und die Karte um k − 1 vergrößert', 'Es sind 14×14: ⌊(32 − 5)/2⌋ + 1; ohne Nullrand schrumpft die Karte zusätzlich um die Kernelbreite minus 1'], a: 3, why: 'Denkmuster: Schrumpfen durch Kernel und Verkleinern durch Stride sind zwei getrennte Effekte. „valid“ gibt m − k + 1 = 28 Positionen, davon jede zweite: 14.' },
+  { q: 'Ein Netz ohne Nullrand mit 7×7-Kerneln auf 64×64-Bildern hat nach zehn Schichten nur noch eine 4×4-Karte. Der Vorschlag: noch größere Kernel, damit jede Schicht mehr sieht. Was folgt?', opts: ['Nullrand „same“ einführen: Dann bleibt die Breite erhalten, und Tiefe und Kernelgröße lassen sich unabhängig wählen', 'Größere Kernel helfen: Mehr Gewichte je Schicht gleichen das Schrumpfen der Karte aus und erhöhen das rezeptive Feld', 'Die Schrittweite erhöhen, damit die Karte schneller klein wird und weniger Schichten nötig sind, um 4×4 zu erreichen', 'Das Netz auf drei Schichten kürzen, denn ohne Pooling sind mehr Faltungsschichten in einem Netz nicht zulässig'], a: 0, why: 'Denkmuster: Ohne Nullrand zwingt jede Schicht zur Wahl zwischen kleinem Kernel und schnellem Schrumpfen (Abbildung 9.13). Größere Kernel verschärfen das: 64 − 10 · 6 wäre schon nach zehn Schichten negativ. Nullrand entkoppelt Kernelbreite und Ausgabegröße.' },
+  { q: 'Ein Kollege prüft die Robustheit eines Faltungsnetzes, verschiebt ein Bild um ein Pixel und findet: Jeder Wert der Detektorstufe hat sich geändert. Er folgert, das Netz sei nicht robust. Was folgt?', opts: ['Er hat recht: Ein robustes Netz dürfte auf eine Verschiebung um ein einziges Pixel mit gar keiner Änderung reagieren', 'Er hat recht, aber nur für Bilder; bei Zeitreihen wäre dieselbe Faltung gegen Verschiebung unempfindlich', 'Die Detektorstufe ist äquivariant, ihre Werte wandern mit; Invarianz liefert erst das Pooling, das er prüfen muss', 'Der Test ist falsch aufgebaut: Verschiebungen müssen mindestens eine Kernelbreite betragen, um etwas zu zeigen'], a: 2, why: 'Denkmuster: Äquivarianz ist nicht Invarianz. In Abbildung 9.8 ändern sich alle Detektorwerte, aber nur die Hälfte der Pooling-Werte. Die Karte wandert mit; erst das Maximum über eine Nachbarschaft bleibt stehen.' },
+  { q: 'Eine Schicht von 256 auf 256 Kanäle mit 3×3-Kerneln hat 589 824 Gewichte. Vorschlag: Ein- und Ausgabekanäle in vier Gruppen teilen, jede Ausgabegruppe sieht nur ihre Eingabegruppe. Was folgt?', opts: ['Die Parameter bleiben gleich, weil jede Gruppe weiterhin volle 3×3-Kernel braucht; nur die Rechenzeit verteilt sich besser auf Kerne', 'Die Parameter sinken auf die Hälfte, weil jede Ausgabe nur noch zwei der vier Gruppen sehen muss', 'Die Anzahl der Einheiten sinkt auf ein Viertel, deshalb muss man die Kanäle auf 1024 erhöhen', 'Die Parameter sinken auf ein Viertel (147 456) bei gleich vielen Einheiten; Kanäle verschiedener Gruppen mischen sich nicht'], a: 3, why: 'Denkmuster: Parameter skalieren mit Eingabe- mal Ausgabekanälen. Vier Gruppen à 64 → 64 ergeben 4 · 64 · 64 · 9 = 147 456. Das Buch nennt den Preis: Wechselwirkungen zwischen Gruppen fehlen; die Vorlesung verortet den Trick in den 90ern.' },
+  { q: 'Die Filter der ersten Schicht einer in der Simulation trainierten Greifpolicy sehen nicht wie Gabor-Kanten aus, sondern wie feine Schachbrettmuster. Was folgt?', opts: ['Schlechtes Zeichen: Fast jedes Verfahren lernt auf natürlichen Bildern Kanten; hier wurden wohl Rendering-Artefakte gelernt', 'Gutes Zeichen: Das Netz hat eine Darstellung gefunden, die über die biologischen Gabor-Filter hinausgeht und mehr ausdrücken kann als diese', 'Bedeutungslos: Die erste Schicht ist beliebig, nur die letzte Schicht entscheidet über Generalisierung', 'Erwartbar: Simulierte Bilder haben keine Kanten, deshalb können dort auch keine Kantendetektoren entstehen'], a: 0, why: 'Denkmuster: Die erste Schicht ist das einzige, was man direkt lesen kann. Das Buch sagt, Kantendetektoren beweisen kein Gehirnmodell, aber ihr Fehlen ist ein schlechtes Zeichen. Schachbrettfilter deuten auf Aliasing oder Textur des Renderers, die auf der echten Kamera fehlen.' },
+  { q: 'Ein Kollege erkennt Melodien in Spektrogrammen mit einer 1-D-Faltung nur über die Zeitachse. Dieselbe Melodie eine Oktave höher wird nicht erkannt. Was folgt?', opts: ['Die Zeitachse feiner abtasten, damit die höheren Frequenzen im Spektrogramm mehr Zeitschritte bekommen und sichtbar werden', 'Die Kernel über die Zeit größer machen, damit sie mehr Noten der Melodie zugleich sehen und die Tonhöhe weniger zählt', 'Auch über die Frequenzachse falten: Dann erscheint die Melodie nur höher in der Ausgabe (Äquivarianz zur Tonhöhe)', 'Pooling über die Zeit einbauen, damit das Modell gegen eine Verschiebung der Tonhöhe invariant wird und alles erkennt'], a: 2, why: 'Denkmuster: Äquivarianz gibt es nur entlang der Achsen, über die gefaltet wird. Tabelle 9.1: Faltung über die Zeit gibt Zeitäquivarianz, über die Frequenz Oktaväquivarianz; die Melodie wandert dann in der Ausgabe nach oben, statt zu verschwinden.' },
+  { q: 'Was wäre, wenn du im Faltungslabor den Kantenkernel [1, −1] spiegelst, also [−1, 1] nimmst, bei gleichem Bild?', opts: ['Die Kanten verschwinden, weil ein negativer erster Eintrag das Skalarprodukt mit hellen Pixeln auslöscht', 'Die Merkmalskarte wird um ein Pixel nach rechts verschoben, die Werte bleiben gleich', 'Die Ausgabegröße wächst um eins, weil der gespiegelte Kernel im Modus „full“ rechnet', 'Alle Ausgabewerte wechseln das Vorzeichen; helle und dunkle Kanten tauschen, die Information bleibt dieselbe'], a: 3, why: 'Folge: Die Spiegelung von [1, −1] ist [−1, 1] = −[1, −1], also wechselt jedes Skalarprodukt das Vorzeichen. Genau deshalb ist die Spiegelung fürs Lernen egal: Ein Netz lernt den Kernel so, wie die Bibliothek ihn anwendet.' },
+  { q: 'Was wäre, wenn du im Pooling-Labor das Maximum durch den Mittelwert ersetzt und die Detektorreihe um ein Pixel verschiebst?', opts: ['Kein Pooling-Wert ändert sich, weil der Mittelwert einer Nachbarschaft bei einer Verschiebung erhalten bleibt', 'Fast jeder Pooling-Wert ändert sich etwas: Der Mittelwert glättet, ist aber nicht invariant gegen Verschiebung', 'Genau die Hälfte der Pooling-Werte ändert sich, wie beim Maximum in Abbildung 9.8', 'Die Pooling-Reihe wird kürzer, weil der Mittelwert eine kleinere Nachbarschaft braucht als das Maximum'], a: 1, why: 'Folge: Das Maximum bleibt gleich, solange der größte Wert in der Region bleibt; der Mittelwert ändert sich, sobald ein beliebiger Wert ein- oder austritt. Invarianz entsteht aus dem Wegwerfen der Lage, nicht aus dem Glätten.' },
+  { q: 'Was wäre, wenn du in einem Faltungsnetz die Kernelgröße auf die ganze Bildgröße setzt, ohne Nullrand?', opts: ['Ein gewöhnliches voll verbundenes Netz: nur ein Ort, keine dünnen Verbindungen, keine geteilten Gewichte', 'Das Netz wird äquivariant gegen jede Transformation, weil der Kernel das ganze Bild auf einmal zugleich sieht', 'Die Rechenzeit sinkt, weil der Kernel nur noch an einer Position ausgewertet werden muss', 'Das rezeptive Feld schrumpft auf ein Pixel, weil Ausgabe und Eingabe dieselbe Größe haben'], a: 0, why: 'Folge: Die Ausgabe hat Breite m − m + 1 = 1, der Kernel hat m Parameter je Kanal und wird genau einmal benutzt. Die Vorlesung sagt es wörtlich: Kernel in Bildgröße ergibt das normale neuronale Netz. Alle drei Vorteile der Faltung sind weg.' },
+  { q: 'Was wäre, wenn du alle Pixel der Trainings- und Testbilder mit derselben festen Permutation vertauschst und darauf ein Faltungsnetz und ein voll verbundenes Netz trainierst?', opts: ['Beide Netze sind unberührt, weil eine feste Permutation die Information in den Bildern nicht verändert', 'Das Faltungsnetz gewinnt stärker als vorher, weil die Permutation wie eine Datenaugmentation wirkt', 'Das voll verbundene Netz bricht ein, das Faltungsnetz nicht, weil die Faltung die Topologie des Gitters selbst lernt', 'Das Faltungsnetz bricht ein, das voll verbundene nicht: Dessen Prior kennt keine Nachbarschaft, die man zerstören kann'], a: 3, why: 'Folge: Der Faltungs-Prior sagt, Nachbarn im Gitter gehören zusammen; nach der Permutation ist das falsch. Ein permutationsinvariantes Modell sieht denselben Datensatz. Deshalb vergleicht das Buch Faltungsmodelle nur mit Faltungsmodellen.' },
+  { q: 'Was wäre, wenn du in Abbildung 9.4 (Kernelbreite 3, zwei Schichten) die Schrittweite der ersten Schicht auf 2 setzt?', opts: ['Das rezeptive Feld von g bleibt 5, weil die Schrittweite nur die Breite der mittleren Schicht betrifft', 'Das rezeptive Feld sinkt auf 3, weil jede Einheit von h nur noch jede zweite Eingabe sieht', 'Das rezeptive Feld wächst von 5 auf 7 Pixel, und die mittlere Schicht wird nur noch halb so breit', 'Das rezeptive Feld verdoppelt sich auf 10, weil Stride 2 jede Verbindung doppelt zählt'], a: 2, why: 'Folge: r = 1 + (k − 1) · (1 + s) = 1 + 2 · 3 = 7. Die Schrittweite vergrößert den Abstand benachbarter h-Einheiten in der Eingabe, also deckt g mehr ab, und zugleich halbiert sich die Breite von h. Das Buch nennt Stride und Pooling als Verstärker des Effekts aus Abbildung 9.4.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: small hand-rolled models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',').replace('-', '−');
+  const mkRng = seed => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; };
+  const gray = v => 'color-mix(in srgb, var(--ink) ' + Math.round(Math.max(0, Math.min(1, v)) * 100) + '%, var(--surface))';
+  const signed = (v, m) => { const p = m > 0 ? Math.round(Math.min(1, Math.abs(v) / m) * 85) : 0; return 'color-mix(in srgb, ' + (v >= 0 ? 'var(--accent)' : 'var(--fail)') + ' ' + p + '%, var(--surface))'; };
+
+  /* --- Lab 1: 2-D convolution by hand on a 6x6 image --- */
+  const conv = $('#conv');
+  if (conv) {
+    const IMGS = [
+      { name: 'helles Quadrat', px: [[0.1, 0.1, 0.1, 0.1, 0.1, 0.1], [0.1, 0.9, 0.9, 0.9, 0.1, 0.1], [0.1, 0.9, 0.9, 0.9, 0.1, 0.1], [0.1, 0.9, 0.9, 0.9, 0.1, 0.1], [0.1, 0.1, 0.1, 0.1, 0.1, 0.1], [0.1, 0.1, 0.1, 0.1, 0.1, 0.1]] },
+      { name: 'Diagonale', px: [[0.9, 0.2, 0.0, 0.0, 0.0, 0.0], [0.2, 0.9, 0.2, 0.0, 0.0, 0.0], [0.0, 0.2, 0.9, 0.2, 0.0, 0.0], [0.0, 0.0, 0.2, 0.9, 0.2, 0.0], [0.0, 0.0, 0.0, 0.2, 0.9, 0.2], [0.0, 0.0, 0.0, 0.0, 0.2, 0.9]] },
+      { name: 'Verlauf mit Balken', px: [[0.0, 0.2, 0.4, 0.6, 0.8, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0], [1.0, 1.0, 1.0, 1.0, 1.0, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0], [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]] }
+    ];
+    const KS = [
+      { name: 'Kante senkrecht [1, −1]', k: [[1, -1]] },
+      { name: 'Kante waagerecht [1; −1]', k: [[1], [-1]] },
+      { name: 'Sobel senkrecht 3×3', k: [[1, 0, -1], [2, 0, -2], [1, 0, -1]] },
+      { name: 'Unschärfe 3×3 (1/9)', k: [[1 / 9, 1 / 9, 1 / 9], [1 / 9, 1 / 9, 1 / 9], [1 / 9, 1 / 9, 1 / 9]] },
+      { name: 'Laplace 3×3', k: [[0, 1, 0], [1, -4, 1], [0, 1, 0]] }
+    ];
+    const svg = $('#conv-svg'), C = 28;
+    let imgIdx = 0;
+    const grid = (x0, y0, rows, cols, fillFn, textFn, cls, darkFn) => {
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        svg.append(el('rect', { x: x0 + c * C, y: y0 + r * C, width: C, height: C, style: 'fill:' + fillFn(r, c), stroke: 'var(--line)', 'stroke-width': 1 }));
+        const t = textFn(r, c); if (t != null) svg.append(el('text', { x: x0 + c * C + C / 2, y: y0 + r * C + C / 2 + 4, 'text-anchor': 'middle', class: cls || 't-sm', style: darkFn && darkFn(r, c) ? 'fill:var(--surface)' : '' }, t));
+      }
+    };
+    const draw = () => {
+      const ki = +$('#conv-k').value, same = $('#conv-same').checked, flip = $('#conv-flip').checked;
+      const img = IMGS[imgIdx].px;
+      let k = KS[ki].k.map(r => r.slice());
+      if (flip) k = k.slice().reverse().map(r => r.slice().reverse());
+      const kh = k.length, kw = k[0].length;
+      const pt = same ? Math.floor((kh - 1) / 2) : 0, pl = same ? Math.floor((kw - 1) / 2) : 0;
+      const oh = same ? 6 : 6 - kh + 1, ow = same ? 6 : 6 - kw + 1;
+      const at = (r, c) => (r < 0 || c < 0 || r >= 6 || c >= 6) ? 0 : img[r][c];
+      const out = [], terms = [];
+      for (let i = 0; i < oh; i++) { out.push([]); for (let j = 0; j < ow; j++) { let s = 0; for (let m = 0; m < kh; m++) for (let n = 0; n < kw; n++) s += at(i - pt + m, j - pl + n) * k[m][n]; out[i].push(s); } }
+      const pIn = $('#conv-p'); pIn.max = oh * ow - 1; let p = Math.min(+pIn.value, oh * ow - 1); const pi = Math.floor(p / ow), pj = p % ow;
+      $('#conv-k-out').textContent = KS[ki].name; $('#conv-p-out').textContent = (p + 1) + ' (Zeile ' + (pi + 1) + ', Spalte ' + (pj + 1) + ')';
+      for (let m = 0; m < kh; m++) for (let n = 0; n < kw; n++) terms.push({ v: at(pi - pt + m, pj - pl + n), w: k[m][n] });
+      const mx = Math.max(...out.flat().map(Math.abs));
+      svg.replaceChildren();
+      const X0 = 24, Y0 = 34, XK = 232, XO = 392;
+      svg.append(el('text', { x: X0, y: 20, class: 't-sm t-b' }, 'Eingabe 6×6: ' + IMGS[imgIdx].name));
+      grid(X0, Y0, 6, 6, (r, c) => gray(img[r][c]), (r, c) => de(img[r][c], 1), 't-sm', (r, c) => img[r][c] > 0.55);
+      /* patch frame, may reach outside the image with zero padding */
+      svg.append(el('rect', { x: X0 + (pj - pl) * C, y: Y0 + (pi - pt) * C, width: kw * C, height: kh * C, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3 }));
+      svg.append(el('text', { x: XK, y: 20, class: 't-sm t-b' }, 'Kernel ' + kh + '×' + kw + (flip ? ' (gespiegelt)' : '')));
+      const km = Math.max(...k.flat().map(Math.abs));
+      grid(XK, Y0, kh, kw, (r, c) => signed(k[r][c], km), (r, c) => de(k[r][c], Math.abs(k[r][c]) < 0.5 && k[r][c] !== 0 ? 2 : 0), 't-sm', (r, c) => Math.abs(k[r][c]) / km > 0.6);
+      svg.append(el('text', { x: XO, y: 20, class: 't-sm t-b' }, 'Merkmalskarte ' + oh + '×' + ow + (same ? ' („same“)' : ' („valid“)')));
+      grid(XO, Y0, oh, ow, (r, c) => signed(out[r][c], mx), (r, c) => de(out[r][c], 1), 't-sm', (r, c) => mx > 0 && Math.abs(out[r][c]) / mx > 0.6);
+      svg.append(el('rect', { x: XO + pj * C, y: Y0 + pi * C, width: C, height: C, fill: 'none', stroke: 'var(--accent)', 'stroke-width': 3 }));
+      const tx = terms.map(t => de(t.v, 1) + '·' + de(t.w, Math.abs(t.w) < 0.5 && t.w !== 0 ? 2 : 0));
+      const rowsTxt = [];
+      for (let i = 0; i < tx.length; i += 5) rowsTxt.push(tx.slice(i, i + 5).join(' + '));
+      rowsTxt.forEach((line, i) => svg.append(el('text', { x: 24, y: 232 + i * 16, class: 't-sm' }, (i === 0 ? 'Zelle ' + (p + 1) + ' = ' : '  + ') + line)));
+      svg.append(el('text', { x: 24, y: 232 + rowsTxt.length * 16, class: 't-sm t-b', fill: 'var(--accent)' }, '= ' + de(out[pi][pj], 2)));
+      $('#conv-size').textContent = oh + ' × ' + ow; $('#conv-val').textContent = de(out[pi][pj], 2); $('#conv-par').textContent = kh * kw; $('#conv-ops').textContent = (oh * ow * kh * kw).toString();
+      const outside = terms.some((t, i) => { const m = Math.floor(i / kw), n = i % kw; const r = pi - pt + m, c = pj - pl + n; return r < 0 || c < 0 || r >= 6 || c >= 6; });
+      $('#conv-msg').textContent = outside ? 'Diese Zelle liegt am Rand: Ein Teil des Ausschnitts sind implizite Nullen des Nullrands, darum ist ihr Wert kleiner als bei einer Zelle in der Mitte.'
+        : Math.abs(out[pi][pj]) < 1e-9 ? 'Null: Der Ausschnitt ist für diesen Kernel gleichförmig, es gibt hier keine Kante der gesuchten Art. Schiebe die Zelle an den Rand des Quadrats.'
+          : ki === 3 ? 'Der Unschärfekernel mittelt den Ausschnitt; er ist symmetrisch, die Spiegelung ändert nichts an der Karte.'
+            : 'Ein Skalarprodukt aus ' + terms.length + ' Produkten; die ganze Karte braucht ' + (oh * ow * kh * kw) + ' Multiplikationen, aber nur ' + (kh * kw) + ' Parameter.';
+    };
+    ['k', 'p'].forEach(i => $('#conv-' + i).addEventListener('input', draw));
+    ['same', 'flip'].forEach(i => $('#conv-' + i).addEventListener('change', draw));
+    $('#conv-img').addEventListener('click', () => { imgIdx = (imgIdx + 1) % IMGS.length; draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: receptive field through layers of a 1-D convolutional net --- */
+  const rf = $('#rf');
+  if (rf) {
+    const svg = $('#rf-svg'), W = 640, H = 300, N = 32, L0 = 32, SPAN = W - 2 * L0;
+    const draw = () => {
+      const k = +$('#rf-k').value, s = +$('#rf-s').value, L = +$('#rf-l').value, same = $('#rf-same').checked;
+      $('#rf-k-out').textContent = k; $('#rf-s-out').textContent = s; $('#rf-l-out').textContent = L;
+      const widths = [N]; let cut = 0;
+      for (let l = 1; l <= L; l++) { const w = same ? Math.ceil(widths[l - 1] / s) : Math.floor((widths[l - 1] - k) / s) + 1; if (w < 1) { cut = l; break; } widths.push(w); }
+      const LL = widths.length - 1;
+      const pad = same ? Math.floor((k - 1) / 2) : 0;
+      /* units feeding the middle unit of the top layer, layer by layer downwards */
+      const sets = []; sets[LL] = new Set([Math.floor((widths[LL] - 1) / 2)]);
+      for (let l = LL; l >= 1; l--) { const S = new Set(); sets[l].forEach(j => { for (let m = 0; m < k; m++) { const i = j * s - pad + m; if (i >= 0 && i < widths[l - 1]) S.add(i); } }); sets[l - 1] = S; }
+      const rows = LL + 1, dy = (H - 60) / Math.max(1, rows - 1), Y = l => H - 36 - l * dy;
+      const X = (l, i) => L0 + (widths[l] === 1 ? SPAN / 2 : i * SPAN / (widths[l] - 1) * (widths[l] - 1) / (N - 1) + (N - widths[l]) / (N - 1) * SPAN / 2 * 0 + 0) ;
+      const XX = (l, i) => L0 + (i + 0.5) * SPAN / widths[l];
+      const r = Math.max(3, Math.min(7, SPAN / N / 2 - 2));
+      svg.replaceChildren();
+      for (let l = 1; l <= LL; l++) sets[l].forEach(j => { for (let m = 0; m < k; m++) { const i = j * s - pad + m; if (i >= 0 && i < widths[l - 1]) svg.append(el('line', { x1: XX(l, j), y1: Y(l), x2: XX(l - 1, i), y2: Y(l - 1), stroke: 'var(--accent)', 'stroke-width': 1, opacity: 0.6 })); } });
+      for (let l = 0; l <= LL; l++) {
+        for (let i = 0; i < widths[l]; i++) svg.append(el('circle', { cx: XX(l, i), cy: Y(l), r, class: sets[l].has(i) ? 's-acc' : 's-box' }));
+        svg.append(el('text', { x: W - 4, y: Y(l) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, (l === 0 ? 'Eingabe' : 'Schicht ' + l) + ' · ' + widths[l]));
+      }
+      void X;
+      const field = sets[0].size, theo = 1 + (k - 1) * Array.from({ length: LL }, (_, i) => Math.pow(s, i)).reduce((a, b) => a + b, 0);
+      $('#rf-field').textContent = field + (theo > field ? ' (rechnerisch ' + theo + ')' : ''); $('#rf-frac').textContent = Math.round(field / N * 100) + ' %'; $('#rf-width').textContent = widths[LL] + (cut ? ' (Schicht ' + LL + ' von ' + L + ')' : ''); $('#rf-params').textContent = k;
+      $('#rf-msg').textContent = cut ? 'Schicht ' + cut + ' hätte ohne Nullrand Breite null: Mit Kernel ' + k + ' und Schrittweite ' + s + ' ist das Netz nach ' + LL + ' Schichten zu Ende (Abbildung 9.13 oben). Nullrand einschalten oder Kernel verkleinern.'
+        : field >= N ? 'Die markierte Einheit sieht die ganze Eingabe. Ab hier bringt mehr Tiefe kein größeres Feld mehr, nur mehr Verarbeitung.'
+          : theo > field ? 'Das rechnerische Feld von ' + theo + ' Pixeln reicht über den Rand hinaus; dort stehen Nullen, die Einheit sieht ' + field + ' echte Pixel.'
+            : 'Jede Schicht vergrößert das Feld um (k − 1) mal das Produkt der Schrittweiten darunter: hier ' + theo + ' Pixel bei ' + k + ' Parametern je Schicht.';
+    };
+    ['k', 's', 'l'].forEach(i => $('#rf-' + i).addEventListener('input', draw));
+    $('#rf-same').addEventListener('change', draw);
+    draw();
+  }
+
+  /* --- Lab 3: max pooling and a shifted detector row --- */
+  const pool = $('#pool');
+  if (pool) {
+    const svg = $('#pool-svg'), W = 640, N = 12, EXT = 18, OFF = 3;
+    let seed = 7, base = [];
+    const roll = () => { const r = mkRng(seed); base = []; for (let i = 0; i < EXT; i++) base.push(Math.round(r() * 10) / 10); };
+    const X = i => 40 + (i + 0.5) * (W - 80) / N, R = 15;
+    const draw = () => {
+      const d = +$('#pool-d').value, w = +$('#pool-w').value, s = +$('#pool-s').value, avg = $('#pool-avg').checked;
+      $('#pool-d-out').textContent = (d > 0 ? '+' : '') + de(d, 0); $('#pool-w-out').textContent = w; $('#pool-s-out').textContent = s;
+      const row0 = [], row1 = [];
+      for (let i = 0; i < N; i++) { row0.push(base[OFF + i]); row1.push(base[OFF + i - d]); }
+      const regions = []; for (let st = 0; st < N; st += s) regions.push([st, Math.min(N, st + w)]);
+      const agg = (row, [a, b]) => { const v = row.slice(a, b); return avg ? v.reduce((p, q) => p + q, 0) / v.length : Math.max(...v); };
+      const p0 = regions.map(g => agg(row0, g)), p1 = regions.map(g => agg(row1, g));
+      const chgDet = row0.filter((v, i) => Math.abs(v - row1[i]) > 1e-9).length, chgPool = p0.filter((v, i) => Math.abs(v - p1[i]) > 1e-9).length;
+      svg.replaceChildren();
+      const block = (y, row, pooled, label, mark) => {
+        svg.append(el('text', { x: 6, y: y - 52, class: 't-sm t-b' }, label));
+        regions.forEach((g, j) => { const cx = (X(g[0]) + X(g[1] - 1)) / 2; for (let i = g[0]; i < g[1]; i++) svg.append(el('line', { x1: cx, y1: y - 44 + R, x2: X(i), y2: y - R, class: 's-line', opacity: 0.5 })); });
+        regions.forEach((g, j) => { const cx = (X(g[0]) + X(g[1] - 1)) / 2, ch = mark && Math.abs(pooled[j] - p0[j]) > 1e-9; svg.append(el('circle', { cx, cy: y - 44, r: R, fill: ch ? 'var(--fail-soft)' : 'var(--accent-soft)', stroke: ch ? 'var(--fail)' : 'var(--accent)', 'stroke-width': ch ? 2.5 : 1.5 }), el('text', { x: cx, y: y - 40, 'text-anchor': 'middle', class: 't-sm' }, de(pooled[j], avg ? 2 : 1))); });
+        row.forEach((v, i) => { const ch = mark && Math.abs(v - row0[i]) > 1e-9; svg.append(el('circle', { cx: X(i), cy: y, r: R, class: 's-box', style: ch ? 'stroke:var(--fail)' : '' }), el('text', { x: X(i), y: y + 4, 'text-anchor': 'middle', class: 't-sm' }, de(v, 1))); });
+        svg.append(el('text', { x: W - 6, y: y - 40, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Pooling'), el('text', { x: W - 6, y: y + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Detektor'));
+      };
+      block(118, row0, p0, 'vorher' + (avg ? ' (Mittelwert, Breite ' + w + ', Schritt ' + s + ')' : ' (Maximum, Breite ' + w + ', Schritt ' + s + ')'), false);
+      block(258, row1, p1, 'um ' + (d > 0 ? '+' : '') + d + ' Pixel verschoben: geänderte Werte rot', true);
+      $('#pool-det').textContent = chgDet + ' von ' + N; $('#pool-chg').textContent = chgPool + ' von ' + regions.length; $('#pool-n').textContent = regions.length;
+      $('#pool-msg').textContent = d === 0 ? 'Keine Verschiebung: Verschiebe die Reihe, um zu sehen, welche Pooling-Einheiten ihren Wert behalten.'
+        : avg ? 'Mittelwert: ' + chgPool + ' von ' + regions.length + ' Pooling-Werten ändern sich. Der Mittelwert sieht jeden Wert, der ein- oder austritt; er glättet, aber er bleibt nicht stehen.'
+          : chgPool * 2 <= regions.length ? 'Maximum: nur ' + chgPool + ' von ' + regions.length + ' Pooling-Werten ändern sich, obwohl ' + chgDet + ' von ' + N + ' Detektorwerten anders sind. Ein Maximum bleibt, solange es in seiner Region bleibt (Abbildung 9.8).'
+            : 'Maximum: ' + chgPool + ' von ' + regions.length + ' Pooling-Werten ändern sich. Bei großer Verschiebung oder kleiner Breite verlassen viele Maxima ihre Region; Invarianz gilt nur für kleine Verschiebungen.';
+    };
+    roll();
+    ['d', 'w', 's'].forEach(i => $('#pool-' + i).addEventListener('input', draw));
+    $('#pool-avg').addEventListener('change', draw);
+    $('#pool-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; roll(); draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

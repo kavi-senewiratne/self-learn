@@ -1,0 +1,976 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 12 · Anwendungen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="12">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-11.html">← Kapitel 11</a> · <span class="eyebrow">Kapitel 12 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Anwendungen</h1>
+    <p class="lead">Die Kapitel 6 bis 11 haben gezeigt, wie man tiefe Netze baut, regularisiert, trainiert und abstimmt. Dieses Kapitel zeigt, was man 2016 damit wirklich gebaut hat: Bilderkennung, Spracherkennung, Sprachmodelle und Übersetzung, Empfehlungssysteme. Es beginnt mit der unbequemen Voraussetzung dahinter: All das geht nur, weil die Netze groß sind, und große Netze brauchen Hardware, Verteilung über viele Maschinen und am Ende wieder Kompression, damit sie auf einem Telefon oder einem Roboter laufen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span><b>Große Netze</b> <span class="en">(large-scale deep learning)</span> sind die Voraussetzung für alles: Ein Neuron ist dumm, viele zusammen nicht. GPUs gewinnen durch <b>Speicherbandbreite</b>; viele Maschinen arbeiten <b>datenparallel</b> oder <b>modellparallel</b>, beim Training meist mit <b>asynchronem SGD</b> über einen Parameterserver.</span></li>
+      <li><span class="n">2</span><span>Für den Einsatz zählt die Inferenz. <b>Modellkompression</b> <span class="en">(model compression)</span> lässt ein kleines Netz ein großes nachbilden, <b>dynamische Struktur</b> (Kaskaden, Expertenmischung) rechnet nur, was ein Beispiel braucht, und <b>Spezialhardware</b> kommt mit 8 bis 16 Bit aus.</span></li>
+      <li><span class="n">3</span><span><b>Bildverarbeitung</b> braucht wenig Vorverarbeitung: gleicher Wertebereich, gleiche Größe. <b>Kontrastnormierung</b> <span class="en">(contrast normalization)</span> entfernt Helligkeit und Kontrast, <b>Datenvermehrung</b> mit Verschiebung, Drehung und Farbstörung senkt den Generalisierungsfehler.</span></li>
+      <li><span class="n">4</span><span><b>Spracherkennung</b> <span class="en">(automatic speech recognition)</span> wurde 2009 bis 2013 umgebaut: Erst ersetzten tiefe Netze die Gaußmischungen (TIMIT-Phonemfehler 26 → 20,7 %), dann mit LSTM und CTC das ganze HMM (17,7 %). Der Wortfehler fiel um rund 30 % nach zehn Jahren Stillstand.</span></li>
+      <li><span class="n">5</span><span><b>Sprachverarbeitung</b> <span class="en">(natural language processing)</span>: <b>n-Gramme</b> scheitern an der Dimensionsfalle, <b>Wort-Einbettungen</b> lösen sie. Die riesige Ausgabeschicht zähmen <b>hierarchischer Softmax</b> und <b>Importance Sampling</b>; <b>Encoder-Decoder</b> mit <b>Aufmerksamkeit</b> übersetzt. Dazu Empfehlungssysteme und Wissensgraphen.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 250" width="800" height="250" role="img" aria-label="Landkarte des Kapitels: oben die Kette CPU, GPU, viele Maschinen, kleiner machen; in der Mitte die vier Anwendungsfelder Bildverarbeitung, Spracherkennung, Sprachverarbeitung, Weitere; unten die Übertragung auf den Humanoiden">
+        <defs><marker id="a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <text x="10" y="16" class="t-sm s-muted">12.1 Der Motor: Netze müssen groß sein, und groß muss bezahlbar werden</text>
+        <rect x="10" y="26" width="120" height="50" rx="8" class="s-box"/><text x="70" y="47" text-anchor="middle" class="t-b">CPU</text><text x="70" y="65" text-anchor="middle" class="t-sm">Festkomma, Cache</text>
+        <rect x="160" y="26" width="140" height="50" rx="8" class="s-acc"/><text x="230" y="47" text-anchor="middle" class="t-b">GPU</text><text x="230" y="65" text-anchor="middle" class="t-sm">Bandbreite, Warps</text>
+        <rect x="330" y="26" width="190" height="50" rx="8" class="s-acc"/><text x="425" y="47" text-anchor="middle" class="t-b">Viele Maschinen</text><text x="425" y="65" text-anchor="middle" class="t-sm">daten- oder modellparallel</text>
+        <rect x="550" y="26" width="240" height="50" rx="8" class="s-safe"/><text x="670" y="47" text-anchor="middle" class="t-b">Kleiner machen</text><text x="670" y="65" text-anchor="middle" class="t-sm">Kompression, Kaskaden, 8 Bit</text>
+        <path d="M130 51 L158 51" class="s-line" marker-end="url(#a12)"/><path d="M300 51 L328 51" class="s-line" marker-end="url(#a12)"/><path d="M520 51 L548 51" class="s-line" marker-end="url(#a12)"/>
+        <path d="M400 76 L400 108" class="s-line" marker-end="url(#a12)"/>
+        <text x="10" y="100" class="t-sm s-muted">12.2 bis 12.5 Die Anwendungsfelder</text>
+        <rect x="10" y="112" width="180" height="60" rx="8" class="s-box"/><text x="100" y="134" text-anchor="middle" class="t-b">Bildverarbeitung</text><text x="100" y="152" text-anchor="middle" class="t-sm">Kontrast normieren,</text><text x="100" y="166" text-anchor="middle" class="t-sm">Daten vermehren</text>
+        <rect x="210" y="112" width="180" height="60" rx="8" class="s-box"/><text x="300" y="134" text-anchor="middle" class="t-b">Spracherkennung</text><text x="300" y="152" text-anchor="middle" class="t-sm">Spektrogramm → Wörter,</text><text x="300" y="166" text-anchor="middle" class="t-sm">HMM wird ersetzt</text>
+        <rect x="410" y="112" width="230" height="60" rx="8" class="s-acc"/><text x="525" y="134" text-anchor="middle" class="t-b">Sprachverarbeitung</text><text x="525" y="152" text-anchor="middle" class="t-sm">n-Gramm, Einbettung, große Ausgabe</text><text x="525" y="166" text-anchor="middle" class="t-sm">Übersetzung mit Aufmerksamkeit</text>
+        <rect x="660" y="112" width="130" height="60" rx="8" class="s-box"/><text x="725" y="134" text-anchor="middle" class="t-b">Weitere</text><text x="725" y="152" text-anchor="middle" class="t-sm">Empfehlung, Bandits,</text><text x="725" y="166" text-anchor="middle" class="t-sm">Wissensgraphen</text>
+        <path d="M400 172 L400 198" class="s-line" marker-end="url(#a12)"/>
+        <rect x="10" y="202" width="780" height="40" rx="8" class="s-rob"/><text x="400" y="220" text-anchor="middle" class="t-b">Humanoid (eigene Einordnung)</text><text x="400" y="236" text-anchor="middle" class="t-sm">im Rechenzentrum groß trainieren, auf dem Roboter klein ausführen; Kamerabilder normieren; Aufmerksamkeit über Bild und Sprache</text>
+      </svg>
+      </div>
+      <figcaption>Die obere Reihe ist Abschnitt 12.1: Die Hardware macht große Netze möglich, die Kompression macht sie wieder tragbar. Die Mitte sind die vier Anwendungsfelder des Buchs, unten die Übertragung auf einen Humanoiden, die dieses Kapitel am Ende zieht.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p><b>Foliensatz 2018:</b> Ian Goodfellow hat zu diesem Kapitel 36 Folien gehalten (<a href="https://www.deeplearningbook.org/lecture_slides.html">Lecture Slides auf deeplearningbook.org</a>). Er warnt selbst: Anwendungen altern schneller als die Ideen, die Folien sind etwas aktueller als das Buch.</p>
+    <p><b>Auswahl hier:</b> Folien mit Zahlen und Diagrammen stehen dort, wo das Buch das Thema erklärt; Folien mit Fotos von Personen sind weggelassen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-12/folie-007.webp" alt="Folie „Example: ImageNet in 18 minutes for $40“ mit einem TensorBoard-Fenster: zwei Kurven des Netzwerkverkehrs (empfangen und gesendet, bis etwa 6 Gbit pro Sekunde) über die Trainingsschritte" loading="lazy"><figcaption><b>Folie 7</b>: 2018 trainierten 16 Maschinen ImageNet in 18 Minuten für 40 Dollar. Die Folie zeigt nicht die Genauigkeit, sondern den Netzwerkverkehr jeder Maschine: bis zu 6 Gbit pro Sekunde empfangen und gesendet. Das ist der Preis der Datenparallelität aus Abschnitt 1: Jeder Schritt tauscht Gradienten aus. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+    <p class="en">Buch: Kapitel 12, Seiten 438 bis 481. Die Folien lassen Kontrastnormierung, n-Gramm-Glättung, Importance Sampling und Empfehlungssysteme aus und ergänzen Beispiele von 2016 bis 2018: Quantisierung, Expertenmischungen, Spracherkennung mit Aufmerksamkeit, WaveNet, Greifen mit simulierten Daten.</p>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Große Netze: CPU, GPU, viele Maschinen<span class="oneline">Warum die Größe zählt, was eine GPU anders macht, und wie man ein Training auf Maschinen verteilt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Konnektionismus</b> <span class="en">(connectionism)</span> ist die Philosophie hinter Deep Learning: Ein einzelnes Neuron oder Merkmal ist nicht intelligent, eine große Population davon kann es sein. Das Wort <i>groß</i> ist keine Floskel.</p>
+        <ul>
+          <li><b>Größe als Hauptgrund:</b> Der wichtigste Grund, warum Netze zwischen den 1980ern und 2016 so viel besser wurden, ist ihre Größe (Abschnitt 1.2.3).</li>
+          <li><b>Immer noch Insekten:</b> 2016 waren künstliche Netze nur so groß wie das Nervensystem eines Insekts. Weil Größe entscheidet, braucht Deep Learning schnelle Hardware und Software.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>CPU</h4><p>Eine Maschine, ein Prozessor: 2016 nicht mehr ausreichend. Trotzdem lohnt Sorgfalt: 2011 war eine <b>Festkomma</b>-Fassung <span class="en">(fixed point)</span> dreimal schneller als gutes Gleitkomma; Cache-freundliche Daten und Vektorbefehle bringen ähnliche Faktoren.</p></div>
+          <div class="tile"><h4>GPU</h4><p>Gebaut für Videospiele: Tausende Eckpunkte mit derselben Matrix multiplizieren, Millionen Pixel unabhängig färben. Das heißt hohe <b>Parallelität</b> und hohe <b>Speicherbandbreite</b>, dafür niedriger Takt und schlechte Verzweigungen.</p></div>
+          <div class="tile"><h4>Bibliotheken</h4><p>Guten GPU-Code schreiben Spezialisten. Der Ausweg: eine Bibliothek schneller Operationen (Faltung, Matrixprodukt) wie Theano, cuda-convnet, TensorFlow, Torch. Dasselbe Programm läuft dann auf CPU und GPU.</p></div>
+        </div>
+        <p><b>Warum die GPU passt:</b> Netze brauchen riesige Puffer für Parameter, Aktivierungen und Gradienten, die in keinen Cache passen; die Speicherbandbreite wird zum Engpass. Dazu wenig Verzweigung und viele unabhängige Neuronen pro Schicht, also genau das Profil der Grafik.</p>
+        <div class="note def"><b class="h">Was GPU-Code anders macht</b>
+          <ul>
+            <li><b>Kein Cache:</b> Die meisten beschreibbaren Speicherstellen sind nicht gecacht. Es kann schneller sein, einen Wert zweimal zu berechnen, als ihn zu speichern und zurückzulesen.</li>
+            <li><b>Gebündelte Zugriffe</b> <span class="en">(coalesced)</span>: Speicher ist schnell, wenn Thread <span class="m">i</span> das Byte <span class="m">i + j</span> liest, mit <span class="m">j</span> als Vielfachem einer Zweierpotenz.</li>
+            <li><b>Warps:</b> Alle Threads eines Warps führen im selben Takt denselben Befehl aus. Nehmen zwei Threads verschiedene Zweige eines <code>if</code>, laufen beide Zweige nacheinander statt parallel.</li>
+          </ul>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Das Training einer gelernten Policy läuft im Rechenzentrum auf vielen GPUs, aber auf dem Roboter gibt es eine einzige GPU oder gar keine. Beides steht in diesem Kapitel: hier die Verteilung, in Abschnitt 2 die Kompression.</p></div>
+
+        <details>
+          <summary><span class="ttl">Verteilen: datenparallel oder modellparallel<span class="oneline">Inferenz ist leicht zu verteilen, Training nicht, weil SGD von Natur aus sequenziell ist.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Zwei Arten zu verteilen:</b> Bei der <b>Datenparallelität</b> <span class="en">(data parallelism)</span> läuft jedes Beispiel auf einer anderen Maschine; bei der <b>Modellparallelität</b> <span class="en">(model parallelism)</span> rechnen mehrere Maschinen je einen Teil des Modells für dasselbe Beispiel. Für die Inferenz ist beides einfach.</p>
+            <ul>
+              <li><b>Training ist schwerer:</b> Man kann den Minibatch vergrößern, bekommt aber weniger als lineare Erträge an Optimierungsfortschritt.</li>
+              <li><b>SGD ist sequenziell:</b> Der Gradient in Schritt <span class="m">t</span> hängt von den Parametern aus Schritt <span class="m">t − 1</span> ab. Mehrere Schritte parallel zu rechnen, ist per Definition nicht vorgesehen.</li>
+            </ul>
+            <div class="tbl"><table>
+              <thead><tr><th></th><th>Datenparallel</th><th>Modellparallel</th></tr></thead>
+              <tbody>
+                <tr><td><b>Was jede Maschine hat</b></td><td>das ganze Modell, einen Teil der Beispiele</td><td>einen Teil des Modells, jedes Beispiel</td></tr>
+                <tr><td><b>Was ausgetauscht wird</b></td><td>Gradienten oder Parameter, jeden Schritt</td><td>Aktivierungen zwischen den Teilen, jeden Vorwärts- und Rückwärtslauf</td></tr>
+                <tr><td><b>Skaliert gut, wenn</b></td><td>die Rechenzeit pro Schritt die Kommunikation übertrifft</td><td>die Teile gleich groß sind und die Pipeline gefüllt bleibt</td></tr>
+                <tr><td><b>Grenze</b></td><td>das Modell muss in eine Maschine passen; größere Batches bringen weniger pro Beispiel</td><td>Leerlauf: Teil 2 wartet auf Teil 1</td></tr>
+              </tbody>
+            </table></div>
+            <div class="note def"><b class="h">Asynchrones SGD und der Parameterserver</b>
+              <ul>
+                <li><b>Ohne Sperre:</b> Beim <b>asynchronen SGD</b> <span class="en">(asynchronous SGD)</span> teilen sich Kerne den Speicher der Parameter. Jeder liest ohne Sperre, rechnet einen Gradienten und schreibt seinen Schritt ohne Sperre zurück.</li>
+                <li><b>Der Tausch:</b> Manche Kerne überschreiben den Fortschritt anderer, jeder Schritt bringt im Mittel weniger. Aber die Schritte kommen so viel schneller, dass das Lernen insgesamt schneller wird.</li>
+                <li><b>Parameterserver</b> <span class="en">(parameter server)</span>: Dean et al. (2012) übertrugen das auf viele Maschinen; die Parameter liegen auf einem Server. 2016 die Hauptstrategie der Industrie, Universitäten suchten billigere Aufbauten.</li>
+              </ul>
+            </div>
+            <details>
+              <summary><span class="ttl">Mathematik: was ein Schritt kostet</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p><b>Eigene Rechnung</b>, nicht aus dem Buch: <span class="m">n</span> Maschinen, Rechenzeit <span class="m">t<sub>c</sub></span> pro Schritt, Kommunikationsanteil <span class="m">f</span> (Zeit für alle Gradienten relativ zu <span class="m">t<sub>c</sub></span>). Datenparallel mit Ring-Allreduce:</p>
+                <span class="eq">t<sub>Schritt</sub> = t<sub>c</sub> + f · t<sub>c</sub> · 2(n − 1)/n</span>
+                <span class="eq">S<sub>daten</sub>(n) = n / (1 + 2f(n − 1)/n)</span>
+                <p><b>Grenzwert:</b> Für <span class="m">n</span> gegen unendlich geht der Nenner gegen <span class="m">1 + 2f</span>. Die Beschleunigung bleibt fast linear, solange <span class="m">f</span> klein ist.</p>
+                <p><b>Pipeline-Blase:</b> Modellparallel mit <span class="m">n</span> Stufen und m Mikrobatches bleibt ein Anteil <span class="m">(n − 1)/(m + n − 1)</span> der Zeit leer.</p>
+                <span class="eq">S<sub>modell</sub>(n, m) = n · m / (m + n − 1)</span>
+                <p>Mit <span class="m">n = 8</span> und <span class="m">m = 4</span> sind das 32/11 ≈ 2,9 statt 8. Das Labor darunter zeichnet beide Kurven.</p>
+<pre><code>import torch, torch.distributed as dist
+dist.init_process_group("nccl")                 # one process per GPU
+model = Policy().cuda()
+model = torch.nn.parallel.DistributedDataParallel(model)   # data parallel: a replica per GPU
+for x, y in loader:                             # every rank reads its own shard of the data
+    loss = loss_fn(model(x.cuda()), y.cuda())
+    loss.backward()                             # DDP all-reduces the gradients inside backward()
+    opt.step(); opt.zero_grad()</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: datenparallel gegen modellparallel<span class="oneline">Wie viel schneller wird das Training mit n GPUs, wenn Kommunikation und Pipeline-Leerlauf mitzählen, und wann bleibt nur Modellparallelität?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="par">
+              <div class="controls">
+                <label for="par-n">GPUs <span class="m">n</span> = <output id="par-n-out">8</output><input id="par-n" type="range" min="1" max="64" step="1" value="8"></label>
+                <label for="par-f">Kommunikationsanteil <span class="m">f</span> = <output id="par-f-out">0,20</output><input id="par-f" type="range" min="0" max="0.8" step="0.02" value="0.2"></label>
+                <label for="par-m">Mikrobatches m = <output id="par-m-out">4</output><input id="par-m" type="range" min="1" max="16" step="1" value="4"></label>
+                <label for="par-g">Modell = <output id="par-g-out">40</output> GB<input id="par-g" type="range" min="2" max="200" step="2" value="40"></label>
+                <label for="par-h">Speicher je GPU = <output id="par-h-out">24</output> GB<input id="par-h" type="range" min="8" max="96" step="8" value="24"></label>
+              </div>
+              <div class="fig"><svg id="par-svg" viewBox="0 0 640 300" width="640" height="300" role="img" aria-label="Beschleunigung über der Zahl der GPUs: ideale Gerade, datenparallele Kurve mit Kommunikation, modellparallele Kurve mit Pipeline-Blase"></svg></div>
+              <div class="readout">
+                <div><b id="par-sd">0</b><span>Beschleunigung datenparallel</span></div>
+                <div><b id="par-sm">0</b><span>Beschleunigung modellparallel</span></div>
+                <div><b id="par-md">0</b><span>GB je GPU datenparallel</span></div>
+                <div><b id="par-mm">0</b><span>GB je GPU modellparallel</span></div>
+              </div>
+              <p id="par-msg" class="en"></p>
+            </div>
+            <ul>
+              <li><b>Was man sieht:</b> Die Beschleunigung ist der Durchsatz an Beispielen relativ zu einer GPU. Beide Formeln sind eigene Vereinfachungen (Ring-Allreduce, Pipeline ohne Überlappung), keine Messwerte.</li>
+              <li><b>Datenparallel (blau)</b> wächst fast linear, solange der Kommunikationsanteil <span class="m">f</span> klein ist. Mit großem <span class="m">f</span> knickt die Kurve ab, weil jeder Schritt alle Gradienten verschickt.</li>
+              <li><b>Modellparallel (violett)</b> wird vom Leerlauf der Pipeline gebremst: Mit wenigen Mikrobatches wartet jede Stufe auf die vorige. Dafür braucht jede GPU nur ein n-tel des Modells.</li>
+              <li><b>Modell über den Speicher schieben:</b> Dann ist datenparallel gar nicht mehr möglich, und die gestrichelte Linie zeigt, ab wie vielen GPUs das Modell überhaupt passt.</li>
+            </ul>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Kleiner und schneller: Kompression, dynamische Struktur, Spezialhardware<span class="oneline">Trainiert wird einmal, ausgeführt milliardenfach: Wie ein großes Modell tragbar wird.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Inferenz zählt:</b> In vielen Produkten ist es viel wichtiger, dass die Inferenz billig ist, als dass das Training billig ist. Ohne Personalisierung trainiert man einmal und liefert an Milliarden Nutzer; der Endnutzer hat ein Telefon, der Entwickler einen Rechencluster.</p>
+        <div class="cols">
+          <div class="tile"><h4>Modellkompression</h4><p>Das Original ist nur groß, weil es sonst überanpasst (Ensemble, Dropout). Hat man seine Funktion <span class="m">f(x)</span>, erzeugt man <b>beliebig viele Trainingspunkte</b>, indem man <span class="m">f</span> auf zufällige Eingaben anwendet, und trainiert ein kleines Modell darauf.</p></div>
+          <div class="tile"><h4>Dynamische Struktur</h4><p>Nur rechnen, was ein Beispiel braucht: <b>Kaskaden</b> von Klassifikatoren, Entscheidungsbäume, eine <b>Expertenmischung</b> <span class="en">(mixture of experts)</span> mit Torwächter. Auch <b>bedingte Berechnung</b> <span class="en">(conditional computation)</span> genannt.</p></div>
+          <div class="tile"><h4>Spezialhardware</h4><p>ASICs digital, analog oder gemischt, später FPGAs. Der Schlüssel: <b>8 bis 16 Bit</b> reichen, bei der Inferenz weniger als beim Training. Weniger Bits heißt weniger Fläche, Strom und Zeit für Multiplikationen.</p></div>
+        </div>
+        <div class="note def"><b class="h">Kompression in drei Schritten</b>
+          <ul>
+            <li><b>1. Lehrer trainieren:</b> das große Modell, bis es <span class="m">f(x)</span> gut trifft.</li>
+            <li><b>2. Neue Eingaben ziehen:</b> am besten aus einer Verteilung nahe den Testeingaben, etwa gestörte Trainingsbeispiele oder Stichproben eines generativen Modells.</li>
+            <li><b>3. Schüler trainieren:</b> das kleine Modell auf <span class="m">f(x)</span>, oder auf den Originaldaten mit der Zusatzaufgabe, die <b>Verteilung über die falschen Klassen</b> des Lehrers zu kopieren (Hinton et al. 2014, 2015, heute „Destillation“).</li>
+          </ul>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-12/folie-009.webp" alt="Folie Quantization: Balkendiagramm Modellgröße in MB, Original gegen optimiert: MobileNet v1 16,9 gegen 4,3; ResNet v2 101 178,3 gegen 44,9; Inception v3 95,3 gegen 23,9; Text: Important for mobile deployment" loading="lazy"><figcaption><b>Folie 9</b>: Quantisierung in TensorFlow Lite (2018). Dieselben Netze mit 8 statt 32 Bit pro Gewicht: MobileNet 16,9 → 4,3 MB, ResNet 178,3 → 44,9 MB, Inception 95,3 → 23,9 MB, jeweils rund viermal kleiner. Das ist die Spezialhardware-Idee des Buchs in Software. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Die Policy, die im Rechenzentrum als Riesenmodell trainiert wurde, läuft auf dem Roboter als destillierter, quantisierter Schüler. Was der Schüler nicht gelernt hat, sieht man erst im Betrieb; wie man das prüft, ist Thema des <a href="../validierung-kurs/index.html">Validierungskurses</a>.</p></div>
+
+        <details>
+          <summary><span class="ttl">Kaskaden und Expertenmischungen<span class="oneline">Seltene Objekte billig ablehnen, teure Prüfung nur für Kandidaten.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Kaskade</b> <span class="en">(cascade)</span>: hilft, wenn das Gesuchte selten ist. Die ersten Klassifikatoren sind klein und auf hohe <b>Trefferquote</b> (Recall) trainiert, der letzte ist groß und auf hohe <b>Genauigkeit</b> (Precision). Ein Beispiel fliegt raus, sobald ein Glied ablehnt.</p>
+            <ul>
+              <li><b>Viola und Jones (2001):</b> Gesichtsdetektor für Kameras aus geboosteten Entscheidungsbäumen, gleitendes Fenster, fast alle Fenster früh verworfen.</li>
+              <li><b>Harte Aufmerksamkeit:</b> Google liest Hausnummern aus Street-View-Bildern mit einem Modell, das die Nummer findet, und einem zweiten, das sie abschreibt.</li>
+              <li><b>Zwei Wege zu Kapazität:</b> Entweder sind die späten Glieder selbst groß, oder viele kleine Glieder ergeben zusammen ein System hoher Kapazität.</li>
+            </ul>
+            <div class="cols">
+              <figure class="slide"><img src="bilder/folien/kapitel-12/folie-010.webp" alt="Folie Dynamic Structure: Cascades, Diagramm nach Viola und Jones 2001: alle Teilfenster laufen durch Klassifikator 1, 2, 3; bei T weiter zur weiteren Verarbeitung, bei F zu den abgelehnten Teilfenstern" loading="lazy"><figcaption><b>Folie 10</b>: die Kaskade von Viola und Jones. Jedes Teilfenster läuft durch Klassifikator 1, 2, 3; ein <span class="m">F</span> an irgendeiner Stelle schickt es zu den abgelehnten Fenstern, nur ein <span class="m">T</span> bei allen führt zur weiteren Verarbeitung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+              <figure class="slide"><img src="bilder/folien/kapitel-12/folie-011.webp" alt="Folie Dynamic Structure: Schema einer Expertenmischungs-Schicht zwischen zwei rekurrenten Schichten; ein Torwächter-Netz wählt Experten 1 bis n aus, deren Ausgaben gewichtet summiert werden; Titel Outrageously Large Neural Networks" loading="lazy"><figcaption><b>Folie 11</b>: eine Expertenmischung als Schicht (Shazeer et al. 2017, „Outrageously Large Neural Networks“). Das Torwächter-Netz unten wählt pro Eingabe wenige der Experten aus; die übrigen rechnen nicht. So wächst die Zahl der Parameter, ohne dass die Rechenzeit pro Beispiel mitwächst. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+            </div>
+            <p><b>Expertenmischung</b> <span class="en">(mixture of experts)</span>: Ein <b>Torwächter</b> <span class="en">(gater)</span> gibt per Softmax Gewichte für mehrere Expertennetze aus, die Ausgabe ist die gewichtete Summe. Das spart noch nichts.</p>
+            <ul>
+              <li><b>Harte Mischung:</b> Wählt der Torwächter nur <b>einen</b> Experten, beschleunigt das Training und Inferenz deutlich. Das klappt, solange die Zahl der Entscheidungen klein ist.</li>
+              <li><b>Kombinatorische Tore:</b> Für Untermengen von Einheiten geht kein weicher Schalter, weil man alle Kombinationen aufzählen müsste. Dafür wurden Gradientenschätzer und Policy-Gradienten erprobt (bedingtes Dropout auf Blöcken).</li>
+              <li><b>Schalter als Aufmerksamkeit:</b> Eine Einheit liest je nach Kontext von anderen Einheiten. Harte Schalter hatten sich 2016 nicht durchgesetzt; die weiche Form ist die Aufmerksamkeit aus Abschnitt 6.</li>
+            </ul>
+            <div class="note limit"><b class="h">Der Haken</b>
+              <ul>
+                <li><b>Weniger Parallelität:</b> Verschiedene Beispiele nehmen verschiedene Zweige, also lässt sich wenig als eine Matrixmultiplikation über den Minibatch schreiben.</li>
+                <li><b>Hardware leidet:</b> Auf der CPU fehlt die Cache-Kohärenz, auf der GPU die gebündelten Zugriffe, und Warps serialisieren.</li>
+                <li><b>Abhilfe mit Nebenwirkung:</b> Beispiele nach Zweig gruppieren geht offline gut; in Echtzeit ist die erste Kaskadenstufe überlastet und die letzte wartet.</li>
+              </ul>
+            </div>
+            <p><b>Kaskade nachgerechnet</b> (eigenes Beispiel): Ein Objekt ist in 1 % der Bilder. Stufe 1 kostet 1 Einheit, behält 99 % der Objekte und lehnt 90 % der leeren Bilder ab. Stufe 2 kostet 100 Einheiten.</p>
+            <ul>
+              <li>Anteil, der Stufe 1 passiert: 0,01 · 0,99 + 0,99 · 0,10 = 0,0099 + 0,099 ≈ 0,109</li>
+              <li>Erwartete Kosten pro Bild: 1 + 0,109 · 100 ≈ 11,9 statt 100</li>
+              <li>Verlorene Objekte: 1 % der echten, der Preis der billigen Stufe</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Wenig Bits: Festkomma mit geteiltem Exponenten<span class="oneline">Warum 8 Bit reichen können und wo die Genauigkeit wirklich gebraucht wird.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Seit den 1990ern bekannt:</b> Die Inferenz kommt mit weniger als 32 Bit aus. Neuere Arbeiten (Vanhoucke 2011, Courbariaux 2015, Gupta 2015) zeigen, dass 8 bis 16 Bit auch fürs Training reichen können.</li>
+              <li><b>Training braucht mehr</b> Genauigkeit als Inferenz. Multiplikationen sind die teuerste Operation, und weniger Bits sparen dort Fläche, Strom und Zeit.</li>
+              <li><b>Dynamische Festkommadarstellung</b> <span class="en">(dynamic fixed point)</span>: Klassisches Festkomma hat einen festen Wertebereich. Hier teilt sich eine Gruppe von Zahlen, etwa alle Gewichte einer Schicht, einen Exponenten.</li>
+            </ul>
+            <p><b>Rechnung</b> (eigenes Beispiel): Eine Schicht hat 60 Millionen Gewichte zwischen −0,5 und 0,5.</p>
+            <ul>
+              <li>32-Bit-Gleitkomma: 60 · 10⁶ · 4 Byte = 240 MB</li>
+              <li>8-Bit-Festkomma mit geteiltem Exponenten: 60 MB plus ein Exponent, viermal kleiner (wie auf Folie 9)</li>
+              <li>Auflösung: 256 Stufen auf einem Bereich von 1, also Schritte von etwa 0,0039; Gewichte, die sich um weniger unterscheiden, werden gleich</li>
+              <li>Beim Training sind die Updates oft kleiner als 0,0039 und würden verschwinden: deshalb mehr Bits oder Akkumulation in höherer Genauigkeit</li>
+            </ul>
+            <p><b>Zweiter Grund für Spezialhardware:</b> Der Fortschritt eines einzelnen Kerns hat sich verlangsamt, Gewinne kommen aus der Parallelisierung. In den 1990ern brauchte ein Neuro-Chip zwei Jahre und wurde von billigen CPUs überholt; 2016 sah das Buch die Lage umgekehrt, vor allem für Telefone.</p>
+            <details>
+              <summary><span class="ttl">Code: Destillation mit weichen Zielen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn.functional as F
+
+def distill_loss(student_logits, teacher_logits, y, T=4.0, alpha=0.7):
+    """Soft targets (teacher's distribution over wrong classes) plus hard labels."""
+    p_teacher = F.softmax(teacher_logits / T, dim=1)            # flattened with temperature T
+    log_p_student = F.log_softmax(student_logits / T, dim=1)
+    soft = F.kl_div(log_p_student, p_teacher, reduction="batchmean") * T * T
+    hard = F.cross_entropy(student_logits, y)
+    return alpha * soft + (1 - alpha) * hard
+
+teacher.eval()
+for x, y in loader:                       # x may also be perturbed copies: the teacher labels anything
+    with torch.no_grad():
+        t = teacher(x)
+    loss = distill_loss(student(x), t, y)
+    loss.backward(); opt.step(); opt.zero_grad()</code></pre>
+                <p><b>Temperatur</b> <span class="m">T</span>: macht die Lehrerverteilung flacher, damit die Information in den falschen Klassen (Hund ist eher Katze als Lastwagen) sichtbar wird. Der Faktor <span class="m">T²</span> hält die Gradienten der beiden Terme vergleichbar.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Bildverarbeitung: Vorverarbeitung, Kontrast, Datenvermehrung<span class="oneline">Wenig Vorverarbeitung, aber die richtige: gleicher Wertebereich, normierter Kontrast, vermehrte Daten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Sehen</b> ist für Menschen mühelos und für Computer schwer; deshalb war die Bildverarbeitung immer das aktivste Anwendungsfeld. Fast alles Deep Learning dort ist <b>Objekterkennung</b>: Welches Objekt ist im Bild, wo ist es, welche Zeichenfolge steht da, zu welchem Objekt gehört jedes Pixel.</p>
+        <ul>
+          <li><b>Zwingend ist nur eines:</b> alle Pixel in denselben Bereich bringen, etwa [0, 1] oder [−1, 1]. Bilder in [0, 1] mit Bildern in [0, 255] zu mischen, scheitert fast sicher.</li>
+          <li><b>Feste Größe:</b> Viele Architekturen verlangen sie, also wird zugeschnitten oder skaliert. Manche Faltungsnetze passen ihre Pooling-Bereiche an und nehmen jede Größe.</li>
+          <li><b>Alles andere optional:</b> AlexNet hatte genau einen Schritt, den Mittelwert jedes Pixels abziehen. Bei großen Datensätzen lässt man das Netz selbst lernen, welche Variation egal ist.</li>
+          <li><b>Bildsynthese:</b> Generative Modelle gelten nicht als Sehen, dienen aber der Bildrestaurierung (Fehler reparieren, Objekte entfernen).</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Globale Kontrastnormierung</h4><p>Mittelwert des Bildes abziehen, dann so skalieren, dass die Standardabweichung aller Pixel gleich <span class="m">s</span> ist. Entfernt Helligkeit und Kontrast, zwei Variationen, die für die meisten Aufgaben nichts bedeuten.</p></div>
+          <div class="tile"><h4>Lokale Kontrastnormierung</h4><p>Dasselbe in kleinen Fenstern um jedes Pixel: lokalen Mittelwert abziehen, durch lokale Standardabweichung teilen. Kanten treten hervor, Flächen konstanter Helligkeit verschwinden.</p></div>
+          <div class="tile"><h4>Datenvermehrung</h4><p>Verschiebung, Drehung, Spiegelung, Farbstörung, nichtlineare Verzerrung: die Klasse bleibt, das Bild ändert sich. Zur Testzeit das Spiegelbild: mehrere Ausschnitte desselben Bildes abstimmen lassen, ein Ensemble.</p></div>
+        </div>
+        <div class="note def"><b class="h">Kontrast als Zahl</b><p><b>Kontrast</b> ist der Unterschied zwischen hellen und dunklen Pixeln, im Deep Learning meist die <b>Standardabweichung</b> der Pixel eines Bildes. Für ein Bild <span class="m">X</span> mit <span class="m">r</span> Zeilen, <span class="m">c</span> Spalten und 3 Farbkanälen:</p>
+          <span class="eq">Kontrast(X) = √( (1 / 3rc) · Σ<sub>i,j,k</sub> (X<sub>i,j,k</sub> − X̄)² )</span>
+          <p>mit <span class="m">X̄</span> als Mittelwert aller 3rc Werte. Die <b>globale Kontrastnormierung</b> <span class="en">(global contrast normalization, GCN)</span> erzeugt daraus:</p>
+          <span class="eq">X′<sub>i,j,k</sub> = s · (X<sub>i,j,k</sub> − X̄) / max( ε, √( λ + (1 / 3rc) · Σ<sub>i,j,k</sub> (X<sub>i,j,k</sub> − X̄)² ) )</span>
+          <p><b><span class="m">λ</span> und <span class="m">ε</span></b> fangen Bilder mit fast null Kontrast ab: Teilen durch ihre winzige Standardabweichung würde nur Sensorrauschen oder Kompressionsartefakte verstärken.</p>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-1.png" alt="Drei Streudiagramme in der x0-x1-Ebene: links Rohdaten als Wolke um den Ursprung, Mitte GCN mit λ = 0, alle Punkte liegen exakt auf einem Kreis, rechts GCN mit λ = 0,01, die Punkte liegen nahe dem Kreis, aber nicht genau darauf" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 12.1</b> aus dem Buch: GCN wirft Beispiele auf eine Kugelschale. Links die Rohdaten mit beliebiger Norm, in der Mitte GCN mit <span class="m">λ = 0</span>, alle Punkte ungleich null liegen exakt auf dem Kreis (mit <span class="m">s = 1</span> und Standardabweichung statt L2-Norm ist es nicht der Einheitskreis), rechts regularisiertes GCN mit <span class="m">λ = 0,01</span>, das die Punkte nur zum Kreis hinzieht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <ul>
+          <li><b>Kugel-Anschauung:</b> Die Standardabweichung ist eine skalierte <span class="m">L²</span>-Norm; GCN reduziert jedes Bild auf eine Richtung. Netze reagieren leichter auf Richtungen als auf genaue Orte.</li>
+          <li><b>Warum das hilft:</b> Mehrere Abstände in derselben Richtung bräuchten verdeckte Einheiten mit kollinearen Gewichten und verschiedenen Bias, schwer zu finden.</li>
+          <li><b>Warum Standardabweichung:</b> Sie teilt durch die Pixelzahl, deshalb gilt dasselbe <span class="m">s</span> für jede Bildgröße.</li>
+          <li><b>Vorsicht Sphering:</b> Das ist nicht GCN, sondern Whitening, das Skalieren der Hauptkomponenten auf gleiche Varianz.</li>
+        </ul>
+        <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-2.png" alt="Zwei Bildzeilen, ein Boot und eine Landschaft aus der Luft, jeweils als Eingabebild, nach GCN und nach LCN; GCN sieht fast gleich aus, LCN zeigt nur noch Kanten auf grauem Grund" loading="lazy" style="max-width:390px"><figcaption><b>Abbildung 12.2</b> aus dem Buch: Eingabebild, globale und lokale Kontrastnormierung. GCN ändert optisch wenig, bringt aber alle Bilder auf dieselbe Skala. LCN verwirft alle Flächen konstanter Helligkeit und lässt nur Kanten übrig; die feinen Häuser in der zweiten Zeile verlieren Details, weil das Normierungsfenster zu klein ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-12/folie-012.webp" alt="Folie Dataset Augmentation for Computer Vision: ein Schmetterlingsbild und sechs Varianten: affine Verzerrung, Rauschen, elastische Verformung, horizontale Spiegelung, zufällige Verschiebung, Farbtonverschiebung" loading="lazy"><figcaption><b>Folie 12</b>: Datenvermehrung an einem Schmetterling: affine Verzerrung, Rauschen, elastische Verformung, Spiegelung, Verschiebung, Farbton. Jede Kopie trägt dasselbe Label. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Kamerabilder auf dem Roboter ändern Helligkeit mit jedem Fenster und jeder Lampe; eine Normierung pro Bild ist billig und entfernt genau das. Aber Vorsicht bei der Vermehrung: Ein gespiegeltes Bild vertauscht linken und rechten Arm, das Label „greife mit links“ stimmt dann nicht mehr.</p></div>
+
+        <details>
+          <summary><span class="ttl">Rechnung: GCN an einem 2×2-Bild, und wo λ rettet<span class="oneline">Vier winzige Graubilder, einmal normiert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Bild 1:</b> vier Pixel [10, 20, 30, 40], <span class="m">s = 1</span>, <span class="m">λ = 0</span>:</p>
+            <ul>
+              <li>Mittelwert <span class="m">X̄ = 25</span>; Abweichungen −15, −5, 5, 15</li>
+              <li>Varianz (225 + 25 + 25 + 225) / 4 = 125, Standardabweichung <span class="m">√125 ≈ 11,18</span></li>
+              <li>Ausgabe: [−1,34; −0,45; 0,45; 1,34]</li>
+            </ul>
+            <ul>
+              <li><b>Bild 2</b> [100, 110, 120, 130]: Mittelwert 115, dieselben Abweichungen, dieselbe Ausgabe. Helligkeit ist weg.</li>
+              <li><b>Bild 3</b> [10, 30, 50, 70]: Standardabweichung 22,36, ebenfalls dieselbe Ausgabe. GCN verwirft auch den Kontrast, es bleibt nur das Muster.</li>
+              <li><b>Bild 4</b> [25, 25, 25, 26]: Standardabweichung 0,43. Mit <span class="m">λ = 0</span> wird daraus [−0,58; −0,58; −0,58; 1,73], ein Pixel Rauschen ist jetzt ein starkes Merkmal.</li>
+              <li><b>Mit <span class="m">λ = 10</span>:</b> Nenner <span class="m">√(10 + 0,19) ≈ 3,19</span>, Ausgabe [−0,08; −0,08; −0,08; 0,24], das Rauschen bleibt klein.</li>
+            </ul>
+            <p><b>Zwei Praxiswerte:</b> Coates et al. (2011) nahmen <span class="m">λ = 10</span> auf kleinen, zufällig ausgeschnittenen Flecken aus CIFAR-10. Goodfellow et al. (2013) kamen auf ganzen CIFAR-Bildern mit <span class="m">λ = 0</span> und <span class="m">ε = 10⁻⁸</span> aus, weil große Bilder mit Objekten fast nie konstante Helligkeit haben.</p>
+            <div class="note def"><b class="h">Lokale Kontrastnormierung</b> <span class="en">(local contrast normalization, LCN)</span>
+              <ul>
+                <li><b>Fenster statt Bild:</b> dieselbe Rechnung um jedes Pixel, als Rechteck oder mit Gaußgewichten, kanalweise oder kanalübergreifend.</li>
+                <li><b>Effizient per Faltung:</b> Merkmalskarten der lokalen Mittel und Standardabweichungen mit separierbarer Faltung (Abschnitt 9.8), dann elementweise Subtraktion und Division.</li>
+                <li><b>Differenzierbar:</b> taugt deshalb auch als Nichtlinearität in verdeckten Schichten. Weil kleine Fenster oft fast konstant sind, braucht LCN die Regularisierung noch dringender.</li>
+              </ul>
+            </div>
+            <details>
+              <summary><span class="ttl">Code: GCN und LCN in NumPy</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+from scipy.ndimage import gaussian_filter
+
+def gcn(X, s=1.0, lam=0.0, eps=1e-8):
+    """Global contrast normalization of one image X (r, c, 3)."""
+    Xc = X - X.mean()
+    return s * Xc / max(eps, np.sqrt(lam + (Xc ** 2).mean()))
+
+def lcn(X, sigma=2.0, lam=1e-2):
+    """Local contrast normalization with Gaussian windows, one channel."""
+    mu = gaussian_filter(X, sigma)                      # local mean
+    var = gaussian_filter((X - mu) ** 2, sigma)         # local variance
+    return (X - mu) / np.sqrt(lam + var)
+
+img = np.array([[10, 20], [30, 40]], dtype=float)
+print(gcn(img).round(2))        # [[-1.34 -0.45] [ 0.45  1.34]]</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Spracherkennung<span class="oneline">Vom GMM-HMM zum tiefen Netz, dann zum Ende-zu-Ende-System ohne HMM, erzählt an einer Fehlerrate.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Aufgabe:</b> ein akustisches Signal auf die Wortfolge abbilden, die der Sprecher meinte. Die Eingabe <span class="m">X = (x⁽¹⁾, …, x⁽ᵀ⁾)</span> ist eine Folge akustischer Vektoren aus 20-ms-Fenstern, die Ausgabe <span class="m">y = (y₁, …, y<sub>N</sub>)</span> eine Folge von Wörtern oder Zeichen.</p>
+        <span class="eq">f*<sub>ASR</sub>(X) = argmax<sub>y</sub> P*(y | X = X)</span>
+        <p><b>Die Messlatte:</b> <span class="m">P*</span> ist die wahre bedingte Verteilung. Das Kapitel erzählt die Geschichte dieser Funktion an einer Zahl, der <b>Phonemfehlerrate</b> auf TIMIT (39 Phoneme), dem MNIST der Sprache.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Wann</th><th>Was</th><th>TIMIT-Phonemfehler</th></tr></thead>
+          <tbody>
+            <tr><td>1980er bis etwa 2009</td><td><b>GMM-HMM</b>: Das Hidden-Markov-Modell erzeugt die Folge der Phoneme und Unterzustände (Anfang, Mitte, Ende), die Gaußmischung macht aus jedem Zustand ein Stück Wellenform</td><td>Stand der Technik</td></tr>
+            <tr><td>Ende 1980er, Anfang 1990er</td><td>Neuronale Netze gleichauf mit GMM-HMM (Robinson und Fallside 1991), aber die Industrie sah keinen Grund umzubauen; Netze lieferten nur Zusatzmerkmale</td><td>26 %</td></tr>
+            <tr><td>ab 2009</td><td>Tiefe Netze mit <b>RBM-Vortraining</b> sagen aus einem Spektrogrammfenster die HMM-Zustände des mittleren Rahmens vorher (Mohamed et al.): das Netz ersetzt die GMM</td><td>20,7 %</td></tr>
+            <tr><td>2011 bis 2013</td><td>Sprecheradaptive Merkmale, großes Vokabular (Dahl 2012), dann ReLU und Dropout statt Vortraining; Industrie und Hochschulen gemeinsam (Hinton et al. 2012), Produkte auf Telefonen</td><td>Wortfehler rund 30 % besser</td></tr>
+            <tr><td>2013</td><td><b>Ende-zu-Ende</b>: tiefes LSTM mit CTC-Ausrichtung (Graves et al.), das HMM ist weg</td><td>17,7 %</td></tr>
+          </tbody>
+        </table></div>
+        <div class="note def"><b class="h">Warum der Umbruch so spät kam</b>
+          <ul>
+            <li><b>Ingenieursarbeit:</b> Die GMM-HMM-Systeme steckten voller Handarbeit, und zehn Jahre lang hatten die Fehlerraten trotz wachsender Trainingsmengen kaum nachgegeben.</li>
+            <li><b>Dann der Kipppunkt:</b> Als tiefe Netze rund 30 % besser waren, bekam in etwa zwei Jahren fast jedes Produkt ein tiefes Netz.</li>
+            <li><b>Zündhilfe, nicht Motor:</b> Mit größeren beschrifteten Datensätzen brachte das unüberwachte Vortraining nichts mehr.</li>
+          </ul>
+        </div>
+        <ul>
+          <li><b>Faltung über Zeit und Frequenz:</b> Sainath et al. (2013) behandeln das Spektrogramm als Bild; die alten Zeitverzögerungsnetze teilten Gewichte nur über die Zeit.</li>
+          <li><b>Gelernte Ausrichtung</b> <span class="en">(alignment)</span>: Systeme, die selbst lernen, welcher Rahmen zu welchem Phonem gehört (Chorowski 2014), der Weg zur Aufmerksamkeit aus Abschnitt 6.</li>
+        </ul>
+        <div class="cols">
+          <figure class="slide"><img src="bilder/folien/kapitel-12/folie-029.webp" alt="Folie Speech Recognition mit der Abbildung aus Listen, Attend and Spell (Chan et al. 2015): unten der Listener, ein pyramidenförmiges bidirektionales LSTM, das die lange Eingabe x in kürzere Merkmale h verdichtet; oben der Speller, ein Decoder mit Aufmerksamkeit, der Zeichen ausgibt; Text: Current speech recognition is based on seq2seq with attention" loading="lazy"><figcaption><b>Folie 29</b>: „Listen, Attend and Spell“ (Chan et al. 2015). Der Listener (unten) ist ein pyramidenförmiges BLSTM, das jede Stufe die Zeitachse halbiert; der Speller (oben) erzeugt Zeichen mit Aufmerksamkeit über die Merkmale. Das Ende-zu-Ende-System von 2013 mit CTC ist hier schon durch Aufmerksamkeit ersetzt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-12/folie-030.webp" alt="Folie Speech Synthesis: WaveNet-Schema mit Eingabeschicht unten und drei verdeckten Schichten mit Dilation 1, 2, 4 und Ausgabe mit Dilation 8; jede Ausgabe hängt nur von vergangenen Eingaben ab" loading="lazy"><figcaption><b>Folie 30</b>: die Gegenrichtung, Sprachsynthese mit WaveNet (van den Oord et al. 2016). Kausale Faltungen mit Dilation 1, 2, 4, 8 erreichen mit vier Schichten 16 Zeitschritte Kontext; das Buch behandelt Synthese nicht. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Sprachbefehle an einen Roboter sind dieselbe Aufgabe in lauter Umgebung; die Fabrikhalle ist nicht TIMIT. Die Kette Spektrogramm → Netz → Wörter läuft heute auf dem Gerät, dank Abschnitt 2.</p></div>
+
+        <details>
+          <summary><span class="ttl">Zwei Tiefen in einem RNN, und die Fehlerraten nachgerechnet<span class="oneline">Was „tiefes RNN“ 2013 hieß, und wie groß die Sprünge relativ waren.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Zwei Tiefen:</b> Das Netz von Graves et al. (2013) hatte an jedem Zeitschritt Zustände aus mehreren Schichten. Der entrollte Graph ist tief durch den Schichtstapel und tief durch die Zeit.</li>
+              <li><b>Ausrichtung mitgeschätzt:</b> per MAP-Inferenz wie im CTC-Rahmen (Graves 2006, 2012). Das Netz muss nicht wissen, welcher Rahmen zu welchem Phonem gehört.</li>
+            </ul>
+            <p><b>Relative Sprünge</b> (eigene Rechnung aus den Zahlen des Buchs):</p>
+            <ul>
+              <li>26 % → 20,7 %: (26 − 20,7) / 26 ≈ 20 % weniger Fehler durch das Netz statt der GMM</li>
+              <li>20,7 % → 17,7 %: (20,7 − 17,7) / 20,7 ≈ 14 % weniger durch das Ende-zu-Ende-LSTM</li>
+              <li>Zusammen 26 % → 17,7 %: rund 32 % weniger, in der Größenordnung der 30 % Wortfehlerverbesserung in den Produkten</li>
+            </ul>
+            <p><b>Einschränkung:</b> Die Zahlen sind Phonemfehler auf einem kleinen Korpus. Wortfehler bei großem Vokabular hängen zusätzlich am Sprachmodell aus Abschnitt 5, also daran, welche Wortfolgen überhaupt wahrscheinlich sind.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Sprachverarbeitung I: n-Gramme und Wort-Einbettungen<span class="oneline">Warum Wörter zählen in der Dimensionsfalle endet und gelernte Vektoren sie umgehen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Sprachverarbeitung</b> <span class="en">(natural language processing, NLP)</span> heißt: Ein Computer nimmt eine Menschensprache wie Englisch entgegen. Viele Anwendungen sind <b>Sprachmodelle</b>, Wahrscheinlichkeitsverteilungen über Folgen von Wörtern, Zeichen oder Bytes.</p>
+        <ul>
+          <li><b>Sequenz statt Vektor:</b> Sprache ist diskret und sehr hochdimensional; Zeichen und Bytes zählen wie Zeitreihen, Wörter brauchen eigene Techniken.</li>
+          <li><b>Kette aus bedingten Verteilungen:</b> Die Wahrscheinlichkeit einer Folge ist ein Produkt von Wahrscheinlichkeiten je Token, gegeben die vorigen.</li>
+        </ul>
+        <div class="note def"><b class="h">n-Gramm-Modelle</b> <span class="en">(n-gram models)</span>
+          <p>Ein <b>n-Gramm</b> ist eine Folge von <span class="m">n</span> Tokens. Das Modell nimmt an, dass jedes Token nur von den <span class="m">n−1</span> vorigen abhängt (Markov-Eigenschaft):</p>
+          <span class="eq">P(x₁, …, x<sub>τ</sub>) = P(x₁, …, x<sub>n−1</sub>) · Π<sub>t=n</sub><sup>τ</sup> P(x<sub>t</sub> | x<sub>t−n+1</sub>, …, x<sub>t−1</sub>)</span>
+          <p>Trainieren heißt zählen: Man zählt, wie oft jedes n-Gramm im Korpus vorkommt, und erhält die bedingte Wahrscheinlichkeit als Quotient zweier Zählungen:</p>
+          <span class="eq">P(x<sub>t</sub> | x<sub>t−n+1</sub>, …, x<sub>t−1</sub>) = P<sub>n</sub>(x<sub>t−n+1</sub>, …, x<sub>t</sub>) / P<sub>n−1</sub>(x<sub>t−n+1</sub>, …, x<sub>t−1</sub>)</span>
+          <ul>
+            <li><b>Namen:</b> <span class="m">n = 1</span> Unigramm, 2 Bigramm, 3 Trigramm.</li>
+            <li><b>Beispiel:</b> „THE DOG RAN AWAY“ mit Trigrammen: <span class="m">P</span>(THE DOG RAN AWAY) = <span class="m">P₃</span>(THE DOG RAN) · <span class="m">P₃</span>(DOG RAN AWAY) / <span class="m">P₂</span>(DOG RAN).</li>
+            <li><b>Stärke:</b> Jahrzehnte lang der Kern der statistischen Sprachmodelle (Jelinek und Mercer 1980, Katz 1987).</li>
+          </ul>
+        </div>
+        <div class="note limit"><b class="h">Die Dimensionsfalle beim Zählen</b>
+          <ul>
+            <li><b>Fast alles ist null:</b> Mit Vokabular <span class="m">|V|</span> gibt es <span class="m">|V|ⁿ</span> mögliche n-Gramme; die meisten kommen im Korpus nie vor. Dann ist <span class="m">P<sub>n</sub> = 0</span>, oder man teilt durch null.</li>
+            <li><b>Glättung</b> <span class="en">(smoothing)</span>: Masse von gezählten auf ungezählte n-Gramme verschieben, etwa durch Addieren einer Pseudozahl, oder <b>Back-off</b>: fällt das Trigramm aus, nimm das Bigramm.</li>
+            <li><b>Keine Ähnlichkeit:</b> Klassische Modelle sehen Wörter als eins-aus-<span class="m">|V|</span>-Vektoren. „Hund“ und „Hunde“ sind so verschieden wie „Hund“ und „Paris“; was man über das eine lernt, hilft dem anderen nicht.</li>
+            <li><b>Klassen-Sprachmodelle</b> <span class="en">(class-based)</span>: Wörter zu Clustern zusammenfassen und über Klassen-IDs zählen. Teilt Statistik, verliert aber viel Information.</li>
+          </ul>
+        </div>
+        <div class="cols">
+          <div class="tile"><h4>Neuronales Sprachmodell</h4><p>Bengio et al. (2001): Jedes Wort bekommt einen gelernten Vektor <span class="en">(word embedding)</span>, das Netz sagt das nächste Wort aus den Vektoren der vorigen voraus. Ähnliche Wörter landen nah beieinander, so teilen sie Statistik.</p></div>
+          <div class="tile"><h4>Zwei Sichten auf die Einbettung</h4><p>Erstens: eins-aus-<span class="m">|V|</span>-Vektor mal Einbettungsmatrix. Zweitens: eine Nachschlagetabelle, eine Zeile pro Wort. Beides dasselbe; die Vektoren sind viel kleiner als <span class="m">|V|</span> und dicht.</p></div>
+          <div class="tile"><h4>Statt Zählen: Verallgemeinern</h4><p>Hat das Modell „Hund läuft“ gesehen, gibt es auch „Hunde laufen“ Masse, weil die Vektoren nah sind. Die Dimensionsfalle wird umgangen, ohne das Vokabular zu clustern.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-3.png" alt="Zwei Ausschnitte aus einem 2-D-Bild gelernter Wort-Einbettungen: links Länder wie France, Canada, Germany, Russia nahe beieinander, rechts Zahlen 2004, 2005, 2006 und Monate in Clustern" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 12.3</b> aus dem Buch: zwei Ausschnitte aus 2-D-Projektionen gelernter Wort-Einbettungen (Bengio et al. 2001). Links Länder, rechts Zahlen und Monate; die Vektoren sortieren sich nach Bedeutung, ohne dass jemand die Gruppen vorgegeben hätte. In Eins-aus-<span class="m">|V|</span>-Darstellung hätten alle Wörter denselben Abstand. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Roboter, der Befehle hört, profitiert direkt: „Hol die Schraube“ und „Bring die Schrauben“ liegen in der Einbettung nahe, also verallgemeinert das Verhalten. Das zählende Modell müsste beide Befehle gesehen haben.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Wort-Einbettungen in 2-D mit Kosinusabstand<span class="oneline">Fünfzehn Spielzeugwörter, Nachbarn nach Kosinus oder Euklid.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Spielzeugmodell:</b> 15 Wörter in fünf Gruppen (Tiere, Städte, Wochentage, Jahre, Paare wie Hund/Hunde) mit festen 2-D-Vektoren. Wähle ein Wort, die Zahl der Nachbarn, Rauschen auf den Vektoren und das Abstandsmaß.</p>
+            <div class="lab" id="emb">
+              <div class="controls">
+                <label>Abfragewort <output id="emb-q-out">Hund</output><input id="emb-q" type="range" min="0" max="14" step="1" value="0"></label>
+                <label>Nachbarn <span class="m">k</span> <output id="emb-k-out">3</output><input id="emb-k" type="range" min="1" max="5" step="1" value="3"></label>
+                <label>Rauschen <span class="m">σ</span> <output id="emb-noise-out">0,0</output><input id="emb-noise" type="range" min="0" max="0.6" step="0.05" value="0"></label>
+                <label><input id="emb-cos" type="checkbox" checked> Kosinus statt Euklid</label>
+                <button id="emb-again" type="button">Neu würfeln</button>
+              </div>
+              <svg id="emb-svg" viewBox="0 0 640 300" role="img" aria-label="Zweidimensionale Karte von fünfzehn Wort-Einbettungen mit markierten Nachbarn"></svg>
+              <div class="readout">Nächster Nachbar: <b id="emb-n1">Hunde</b> · Abstand <b id="emb-v1">0,00</b> · <span id="emb-v1-l">Kosinus</span> · fernstes Wort <b id="emb-far">2008</b> · Eins-aus-<span class="m">|V|</span>-Abstand immer <b id="emb-onehot">1,41</b></div>
+              <p id="emb-msg" class="en"></p>
+            </div>
+            <ul>
+              <li><b>Was man sieht:</b> Mit Kosinus zählt nur die Richtung, Hund und Hunde sind praktisch identisch, obwohl Hunde doppelt so lang ist. Mit Euklid liegen sie plötzlich weiter auseinander als Hund und Katze.</li>
+              <li><b>Rauschen:</b> Ab etwa <span class="m">σ = 0,4</span> mischen sich Gruppen, Nachbarn wechseln die Klasse. So sieht ein schlecht trainiertes Embedding aus.</li>
+              <li><b>Eins-aus-<span class="m">|V|</span>:</b> Jeder Abstand zwischen zwei verschiedenen Wörtern ist <span class="m">√2 ≈ 1,41</span>, die Zahl bleibt bei jedem Regler gleich. Genau das ist die Dimensionsfalle in einer Zahl.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Rechnung: Zählen gegen Einbetten an einem Mini-Korpus<span class="oneline">Wie oft null, wie oft nicht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Korpus:</b> zehn Wörter Vokabular, 1000 Wörter Text. Es gibt 10³ = 1000 mögliche Trigramme, aber nur 998 Trigramm-Vorkommen; selbst bei Gleichverteilung bleibt ein Drittel aller Trigramme ungesehen (Erwartung <span class="m">e⁻¹ ≈ 0,37</span>).</p>
+            <ul>
+              <li><b>Realistisch:</b> Englisch mit <span class="m">|V| = 10⁵</span> hat 10¹⁵ Trigramme; ein Korpus von 10⁹ Wörtern sieht höchstens ein Millionstel davon.</li>
+              <li><b>Glättung mit <span class="m">δ = 1</span>:</b> Aus <span class="m m-wrap">P(c | a, b) = N(a,b,c) / N(a,b)</span> wird <span class="m m-wrap">(N(a,b,c) + 1) / (N(a,b) + |V|)</span>; eine nie gesehene Folge bekommt <span class="m">1 / (N(a,b) + |V|)</span> statt 0.</li>
+              <li><b>Back-off:</b> Ist <span class="m">N(a,b) = 0</span>, nimm <span class="m">P(c | b)</span> mal eine Abschlagskonstante. Kneser-Ney (Abschnitt 12.4.1 im Buch) macht das am klügsten.</li>
+              <li><b>Einbettung:</b> Mit 10 Wörtern und 2-D-Vektoren hat das Modell 20 Parameter für die Wörter plus das kleine Netz, und jede Folge bekommt eine Wahrscheinlichkeit ungleich null.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Trigramm-Zählung mit Glättung in Python</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>from collections import Counter
+
+def trigram_lm(tokens, delta=1.0):
+    """Add-delta smoothed trigram model; returns P(c | a, b)."""
+    vocab = set(tokens)
+    tri = Counter(zip(tokens, tokens[1:], tokens[2:]))
+    bi = Counter(zip(tokens, tokens[1:]))
+    def prob(a, b, c):
+        return (tri[(a, b, c)] + delta) / (bi[(a, b)] + delta * len(vocab))
+    return prob
+
+text = "the dog ran away the dog ran home the cat ran away".split()
+p = trigram_lm(text)
+print(round(p("the", "dog", "ran"), 3))   # seen: 0.333
+print(round(p("the", "cat", "sat"), 3))   # unseen: 0.125, not 0</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Sprachverarbeitung II: große Ausgaben, Übersetzung, Aufmerksamkeit<span class="oneline">Der Softmax über 100 000 Wörter ist zu teuer; dann Encoder-Decoder und der Blick zurück auf die Quelle.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das Problem:</b> Die Ausgabeschicht eines Wortmodells hat so viele Einheiten wie das Vokabular, oft 10⁵ und mehr. Bei <span class="m">n<sub>h</sub></span> verdeckten Einheiten kostet Softmax und sein Gradient <span class="m">O(|V| · n<sub>h</sub>)</span> pro Beispiel, und das dominiert alles andere.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Ansatz</th><th>Idee</th><th>Preis</th></tr></thead>
+          <tbody>
+            <tr><td><b>Kurzliste</b> <span class="en">(short list)</span></td><td>Softmax nur über die 10 000 bis 20 000 häufigsten Wörter; alle anderen laufen über ein n-Gramm-Modell, mit einem gelernten Schalter dazwischen (Schwenk und Gauvain 2002)</td><td>Gerade die seltenen Wörter, die am meisten Verallgemeinerung bräuchten, bekommen keine</td></tr>
+            <tr><td><b>Hierarchischer Softmax</b></td><td>Wörter als Blätter eines Baums; die Wahrscheinlichkeit eines Wortes ist das Produkt der Abzweig-Wahrscheinlichkeiten auf dem Pfad; mit balanciertem Baum <span class="m">O(log |V|)</span> (Morin und Bengio 2005)</td><td>In der Praxis schlechtere Testergebnisse als der volle Softmax; Baumwahl offen; Sampling aus dem Modell bleibt teuer</td></tr>
+            <tr><td><b>Wichtigkeits-Sampling</b> <span class="en">(importance sampling)</span></td><td>Den Gradienten des Normalisierers nur über eine Stichprobe von Wörtern schätzen, gewichtet nach einer Vorschlagsverteilung wie dem Unigramm (Bengio und Senécal 2003)</td><td>Nur das Training wird schneller; zur Testzeit bleibt der volle Softmax</td></tr>
+            <tr><td><b>NCE und Rang-Verlust</b></td><td>Richtig gegen zufällig gezogen unterscheiden (Noise-Contrastive Estimation, Kapitel 18), oder nur verlangen, dass das richtige Wort einen Punkt Vorsprung hat (Collobert und Weston 2008)</td><td>Rang-Verlust liefert keine Wahrscheinlichkeiten, nur Einbettungen</td></tr>
+          </tbody>
+        </table></div>
+        <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-4.png" alt="Binärbaum mit acht Blättern, den Wörtern w0 bis w7; innere Knoten mit Pfadbezeichnungen (0), (1), (0,0), (0,1), (1,0), (1,1); die Wahrscheinlichkeit von w4 ist das Produkt der Abzweigungen auf dem Pfad" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 12.4</b> aus dem Buch: hierarchischer Softmax mit acht Wörtern. Jeder innere Knoten ist ein Logistik-Klassifikator; <span class="m">P(y = w₄)</span> ist das Produkt der drei Abzweig-Wahrscheinlichkeiten auf dem Pfad zu <span class="m">w₄</span>, die Blätter liegen in Tiefe <span class="m">log<sub>2</sub> 8 = 3</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Wichtigkeits-Sampling in einer Formel</b>
+          <p>Der Gradient der Log-Wahrscheinlichkeit des richtigen Worts <span class="m">y</span> zerfällt in einen positiven Term für <span class="m">y</span> und einen negativen für alle Wörter, gewichtet mit ihrer Modellwahrscheinlichkeit <span class="m">P(i | C)</span>:</p>
+          <span class="eq">∂ log P(y | C) / ∂θ = ∂a<sub>y</sub> / ∂θ − Σ<sub>i</sub> P(i | C) · ∂a<sub>i</sub> / ∂θ</span>
+          <p>Die Summe ist ein Erwartungswert unter dem Modell und wird mit m Wörtern aus der Vorschlagsverteilung <span class="m">q</span> geschätzt; die Gewichte sind <span class="m">w<sub>i</sub> = p<sub>i</sub> / q<sub>i</sub></span>, normiert über die Stichprobe:</p>
+          <span class="eq">Σ<sub>i</sub> P(i | C) · ∂a<sub>i</sub> / ∂θ ≈ (1 / W) · Σ<sub>j=1</sub><sup>m</sup> (p<sub>j</sub> / q<sub>j</sub>) · ∂a<sub>j</sub> / ∂θ,  W = Σ<sub>j</sub> p<sub>j</sub> / q<sub>j</sub></span>
+          <p><b>Der Trick:</b> Die <span class="m">p<sub>j</sub></span> dürfen unnormierte Scores sein, weil die Normierung in <span class="m">W</span> steckt. Mit <span class="m">m = 1000</span> statt <span class="m">|V| = 100 000</span> wird der Gradient hundertmal billiger.</p>
+        </div>
+        <div class="cols">
+          <div class="tile"><h4>Encoder-Decoder</h4><p>Übersetzung liest einen Satz in Sprache <span class="m">A</span> und schreibt einen in Sprache B. Ein Encoder bringt den Quellsatz in einen Kontext <span class="m">C</span> (Vektor oder Folge von Vektoren), ein Decoder erzeugt Wort für Wort <span class="m">P(y₁, …, y<sub>N</sub> | C)</span>.</p></div>
+          <div class="tile"><h4>Vor dem Netz</h4><p>Jahrzehnte lang zerlegte man den Satz in Phrasen und übersetzte Stücke mit Tabellen. Ein neuronales Sprachmodell für die Zielsprache (Devlin 2014) bewertete die Vorschläge nur, das Netz durfte nicht selbst schreiben.</p></div>
+          <div class="tile"><h4>Aufmerksamkeit</h4><p>Ein fester Vektor wird für lange Sätze zu klein. Bahdanau et al. (2015) lassen den Decoder bei jedem Zielwort eine gewichtete Summe aller Encoder-Zustände bilden: Der Blick springt zur passenden Stelle.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-5.png" alt="Encoder-Decoder-Schema: unten ein Quellsatz, Encoder erzeugt eine Zwischendarstellung, Decoder erzeugt den Zielsatz; Aufmerksamkeit erlaubt gleich dem Ausgabedecoder Zugriff auf die ganze Zwischendarstellung" loading="lazy" style="max-width:234px"><figcaption><b>Abbildung 12.5</b> aus dem Buch: Encoder-Decoder für Übersetzung. Die Zwischendarstellung kann ein Vektor oder eine Folge sein; die ursprüngliche Fassung mit einem Vektor (Cho 2014, Sutskever 2014) funktionierte, aber der Vektor wurde für lange Sätze zum Nadelöhr. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-12/fig-12-6.png" alt="Aufmerksamkeitsmechanismus: Merkmalsvektoren h(t−1), h(t), h(t+1) werden mit Gewichten α(t−1), α(t), α(t+1) multipliziert, die Summe ergibt den Kontext c" loading="lazy" style="max-width:278px"><figcaption><b>Abbildung 12.6</b> aus dem Buch: ein moderner Aufmerksamkeitsmechanismus (Bahdanau 2015). Der Kontext <span class="m">c</span> ist eine gewichtete Summe der Merkmalsvektoren <span class="m">h<sup>t</sup></span>; die Gewichte <span class="m">α<sup>t</sup></span> summieren zu eins und werden selbst von einem kleinen Netz vorhergesagt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <ul>
+          <li><b>Drei Zutaten der Aufmerksamkeit:</b> ein Leseprozess, der eine Folge von Merkmalsvektoren erzeugt; eine Liste solcher Vektoren als Speicher; ein Prozess, der den Speicher nutzt und dabei lernt, welche Einträge gerade wichtig sind.</li>
+          <li><b>Soft, nicht hart:</b> Die Gewichte sind stetig, also fließt der Gradient durch; eine harte Auswahl bräuchte REINFORCE.</li>
+          <li><b>Was schon da war:</b> Das Prinzip „gewichtete Mittelung“ ist alt (Graves 2013 für Handschrift). Neu war, es bei Übersetzung zum Standard zu machen; heute ist es der Kern des Transformers.</li>
+        </ul>
+        <figure class="slide"><img src="bilder/folien/kapitel-12/folie-028.webp" alt="Folie Machine Translation: Google Neural Machine Translation, ein Diagramm mit acht Encoder-Schichten links, Aufmerksamkeit in der Mitte, acht Decoder-Schichten rechts, verteilt über acht GPUs" loading="lazy"><figcaption><b>Folie 28</b>: Googles Übersetzer 2016 (Wu et al.), acht Encoder- und acht Decoder-Schichten mit Aufmerksamkeit dazwischen, modellparallel über acht GPUs verteilt, jede Schicht auf einer eigenen Karte. Abschnitt 1 und 6 in einem Bild. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Aufmerksamkeit ist dasselbe Bauteil, das heute in Vision-Language-Action-Modellen Kamerabild und Befehl verbindet. „Nimm den roten Becher“ richtet den Blick auf die Bildstellen, die zu „rot“ und „Becher“ passen, ganz wie der Decoder in Abbildung 12.6.</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Beam Search an einem kleinen Wahrscheinlichkeitsbaum<span class="oneline">Breite und Länge drehen, sehen, wann der Strahl die beste Folge verpasst.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Warum suchen:</b> Der Decoder gibt pro Schritt eine Verteilung über Wörter. Die wahrscheinlichste Folge zu finden, heißt alle <span class="m">V<sup>L</sup></span> Folgen zu vergleichen; das geht nicht.</li>
+              <li><b>Gierig</b> <span class="en">(greedy)</span>: Nimm pro Schritt das wahrscheinlichste Wort. Billig, aber ein früher guter Schritt kann in eine schlechte Fortsetzung führen.</li>
+              <li><b>Beam Search:</b> Halte die <span class="m">k</span> besten Teilfolgen, verlängere jede um alle Wörter, behalte wieder die <span class="m">k</span> besten. <span class="m">k = 1</span> ist gierig, <span class="m">k = V<sup>L</sup></span> ist die volle Suche.</li>
+            </ul>
+            <p><b>Spielzeug:</b> Vokabular <span class="m">{A, B, C}</span>, Baum der Tiefe <span class="m">L</span>, Wahrscheinlichkeiten aus einem festen Zufallsgenerator. Die Temperatur macht die Verteilungen spitzer oder flacher.</p>
+            <div class="lab" id="beam">
+              <div class="controls">
+                <label>Strahlbreite <span class="m">k</span> <output id="beam-k-out">2</output><input id="beam-k" type="range" min="1" max="6" step="1" value="2"></label>
+                <label>Länge <span class="m">L</span> <output id="beam-L-out">4</output><input id="beam-L" type="range" min="1" max="4" step="1" value="4"></label>
+                <label>Temperatur <span class="m">T</span> <output id="beam-T-out">1,0</output><input id="beam-T" type="range" min="0.3" max="2" step="0.1" value="1"></label>
+                <button id="beam-again" type="button">Neuer Baum</button>
+              </div>
+              <svg id="beam-svg" viewBox="0 0 640 300" role="img" aria-label="Wahrscheinlichkeitsbaum mit markierten Pfaden für Beam Search, gierige Suche und die optimale Folge"></svg>
+              <div class="readout">Beam findet <b id="beam-best">AAAA</b> · optimal <b id="beam-opt">AAAA</b> · gierig <b id="beam-greedy">AAAA</b> · bewertete Knoten <b id="beam-cost">0</b></div>
+              <p id="beam-msg" class="en"></p>
+            </div>
+            <ul>
+              <li><b>Was man sieht:</b> Bei <span class="m">k = 1</span> fällt der Strahl auf die gierige Suche zurück und verpasst die beste Folge oft. Ab <span class="m">k = 3</span> trifft er sie in diesem kleinen Baum fast immer.</li>
+              <li><b>Temperatur:</b> Flache Verteilungen (T hoch) machen die Suche schwer, weil sich die Pfade kaum unterscheiden; spitze (T niedrig) machen schon gierig richtig.</li>
+              <li><b>Kosten:</b> Die bewerteten Knoten wachsen linear in <span class="m">k</span> und <span class="m">L</span>, die volle Suche exponentiell in L. Das ist der Handel.</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Rechnung: hierarchischer Softmax, Zeitersparnis und Preis<span class="oneline">Wie viel log |V| wirklich spart, und was man dafür aufgibt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Voller Softmax:</b> <span class="m">|V| = 100 000</span>, <span class="m">n<sub>h</sub> = 500</span>: 50 Millionen Multiplikationen pro Wort.</li>
+              <li><b>Balancierter Baum:</b> Tiefe <span class="m">log<sub>2</sub> 10⁵ ≈ 17</span>; 17 Logistik-Klassifikatoren mal 500 = 8500 Multiplikationen, fast 6000-mal weniger.</li>
+              <li><b>Mit Wortklassen</b> (Mnih und Hinton 2009, Mikolov 2011): zwei Ebenen, <span class="m">√|V|</span> Klassen zu je <span class="m">√|V|</span> Wörtern, Kosten 2 · 316 · 500 ≈ 316 000, immer noch 150-mal billiger.</li>
+              <li><b>Was man zahlt:</b> Der Baum legt fest, welche Wörter Parameter teilen; ein schlechter Baum bremst die Verallgemeinerung. In der Praxis liegen die Ergebnisse unter dem vollen Softmax.</li>
+              <li><b>Sampling bleibt teuer:</b> Um ein Wort zu ziehen, muss man an jedem Knoten die Verteilung berechnen, bis man ein Blatt erreicht; das spart nichts.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Code: Beam Search in zwölf Zeilen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import math
+
+def beam_search(step_logprobs, vocab, k, L):
+    """step_logprobs(prefix) -> dict token -> log P(token | prefix)."""
+    beams = [((), 0.0)]
+    for _ in range(L):
+        cand = []
+        for prefix, lp in beams:
+            for tok, tlp in step_logprobs(prefix).items():
+                cand.append((prefix + (tok,), lp + tlp))
+        beams = sorted(cand, key=lambda c: -c[1])[:k]   # keep k best
+    return beams[0]                                     # best full sequence
+
+# greedy is k=1; the exact answer is k=len(vocab)**L</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Empfehlungssysteme und Wissensgraphen<span class="oneline">Bilineare Modelle, das Kaltstart-Problem, kontextuelle Banditen und Fakten als Tripel.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Empfehlung</b> <span class="en">(recommender system)</span> ist Big Data in Reinform: Welche Anzeige, welches Produkt, welcher Film passt zu diesem Nutzer. Oft gibt es keine Beschreibung der Nutzer, nur ihr Verhalten; <b>kollaboratives Filtern</b> nutzt genau das.</p>
+        <div class="note def"><b class="h">Das bilineare Modell</b>
+          <p>Jeder Nutzer <span class="m">u</span> bekommt einen Vektor <span class="m">A<sub>u,:</sub></span>, jeder Artikel <span class="m">i</span> einen Vektor <span class="m">B<sub>:,i</sub></span>; die Vorhersage der Bewertung ist ihr Skalarprodukt plus Bias:</p>
+          <span class="eq">R̂<sub>u,i</sub> = b<sub>u</sub> + c<sub>i</sub> + Σ<sub>j</sub> A<sub>u,j</sub> · B<sub>j,i</sub></span>
+          <ul>
+            <li><b>Bias:</b> <span class="m">b<sub>u</sub></span> sagt, wie streng der Nutzer bewertet, <span class="m">c<sub>i</sub></span>, wie beliebt der Artikel allgemein ist.</li>
+            <li><b>Lernen:</b> quadratischen Fehler über die beobachteten Einträge der Matrix <span class="m">R</span> minimieren, per Gradientenabstieg oder Singulärwertzerlegung (SVD, Kapitel 2) der unvollständigen Matrix.</li>
+            <li><b>Netflix-Preis:</b> Die SVD-Varianten waren ein starker Baustein des Gewinnerensembles (Töscher 2009, Koren 2009). Dieselbe Idee wie Wort-Einbettungen, nur für Nutzer und Filme.</li>
+          </ul>
+        </div>
+        <div class="cols">
+          <div class="tile"><h4>Kaltstart</h4><p>Ein neuer Nutzer oder Artikel hat keine Bewertungen, also keinen Vektor. Lösung: Inhaltsmerkmale (Alter, Ort, Genre, Beschreibung) in das Netz geben; Vorhersagen kommen dann aus Merkmalen statt aus Verhalten.</p></div>
+          <div class="tile"><h4>Explorieren</h4><p>Das System sieht nur Bewertungen für Artikel, die es empfohlen hat. Das ist eine verzerrte Stichprobe; was es nie zeigt, lernt es nie kennen. Empfehlen ist deshalb ein Stück Reinforcement Learning.</p></div>
+          <div class="tile"><h4>Kontextuelle Banditen</h4><p>Ein Armee aus Spielautomaten, jede Empfehlung ein Hebel, der Kontext ist der Nutzer. Dyadische Belohnung, keine Zustände; Strategien wie Thompson-Sampling oder UCB gleichen Ausbeuten und Erkunden aus.</p></div>
+        </div>
+        <ul>
+          <li><b>Autoencoder als Empfehler:</b> Bei dünn besetzten Matrizen kann ein Autoencoder (Kapitel 14) das Fehlende aus dem Vorhandenen rekonstruieren.</li>
+          <li><b>Verzerrung messen:</b> Weil Daten nur bei Empfehlung entstehen, geht die Auswertung nur mit Off-Policy-Schätzern oder echter Zufallsbeimischung.</li>
+        </ul>
+        <div class="note def"><b class="h">Wissensgraphen und Relationen</b>
+          <ul>
+            <li><b>Fakten als Tripel:</b> (Subjekt, Relation, Objekt), etwa (Paris, Hauptstadt von, Frankreich). Datenbanken wie Freebase, WordNet, Wikibase enthalten Millionen davon.</li>
+            <li><b>Einbetten:</b> Jede Entität und jede Relation bekommt einen Vektor; ein Netz gibt für jedes Tripel einen Plausibilitätswert (Bordes 2013, Socher 2013).</li>
+            <li><b>Link-Vorhersage</b> <span class="en">(link prediction)</span>: Fehlende Tripel aus den bekannten raten, mit bewerteter Rangliste der Kandidaten.</li>
+            <li><b>Problem:</b> Es gibt nur positive Beispiele. Negative muss man erfinden, durch Austauschen einer Entität, und hoffen, dass das Erfundene wirklich falsch ist.</li>
+            <li><b>Fragen beantworten:</b> Mit einer passenden Einbettung der Frage im selben Raum lassen sich Tripel abfragen (Bordes 2014); ein Schritt zu Systemen, die Wissen anwenden.</li>
+          </ul>
+        </div>
+        <div class="cols">
+          <figure class="slide"><img src="bilder/folien/kapitel-12/folie-022.webp" alt="Folie Collaborative Filtering: Matrix der Bewertungen R mit Nutzern als Zeilen und Artikeln als Spalten, zerlegt in Nutzermatrix A mal Artikelmatrix B; die Gleichung R̂ = b + c + A B" loading="lazy"><figcaption><b>Folie 22</b>: kollaboratives Filtern als Matrixzerlegung, die Bewertungsmatrix als Produkt einer Nutzer- und einer Artikelmatrix. Jede Zeile von <span class="m">A</span> ist eine Nutzer-Einbettung, jede Spalte von <span class="m">B</span> eine Artikel-Einbettung. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-12/folie-033.webp" alt="Folie Knowledge Representation, Reasoning and Question Answering: Diagramm mit Entitäten und Relationen als Vektoren und einem Netz, das aus Tripeln Plausibilität berechnet" loading="lazy"><figcaption><b>Folie 33</b>: Wissensrepräsentation, Schließen und Fragen beantworten. Entitäten und Relationen als Vektoren, ein Netz bewertet Tripel; so wird aus einer Datenbank ein lernbares Modell. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 12 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Roboter, der Griffe für Objekte wählt, hat dasselbe Problem wie der Empfehler. Er sieht nur Ergebnisse für Griffe, die er probiert hat; ohne Explorieren bleibt er bei dem, was einmal ging, und lernt den besseren Griff nie.</p></div>
+
+        <details>
+          <summary><span class="ttl">Rechnung: ein 3×3-Bewertungsmodell und der Verzerrungseffekt<span class="oneline">Drei Nutzer, drei Filme, ein Rang.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Modell mit Rang 1:</b> Nutzervektoren <span class="m">a = (1, 2, 3)</span>, Filmvektoren <span class="m">b = (2, 1, 0)</span>, keine Bias. Die Vorhersage ist <span class="m">R̂<sub>u,i</sub> = a<sub>u</sub> · b<sub>i</sub></span>.</p>
+            <ul>
+              <li><b>Vorhersagen:</b> Zeile 1: (2, 1, 0); Zeile 2: (4, 2, 0); Zeile 3: (6, 3, 0). Jede Zeile ist ein Vielfaches derselben Richtung, das ist Rang 1.</li>
+              <li><b>Mit Bias:</b> <span class="m">b<sub>u</sub> = (0, 1, 0)</span>, <span class="m">c<sub>i</sub> = (0, 0, 2)</span>: Zeile 2 wird (5, 3, 3), Film 3 bekommt überall +2. Die Bias fangen Strenge und Beliebtheit ab, der Rang bleibt klein.</li>
+              <li><b>Parameterzahl:</b> Für 1 Million Nutzer, 20 000 Filme und Rang 50 sind es (10⁶ + 2 · 10⁴) · 50 ≈ 51 Millionen Parameter, gegen 2 · 10¹⁰ Zellen der vollen Matrix.</li>
+            </ul>
+            <p><b>Verzerrung in Zahlen:</b> Angenommen, das System zeigt nur Film 1 und 2, nie Film 3. Dann hat <span class="m">b₃</span> nie einen Gradienten; welcher Wert dort steht, bleibt der Anfangswert. Ein Zufallsanteil von 5 % Empfehlungen aus allen Filmen genügt, um jede Spalte zu beobachten.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="panel">
+    <h2>Grenzen und offene Fragen</h2>
+    <div class="note limit"><b class="h">Kein eigener Gedanke, nur Anwendung</b><p>Das Kapitel ist eine Rundreise; die Methoden kommen alle aus Teil I und II. Wer hier etwas sucht, was es vorher nicht gab, findet Aufmerksamkeit (Abschnitt 6) und sonst wenig.</p></div>
+    <div class="note limit"><b class="h">Zahlen aus 2016</b><p>Die Fehlerraten und Größenordnungen sind Stand des Buchs. 26 % auf TIMIT, 10⁵ Wörter Vokabular, 8-GPU-Rechner: alles richtig, alles historisch.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b>
+      <ul>
+        <li><b>Große Netze:</b> Das Buch rechnet mit Dutzenden GPUs; heute sind es Zehntausende, und Modellparallelität ist nicht Ausnahme, sondern Regel (Tensor-, Pipeline- und Datenparallelität zusammen).</li>
+        <li><b>Wenig Bits:</b> 8 Bit zum Inferieren war 2016 die Grenze; heute wird in 8 Bit und darunter trainiert, und 4-Bit-Gewichte sind beim Inferieren normal.</li>
+        <li><b>Spracherkennung:</b> Das CTC-LSTM ist durch Aufmerksamkeits-Encoder-Decoder und dann durch Transformer-Modelle wie Whisper ersetzt; das HMM taucht nur noch in der Geschichte auf.</li>
+        <li><b>Sprachmodelle:</b> Der hierarchische Softmax und die Kurzliste sind praktisch verschwunden; große Modelle rechnen den vollen Softmax, weil er auf der GPU billig geworden ist.</li>
+        <li><b>Aufmerksamkeit:</b> Vom Zusatzmodul für Übersetzung zum Kern von allem (Transformer 2017, Vaswani et al.). Das Buch schildert den Moment davor.</li>
+        <li><b>Empfehlung:</b> Bilineare Modelle leben weiter als Zwei-Turm-Modelle; kontextuelle Banditen sind in Produkten angekommen.</li>
+        <li><b>Wissensgraphen:</b> Große Sprachmodelle haben viel davon implizit gelernt; explizite Graphen dienen heute als Nachschlagewerk daneben, nicht mehr als Hauptweg.</li>
+      </ul>
+    </div>
+    <div class="note limit"><b class="h">Negative Beispiele erfinden</b><p>Bei Wissensgraphen gibt es nur Fakten. Negative Tripel werden durch Austauschen erzeugt, und niemand weiß, wie oft das Erfundene zufällig wahr ist.</p></div>
+    <div class="note limit"><b class="h">Verzerrte Daten beim Empfehlen</b><p>Was das System nie zeigt, bewertet niemand. Jede Auswertung auf diesen Daten überschätzt das Modell, das die Daten erzeugt hat; das Buch nennt das Problem, löst es aber nicht.</p></div>
+    <div class="note limit"><b class="h">Vorverarbeitung ohne Theorie</b><p>Ob GCN hilft, ob <span class="m">λ</span> 0 oder 10 sein soll, ob LCN mit kleinem oder großem Fenster: das Buch gibt Rezepte, keine Begründung. Die Antwort kommt aus dem Validierungssatz.</p></div>
+    <div class="note limit"><b class="h">Asynchrones SGD ohne Garantie</b><p>Veraltete Gradienten funktionieren in der Praxis; eine Theorie, wann sie schaden, fehlt im Buch. Bei vielen Arbeitern mit langsamen Verbindungen bricht die Konvergenz ein.</p></div>
+  </section>
+
+  <section id="robotik" class="panel">
+    <h2>Brücke zur Robotik <span class="en">(eigene Einordnung)</span></h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td>Datenparallelität (12.1)</td><td>Eine Policy auf Demonstrationen vieler Roboter trainieren, jeder Rechenknoten ein Batch</td><td>Roboterdaten sind klein; der Batch ist schneller zu Ende als die Kommunikation</td></tr>
+        <tr><td>Modellkompression (12.1.4)</td><td>Großes Modell im Rechenzentrum, destilliertes Modell auf dem Roboter-Rechner mit begrenzter Wärme und Energie</td><td>Das kleine Modell erbt die Fehler des großen und fügt eigene hinzu</td></tr>
+        <tr><td>Dynamische Struktur (12.1.5)</td><td>Kaskade: billiger Detektor für „etwas vor mir“, teures Netz nur, wenn er anschlägt</td><td>Die Entscheidung des billigen Modells ist ein Fehlerpunkt mehr</td></tr>
+        <tr><td>Wenig Bits (12.1.6)</td><td>8-Bit-Inferenz auf dem Onboard-Beschleuniger, 100 Hz Regeltakt</td><td>Quantisierung ändert Grenzfälle; Freigabe muss mit dem quantisierten Modell erfolgen</td></tr>
+        <tr><td>Kontrastnormierung (12.2.1)</td><td>Jede Kamera, jedes Licht: Bild pro Aufnahme normieren, bevor das Netz es sieht</td><td>Spiegeln als Vermehrung vertauscht links und rechts, Label stimmt nicht mehr</td></tr>
+        <tr><td>Spracherkennung (12.3)</td><td>Befehle in lauter Halle; die Kette Spektrogramm → Netz → Wörter läuft lokal</td><td>Fehlerraten aus stillen Korpora sagen über die Halle nichts</td></tr>
+        <tr><td>Aufmerksamkeit (12.4.5)</td><td>Befehl und Kamerabild verbinden: „roter Becher“ lenkt den Blick auf passende Bildstellen</td><td>Die Gewichte sind nicht erklärbar, nur anschaubar</td></tr>
+        <tr><td>Kontextuelle Banditen (12.5.1)</td><td>Griffwahl: nur ausprobierte Griffe liefern Daten, also gezielt explorieren</td><td>Explorieren am echten Roboter kostet Zeit und kann Dinge zerbrechen</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Was das Kapitel für das Trainieren einer Roboter-Policy bedeutet</span><span class="lv">Vertiefung</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Eigene Einordnung</b>
+          <ul>
+            <li><b>Daten sind der Engpass:</b> Alle Rechentricks des Kapitels setzen große Datensätze voraus. Bei 10 000 Demonstrationen bringt Datenparallelität wenig; die Zeit geht in die Aufnahme, nicht ins Training.</li>
+            <li><b>Zwei Modelle:</b> Trainiert wird groß, ausgeführt wird klein. Die Destillation aus 12.1.4 ist der Weg vom Rechenzentrum auf den Roboter; der Lehrer darf langsam sein, der Schüler nicht.</li>
+            <li><b>Aufmerksamkeit ist die Brücke:</b> Dieselbe gewichtete Summe aus Abbildung 12.6 verbindet in VLA-Modellen Sprachbefehl und Bildstellen. Wer sie hier versteht, versteht den Kern dieser Modelle.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Was aus 2016 für den Roboter nicht mehr gilt</span><span class="lv">Vertiefung</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Eigene Einordnung</b>
+          <ul>
+            <li><b>Keine Pipeline mehr:</b> Das Buch erzählt Spracherkennung und Übersetzung als Umbau von Pipelines zu einem Netz. Für Roboter passiert das gerade: Wahrnehmung, Planung, Regelung werden ein Modell.</li>
+            <li><b>Kompression ist Pflicht, nicht Kür:</b> Was 2016 eine Nische war, entscheidet heute, ob ein Modell überhaupt auf den Roboter passt.</li>
+            <li><b>Offen bleibt:</b> Wie man ein Ende-zu-Ende-Modell freigibt, wenn es keine Teilstücke mehr gibt, die man einzeln prüfen kann. Das Buch hat darauf keine Antwort; der Validierungskurs schon eher.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="panel">
+    <h2>Ideen für die Promotion <span class="en">(eigene Einordnung)</span></h2>
+    <div class="note idea"><b class="h">Destillation mit Sicherheitsrand</b><p>Ein Schüler-Modell für den Roboter lernt vom Lehrer nicht nur die Ausgabe, sondern auch dessen Unsicherheit. Frage: Lässt sich zeigen, dass der Schüler in Grenzfällen vorsichtiger bleibt als der Lehrer, und wie viel Genauigkeit kostet das?</p></div>
+    <div class="note idea"><b class="h">Aufmerksamkeit als Prüfspur</b><p>Die Gewichte <span class="m">α<sup>t</sup></span> aus Abbildung 12.6 sind anschaubar. Frage: Taugen sie als Laufzeit-Monitor, der Alarm gibt, wenn der Blick der Policy auf Bildstellen liegt, die beim Training nie wichtig waren?</p></div>
+    <div class="note idea"><b class="h">Banditen auf dem echten Roboter</b><p>Kontextuelle Banditen aus 12.5.1 mit einem harten Budget für Exploration und einem sicheren Rückfallgriff. Frage: Wie viel Exploration ist nötig, um einen besseren Griff zu finden, bevor das Budget an Bruch und Zeit aufgebraucht ist?</p></div>
+  </section>
+
+  <section id="quiz-sec" class="panel">
+    <h2>Quiz: 15 Fragen</h2>
+    <div id="quiz"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel 12 abgehakt</label>
+  </section>
+
+  <section id="uebungen" class="panel">
+    <h2>Übungen</h2>
+    <details>
+      <summary><span class="ttl">1 · Skalierung nachrechnen</span><span class="lv">Übung</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Aufgabe:</b> Ein Training dauert auf einer GPU 40 Stunden. Datenparallel mit <span class="m">n = 8</span> Karten, Kommunikationsanteil <span class="m">f = 0,25</span>: Wie lange dauert es mit der Formel aus Abschnitt 1?</li>
+          <li><b>Dann:</b> Welche Zahl <span class="m">n</span> bringt mit diesem <span class="m">f</span> die Zeit nie unter 10 Stunden? Prüfe im Labor.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Hinweis</span></summary><div class="body"><p><span class="m m-wrap">S(8) = 8 / (1 + 2 · 0,25 · 7 / 8) ≈ 5,6</span>, also rund 7,1 Stunden. Für <span class="m">n → ∞</span> geht <span class="m">S</span> gegen <span class="m">1 / (2f) = 2</span>; unter 20 Stunden kommt man mit <span class="m">f = 0,25</span> nie, 10 Stunden sind unerreichbar.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">2 · GCN von Hand</span><span class="lv">Übung</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Aufgabe:</b> Normiere das Bild [4, 4, 4, 8] mit <span class="m">s = 1</span>, <span class="m">λ = 0</span>, <span class="m">ε = 10⁻⁸</span>. Dann mit <span class="m">λ = 3</span>.</li>
+          <li><b>Frage:</b> Bei welchem <span class="m">λ</span> wird der größte Ausgabewert kleiner als 1?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Hinweis</span></summary><div class="body"><p>Mittelwert 5, Abweichungen (−1, −1, −1, 3), Varianz 3, Standardabweichung 1,73: Ausgabe (−0,58; −0,58; −0,58; 1,73). Mit <span class="m">λ = 3</span>: Nenner <span class="m">√6 = 2,45</span>, Ausgabe (−0,41; −0,41; −0,41; 1,22). Unter 1 ab <span class="m">λ</span> > 6, weil <span class="m">3 / √(λ + 3)</span> < 1.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">3 · Beam gegen gierig</span><span class="lv">Übung</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>Aufgabe:</b> Vokabular <span class="m">{A, B}</span>, Länge 2. Schritt 1: <span class="m">P(A) = 0,6</span>, <span class="m">P(B) = 0,4</span>. Nach <span class="m">A</span>: <span class="m">P(A) = 0,5</span>, <span class="m">P(B) = 0,5</span>. Nach <span class="m">B</span>: <span class="m">P(A) = 0,9</span>, <span class="m">P(B) = 0,1</span>.</li>
+          <li><b>Frage:</b> Was findet die gierige Suche, was ist optimal, und reicht <span class="m">k = 2</span>?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span><span class="lv">Hinweis</span></summary><div class="body"><p>Gierig: <span class="m">A</span>, dann <span class="m">A</span> oder <span class="m">B</span>, Wahrscheinlichkeit 0,3. Optimal: BA mit 0,36. Mit <span class="m">k = 2</span> bleiben nach Schritt 1 beide Präfixe, also findet der Strahl BA; <span class="m">k = 1</span> verpasst es.</p></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="panel">
+    <h2>Glossar</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Bedeutung</th></tr></thead>
+      <tbody>
+        <tr><td>Datenparallelität</td><td>data parallelism</td><td>Jeder Rechner verarbeitet andere Beispiele mit derselben Modellkopie</td></tr>
+        <tr><td>Modellparallelität</td><td>model parallelism</td><td>Jeder Rechner hält einen Teil des Modells, alle arbeiten am selben Beispiel</td></tr>
+        <tr><td>Asynchrones SGD</td><td>asynchronous SGD</td><td>Arbeiter aktualisieren gemeinsame Parameter ohne aufeinander zu warten</td></tr>
+        <tr><td>Parameterserver</td><td>parameter server</td><td>Zentraler Dienst, der die Parameter hält und Gradienten entgegennimmt</td></tr>
+        <tr><td>Modellkompression</td><td>model compression</td><td>Ein kleines Modell lernt, ein großes nachzuahmen</td></tr>
+        <tr><td>Destillation</td><td>distillation</td><td>Kompression über die weichen Ausgaben des großen Modells</td></tr>
+        <tr><td>Kaskade</td><td>cascade</td><td>Folge von Modellen, billige zuerst, teure nur bei Bedarf</td></tr>
+        <tr><td>Expertenmischung</td><td>mixture of experts</td><td>Ein Torwächter wählt, welches Teilnetz die Eingabe bearbeitet</td></tr>
+        <tr><td>Dynamisches Festkomma</td><td>dynamic fixed point</td><td>Festkommazahlen mit gemeinsamer, veränderlicher Skalierung je Gruppe</td></tr>
+        <tr><td>Globale Kontrastnormierung</td><td>global contrast normalization</td><td>Bild auf Mittelwert null und feste Standardabweichung bringen</td></tr>
+        <tr><td>Lokale Kontrastnormierung</td><td>local contrast normalization</td><td>Dasselbe in Fenstern um jedes Pixel</td></tr>
+        <tr><td>Datenvermehrung</td><td>dataset augmentation</td><td>Trainingsbilder durch Transformationen vervielfachen</td></tr>
+        <tr><td>Phonemfehlerrate</td><td>phoneme error rate</td><td>Anteil falsch erkannter Phoneme</td></tr>
+        <tr><td>Gaußmischung mit HMM</td><td>GMM-HMM</td><td>Klassisches akustisches Modell vor den tiefen Netzen</td></tr>
+        <tr><td>Ausrichtung</td><td>alignment</td><td>Zuordnung von Zeitrahmen zu Phonemen oder Wörtern</td></tr>
+        <tr><td>CTC</td><td>connectionist temporal classification</td><td>Verlust, der Ausrichtung und Ausgabe zusammen lernt</td></tr>
+        <tr><td>n-Gramm</td><td>n-gram</td><td>Folge von <span class="m">n</span> Tokens; Modell zählt Vorkommen</td></tr>
+        <tr><td>Glättung</td><td>smoothing</td><td>Wahrscheinlichkeitsmasse an ungesehene n-Gramme verteilen</td></tr>
+        <tr><td>Wort-Einbettung</td><td>word embedding</td><td>Gelernter dichter Vektor für jedes Wort</td></tr>
+        <tr><td>Hierarchischer Softmax</td><td>hierarchical softmax</td><td>Wörter als Baumblätter, Wahrscheinlichkeit als Pfadprodukt</td></tr>
+        <tr><td>Wichtigkeits-Sampling</td><td>importance sampling</td><td>Gradient des Normalisierers aus gewichteter Stichprobe schätzen</td></tr>
+        <tr><td>Kurzliste</td><td>short list</td><td>Softmax nur über häufige Wörter, Rest per n-Gramm</td></tr>
+        <tr><td>Encoder-Decoder</td><td>encoder-decoder</td><td>Eingabe in Kontext kodieren, Ausgabe daraus erzeugen</td></tr>
+        <tr><td>Aufmerksamkeit</td><td>attention</td><td>Gewichtete Summe von Merkmalsvektoren mit gelernten Gewichten</td></tr>
+        <tr><td>Beam Search</td><td>beam search</td><td>Suche, die die <span class="m">k</span> besten Teilfolgen behält</td></tr>
+        <tr><td>Kollaboratives Filtern</td><td>collaborative filtering</td><td>Empfehlen aus dem Verhalten vieler Nutzer</td></tr>
+        <tr><td>Kaltstart</td><td>cold start</td><td>Neue Nutzer oder Artikel ohne Daten</td></tr>
+        <tr><td>Kontextueller Bandit</td><td>contextual bandit</td><td>Entscheidung mit Belohnung, aber ohne Zustandsfolge</td></tr>
+        <tr><td>Wissensgraph</td><td>knowledge graph</td><td>Fakten als Tripel aus Subjekt, Relation, Objekt</td></tr>
+        <tr><td>Link-Vorhersage</td><td>link prediction</td><td>Fehlende Tripel aus bekannten schätzen</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav bottom">
+    <a href="kapitel-11.html">Zurück: Kapitel 11 · Praktische Methodik</a>
+    <a href="index.html">Übersicht</a>
+    <a href="kapitel-13.html">Weiter: Kapitel 13 · Lineare Faktormodelle</a>
+  </nav>
+  <footer>Kapitel 12 „Anwendungen“ nach Goodfellow, Bengio, Courville: <i>Deep Learning</i> (MIT Press 2016), Online-Fassung, in eigenen Worten. Folien der Autoren und Buchfiguren nur für den privaten Lerngebrauch. Robotik-Brücke und Promotionsideen sind eigene Einordnung.</footer>
+</div>
+<script>
+window.QUIZ = [
+  { q: 'Dein Trainingslauf für die Greif-Policy braucht auf einer GPU 40 Stunden. Ein Kollege schlägt vor, den Minibatch auf das Achtfache zu vergrößern und 8 GPUs datenparallel zu nutzen: „Dann sind wir in 5 Stunden fertig.“ Was folgt?', opts: ['Die Rechenzeit pro Schritt sinkt um Faktor 8, und die Zahl der nötigen Schritte bleibt exakt gleich, also stimmen die 5 Stunden', 'Die Schritte werden schneller, aber der große Batch bringt pro Schritt weniger als linearen Fortschritt; 5 Stunden sind das Minimum', 'Datenparallel geht beim Training grundsätzlich nicht, nur bei der Inferenz, weil der Gradientenabstieg sequenziell definiert ist', 'Die Zahl der Schritte sinkt um Faktor 8, weil jeder Schritt achtmal so viel Information trägt, also ist man sogar früher fertig'], a: 1, why: 'Denkmuster: Datenparallelität vervielfacht den Durchsatz an Beispielen, nicht den Optimierungsfortschritt. Das Buch sagt: Größere Minibatches bringen weniger als lineare Erträge, und dazu kommt die Kommunikation der Gradienten bei jedem Schritt. 5 Stunden sind die untere Schranke, nicht die Erwartung.' },
+  { q: 'Ein Kollege portiert eure Faltungsschicht auf die GPU, indem er den CPU-Code übernimmt: Jeder Thread prüft per if, ob sein Pixel am Bildrand liegt, und liest Zwischenwerte aus einem gemeinsamen Puffer zurück. Die GPU ist langsamer als die CPU. Was ist der Fehler?', opts: ['GPUs sind für Grafik gebaut; Faltungen mit Randbehandlung gehören deshalb grundsätzlich auf die CPU, egal wie der Code aussieht', 'Der gemeinsame Puffer ist zu klein; GPUs brauchen mindestens 16 GB Speicher, damit eine Faltung mit Rändern schnell läuft', 'Verzweigungen zerlegen den Warp in serielle Pfade, und Rücklesen aus ungecachtem Speicher ist teurer als Neuberechnen', 'Die Lernrate muss auf der GPU kleiner gewählt werden, weil mehr Threads mehr Gradientenrauschen erzeugen als eine CPU'], a: 2, why: 'Denkmuster: GPU-Code gehorcht anderen Regeln als CPU-Code. Alle Threads eines Warps führen denselben Befehl aus, ein if mit zwei Zweigen wird nacheinander abgearbeitet; und weil beschreibbarer Speicher nicht gecacht ist, kann Zweimal-Rechnen schneller sein als Speichern und Lesen. Lernrate und Speichergröße haben damit nichts zu tun.' },
+  { q: 'Euer Sturz-Detektor soll auf dem Roboter-Rechner laufen. Das beste Modell ist ein Ensemble aus fünf Netzen mit Dropout, zu langsam für 100 Hz. Ein Kollege will einfach ein kleines Netz direkt auf den 20 000 Trainingsbeispielen trainieren. Was folgt?', opts: ['Das kleine Netz wird genauso gut wie das Ensemble, weil beide dieselben 20 000 Beispiele sehen und dieselbe Aufgabe lösen', 'Das Ensemble muss bleiben; Modellkompression funktioniert nur bei Sprachmodellen mit großem Vokabular, nicht bei Detektoren', 'Ein kleines Netz braucht mehr Dropout als das große, damit es nicht überanpasst; dann erreicht es dieselbe Genauigkeit', 'Besser: das kleine Netz auf den Ausgaben des Ensembles trainieren, auch auf neuen, gestörten Eingaben ohne Label'], a: 3, why: 'Denkmuster: Das große Modell ist groß, weil die Daten knapp sind, nicht weil die Funktion komplex ist. Hat man f(x), erzeugt man beliebig viele Trainingspunkte, indem man das Ensemble auf gestörte oder generierte Eingaben anwendet; der Schüler lernt daraus mehr als aus 20 000 harten Labels.' },
+  { q: 'Beim Vorverarbeiten mischt ein Skript Bilder aus zwei Kameras: Eine liefert Werte in [0, 1], die andere in [0, 255]. Das Netz lernt auf dem gemischten Datensatz nichts Brauchbares. Was folgt?', opts: ['Ein gemeinsamer Wertebereich für alle Bilder; das ist die einzige Vorverarbeitung, die das Buch für zwingend hält', 'Mehr Datenvermehrung mit Drehungen und Spiegelungen, damit das Netz lernt, die Kamera zu ignorieren, von der ein Bild kommt', 'Lokale Kontrastnormierung mit großem Fenster, damit Kanten in beiden Bildern gleich aussehen und die Skala unwichtig wird', 'Ein tieferes Netz, weil zwei Eingabeskalen zwei zusätzliche Schichten brauchen, um sie auf eine gemeinsame Skala zu bringen'], a: 0, why: 'Denkmuster: Erst die Skala, dann alles andere. Das Buch sagt wörtlich, dass das Mischen von [0, 1] mit [0, 255] fast sicher scheitert und dass gleiche Skala die einzige zwingende Vorverarbeitung ist. Vermehrung und Tiefe heilen keinen Faktor 255 zwischen zwei Quellen.' },
+  { q: 'Ein Kollege wendet globale Kontrastnormierung mit λ = 0 und ε = 10⁻⁸ auf zufällig ausgeschnittene 8×8-Flecken an. Viele normierte Flecken sehen aus wie reines Rauschen. Was ist passiert?', opts: ['Die Flecken sind zu klein für eine sinnvolle Faltung; ab 32×32 Pixeln verschwindet das Rauschen von selbst wieder', 'Fast konstante Flecken haben Standardabweichung nahe null; Teilen durch sie verstärkt Sensorrauschen zu starken Merkmalen', 'GCN muss immer vor dem Zuschneiden auf dem ganzen Bild laufen, sonst stimmt der Mittelwert der Flecken nicht mehr', 'ε ist viel zu groß gewählt; mit ε = 0 verschwindet das Rauschen, weil dann gar nicht mehr durch eine Konstante geteilt wird'], a: 1, why: 'Denkmuster: Eine Normierung teilt, und Teilen durch fast null vergrößert alles, auch Rauschen. Kleine zufällige Flecken sind oft fast konstant; genau dafür setzten Coates et al. λ = 10. Auf großen Bildern mit interessanten Objekten reicht λ = 0, weil dort fast kein Bild konstant ist.' },
+  { q: 'Ein Team ersetzt 2010 im Spracherkenner die Gaußmischung durch ein tiefes Netz, das aus einem Spektrogrammfenster die HMM-Zustände vorhersagt; der Phonemfehler auf TIMIT fällt von 26 auf 20,7 Prozent. Ein Kollege sagt: Das HMM ist jetzt überflüssig. Was folgt?', opts: ['Stimmt, das Netz ersetzt beide Teile, weil es ein Zeitfenster sieht und damit die Abfolge der Phoneme schon mitlernt', 'Das HMM muss für immer bleiben, weil neuronale Netze keine Sequenzen verarbeiten können und nur Rahmen klassifizieren', 'Der Gewinn kommt allein vom RBM-Vortraining; mit mehr beschrifteten Daten wäre er gleich groß, mit oder ohne HMM', 'Das HMM modelliert weiter die Abfolge; es loszuwerden brauchte später ein tiefes LSTM mit CTC-Ausrichtung (17,7 Prozent)'], a: 3, why: 'Denkmuster: Welches Teil wurde ersetzt? Das Netz übernahm die Rolle der GMM (Akustik → Zustand), das HMM blieb für die Sequenz. Erst das Ende-zu-Ende-System von Graves et al. 2013 mit LSTM und CTC entfernte das HMM und brachte 17,7 Prozent. Das Vortraining erwies sich später als entbehrlich.' },
+  { q: 'Ein Trigramm-Modell für Roboter-Kommandos sieht im Test „KISTE GREIFEN LANGSAM“, hat aber den Kontext „KISTE GREIFEN“ nie gezählt. Das Programm stürzt beim Teilen ab. Was folgt?', opts: ['Glättung oder Back-off: Masse auf ungesehene Tupel verschieben oder auf den kürzeren Kontext „GREIFEN“ ausweichen', 'n auf 5 erhöhen, weil längere Kontexte seltener fehlen und das Modell dann mehr Information über die Abfolge hat', 'Das Testbeispiel streichen, weil es außerhalb der Trainingsverteilung liegt und ein Sprachmodell dafür nicht zuständig ist', 'Alle Zählungen durch ihre Gesamtsumme teilen, dann ist kein Nenner mehr null und das Modell liefert überall Werte'], a: 0, why: 'Denkmuster: Zählen generalisiert nicht; ungesehen heißt null, und null im Nenner heißt undefiniert. Glättung (Pseudozählungen) und Back-off (kürzerer Kontext) sind die klassischen Auswege; größeres n macht das Problem schlimmer, weil |V|ⁿ wächst.' },
+  { q: 'Ihr trainiert ein Sprachmodell mit 200 000 Wörtern Vokabular und 1 000 verdeckten Einheiten; 95 Prozent der Rechenzeit gehen in die Ausgabeschicht. Was folgt?', opts: ['Die verdeckte Schicht halbieren, weil ihre Breite das Produkt |V| · n_h dominiert und die Ausgabe dann viermal billiger wird', 'Das Vokabular auf 1 000 häufige Wörter kürzen; mehr braucht ein Sprachmodell für brauchbare Vorhersagen nicht', 'Hierarchischer Softmax oder Importance Sampling: Kosten von |V| auf log |V| oder auf die Zahl der negativen Stichproben', 'Die Ausgabeschicht ohne Softmax trainieren, dann entfällt die Normierung über alle Wörter und damit die Matrixmultiplikation'], a: 2, why: 'Denkmuster: Der Faktor |V| ist das Problem, nicht n_h. Hierarchischer Softmax macht aus 200 000 etwa 18 Entscheidungen, Importance Sampling schätzt die negative Phase mit wenigen Stichproben. Eine Kurzliste mit 1 000 Wörtern verschenkt die Generalisierung dort, wo sie am nötigsten ist.' },
+  { q: 'Euer Übersetzer fasst jeden Eingabesatz in einen Vektor fester Größe zusammen. Bei Sätzen über 40 Wörtern verliert er Details vom Satzanfang. Ein Kollege will die Vektorgröße verdoppeln. Was folgt?', opts: ['Verdoppeln hilft linear; ab 2 000 Dimensionen passen 60 Wörter mit allen Details in den Vektor, und das Problem ist gelöst', 'Den Satz rückwärts einlesen, dann liegt der Anfang nahe am Decoder; die Vektorgröße spielt für die Details keine Rolle', 'Ein zweites RNN, das nur den Satzanfang zusammenfasst, und beide Vektoren aneinanderhängen; so werden beide Hälften erhalten', 'Aufmerksamkeit: pro Ausgabewort ein gewichteter Mittelwert über alle Encoder-Zustände statt eines einzigen Vektors'], a: 3, why: 'Denkmuster: Ein fester Vektor ist ein Flaschenhals, der mit der Satzlänge enger wird. Bahdanau et al. (2015) lösten das, indem der Decoder bei jedem Wort neu auf die Liste aller Encoder-Zustände schaut; die Gewichte sind ein Softmax über Relevanzwerte, also differenzierbar.' },
+  { q: 'Ein Empfehlungssystem für Bedienerhinweise am Roboter zeigt nur noch Hinweis A, weil A früh gute Klickraten hatte; Hinweis B wurde nach drei Anzeigen nie mehr gezeigt. Was ist der Fehler?', opts: ['Die Klickrate ist die falsche Zielgröße; man müsste die Verweildauer messen, dann würde B nach drei Anzeigen gewinnen', 'Zu wenig Exploration: Das System lernt nur über Aktionen, die es wählt, und B bekam nie eine faire Chance', 'Das Modell ist zu klein; mit Einbettungen für Hinweise und Nutzer würde B über die Ähnlichkeit zu A doch noch gewinnen', 'Der Kaltstart: B hat keine Inhaltsmerkmale, deshalb kann ein kollaboratives System es nie empfehlen, egal wie oft'], a: 1, why: 'Denkmuster: Beim Bandit sieht man nur die Belohnung der gewählten Aktion. Wer B nie zeigt, erfährt nie, ob B besser ist; drei Anzeigen sind keine Schätzung. Das Buch nennt das Exploration gegen Exploitation; Zielgröße und Modellgröße ändern an der Rückkopplung nichts.' },
+  { q: 'Was wäre, wenn beim asynchronen SGD die Kerne die Parameter doch mit einer Sperre lesen und schreiben würden?', opts: ['Nichts; Sperren kosten auf GPUs keine Zeit, weil alle Threads eines Warps ohnehin im selben Takt arbeiten', 'Jeder Schritt zählt wieder voll, aber die Kerne warten aufeinander; der Durchsatz an Schritten bricht ein', 'Das Training divergiert, weil Sperren den Gradienten verzerren und die Schätzung nicht mehr erwartungstreu ist', 'Der Parameterserver wird überflüssig, weil die Sperre die Parameter selbst an alle Kerne verteilt und synchron hält'], a: 1, why: 'Folge: Man ist zurück beim sequenziellen SGD. Das Buch beschreibt den Tausch genau: Ohne Sperre überschreiben Kerne einander, jeder Schritt bringt im Mittel weniger, aber die Schritte kommen so viel schneller, dass das Lernen insgesamt schneller ist. Mit Sperre gewinnt man Schrittqualität und verliert den Durchsatz.' },
+  { q: 'Was wäre, wenn du die Lehrerausgaben bei der Modellkompression nur auf den 20 000 Original-Trainingspunkten abgreifst statt auf neu gezogenen, gestörten Eingaben?', opts: ['Das Schülermodell wird besser, weil die Originalpunkte die echte Verteilung sind und gestörte Punkte sie nur verfälschen', 'Der Schüler kann nicht trainiert werden, weil ihm ohne neue Punkte die weichen Ziele fehlen und nur harte Labels bleiben', 'Der Schüler sieht nur so viele Punkte wie der Lehrer und erbt dessen Datenmangel; der Gewinn der Kompression schrumpft', 'Die Kompression wird verlustfrei, weil Lehrer und Schüler exakt dieselben Daten sehen und dieselbe Funktion anpassen'], a: 2, why: 'Folge: Der Hauptvorteil, aus f(x) unendlich viele Trainingspunkte zu erzeugen, ist weg. Es bleibt der Nebenweg des Buchs: auf den Originalpunkten die Verteilung über die falschen Klassen kopieren (Hinton et al.), was hilft, aber weniger als neue Punkte aus der Nähe der Testverteilung.' },
+  { q: 'Was wäre, wenn du in der hierarchischen Softmax den Baum nicht nach Wortklassen, sondern zufällig aufbaust?', opts: ['Die Rechenzeit steigt zurück auf |V|, weil ein zufälliger Baum unbalanciert wird und die Pfade beliebig lang werden', 'Es ändert sich nichts, weil die Wahrscheinlichkeiten am Ende ohnehin über alle Blätter des Baums normiert werden', 'Die Gradienten der verdeckten Schicht werden null, weil zufällige Entscheidungen keinen Bezug zum Kontext haben', 'Die Rechenzeit bleibt bei log |V|, aber jeder Knoten muss unähnliche Wörter trennen; die Testgüte leidet'], a: 3, why: 'Folge: Der Baum bestimmt, welche Entscheidungen die logistischen Regressionen lernen müssen. Ein zufälliger Baum zwingt sie, Hund von Montag zu trennen, bevor Hund von Katze; das Buch vermutet genau in schlechten Wortklassen den Grund, warum der hierarchische Softmax schlechter abschneidet als Stichprobenverfahren.' },
+  { q: 'Was wäre, wenn die Aufmerksamkeitsgewichte α nicht per Softmax, sondern als harte Auswahl genau eines h(t) berechnet würden?', opts: ['Das Modell würde schneller und genauer, weil es nicht mehr über irrelevante Zeitschritte mittelt und nur das Nötige liest', 'Der Kontextvektor c wäre immer null, weil eine harte Auswahl keine Gewichtung mehr hat und die Summe zusammenbricht', 'Die Auswahl ist nicht differenzierbar; Gradientenabstieg kann sie nicht lernen, man bräuchte Policy-Gradienten', 'Die Übersetzung wird kürzer, weil pro Ausgabewort nur ein Eingabewort gelesen wird und der Rest des Satzes verloren geht'], a: 2, why: 'Folge: Direktes Indizieren ist billiger, aber die Abbildung „welcher Index“ hat keinen Gradienten. Das Buch nennt den gewichteten Mittelwert eine glatte, differenzierbare Näherung an das Lesen eines Zeitschritts; harte Schalter wurden mit Verstärkungslernen versucht und hatten sich 2016 in großen Anwendungen nicht durchgesetzt.' },
+  { q: 'Was wäre, wenn ein Empfehlungssystem mit bilinearem Modell einen neuen Bediener bekommt, der noch keine einzige Bewertung abgegeben hat?', opts: ['Das Modell nutzt die Einbettung des ähnlichsten Nutzers; die Ähnlichkeit ergibt sich aus der Nutzer-ID selbst', 'Seine Einbettung ist unbestimmt; nur Inhaltsmerkmale wie Profil oder Rolle erlauben eine Vorhersage', 'Die Vorhersage ist exakt der Mittelwert aller Bewertungen, und für einen neuen Nutzer ist das bereits die beste Schätzung', 'Die SVD füllt seine Zeile mit der mittleren Einbettung aller Nutzer; das ist die kollaborative Lösung des Kaltstarts'], a: 1, why: 'Folge: Kollaboratives Filtern generalisiert über Ähnlichkeit von Bewertungsmustern, und ein leeres Muster ist zu niemandem ähnlich. Das ist der Kaltstart; der Ausweg des Buchs sind inhaltsbasierte Systeme, die aus Nutzer- und Artikelmerkmalen eine Einbettung lernen.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: own simplified models, plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+
+  /* --- Lab 1: data parallel vs model parallel speedup over the number of GPUs --- */
+  const par = $('#par');
+  if (par) {
+    const svg = $('#par-svg'), W = 640, H = 300, L = 44, R = 16, T = 18, B = 36, NMAX = 64;
+    const X = n => L + (W - L - R) * (n - 1) / (NMAX - 1), Y = s => T + (H - T - B) * (1 - Math.min(s, NMAX) / NMAX);
+    const sData = (n, f) => n / (1 + 2 * f * (n - 1) / n);
+    const sModel = (n, m, f) => (n * m / (m + n - 1)) / (1 + f / 4);
+    const draw = () => {
+      const n = +$('#par-n').value, f = +$('#par-f').value, m = +$('#par-m').value, g = +$('#par-g').value, h = +$('#par-h').value;
+      $('#par-n-out').textContent = n; $('#par-f-out').textContent = de(f, 2); $('#par-m-out').textContent = m; $('#par-g-out').textContent = g; $('#par-h-out').textContent = h;
+      const fitsData = g <= h, nMin = Math.ceil(g / h), fitsModel = g / n <= h;
+      svg.replaceChildren();
+      [1, 16, 32, 48, 64].forEach(v => { svg.append(el('line', { x1: L, x2: W - R, y1: Y(v), y2: Y(v), class: 'axis' }), el('text', { x: L - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, v + '×')); });
+      [1, 8, 16, 32, 48, 64].forEach(v => svg.append(el('text', { x: X(v), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, v)));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'GPUs n'));
+      svg.append(el('text', { x: L + 4, y: T - 4, class: 't-sm s-muted' }, 'Beschleunigung gegenüber einer GPU'));
+      svg.append(el('line', { x1: X(1), y1: Y(1), x2: X(NMAX), y2: Y(NMAX), stroke: 'var(--muted)', 'stroke-dasharray': '4 4', 'stroke-width': 1 }));
+      svg.append(el('text', { x: X(NMAX) - 4, y: Y(NMAX) + 12, 'text-anchor': 'end', class: 't-sm s-muted' }, 'ideal'));
+      const pts = fn => { const a = []; for (let k = 1; k <= NMAX; k++) a.push(X(k).toFixed(1) + ',' + Y(fn(k)).toFixed(1)); return a.join(' '); };
+      svg.append(el('polyline', { points: pts(k => sData(k, f)), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2, 'stroke-dasharray': fitsData ? '' : '2 5', opacity: fitsData ? 1 : 0.6 }));
+      svg.append(el('polyline', { points: pts(k => sModel(k, m, f)), fill: 'none', stroke: 'var(--robot)', 'stroke-width': 2.2 }));
+      if (nMin > 1 && nMin <= NMAX) { svg.append(el('line', { x1: X(nMin), x2: X(nMin), y1: T, y2: H - B, stroke: 'var(--fail)', 'stroke-dasharray': '5 4', 'stroke-width': 1.4 }), el('text', { x: X(nMin) + 5, y: T + 12, class: 't-sm', fill: 'var(--fail)' }, 'Modell passt ab n = ' + nMin)); }
+      const sd = sData(n, f), sm = sModel(n, m, f);
+      svg.append(el('circle', { cx: X(n), cy: Y(sd), r: 5, fill: fitsData ? 'var(--accent)' : 'var(--fail)' }), el('circle', { cx: X(n), cy: Y(sm), r: 5, fill: fitsModel ? 'var(--robot)' : 'var(--fail)' }));
+      svg.append(el('text', { x: X(n) + (n > 50 ? -8 : 8), y: Y(sd) - 8, 'text-anchor': n > 50 ? 'end' : 'start', class: 't-sm t-b', fill: 'var(--accent)' }, 'datenparallel ' + de(sd, 1) + '×'));
+      svg.append(el('text', { x: X(n) + (n > 50 ? -8 : 8), y: Y(sm) + 16, 'text-anchor': n > 50 ? 'end' : 'start', class: 't-sm t-b', fill: 'var(--robot)' }, 'modellparallel ' + de(sm, 1) + '×'));
+      $('#par-sd').textContent = fitsData ? de(sd, 1) + '×' : 'geht nicht'; $('#par-sm').textContent = fitsModel ? de(sm, 1) + '×' : 'geht nicht';
+      $('#par-md').textContent = g; $('#par-mm').textContent = de(g / n, 1);
+      $('#par-msg').textContent = !fitsData
+        ? 'Mit ' + g + ' GB Modell passt kein Replikat in eine ' + h + '-GB-GPU: datenparallel geht nicht. Modellparallel braucht mindestens n = ' + nMin + (fitsModel ? ' und liefert bei n = ' + n + ' nur ' + de(sm, 1) + '×, weil die Pipeline (n − 1)/(m + n − 1) = ' + de((n - 1) / (m + n - 1) * 100, 0) + ' % der Zeit leer läuft.' : '; bei n = ' + n + ' passt auch das nicht.')
+        : sd > sm * 1.5 ? 'Das Modell passt in jede GPU, also gewinnt datenparallel: ' + de(sd, 1) + '× gegen ' + de(sm, 1) + '×. Die Kommunikation kostet bei n = ' + n + ' rund ' + de(2 * f * (n - 1) / n / (1 + 2 * f * (n - 1) / n) * 100, 0) + ' % jedes Schritts.'
+          : 'Hoher Kommunikationsanteil: datenparallel ' + de(sd, 1) + '×, modellparallel ' + de(sm, 1) + '×. Jetzt entscheidet, ob man lieber Gradienten (datenparallel) oder Aktivierungen (modellparallel) über das Netz schickt.';
+    };
+    ['n', 'f', 'm', 'g', 'h'].forEach(i => $('#par-' + i).addEventListener('input', draw));
+    draw();
+  }
+
+  /* --- Lab 2: toy word embeddings in 2-D, cosine vs euclidean neighbours --- */
+  const emb = $('#emb');
+  if (emb) {
+    const WORDS = [['Hund', 1.0, 0.9], ['Katze', 1.1, 0.75], ['Wolf', 0.85, 1.05], ['Kuh', 1.3, 0.6], ['Hunde', 2.0, 1.8],
+      ['Paris', -0.9, 0.8], ['Berlin', -1.05, 0.65], ['Rom', -0.8, 1.0], ['Tokio', -1.2, 0.9],
+      ['Montag', 0.2, -1.1], ['Freitag', 0.35, -0.95], ['Sonntag', 0.1, -1.25],
+      ['2004', -1.0, -0.8], ['2005', -1.1, -0.95], ['2008', -0.85, -1.0]];
+    const svg = $('#emb-svg'), W = 640, H = 300, CX = 320, CY = 150, SC = 58;
+    let seed = 5;
+    const X = x => CX + x * SC, Y = y => CY - y * SC;
+    const draw = () => {
+      const qi = +$('#emb-q').value, k = +$('#emb-k').value, sg = +$('#emb-noise').value, cos = $('#emb-cos').checked;
+      const r = mkRng(seed);
+      const V = WORDS.map(w => [w[0], w[1] + sg * r.g(), w[2] + sg * r.g()]);
+      $('#emb-q-out').textContent = WORDS[qi][0]; $('#emb-k-out').textContent = k; $('#emb-noise-out').textContent = de(sg, 2);
+      const q = V[qi], nq = Math.hypot(q[1], q[2]);
+      const score = V.map((v, i) => { if (i === qi) return null; const nv = Math.hypot(v[1], v[2]); return cos ? (q[1] * v[1] + q[2] * v[2]) / (nq * nv || 1e-9) : Math.hypot(v[1] - q[1], v[2] - q[2]); });
+      const order = V.map((v, i) => i).filter(i => i !== qi).sort((a, b) => cos ? score[b] - score[a] : score[a] - score[b]);
+      const near = order.slice(0, k), far = order[order.length - 1];
+      svg.replaceChildren();
+      svg.append(el('line', { x1: 10, x2: W - 10, y1: CY, y2: CY, class: 'axis' }), el('line', { x1: CX, x2: CX, y1: 8, y2: H - 8, class: 'axis' }));
+      svg.append(el('text', { x: W - 12, y: CY - 6, 'text-anchor': 'end', class: 't-sm s-muted' }, 'Dimension 1'), el('text', { x: CX + 6, y: 16, class: 't-sm s-muted' }, 'Dimension 2'));
+      if (cos) { near.forEach(i => svg.append(el('line', { x1: CX, y1: CY, x2: X(V[i][1]), y2: Y(V[i][2]), stroke: 'var(--safe)', 'stroke-width': 1.4, opacity: 0.8 }))); svg.append(el('line', { x1: CX, y1: CY, x2: X(q[1]), y2: Y(q[2]), stroke: 'var(--accent)', 'stroke-width': 2.2 })); }
+      else near.forEach(i => svg.append(el('line', { x1: X(q[1]), y1: Y(q[2]), x2: X(V[i][1]), y2: Y(V[i][2]), stroke: 'var(--safe)', 'stroke-width': 1.6, opacity: 0.9 })));
+      V.forEach((v, i) => {
+        const isQ = i === qi, isN = near.includes(i), isF = i === far;
+        svg.append(el('circle', { cx: X(v[1]), cy: Y(v[2]), r: isQ ? 6 : 4, fill: isQ ? 'var(--accent)' : isN ? 'var(--safe)' : isF ? 'var(--fail)' : 'var(--muted)' }));
+        svg.append(el('text', { x: X(v[1]) + 7, y: Y(v[2]) + 4, class: 't-sm' + (isQ || isN ? ' t-b' : ''), fill: isQ ? 'var(--accent)' : isN ? 'var(--safe)' : isF ? 'var(--fail)' : 'var(--ink)' }, v[0]));
+      });
+      const n1 = near[0];
+      $('#emb-n1').textContent = V[n1][0]; $('#emb-v1').textContent = de(score[n1], 2); $('#emb-v1-l').textContent = cos ? 'Kosinusähnlichkeit' : 'euklidischer Abstand'; $('#emb-far').textContent = V[far][0];
+      const hundeIdx = 4, hundIdx = 0;
+      const cosHH = (V[hundIdx][1] * V[hundeIdx][1] + V[hundIdx][2] * V[hundeIdx][2]) / (Math.hypot(V[hundIdx][1], V[hundIdx][2]) * Math.hypot(V[hundeIdx][1], V[hundeIdx][2]));
+      const eucHH = Math.hypot(V[hundIdx][1] - V[hundeIdx][1], V[hundIdx][2] - V[hundeIdx][2]);
+      $('#emb-msg').textContent = sg >= 0.4 ? 'Mit σ = ' + de(sg, 2) + ' ist die Einbettung verrauscht: Die Gruppen verschwimmen, und die nächsten Nachbarn von ' + WORDS[qi][0] + ' sind jetzt ' + near.map(i => V[i][0]).join(', ') + '. So sieht eine schlecht trainierte Einbettung aus.'
+        : (qi === hundIdx || qi === hundeIdx) ? (cos ? 'Kosinus: Hund und Hunde haben Ähnlichkeit ' + de(cosHH, 3) + ', fast identisch, weil nur der Winkel zählt. Schalte auf Euklid um: Dann liegen sie ' + de(eucHH, 2) + ' Einheiten auseinander.' : 'Euklid: Hund und Hunde liegen ' + de(eucHH, 2) + ' Einheiten auseinander, obwohl sie in dieselbe Richtung zeigen (Kosinus ' + de(cosHH, 3) + '). Die Länge des Vektors trägt hier nur Häufigkeit, keine Bedeutung.')
+          : 'Die ' + k + ' nächsten Nachbarn von ' + WORDS[qi][0] + ': ' + near.map(i => V[i][0] + ' (' + de(score[i], 2) + ')').join(', ') + '. Fernstes Wort: ' + V[far][0] + '. Im One-hot-Raum wären alle gleich weit entfernt.';
+    };
+    ['q', 'k', 'noise'].forEach(i => $('#emb-' + i).addEventListener('input', draw));
+    $('#emb-cos').addEventListener('change', draw);
+    $('#emb-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: beam search on a random probability tree with 3 tokens per step --- */
+  const beam = $('#beam');
+  if (beam) {
+    const svg = $('#beam-svg'), W = 640, H = 300, TOK = ['A', 'B', 'C'];
+    let seed = 17;
+    const hash = (s, str) => { let h = s ^ 0x9e3779b9; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 0x85ebca6b); h ^= h >>> 13; } h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return ((h >>> 0) + 0.5) / 4294967296; };
+    const probs = (prefix, T) => { const z = TOK.map((t, i) => 3 * (hash(seed + i * 7919, prefix + '|' + i) - 0.5)); const e = z.map(v => Math.exp(v / T)); const s = e.reduce((a, b) => a + b, 0); return e.map(v => v / s); };
+    const draw = () => {
+      const k = +$('#beam-k').value, Ld = +$('#beam-L').value, T = +$('#beam-T').value;
+      $('#beam-k-out').textContent = k; $('#beam-L-out').textContent = Ld; $('#beam-T-out').textContent = de(T, 1);
+      /* enumerate the whole tree */
+      const nodes = new Map(); nodes.set('', { lp: 0, d: 0 });
+      let layer = [''];
+      for (let d = 1; d <= Ld; d++) { const next = []; layer.forEach(p => { const pr = probs(p, T); TOK.forEach((t, i) => { const key = p + t; nodes.set(key, { lp: nodes.get(p).lp + Math.log(pr[i]), d, p: pr[i] }); next.push(key); }); }); layer = next; }
+      const leaves = layer.slice().sort((a, b) => nodes.get(b).lp - nodes.get(a).lp); const opt = leaves[0];
+      /* beam search */
+      let beams = [''], kept = new Set(['']), expanded = 1;
+      for (let d = 1; d <= Ld; d++) { const cand = []; beams.forEach(p => TOK.forEach(t => cand.push(p + t))); expanded += cand.length; cand.sort((a, b) => nodes.get(b).lp - nodes.get(a).lp); beams = cand.slice(0, k); beams.forEach(b => kept.add(b)); }
+      const found = beams[0];
+      let greedy = ''; for (let d = 1; d <= Ld; d++) { const pr = probs(greedy, T); greedy += TOK[pr.indexOf(Math.max(...pr))]; }
+      const total = (Math.pow(3, Ld + 1) - 1) / 2;
+      /* layout */
+      svg.replaceChildren();
+      const yOf = d => 24 + d * (H - 48) / Ld;
+      const xOf = key => { let lo = 20, hi = W - 20; for (const ch of key) { const i = TOK.indexOf(ch), w = (hi - lo) / 3; lo = lo + i * w; hi = lo + w; } return (lo + hi) / 2; };
+      const onPath = (key, path) => path.startsWith(key);
+      nodes.forEach((v, key) => { if (!key) return; const parent = key.slice(0, -1); const strokeOpt = onPath(key, opt), strokeFound = onPath(key, found), strokeG = onPath(key, greedy);
+        svg.append(el('line', { x1: xOf(parent), y1: yOf(v.d - 1), x2: xOf(key), y2: yOf(v.d), stroke: strokeOpt ? 'var(--safe)' : strokeFound ? 'var(--accent)' : 'var(--line)', 'stroke-width': strokeOpt || strokeFound ? 3 : 1, opacity: strokeOpt || strokeFound ? 0.95 : 0.9 }));
+        if (strokeG && !strokeOpt && !strokeFound) svg.append(el('line', { x1: xOf(parent), y1: yOf(v.d - 1), x2: xOf(key), y2: yOf(v.d), stroke: 'var(--warn)', 'stroke-width': 2, 'stroke-dasharray': '4 3' }));
+        if (v.d === 1 || (v.d === 2 && Ld <= 3)) svg.append(el('text', { x: (xOf(parent) + xOf(key)) / 2 + 4, y: (yOf(v.d - 1) + yOf(v.d)) / 2, class: 't-sm s-muted' }, de(v.p, 2)));
+      });
+      nodes.forEach((v, key) => { const r = Ld >= 4 && v.d === Ld ? 2.5 : Ld >= 3 && v.d >= 3 ? 3.5 : 5; svg.append(el('circle', { cx: xOf(key), cy: yOf(v.d), r, fill: kept.has(key) ? 'var(--accent)' : 'var(--surface)', stroke: kept.has(key) ? 'var(--accent)' : 'var(--muted)', 'stroke-width': 1.2 }));
+        if (v.d >= 1 && (Ld <= 2 || v.d <= 1)) svg.append(el('text', { x: xOf(key), y: yOf(v.d) - 8, 'text-anchor': 'middle', class: 't-sm' }, key.slice(-1))); });
+      svg.append(el('text', { x: 20, y: 14, class: 't-sm', fill: 'var(--safe)' }, 'grün: beste Folge'), el('text', { x: 140, y: 14, class: 't-sm', fill: 'var(--accent)' }, 'blau: vom Strahl behalten'), el('text', { x: 300, y: 14, class: 't-sm', fill: 'var(--warn)' }, 'gestrichelt: gierig, wo abweichend'));
+      const pOf = key => de(Math.exp(nodes.get(key).lp) * 100, 1) + ' %';
+      $('#beam-best').textContent = found + ' · ' + pOf(found); $('#beam-opt').textContent = opt + ' · ' + pOf(opt); $('#beam-greedy').textContent = greedy + ' · ' + pOf(greedy);
+      $('#beam-cost').textContent = expanded + ' gegen ' + total;
+      const rank = leaves.indexOf(found) + 1;
+      $('#beam-msg').textContent = found === opt
+        ? 'Beam Search mit k = ' + k + ' findet die beste Folge ' + opt + ' und bewertet dafür ' + expanded + ' statt ' + total + ' Knoten.' + (greedy !== opt ? ' Gierig (k = 1) hätte ' + greedy + ' gewählt, Rang ' + (leaves.indexOf(greedy) + 1) + ' von ' + leaves.length + '.' : ' Hier hätte auch gierig gereicht.')
+        : 'Beam Search mit k = ' + k + ' verfehlt das Optimum: ' + found + ' (' + pOf(found) + ', Rang ' + rank + ') statt ' + opt + ' (' + pOf(opt) + '). Der beste Pfad beginnt mit einem Token, das früh nicht unter den k besten war. Erhöhe k oder senke die Temperatur.';
+    };
+    ['k', 'L', 'T'].forEach(i => $('#beam-' + i).addEventListener('input', draw));
+    $('#beam-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

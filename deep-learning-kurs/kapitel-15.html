@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 15 · Repräsentationslernen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="15">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-14.html">← Kapitel 14</a> · <span class="eyebrow">Kapitel 15 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Repräsentationslernen</h1>
+    <p class="lead">210 durch 6 teilt jeder im Kopf, CCX durch VI niemand: Dieselbe Aufgabe ist leicht oder schwer, je nachdem, wie die Information dargestellt ist. Dieses Kapitel fragt, was eine gute Darstellung ausmacht, wie man sie ohne Labels lernt, wie sie von einer Aufgabe auf die nächste wandert, und warum verteilte, tiefe Darstellungen so viel mehr können als ein Katalog von Prototypen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Eine gute <b>Darstellung</b> <span class="en">(representation)</span> macht die nachfolgende Aufgabe leicht: Jede verborgene Schicht ist eine Darstellung für die nächste, und die letzte Schicht ist meist nur ein linearer Klassifikator. Zielkonflikt: Information über <span class="m">x</span> bewahren oder Unabhängigkeit erzwingen.</span></li>
+      <li><span class="n">2</span><span><b>Gieriges schichtweises unüberwachtes Vortraining</b> <span class="en">(greedy layer-wise unsupervised pretraining)</span> belebte 2006 die tiefen Netze wieder: Schicht für Schicht ohne Labels lernen, dann gemeinsam feinabstimmen. Es hilft bei wenigen Labels und armer Ausgangsdarstellung, schadet aber oft.</span></li>
+      <li><span class="n">3</span><span><b>Transferlernen</b> <span class="en">(transfer learning)</span>, <b>Domänenanpassung</b> und <b>Multitask-Lernen</b> teilen eine Darstellung zwischen Aufgaben: untere Schichten bei gemeinsamer Eingabe, obere bei gemeinsamer Ausgabe. <b>Zero-shot</b> erkennt mit einer Aufgabenbeschreibung <span class="m">T</span> als Einbettung Klassen ohne ein einziges Beispiel.</span></li>
+      <li><span class="n">4</span><span>Die Leitidee: Eine ideale Darstellung <b>entwirrt die kausalen Faktoren</b> <span class="en">(disentangles the causal factors)</span>, die die Daten erzeugen; ist <span class="m">y</span> eine saliente Ursache von <span class="m">x</span>, hilft <span class="m">p(x)</span> beim Lernen von <span class="m">p(y | x)</span>. Was „salient“ ist, entscheidet das Kriterium: MSE übersieht den Tischtennisball.</span></li>
+      <li><span class="n">5</span><span>Eine <b>verteilte Darstellung</b> <span class="en">(distributed representation)</span> mit <span class="m">n</span> binären Merkmalen in <span class="m">d</span> Dimensionen unterscheidet <span class="m">O(n<sup>d</sup>)</span> Regionen mit <span class="m">O</span>(nd) Parametern, ein Nächster-Nachbar-Verfahren nur <span class="m">n</span>. Tiefe gibt einen zweiten exponentiellen Gewinn; Prioren wie Glätte und Sparsity lenken den Lerner.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: Von der Frage, was eine Darstellung gut macht, führen drei Wege (Vortraining, Transfer, kausale Faktoren) zu den zwei Gründen für den Erfolg (verteilt, tief) und zur Liste der Prioren; unten die Robotik-Brücke">
+        <defs><marker id="a15" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="60" width="150" height="70" rx="8" class="s-acc"/><text x="85" y="86" text-anchor="middle" class="t-b">Darstellung h</text><text x="85" y="104" text-anchor="middle" class="t-sm">macht die nächste</text><text x="85" y="119" text-anchor="middle" class="t-sm">Aufgabe leicht</text>
+        <rect x="210" y="10" width="170" height="52" rx="8" class="s-box"/><text x="295" y="31" text-anchor="middle" class="t-b">Vortraining 15.1</text><text x="295" y="49" text-anchor="middle" class="t-sm">schichtweise, ohne Labels</text>
+        <rect x="210" y="74" width="170" height="52" rx="8" class="s-box"/><text x="295" y="95" text-anchor="middle" class="t-b">Transfer 15.2</text><text x="295" y="113" text-anchor="middle" class="t-sm">Aufgaben teilen h</text>
+        <rect x="210" y="138" width="170" height="52" rx="8" class="s-box"/><text x="295" y="159" text-anchor="middle" class="t-b">Kausale Faktoren 15.3</text><text x="295" y="177" text-anchor="middle" class="t-sm">p(x) hilft p(y | x)</text>
+        <path d="M160 85 L208 36" class="s-line" marker-end="url(#a15)"/><path d="M160 97 L208 100" class="s-line" marker-end="url(#a15)"/><path d="M160 110 L208 164" class="s-line" marker-end="url(#a15)"/>
+        <rect x="430" y="10" width="160" height="52" rx="8" class="s-safe"/><text x="510" y="31" text-anchor="middle" class="t-b">verteilt 15.4</text><text x="510" y="49" text-anchor="middle" class="t-sm">O(n^d) Regionen</text>
+        <rect x="430" y="74" width="160" height="52" rx="8" class="s-safe"/><text x="510" y="95" text-anchor="middle" class="t-b">tief 15.5</text><text x="510" y="113" text-anchor="middle" class="t-sm">zweiter exp. Gewinn</text>
+        <rect x="430" y="138" width="160" height="52" rx="8" class="s-acc"/><text x="510" y="159" text-anchor="middle" class="t-b">Prioren 15.6</text><text x="510" y="177" text-anchor="middle" class="t-sm">Glätte, Mannigfaltigkeit …</text>
+        <path d="M380 36 L428 36" class="s-line" marker-end="url(#a15)"/><path d="M380 100 L428 100" class="s-line" marker-end="url(#a15)"/><path d="M380 164 L428 164" class="s-line" marker-end="url(#a15)"/>
+        <path d="M510 62 L510 72" class="s-line" marker-end="url(#a15)"/><path d="M510 126 L510 136" class="s-line" marker-end="url(#a15)"/>
+        <rect x="640" y="60" width="150" height="70" rx="8" class="s-rob"/><text x="715" y="86" text-anchor="middle" class="t-b">Humanoid</text><text x="715" y="104" text-anchor="middle" class="t-sm">Vortraining auf Video,</text><text x="715" y="119" text-anchor="middle" class="t-sm">Transfer, latente Zustände</text>
+        <path d="M590 100 L638 100" class="s-line" marker-end="url(#a15)"/>
+        <text x="400" y="218" text-anchor="middle" class="t-sm s-muted">Warum funktioniert es? Weil die Darstellung die Ursachen der Daten trifft, und weil verteilte, tiefe Darstellungen exponentiell viele Fälle mit wenigen Parametern abdecken.</text>
+      </svg>
+      </div>
+      <figcaption>Links die Frage des Kapitels, in der Mitte die drei Wege, eine Darstellung zu gewinnen und zu teilen, rechts die zwei Gründe für ihren Erfolg und die Liste der Annahmen, die den Lerner lenken.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p><b>Zwölf Folien,</b> fast alle mit einer Buchfigur und einer Zeile Kommentar; alle Folien der Autoren liegen unter <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org/lecture_slides.html</a>. Die einzige Folie mit Zahlen, die das Buch nicht abdruckt, kommt gleich; drei weitere mit Einzeilern des Autors stehen in den Inhaltsboxen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-15/folie-002.webp" alt="Folie Unsupervised Pretraining Usually Hurts but Sometimes Helps: Boxplots über 15 Chemie-Datensätze mit dem Schaden durch Vortraining; gestrichelte grüne Linie beim Mittel 0,019, rote Linie beim Break-even 0" loading="lazy"><figcaption><b>Folie 2</b>: die Studie von Ma et al. (2015) zu chemischer Aktivitätsvorhersage. Jede Box ist ein Datensatz, die Achse zeigt den Schaden durch Vortraining. Im Mittel liegt der Nachteil bei 0,019 (grün), einige Datensätze gewinnen deutlich, andere verlieren bis 0,1. Das Buch zitiert nur den Satz „im Mittel leicht schädlich, für viele Aufgaben deutlich hilfreich“; die Folie zeigt die Streuung dahinter. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 15 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Was eine Darstellung gut macht<span class="oneline">Römische Zahlen, verkettete Listen, und warum jede Schicht eines Netzes schon Repräsentationslernen ist.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Das Alltagsargument:</b> 210 durch 6 teilt man schriftlich in Sekunden. CCX durch VI übersetzt man erst in arabische Ziffern, denn das Stellenwertsystem macht die Division überhaupt erst zu einem mechanischen Verfahren.</p>
+        <ul>
+          <li><b>Dasselbe in der Informatik:</b> Eine Zahl in eine sortierte Liste einzufügen kostet <span class="m">O(n)</span> Schritte bei einer verketteten Liste, aber nur <span class="m">O(log n)</span> bei einem Rot-Schwarz-Baum.</li>
+          <li><b>Die Lehre:</b> Die Information ist dieselbe, die Darstellung entscheidet über den Aufwand.</li>
+        </ul>
+        <div class="cols">
+          <div class="tile"><h4>Darstellung</h4><p>Eine Abbildung der Rohdaten <span class="m">x</span> auf einen Vektor <span class="m">h</span>, der die relevante Information in einer brauchbaren Form trägt. Im Netz: der Wert jeder verborgenen Schicht.</p></div>
+          <div class="tile"><h4>Gut heißt</h4><p>Die <b>nachfolgende Aufgabe</b> wird leichter: linear trennbar, dichter zu modellieren, mit weniger Beispielen lernbar. Was „gut“ ist, hängt also von der Aufgabe ab.</p></div>
+          <div class="tile"><h4>Der Zielkonflikt</h4><p>So viel Information über <span class="m">x</span> wie möglich bewahren <b>gegen</b> schöne Eigenschaften erzwingen (Unabhängigkeit, Sparsity). Jedes Verfahren im Kapitel wählt einen Punkt dazwischen.</p></div>
+        </div>
+        <div class="note def"><b class="h">Überwachtes Training ist schon Repräsentationslernen</b><p><b>Der Aufbau:</b> Ein Vorwärtsnetz mit Softmax-Ausgabe ist ein linearer Klassifikator (die letzte Schicht) plus alles davor. Das „alles davor“ lernt eine Darstellung, in der die Klassen linear trennbar werden, obwohl sie es in den Rohpixeln nicht waren.</p><p><b>Ohne Vorschrift:</b> Niemand hat den Zwischenschichten diese Eigenschaft vorgeschrieben; sie entsteht, weil die letzte Schicht sonst scheitern würde. Wäre die letzte Schicht ein Nächster-Nachbar-Klassifikator, lernte die vorletzte Schicht andere Eigenschaften.</p></div>
+        <p><b>Bewusst geformte Darstellungen:</b> Wer Dichteschätzung erleichtern will, bestraft Abhängigkeiten zwischen den Komponenten von <span class="m">h</span>, denn Verteilungen mit mehr Unabhängigkeiten sind leichter zu modellieren.</p>
+        <p><b>Das Nebenprodukt zählt:</b> Unüberwachte Verfahren haben wie überwachte ein Hauptziel und lernen die Darstellung nebenbei. Der Punkt des Kapitels: Dieses Nebenprodukt kann für eine <i>andere</i> Aufgabe wertvoll sein, und mehrere Aufgaben können eine Darstellung gemeinsam lernen.</p>
+        <div class="note def"><b class="h">Warum das halbüberwachte Lernen hier beginnt</b><p><b>Die Lage:</b> Meist gibt es sehr viele Daten ohne Labels und wenige mit; überwachtes Training auf der kleinen Teilmenge überanpasst. Der Ausweg: aus den unbeschrifteten Daten eine Darstellung lernen und die wenigen Labels darauf anwenden.</p><p><b>Das Gehirn als Hinweis:</b> Menschen und Tiere lernen aus sehr wenigen Beispielen; das Buch vermutet, dass das Gehirn etwas Ähnliches tut, bewiesen ist das nicht.</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Eine Policy aus Kamerabildern ist nur so gut wie die Darstellung, die sie aus den Pixeln zieht. Fast alle Fortschritte bei Roboter-Lernen der letzten Jahre sind Fortschritte der Darstellung, nicht des Reglers.</p></div>
+        <details>
+          <summary><span class="ttl">Beispiele: dieselbe Aufgabe in guter und schlechter Darstellung</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Aufgabe</th><th>Schlechte Darstellung</th><th>Gute Darstellung</th><th>Was sich ändert</th></tr></thead>
+              <tbody>
+                <tr><td>210 ÷ 6</td><td>CCX ÷ VI</td><td>Stellenwertsystem</td><td>Ein mechanisches Verfahren wird möglich</td></tr>
+                <tr><td>Einfügen in sortierte Liste</td><td>verkettete Liste, <span class="m">O(n)</span></td><td>Rot-Schwarz-Baum, <span class="m">O(log n)</span></td><td>Laufzeit</td></tr>
+                <tr><td>Wörter vergleichen</td><td>One-hot: jedes Paar hat Abstand <span class="m">√2</span></td><td>gelernte Einbettung: Abstand = Ähnlichkeit</td><td>Ähnlichkeit wird messbar</td></tr>
+                <tr><td>Katze gegen Hund</td><td>Rohpixel, nicht linear trennbar</td><td>letzte verborgene Schicht, linear trennbar</td><td>Ein linearer Kopf reicht</td></tr>
+                <tr><td>Greifen (eigene Einordnung)</td><td>Kamerabild</td><td>latenter Zustand mit Objektlage und Greiferabstand</td><td>Ein kleiner Regler reicht</td></tr>
+              </tbody>
+            </table></div>
+            <p>Das Beispiel mit den One-hot-Wörtern kommt im Kapitel noch zweimal vor: Es erklärt, warum Vortraining bei Sprache so viel mehr bringt als bei Bildern, und warum Zero-shot-Lernen eine Einbettung der Aufgabe braucht statt einer Kategoriennummer.</p>
+            <details>
+              <summary><span class="ttl">Code: die vorletzte Schicht als Darstellung herausziehen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Ein trainiertes Netz ohne seine letzte Schicht ist ein Merkmalsextraktor. Darauf einen linearen Klassifikator zu setzen, ist der einfachste Transfer des Kapitels:</p>
+<pre><code>import torch, torch.nn as nn
+
+net = torch.load("trained_mlp.pt")           # Sequential(..., Linear(256, 10))
+encoder = nn.Sequential(*list(net.children())[:-1])   # all but the softmax head
+encoder.eval()
+
+with torch.no_grad():
+    H = encoder(X_new)                        # representation h for a new task
+    H_mean, H_std = H.mean(0), H.std(0) + 1e-6
+    H = (H - H_mean) / H_std                  # standardise before the linear head
+
+head = nn.Linear(H.shape[1], n_new_classes)
+opt = torch.optim.Adam(head.parameters(), lr=1e-2)
+for step in range(300):                       # only the head is trained
+    loss = nn.functional.cross_entropy(head(H), y_new)
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+                <p>Ob das funktioniert, hängt genau an der Frage des Kapitels: Sind die neuen Klassen in <span class="m">h</span> linear trennbar? Wenn nicht, muss man feinabstimmen (Abschnitt 2) oder die Darstellung anders lernen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Gieriges schichtweises unüberwachtes Vortraining<span class="oneline">Das Verfahren, das 2006 die tiefen Netze wiederbelebte: eine Schicht nach der anderen ohne Labels, dann gemeinsam feinabstimmen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Vor 2006</b> galten nur Faltungsnetze und rekurrente Netze als in der Tiefe trainierbar. Die Renaissance begann mit der Entdeckung, dass ein vollverbundenes tiefes Netz trainierbar wird, wenn man es <b>schichtweise</b> vorbereitet.</p>
+        <p><b>Das Rezept:</b> Jede Schicht wird einzeln mit einem unüberwachten Verfahren (RBM, Autoencoder, Sparse Coding) auf der Ausgabe der vorigen trainiert; danach stimmt ein gemeinsames überwachtes Training alle Schichten ab. Das Buch zerlegt den Namen in seine vier Wörter:</p>
+        <div class="cols">
+          <div class="tile"><h4>Gierig</h4><p>Jedes Teil der Lösung wird für sich optimiert, nie alle zusammen. Die unteren Schichten werden nicht mehr angepasst, wenn die oberen dazukommen.</p></div>
+          <div class="tile"><h4>Schichtweise</h4><p>Die unabhängigen Teile sind die Schichten: Schicht <span class="m">k</span> lernt auf der festen Ausgabe der Schichten 1 bis <span class="m">k − 1</span>.</p></div>
+          <div class="tile"><h4>Unüberwacht</h4><p>Jede Schicht wird mit einem Verfahren trainiert, das nur die Eingabeverteilung sieht, keine Labels.</p></div>
+          <div class="tile"><h4>Vortraining</h4><p>Es ist nur der erste Schritt; danach kommt die <b>Feinabstimmung</b> <span class="en">(fine-tuning)</span> aller Schichten gemeinsam, meist überwacht.</p></div>
+        </div>
+        <p>Algorithmus 15.1 im Buch ist kurz. Gegeben ein unüberwachter Lerner <span class="m">L</span>, der aus Daten einen Encoder macht, die Rohdaten <span class="m">X</span>, und optional ein Feinabstimmer <span class="m">T</span>:</p>
+        <span class="eq">f ← Identität,  X̃ ← X</span>
+        <span class="eq">für k = 1 … m:  f<sup>(k)</sup> ← L(X̃),  f ← f<sup>(k)</sup> ∘ f,  X̃ ← f<sup>(k)</sup>(X̃)</span>
+        <span class="eq">falls Feinabstimmung:  f ← T(f, X, Y)</span>
+        <p><b>Gestapelt:</b> Die Darstellung wächst Schicht für Schicht, und jede Stufe sieht hoffentlich eine einfachere Verteilung als die vorige. Dasselbe Protokoll initialisiert tiefe Autoencoder, Deep Belief Networks und tiefe Boltzmann-Maschinen (Kapitel 20).</p>
+        <p><b>Heute</b> weiß man, dass tiefe vollverbundene Netze auch ohne Vortraining trainierbar sind; aber es war der erste Weg, der funktionierte.</p>
+        <div class="note def"><b class="h">Was „Vortraining“ im Sprachgebrauch meint</b><p>Meist das ganze Zweiphasenprotokoll: unüberwachte Phase plus überwachte Phase. Die überwachte Phase kann ein einfacher Klassifikator auf eingefrorenen Merkmalen sein oder eine Feinabstimmung des ganzen Netzes. Welches unüberwachte Verfahren man nimmt, ändert Details, nicht das Schema.</p></div>
+
+        <details>
+          <summary><span class="ttl">Wann und warum es funktioniert: zwei Ideen, ein Experiment, viele Vorbehalte<span class="oneline">Abschnitt 15.1.1 ist die ehrlichste Stelle des Kapitels: oft hilfreich, oft schädlich, und das Warum nur halb verstanden.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Gemischte Bilanz:</b> Auf vielen Klassifikationsaufgaben senkte Vortraining den Testfehler deutlich, auf vielen anderen brachte es nichts oder schadete. Ma et al. (2015, Folie 2) fanden im Mittel leichten Schaden, bei etlichen Aufgaben klaren Nutzen. Deshalb lohnt es, die zwei Ideen zu trennen, die im Vortraining stecken:</p>
+            <div class="cols">
+              <div class="tile"><h4>Idee 1: Die Initialisierung regularisiert</h4><p><b>Früher:</b> Vortraining lenke in ein besseres lokales Minimum. Heute gelten lokale Minima nicht als das Problem; Training endet meist an gar keinem kritischen Punkt.</p><p><b>Heute möglich:</b> Vortraining erschließt eine Region, die sonst unerreichbar wäre, etwa weil rundherum die Minibatch-Gradienten zu verrauscht oder die Hesse-Matrix zu schlecht konditioniert ist. Das Buch nennt diese Idee die am wenigsten verstandene.</p></div>
+              <div class="tile"><h4>Idee 2: <span class="m">p(x)</span> hilft <span class="m">p(y | x)</span></h4><p><b>Die Idee:</b> Merkmale, die die Eingabeverteilung erklären, nützen oft auch der überwachten Aufgabe. Ein generatives Modell von Autos und Motorrädern muss Räder kennen; mit Glück liegt das in einer Form vor, die der Klassifikator leicht abgreift.</p><p><b>Die Grenze:</b> Besser verstanden, aber nicht mathematisch; welche Aufgaben profitieren, lässt sich nicht vorhersagen.</p></div>
+            </div>
+            <p>Aus beiden Ideen folgen Vorhersagen, wann Vortraining am meisten bringt:</p>
+            <ul>
+              <li><b>Arme Ausgangsdarstellung.</b> One-hot-Wörter sind alle gleich weit voneinander entfernt (quadrierter Abstand 2); eine gelernte Einbettung kodiert Ähnlichkeit. Bei Bildern liegen die Rohpixel schon in einem Vektorraum, in dem Abstände eine grobe Ähnlichkeit messen, deshalb hilft Vortraining dort weniger.</li>
+              <li><b>Wenige Labels, viele unbeschriftete Daten.</b> Als Regularisierer wirkt Vortraining am stärksten, wenn die beschriftete Menge klein ist; seine Informationsquelle sind die unbeschrifteten Daten. 2011 gewann Vortraining zwei Transferlern-Wettbewerbe mit einer Handvoll bis Dutzenden Labels pro Klasse.</li>
+              <li><b>Komplizierte Zielfunktion.</b> Weight Decay zieht zu einfachen Funktionen; Vortraining zieht zu Merkmalen, die die Eingabeverteilung erklären. Ist die wahre Funktion kompliziert und folgt den Regelmäßigkeiten von <span class="m">p(x)</span>, passt der zweite Regularisierer besser.</li>
+            </ul>
+            <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-1.png" alt="Streudiagramm einer nichtlinearen Projektion des Funktionsraums: Netze ohne Vortraining (Kreise) fächern von der Mitte aus in eine große Wolke nach links, Netze mit Vortraining (Dreiecke) laufen auf einem schmalen Streifen nach rechts; Farbe von Blau nach Rot ist die Trainingszeit" loading="lazy" style="max-width:353px"><figcaption><b>Abbildung 15.1</b> aus dem Buch (nach Erhan et al., 2010): Lerntrajektorien vieler Netze im <i>Funktionsraum</i>, per Isomap auf zwei Dimensionen projiziert. Alle starten in der Mitte (nahe der Funktion, die für jede Eingabe eine gleichmäßige Klassenverteilung ausgibt) und wandern mit der Zeit nach außen zu entschiedenen Vorhersagen. Ohne Vortraining (Kreise) enden sie in einer breiten Wolke links, mit Vortraining (Dreiecke) in einem schmalen Streifen rechts; die Regionen überlappen nicht. Die kleine Fläche der vortrainierten Netze deutet auf geringere Varianz des Schätzers. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Erhan et al. (2010)</b> fanden außerdem: Mittelwert und Varianz des Testfehlers sanken durch Vortraining am stärksten bei <b>tiefen</b> Netzen. Das Buch mahnt, dass diese Experimente vor ReLU, Dropout und Batch-Normalisierung liefen.</p>
+            <p><b>Nicht nur Regularisierung:</b> Vortraining kann auch die Optimierung verbessern; bei tiefen Autoencodern sinken Trainings- und Testrekonstruktionsfehler.</p>
+            <div class="note limit"><b class="h">Zwei Nachteile, die das Buch klar benennt</b><p><b>Kein Stärkeregler:</b> Weight Decay hat einen Koeffizienten, Vortraining nicht; entweder das Netz startet von den vortrainierten Parametern oder nicht. Wer unüberwacht und überwacht <i>gleichzeitig</i> trainiert (Summe beider Kosten), hat einen Koeffizienten vor dem unüberwachten Term.</p><p><b>Zwei Phasen, zwei Hyperparametersätze:</b> Die Leistung der zweiten Phase lässt sich während der ersten nicht vorhersagen. Sauber wäre, die Hyperparameter des Vortrainings am Validierungsfehler der überwachten Phase zu wählen; praktisch nimmt man das billige Early Stopping auf dem unüberwachten Ziel.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: Vortraining gegen Zufallsstart an Lernkurven<span class="oneline">Wie viele Labels hast du, wie verwandt ist die unüberwachte Aufgabe, wie tief das Netz? Ab wann kippt der Nutzen?</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="pre">
+              <div class="controls">
+                <label for="pre-n">beschriftete Beispiele <span class="m">N</span> = <output id="pre-n-out">100</output><input id="pre-n" type="range" min="1" max="3.7" step="0.05" value="2"></label>
+                <label for="pre-r">Verwandtschaft von <span class="m">p(x)</span> und Aufgabe = <output id="pre-r-out">0,70</output><input id="pre-r" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+                <label for="pre-d">Tiefe <span class="m">d</span> = <output id="pre-d-out">4</output> Schichten<input id="pre-d" type="range" min="1" max="8" step="1" value="4"></label>
+                <label class="toggle" for="pre-freeze"><input id="pre-freeze" type="checkbox">Merkmale einfrieren, nur den Kopf trainieren</label>
+              </div>
+              <div class="fig"><svg id="pre-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Testfehler über der Zahl beschrifteter Beispiele, logarithmische Achse: eine Kurve für Zufallsstart mit breitem Streuband, eine für Vortraining mit schmalem Band, der gewählte Punkt markiert"></svg></div>
+              <div class="readout">
+                <div><b id="pre-rand">0</b><span>Testfehler Zufallsstart bei <span class="m">N</span></span></div>
+                <div><b id="pre-pre">0</b><span>Testfehler mit Vortraining</span></div>
+                <div><b id="pre-gain">0</b><span>Gewinn in Prozentpunkten</span></div>
+                <div><b id="pre-cross">–</b><span>Kippunkt: ab hier schadet Vortraining</span></div>
+              </div>
+              <p id="pre-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> ein Spielzeugmodell des Testfehlers, keine Messung.</p>
+            <ul>
+              <li><b>Zufallsstart:</b> Der Fehler fällt wie <span class="m">1/√N</span> und streut stark über Zufallsstarts (breites Band), wie die Wolke in Abbildung 15.1.</li>
+              <li><b>Vortraining:</b> senkt Varianz (schmales Band) und Fehler bei wenigen Labels, bringt aber eine kleine Verzerrung mit, wenn die unüberwachte Aufgabe nicht ganz passt. Bei vielen Labels liegt die Kurve dann <i>über</i> dem Zufallsstart; der Kippunkt wandert mit der Verwandtschaft.</li>
+              <li><b>Tiefe:</b> vergrößert den Nutzen (Erhan et al.).</li>
+              <li><b>Eingefroren:</b> hilft bei winzigem <span class="m">N</span> am meisten und bleibt dann auf einem Sockel, weil der lineare Kopf nicht ausbügeln kann, was in den Merkmalen fehlt.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Heute: fast aufgegeben, außer bei Sprache; und die Verallgemeinerung zum überwachten Vortraining<span class="oneline">Der Stand von 2016, mit dem das Buch den Abschnitt schließt. Was seither passiert ist, steht unter „Grenzen“.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Das Fazit von 2016:</b> Überwachtes Lernen mit Dropout oder Batch-Normalisierung erreicht auf vielen Aufgaben menschliches Niveau, aber nur mit sehr großen beschrifteten Datensätzen.</p>
+            <ul>
+              <li><b>Mittlere Datensätze</b> wie CIFAR-10 und MNIST (etwa 5000 Labels pro Klasse): Überwacht schlägt Vortraining.</li>
+              <li><b>Winzige Datensätze:</b> Bayessche Methoden gewinnen. Deshalb sei Vortraining „weitgehend aufgegeben“, mit einer Ausnahme:</li>
+            </ul>
+            <div class="note def"><b class="h">Die Ausnahme: Sprache</b><p><b>Warum Sprache:</b> Wörter als One-hot tragen keine Ähnlichkeit, und unbeschriftete Textmengen sind riesig. Also trainiert man einmal auf Milliarden Wörtern eine Darstellung von Wörtern und Sätzen und nutzt oder feinabstimmt sie für Aufgaben mit viel weniger Beispielen.</p><p><b>Wer es einführte:</b> Collobert und Weston (2008), Turian et al. (2010), Collobert et al. (2011); vortrainierte Wortvektoren werden wie Modellparameter veröffentlicht.</p></div>
+            <p>Die Idee lebt außerdem als <b>überwachtes Vortraining</b> weiter (Abschnitt 8.7.4): Faltungsnetze, die auf ImageNet trainiert wurden, werden als Startpunkt für andere Bildaufgaben veröffentlicht (Oquab et al., 2014; Yosinski et al., 2014). Das ist Transferlernen, das Thema des nächsten Abschnitts.</p>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Genau dieses Muster, einmal auf riesigen unbeschrifteten Daten vortrainieren und dann mit wenigen Demonstrationen feinabstimmen, ist heute der Normalfall für Roboter-Policies. Die „Sprache“ ist dabei Video aus dem Internet und aus anderen Robotern; siehe Robotik-Brücke.</p></div>
+            <details>
+              <summary><span class="ttl">Code: schichtweises Vortraining mit Autoencodern, dann Feinabstimmung</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+def pretrain_layer(X, n_out, epochs=20):
+    """One greedy stage: a single-layer autoencoder on the current representation."""
+    enc, dec = nn.Linear(X.shape[1], n_out), nn.Linear(n_out, X.shape[1])
+    opt = torch.optim.Adam([*enc.parameters(), *dec.parameters()], lr=1e-3)
+    for _ in range(epochs):
+        loss = ((dec(torch.sigmoid(enc(X))) - X) ** 2).mean()
+        opt.zero_grad(); loss.backward(); opt.step()
+    return enc                                     # decoder is discarded
+
+sizes, layers, H = [784, 500, 300, 100], [], X_unlabeled
+for n_in, n_out in zip(sizes, sizes[1:]):
+    enc = pretrain_layer(H, n_out)                 # lower layers stay fixed (greedy)
+    layers += [enc, nn.Sigmoid()]
+    H = torch.sigmoid(enc(H)).detach()             # input for the next stage
+
+net = nn.Sequential(*layers, nn.Linear(100, 10))   # add the supervised head
+opt = torch.optim.Adam(net.parameters(), lr=1e-4)  # fine-tune everything jointly
+for _ in range(50):
+    loss = nn.functional.cross_entropy(net(X_labeled), y_labeled)
+    opt.zero_grad(); loss.backward(); opt.step()</code></pre>
+                <p>Die Schleife ist Algorithmus 15.1: <code>pretrain_layer</code> ist <span class="m">L</span>, das <code>detach</code> hält die unteren Schichten fest, und die letzte Schleife ist T. Wer die Merkmale einfrieren will, übergibt dem Optimierer nur die Parameter der Kopfschicht.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Transferlernen, Domänenanpassung, Zero-shot<span class="oneline">Was in einer Verteilung gelernt wurde, in einer anderen nutzen; untere oder obere Schichten teilen; Klassen erkennen, von denen es kein Beispiel gibt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Allgemeiner als Vortraining:</b> Transferlernen heißt, dass in einer Verteilung <span class="m">P₁</span> Gelerntes die Generalisierung in einer anderen Verteilung <span class="m">P₂</span> verbessert. Vortraining ist der Spezialfall „unüberwachte Aufgabe, dann überwachte“.</p>
+        <p><b>Die Bedingung:</b> Es gibt Merkmale, die in beiden Situationen nützlich sind, also verborgene Faktoren, die in mehr als einer Situation auftreten.</p>
+        <div class="cols">
+          <div class="tile"><h4>Transferlernen</h4><p>Gleiche Eingabe, anderes Ziel: erst Katzen und Hunde, dann Ameisen und Wespen. Viele visuelle Kategorien teilen Kanten, Formen, Beleuchtung. Gibt es in <span class="m">P₁</span> viel mehr Daten, hilft das, aus wenigen <span class="m">P</span>₂-Beispielen zu generalisieren.</p></div>
+          <div class="tile"><h4>Domänenanpassung</h4><p>Gleiche Aufgabe, leicht verschobene Eingabeverteilung: Ein Stimmungsklassifikator, trainiert auf Buch- und Filmrezensionen, soll Kommentare zu Fernsehern bewerten. Die Funktion „positiv oder negativ“ ist dieselbe, Vokabular und Stil nicht.</p></div>
+          <div class="tile"><h4>Konzeptdrift</h4><p>Die Datenverteilung wandert langsam mit der Zeit. Das Buch sieht darin eine Form von Transfer; alle drei sind Spielarten von Multitask-Lernen, nur dass „Multitask“ meist überwachte Aufgaben meint, Transfer auch unüberwachtes und Verstärkungslernen.</p></div>
+        </div>
+        <p>Welche Schichten man teilt, hängt davon ab, <i>was</i> die Aufgaben gemeinsam haben. Teilen sie die Eingabe (Bilder), teilt man die unteren Schichten, und jede Aufgabe bekommt eigene obere (Abbildung 7.2 im Buch). Teilen sie die Ausgabe, dreht sich das um:</p>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-2.png" alt="Netzdiagramm: drei Eingaben x(1), x(2), x(3) führen über eigene Schichten h(1), h(2), h(3) und einen Auswahlschalter in eine gemeinsame Schicht h(shared), die y ausgibt" loading="lazy" style="max-width:206px"><figcaption><b>Abbildung 15.2</b> aus dem Buch: Architektur für Multitask- oder Transferlernen, wenn die Ausgabe <span class="m">y</span> für alle Aufgaben dasselbe bedeutet, die Eingaben <span class="m">x</span><sup>(1)</sup>, <span class="m">x</span><sup>(2)</sup>, <span class="m">x</span><sup>(3)</sup> aber verschieden sind (sogar in der Dimension, etwa pro Nutzer). Die unteren Schichten bis zum Auswahlschalter sind aufgabenspezifisch und übersetzen ihre Eingabe in gemeinsame Merkmale; die oberen sind geteilt. Beispiel: Spracherkennung muss oben gültige Sätze ausgeben, unten aber je Sprecher andere Varianten derselben Phoneme erkennen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="slide"><img src="bilder/folien/kapitel-15/folie-004.webp" alt="Folie Representation Sharing for Multi-Task or Transfer Learning mit Abbildung 15.2 und dem Satz: One representation used for many input formats or many tasks" loading="lazy"><figcaption><b>Folie 4</b>: Goodfellows Einzeiler dazu: „Eine Darstellung für viele Eingabeformate oder viele Aufgaben.“ <span class="src">Quelle: Goodfellow, Folien zu Kapitel 15 (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Die Kernidee in einem Satz</b><p>Dieselbe Darstellung ist in beiden Situationen nützlich, und weil sie geteilt wird, profitiert sie von den Trainingsdaten <i>beider</i> Aufgaben. Für Stimmungsanalyse mit Domänenwechsel hat einfaches Vortraining mit Denoising-Autoencodern gut funktioniert (Glorot et al., 2011).</p></div>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Sim-to-Real ist Domänenanpassung (gleiche Aufgabe, verschobene Bilder), Transfer zwischen zwei Robotern ist Abbildung 15.2 (gleiche Aufgabe, andere Körper als Eingabe).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Transferlernen mit Anteil geteilter Schichten und Zieldatenmenge<span class="oneline">Wie viele Schichten übernimmt man von der Quellaufgabe? Es hängt davon ab, wie viele Zieldaten es gibt und wo die Ähnlichkeit sitzt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="tr">
+              <div class="controls">
+                <label for="tr-k">geteilte Schichten <span class="m">k</span> = <output id="tr-k-out">3</output> von 6<input id="tr-k" type="range" min="0" max="6" step="1" value="3"></label>
+                <label for="tr-n">Zielbeispiele <span class="m">N</span> = <output id="tr-n-out">50</output><input id="tr-n" type="range" min="0.7" max="3.7" step="0.05" value="1.7"></label>
+                <label for="tr-q">Ähnlichkeit der Aufgaben <span class="m">q</span> = <output id="tr-q-out">0,70</output><input id="tr-q" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+                <label class="toggle" for="tr-flip"><input id="tr-flip" type="checkbox">Gleiche Ausgabe, verschiedene Eingabe (Abb. 15.2)</label>
+                <label class="toggle" for="tr-top"><input id="tr-top" type="checkbox">Obere statt untere Schichten teilen</label>
+              </div>
+              <div class="fig"><svg id="tr-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links der Zielfehler über der Zahl geteilter Schichten 0 bis 6 mit markiertem Wahlpunkt und Optimum, rechts die sechs Schichten mit ihrer Ähnlichkeit zur Quellaufgabe und der Markierung, welche geteilt werden"></svg></div>
+              <div class="readout">
+                <div><b id="tr-err">0</b><span>Zielfehler bei <span class="m">k</span></span></div>
+                <div><b id="tr-best">0</b><span>bestes <span class="m">k</span></span></div>
+                <div><b id="tr-besterr">0</b><span>Zielfehler dort</span></div>
+                <div><b id="tr-scratch">0</b><span>Zielfehler ohne Transfer <span class="m">(k = 0)</span></span></div>
+              </div>
+              <p id="tr-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> wieder ein Spielzeugmodell; die Zahlen sind erfunden, die Form der Kurve ist die des Buchs.</p>
+            <ul>
+              <li><b>Geteilte Schicht spart Varianz:</b> Parameter, die nicht aus den wenigen Zieldaten gelernt werden müssen; der Varianzterm fällt mit <span class="m">k</span> und mit <span class="m">1/√N</span>.</li>
+              <li><b>Geteilte Schicht kostet Fehlanpassung,</b> die mit der Unähnlichkeit dieser Schicht zur Quellaufgabe wächst.</li>
+              <li><b>Wo die Ähnlichkeit sitzt:</b> Bei gleicher Eingabe sind die unteren Schichten ähnlich (Kanten, Formen), bei gleicher Ausgabe die oberen; dann lohnt es, oben zu teilen.</li>
+              <li><b>Mit mehr Zieldaten</b> wandert das Optimum nach links, bis Transfer nichts mehr bringt.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Tiefer ist besser im Transfer; One-shot und Zero-shot<span class="oneline">Das Wettbewerbsergebnis von 2011 und die zwei Extremfälle mit einem oder null Beispielen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Der Wettbewerb 2011</b> (Mesnil et al.): Jedes Team lernte aus Daten der Verteilung <span class="m">P₁</span> unüberwacht einen Merkmalsraum; dann wurde auf <span class="m">P₂</span> ein linearer Klassifikator mit wenigen Labels trainiert.</p>
+            <p><b>Das Ergebnis:</b> Je <b>tiefer</b> die rein unüberwacht gelernte Darstellung, desto besser die Lernkurve auf den neuen Kategorien. Mit tiefen Darstellungen reichten weniger Labels, um die scheinbar asymptotische Leistung zu erreichen.</p>
+            <div class="cols">
+              <div class="tile"><h4>One-shot-Lernen</h4><p>Ein beschriftetes Beispiel der neuen Aufgabe genügt, wenn die Darstellung die Klassen schon sauber trennt: Alle Testbeispiele einer Klasse ballen sich um denselben Punkt, und ein Label benennt den Haufen. Voraussetzung: Die Faktoren, die für die Klasse zählen, sind von den anderen getrennt (Fei-Fei et al., 2006).</p></div>
+              <div class="tile"><h4>Zero-shot-Lernen</h4><p>Kein beschriftetes Beispiel, auch <b>Zero-data-Lernen</b> genannt. Ein Lerner liest viel Text und soll dann Objekte erkennen: Wer gelesen hat, dass Katzen vier Beine und spitze Ohren haben, kann ein Katzenbild erraten, ohne je eines gesehen zu haben. Das geht nur, weil Zusatzinformation ausgenutzt wird.</p></div>
+            </div>
+            <p>Formal hat das Zero-shot-Szenario drei Zufallsvariablen: die Eingabe <span class="m">x</span>, das Ziel <span class="m">y</span> und eine Beschreibung der Aufgabe T. Gelernt wird</p>
+            <span class="eq">p(y | x, T)</span>
+            <p><b>Im Katzenbeispiel</b> ist <span class="m">y</span> binär (Katze ja oder nein) und <span class="m">T</span> die Frage „Ist eine Katze im Bild?“. Mit unüberwachten Beispielen im selben Raum wie <span class="m">T</span> (Sätze wie „Katzen haben vier Beine“) lässt sich die Bedeutung ungesehener <span class="m">T</span> erschließen.</p>
+            <p><b>Entscheidend:</b> <span class="m">T</span> darf <b>kein One-hot-Code</b> der Kategorie sein, sonst gibt es nichts zu generalisieren. Socher et al. (2013) nehmen die gelernte Worteinbettung des Kategorienamens.</p>
+            <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-3.png" alt="Zwei untere Ebenen x-Raum und y-Raum, zwei obere Ebenen h_x und h_y; Encoder f_x und f_y als Pfeile nach oben, gestrichelte Linien für Trainingspaare (x, y), dicke Doppelpfeile zwischen den Darstellungsräumen; x_test und y_test sind nie gepaart, aber über die Abbildungen verbunden" loading="lazy" style="max-width:384px"><figcaption><b>Abbildung 15.3</b> aus dem Buch: Transfer zwischen zwei Domänen ermöglicht Zero-shot-Lernen. Aus Beispielen von <span class="m">x</span> (beschriftet oder nicht) lernt man den Encoder <span class="m">f</span><sub><span class="m">x</span></sub>, aus Beispielen von <span class="m">y</span> den Encoder <span class="m">f</span><sub><span class="m">y</span></sub> (Pfeile nach oben). Abstände in <span class="m">h</span><sub><span class="m">x</span></sub> und <span class="m">h</span><sub><span class="m">y</span></sub> sind sinnvollere Ähnlichkeitsmaße als Abstände in den Rohräumen (gepunktete Pfeile). Gepaarte Beispiele (gestrichelt) lehren eine Abbildung zwischen den beiden Darstellungsräumen (dicke Doppelpfeile) und verankern sie aneinander. Dann lässt sich ein Bild <span class="m">x</span><sub>test</sub> einem Wort <span class="m">y</span><sub>test</sub> zuordnen, obwohl nie ein Bild dieses Worts gezeigt wurde: Ihre Merkmalsvektoren sind über die Räume verbunden. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+            <p><b>Dasselbe Muster</b> erklärt maschinelle Übersetzung mit unbekannten Wortpaaren: Wortbeziehungen aus einsprachigen Korpora, die Verbindung aus übersetzten Sätzen.</p>
+            <p><b>Multimodales Lernen:</b> eine Darstellung je Modalität plus die Beziehung zwischen Paaren <span class="m">(x, y)</span>, etwa Bild und Text (Srivastava und Salakhutdinov, 2012). Am besten werden alle drei Teile gemeinsam gelernt.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: warum One-hot-T nichts bringt und eine Einbettung schon</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Angenommen, <span class="m">T</span> ist der One-hot-Code <span class="m">e</span><sub><span class="m">c</span></sub> einer Klasse <span class="m">c</span>. Dann hat jede Klasse ihren eigenen Parametersatz, denn ein Modell <span class="m">p</span>(y | x, e<sub><span class="m">c</span></sub>) kann für eine nie gesehene Klasse <span class="m">c′</span> nur das ausgeben, was seine Parameter für <span class="m">e</span><sub><span class="m">c′</span></sub> zufällig liefern. Alle One-hot-Vektoren sind gleich weit voneinander entfernt:</p>
+                <span class="eq">‖e<sub>c</sub> − e<sub>c′</sub>‖² = 2  für alle c ≠ c′</span>
+                <p>Ist <span class="m">T</span> dagegen eine Einbettung <span class="m">w</span><sub><span class="m">c</span></sub> ∈ <span class="m">ℝ</span><sup><span class="m">k</span></sup>, und ist das Modell in <span class="m">T</span> glatt, dann gilt für eine neue Klasse mit <span class="m">w</span><sub><span class="m">c′</span></sub> ≈ <span class="m">w</span><sub><span class="m">c</span></sub>:</p>
+                <span class="eq">p(y | x, w<sub>c′</sub>) ≈ p(y | x, w<sub>c</sub>)</span>
+                <p>Das ist genau die Glätte-Annahme aus Abschnitt 7, nur im Raum der Aufgaben statt im Raum der Eingaben. Die Einbettung kommt aus Text, der die Klasse beschreibt; die Beziehung zwischen Bild- und Textraum aus wenigen gepaarten Beispielen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Kausale Faktoren halbüberwacht entwirren<span class="oneline">Wann hilft p(x) beim Lernen von p(y | x)? Wenn y eine saliente Ursache von x ist. Und was „salient“ heißt, entscheidet das Kriterium.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die Hypothese des Kapitels:</b> Eine ideale Darstellung hat je ein Merkmal (oder eine Richtung) pro <b>verborgener Ursache</b> der Daten und <b>entwirrt</b> <span class="en">(disentangles)</span> die Ursachen voneinander.</p>
+        <p><b>Die Folge:</b> Eine gute Darstellung für <span class="m">p(x)</span> ist auch gut für <span class="m">p(y | x)</span>, sofern <span class="m">y</span> zu den salientesten Ursachen von <span class="m">x</span> gehört. Diese Idee leitet die Forschung seit den 1990ern (Becker und Hinton, 1992).</p>
+        <p><b>Zwei Ziele, eine Hoffnung:</b> „Leicht zu modellieren“ (sparse, unabhängig) und „entwirrt die Ursachen“ fallen für KI-Aufgaben zusammen; das ist Teil der Hypothese. Hat man die Erklärungen, lassen sich Attribute leicht isolieren, und ist <span class="m">y</span> eine der Ursachen in <span class="m">h</span>, ist <span class="m">y</span> aus <span class="m">h</span> leicht vorherzusagen.</p>
+        <div class="cols">
+          <div class="tile"><h4>Wo es scheitert</h4><p>Ist <span class="m">p(x)</span> gleichverteilt und soll <span class="m">f(x) = E[y | x]</span> gelernt werden, dann verrät eine Trainingsmenge aus x-Werten allein <b>nichts</b> über <span class="m">p(y | x)</span>. Unüberwachtes Lernen hilft nur, wenn <span class="m">p(x)</span> Struktur hat, die mit <span class="m">y</span> zusammenhängt.</p></div>
+          <div class="tile"><h4>Wo es gelingt</h4><p>Entsteht <span class="m">x</span> aus einer Mischung mit einer Komponente je Wert von <span class="m">y</span>, und sind die Komponenten gut getrennt, dann zeigt ein Modell von <span class="m">p(x)</span> genau, wo jede Komponente liegt. <b>Ein</b> beschriftetes Beispiel pro Klasse reicht dann, um <span class="m">p(y | x)</span> perfekt zu lernen.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-4.png" alt="Dichte p(x) über x mit drei gleich hohen Buckeln, über jedem ein Pfeil mit y = 1, y = 2, y = 3" loading="lazy" style="max-width:378px"><figcaption><b>Abbildung 15.4</b> aus dem Buch: eine Dichte über <span class="m">x</span>, die Mischung aus drei Komponenten ist. Die Komponentenidentität <span class="m">y</span> ist ein verborgener erklärender Faktor. Weil die Komponenten statistisch salient sind (wie natürliche Objektklassen in Bildern), enthüllt schon das unüberwachte Modellieren von <span class="m">p(x)</span> den Faktor <span class="m">y</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Allgemein: Ist <span class="m">y</span> eng mit einem kausalen Faktor von <span class="m">x</span> verbunden, sind <span class="m">p(x)</span> und <span class="m">p(y | x)</span> stark aneinander gekoppelt, und unüberwachtes Entwirren der Faktoren taugt als halbüberwachte Strategie. Die Rechnung dazu steht in der Ebene 2.</p>
+        <div class="note def"><b class="h">Zu viele Ursachen: Was soll die Darstellung überhaupt aufnehmen?</b><p><b>Die Flut:</b> Die meisten Beobachtungen haben sehr viele Ursachen. Alle salienten Faktoren zu erfassen und zu entwirren, damit jedes <span class="m">y = h</span><sub><span class="m">i</span></sub> leicht vorhersagbar wird, ist nicht machbar: Soll ein Bildmodell jedes kleine Objekt im Hintergrund kodieren?</p><ul><li><b>Der Mensch</b> bemerkt Änderungen nicht, die für seine Aufgabe irrelevant sind (Simons und Levin, 1998).</li><li><b>Zwei Strategien:</b> ein überwachtes Signal gleichzeitig mitlaufen lassen, damit das Modell die relevanten Faktoren wählt, oder bei rein unüberwachtem Lernen viel größere Darstellungen.</li></ul></div>
+
+        <details>
+          <summary><span class="ttl">Salienz ist eine Entscheidung des Kriteriums: der Tischtennisball und das Ohr<span class="oneline">MSE auf Pixeln sagt: Wichtig ist, was viele Pixel hell oder dunkel macht. Ein adversarielles Kriterium sagt etwas anderes.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Festes Kriterium, stille Entscheidung:</b> Autoencoder und generative Modelle wurden meist mit dem mittleren quadratischen Fehler trainiert. Bei MSE auf Pixeln ist eine Ursache nur salient, wenn sie die Helligkeit <i>vieler</i> Pixel deutlich ändert; für Aufgaben mit kleinen Objekten ist das fatal.</p>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-5.png" alt="Zwei Graustufenbilder eines Roboterarbeitsplatzes: links die Eingabe mit Greifer und einem kleinen hellen Tischtennisball, rechts die Rekonstruktion, in der der Greifer verwaschen und der Ball verschwunden ist" loading="lazy" style="max-width:376px"><figcaption><b>Abbildung 15.5</b> aus dem Buch: Ein mit MSE trainierter Autoencoder für eine Roboteraufgabe rekonstruiert den Tischtennisball nicht. Ball und Ballposition sind wichtige kausale Faktoren des Bildes und relevant für die Aufgabe, aber bei begrenzter Kapazität hielt MSE sie nicht für salient genug. Derselbe Roboter kommt mit Baseballs zurecht, die unter MSE salienter sind. Bilder von Chelsea Finn. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+              <figure class="slide"><img src="bilder/folien/kapitel-15/folie-008.webp" alt="Folie Mean Squared Error Can Ignore Small but Task-Relevant Features mit Abbildung 15.5 und dem Satz: The ping pong ball vanishes because it is not large enough to significantly affect the mean squared error" loading="lazy"><figcaption><b>Folie 8</b>: „Der Ball verschwindet, weil er zu klein ist, um den MSE spürbar zu ändern.“ <span class="src">Quelle: Goodfellow, Folien zu Kapitel 15 (nur privat).</span></figcaption></figure>
+            </div>
+            <p><b>Andere Salienz:</b> Folgt eine Pixelgruppe einem gut erkennbaren Muster, könnte sie als sehr salient gelten, auch ohne extreme Helligkeit.</p>
+            <p><b>Umsetzung mit GANs</b> (Goodfellow et al., 2014; Abschnitt 20.10.4): Ein generatives Modell soll einen Klassifikator täuschen, der echte von erzeugten Beispielen unterscheidet. Alles, was der Klassifikator erkennt, ist salient; das Netz lernt also, was salient ist, statt es vorgeschrieben zu bekommen.</p>
+            <div class="cols">
+              <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-6.png" alt="Drei Graustufen-Renderings eines 3-D-Kopfmodells im Profil: Ground Truth mit Ohr, MSE-Vorhersage ohne Ohr und verwaschen, adversarielle Vorhersage mit Ohr" loading="lazy" style="max-width:397px"><figcaption><b>Abbildung 15.6</b> aus dem Buch (Lotter et al., 2015): Ein vorhersagendes generatives Netz soll ein 3-D-Kopfmodell aus einem neuen Blickwinkel zeichnen. Links die Wahrheit, in der Mitte die Vorhersage mit MSE allein: Das Ohr fehlt, weil es gegenüber der Haut kaum Helligkeit ändert. Rechts die Vorhersage mit MSE plus adversariellem Term: Das Ohr ist da, weil es einem vorhersagbaren Muster folgt. Welche Ursachen wichtig genug sind, um modelliert zu werden, ist ein aktives Forschungsfeld. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+              <figure class="slide"><img src="bilder/folien/kapitel-15/folie-009.webp" alt="Folie Adversarial Losses Preserve Any Features with Highly Structured Patterns mit Abbildung 15.6 und dem Satz: MSE loses the ear because it causes a small change in few pixels, adversarial loss preserves the ear because it is easy to notice its absence" loading="lazy"><figcaption><b>Folie 9</b>: „MSE verliert das Ohr, weil es wenige Pixel wenig ändert. Der adversarielle Verlust bewahrt es, weil sein Fehlen leicht auffällt.“ <span class="src">Quelle: Goodfellow, Folien zu Kapitel 15 (nur privat).</span></figcaption></figure>
+            </div>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Die Aufgabe eines Humanoiden hängt fast immer an kleinen Dingen (Steckerkante, Schraube, Kabel), die im Bild wenige Pixel ändern. Ein Weltmodell, dessen latenter Zustand per Pixel-MSE gelernt wird, erbt genau den Fehler aus Abbildung 15.5.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Die Rechnung: warum p(x) und p(y | x) zusammenhängen, und warum die Kausalrichtung zählt<span class="oneline">Gleichungen 15.1 bis 15.3 und das Argument von Schölkopf et al. (2012).</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Sei <span class="m">y</span> einer der kausalen Faktoren von <span class="m">x</span>, und <span class="m">h</span> stehe für alle diese Faktoren. Der wahre erzeugende Prozess ist dann ein gerichtetes graphisches Modell mit <span class="m">h</span> als Elternteil von <span class="m">x</span>:</p>
+            <span class="eq">p(h, x) = p(x | h) p(h)</span>
+            <p>Die Daten haben die Randverteilung</p>
+            <span class="eq">p(x) = E<sub>h</sub> p(x | h)</span>
+            <p>Das bestmögliche Modell von <span class="m">x</span> (im Sinn der Generalisierung) ist also das, das diese wahre Struktur aufdeckt, mit <span class="m">h</span> als latenter Variable, die die Variation von <span class="m">x</span> erklärt. Ist <span class="m">y</span> einer dieser Faktoren, ist <span class="m">y</span> aus der Darstellung leicht vorherzusagen. Über Bayes hängt die bedingte Verteilung an denselben Bausteinen:</p>
+            <span class="eq">p(y | x) = p(x | y) p(y) / p(x)</span>
+            <p>Die Randverteilung <span class="m">p(x)</span> ist damit eng mit <span class="m">p(y | x)</span> verknüpft, und Wissen über die Struktur der ersten sollte beim Lernen der zweiten helfen. Wo diese Annahmen gelten, sollte halbüberwachtes Lernen die Leistung verbessern.</p>
+            <div class="note def"><b class="h">Das Kausalargument (Schölkopf et al., 2012)</b><p><b>Robust in Kausalrichtung:</b> Ist <span class="m">x</span> die Wirkung und <span class="m">y</span> die Ursache, dann ist ein Modell von <span class="m">p(x | y)</span> robust gegen Änderungen von <span class="m">p(y)</span>; der Mechanismus bleibt, nur die Häufigkeit der Ursachen verschiebt sich. Umgekehrt würde <span class="m">p(x | y)</span> nach Bayes mit <span class="m">p(y)</span> mitwandern.</p><p><b>Warum das zählt:</b> Bei Domänenwechsel, Nichtstationarität oder neuen Aufgaben bleiben die Mechanismen meist konstant („die Gesetze des Universums ändern sich nicht“), die Randverteilung der Ursachen nicht. Ein Modell, das <span class="m">h</span> und <span class="m">p(x | h)</span> findet, generalisiert deshalb besser.</p></div>
+            <details>
+              <summary><span class="ttl">Zahlenbeispiel: ein Label pro Buckel</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Drei Gaußkomponenten mit Mittelwerten 0, 4 und 8 und Standardabweichung 0,7, Mischgewichte je 1/3. Ein Modell von <span class="m">p(x)</span> findet die drei Komponenten ohne Labels. Für einen Punkt <span class="m">x = 3,5</span> gilt mit der Dichte <span class="m">φ</span> der Standardnormalverteilung:</p>
+                <span class="eq">p(x | y = 1) ∝ φ(3,5 / 0,7) = φ(5) ≈ 1,5 · 10<sup>−6</sup></span>
+                <span class="eq">p(x | y = 2) ∝ φ(−0,5 / 0,7) = φ(−0,71) ≈ 0,31</span>
+                <span class="eq">p(x | y = 3) ∝ φ(−4,5 / 0,7) = φ(−6,4) ≈ 5 · 10<sup>−10</sup></span>
+                <p>Der Punkt gehört mit Wahrscheinlichkeit nahe 1 zur mittleren Komponente. Welche Komponente welches Label trägt, sagt dann <b>ein</b> beschriftetes Beispiel pro Buckel. Liegen die Mittelwerte dagegen bei 0, 1 und 2 (Standardabweichung 0,7), überlappen die Komponenten, <span class="m">p(x)</span> hat nur einen Buckel, und kein Modell von <span class="m">p(x)</span> findet drei Klassen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Verteilte Darstellung<span class="oneline">n Merkmale mit k Werten beschreiben kⁿ Konzepte; n Hyperebenen schneiden den Raum in O(nᵈ) Regionen; ein Nächster-Nachbar-Verfahren kennt nur n.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Definition:</b> Eine verteilte Darstellung besteht aus vielen Elementen, die sich unabhängig voneinander setzen lassen; <span class="m">n</span> Merkmale mit je <span class="m">k</span> Werten beschreiben <span class="m">k<sup>n</sup></span> Konzepte. Netze mit vielen verborgenen Einheiten und Modelle mit vielen latenten Variablen tun genau das.</p>
+        <p><b>Passung zu Abschnitt 4:</b> Jede Richtung im Darstellungsraum kann der Wert eines anderen verborgenen Faktors sein.</p>
+        <div class="cols">
+          <div class="tile"><h4>Verteilt</h4><p><span class="m">n</span> binäre Merkmale, 2^<span class="m">n</span> Konfigurationen, jede potenziell eine eigene Region des Eingaberaums. Beispiel: <code>has_fur</code>, <code>number_of_legs</code> als Einträge der Einbettung von „Katze“ und „Hund“.</p></div>
+          <div class="tile"><h4>Symbolisch</h4><p>Eine Eingabe bekommt genau ein Symbol. Mit <span class="m">n</span> Symbolen gibt es <span class="m">n</span> Merkmalsdetektoren und nur <span class="m">n</span> Konfigurationen, also <span class="m">n</span> Regionen. Als Vektor ist das <b>One-hot</b>: <span class="m">n</span> Bits, von denen genau eines aktiv ist.</p></div>
+          <div class="tile"><h4>Nicht verteilt</h4><p>Der Oberbegriff: Darstellungen mit vielen Einträgen, aber ohne sinnvolle getrennte Kontrolle über jeden Eintrag. Symbolisch ist der Spezialfall; k-nächste-Nachbarn mit <span class="m">k &gt; 1</span> gehört auch dazu.</p></div>
+        </div>
+        <div class="cols">
+          <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-7.png" alt="Drei Geraden h1, h2, h3 in der Ebene zerlegen sie in sieben Regionen, jede mit ihrem Binärcode beschriftet: [1,1,1] im Dreieck in der Mitte, [0,1,0], [0,1,1], [0,0,1] unten, [1,1,0] und [1,0,1] seitlich, [1,0,0] oben" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 15.7</b> aus dem Buch: Wie ein Lernverfahren mit verteilter Darstellung den Eingaberaum zerlegt. Drei binäre Merkmale <span class="m">h₁</span>, <span class="m">h₂</span>, <span class="m">h₃</span>, jedes eine Schwelle auf einer gelernten linearen Funktion; jedes teilt <span class="m">ℝ²</span> in zwei Halbebenen, der Pfeil zeigt zur Seite mit <span class="m">h</span><sub><span class="m">i</span></sub> = 1. Die Darstellung als Ganzes nimmt an jedem Schnitt der Halbebenen einen eigenen Wert an; [1, 1, 1] ist das Dreieck in der Mitte. Nicht jeder Code ist erreichbar: [0, 0, 0] gibt es hier nicht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+          <figure class="book"><img src="bilder/buch/kapitel-15/fig-15-8.png" alt="Drei Prototyppunkte in der Ebene und drei Grenzlinien, die sich in einem Punkt treffen und die Ebene in drei Regionen teilen, eine je Prototyp" loading="lazy" style="max-width:196px"><figcaption><b>Abbildung 15.8</b> aus dem Buch: der nächste Nachbar als Beispiel einer nicht verteilten Darstellung. Jede Region hat ihren eigenen Parametersatz. Vorteil: Mit genug Parametern passt es jede Trainingsmenge, ohne ein schweres Optimierungsproblem zu lösen, weil jede Region ihre Ausgabe unabhängig wählt. Nachteil: Es generalisiert nur lokal über den Glätte-Prior; Funktionen mit mehr Bergen und Tälern als Beispielen bleiben unerreichbar. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        </div>
+        <div class="note def"><b class="h">Generalisierung durch geteilte Attribute</b><p><b>Symbole sind einander fremd:</b> Als reine Symbole sind „Katze“ und „Hund“ so weit voneinander entfernt wie jedes andere Paar. Mit einer verteilten Darstellung teilen sie Einträge wie <code>has_fur</code>, und vieles, was über Katzen gelernt wurde, überträgt sich auf Hunde.</p><p><b>Ähnlichkeitsraum:</b> Semantisch nahe Konzepte liegen nahe beieinander; symbolische Darstellungen haben das nicht. Darum generalisieren Sprachmodelle auf Worteinbettungen so viel besser als n-Gramm-Modelle auf One-hot (Abschnitt 12.4).</p></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Wie viele Regionen erzeugen n Hyperebenen?<span class="oneline">Links n zufällige Geraden und ihre Binärcodes, rechts n Prototypen und ihre Nächster-Nachbar-Zellen. Zähle mit.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="reg">
+              <div class="controls">
+                <label for="reg-n">Merkmale bzw. Prototypen <span class="m">n</span> = <output id="reg-n-out">3</output><input id="reg-n" type="range" min="1" max="12" step="1" value="3"></label>
+                <label for="reg-d">Eingabedimension <span class="m">d</span> für die Formel = <output id="reg-d-out">2</output><input id="reg-d" type="range" min="2" max="8" step="1" value="2"></label>
+              </div>
+              <div class="fig"><svg id="reg-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links die Ebene, von n Geraden in Regionen zerlegt und nach Binärcode eingefärbt; rechts dieselbe Ebene mit n Prototypen und den Zellen des nächsten Nachbarn"></svg></div>
+              <div class="readout">
+                <div><b id="reg-seen">0</b><span>Regionen im linken Bild</span></div>
+                <div><b id="reg-f2">0</b><span>Formel für <span class="m">d = 2</span></span></div>
+                <div><b id="reg-fd">0</b><span>Formel für gewähltes <span class="m">d</span></span></div>
+                <div><b id="reg-nn">0</b><span>Regionen des nächsten Nachbarn</span></div>
+              </div>
+              <div class="row"><button type="button" id="reg-again">Neue Geraden würfeln</button></div>
+              <p id="reg-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Links teilt jede Gerade die Ebene in zwei Hälften; der Code einer Zelle ist das Bitmuster, auf welcher Seite jeder Geraden sie liegt. Gleiche Farbe heißt gleicher Code.</p>
+            <ul>
+              <li><b>Links:</b> In allgemeiner Lage sind es <span class="m">1 + n + n(n − 1)/2</span> Regionen; liegen Schnittpunkte außerhalb des Bildes, sieht man weniger.</li>
+              <li><b>Rechts:</b> Der nächste Nachbar mit <span class="m">n</span> Prototypen hat genau <span class="m">n</span> Zellen.</li>
+              <li><b>Bei <span class="m">n = 12</span>:</b> links 79 gegen 12; in <span class="m">d = 8</span> Dimensionen wären es 3797 gegen 12, und die Parameterzahl links wächst nur wie nd.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Welche Verfahren nicht verteilt sind, und warum sie am Fluch der Dimension hängen<span class="oneline">Die Liste des Buchs, der Glätte-Prior, und wann Verteilung einen statistischen Vorteil bringt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Verfahren</th><th>Warum nicht verteilt</th></tr></thead>
+              <tbody>
+                <tr><td>Clustering, k-Means</td><td>Jeder Punkt gehört genau einem Cluster</td></tr>
+                <tr><td>k-nächste Nachbarn</td><td>Ein oder wenige Prototypen je Eingabe; bei <span class="m">k &gt; 1</span> mehrere Werte, aber nicht getrennt steuerbar</td></tr>
+                <tr><td>Entscheidungsbäume</td><td>Nur ein Blatt (und der Pfad dorthin) ist aktiv</td></tr>
+                <tr><td>Gaußmischungen, Expertenmischungen</td><td>Prototypen mit Aktivierungsgrad, aber die Grade sind nicht unabhängig steuerbar</td></tr>
+                <tr><td>Kernmaschinen mit Gaußkern</td><td>Stetige Aktivierung je Stützvektor, dasselbe Problem wie bei Mischungen</td></tr>
+                <tr><td>n-Gramm-Sprachmodelle</td><td>Kontexte werden in einem Suffixbaum partitioniert, eigene Parameter je Blatt</td></tr>
+              </tbody>
+            </table></div>
+            <p><b>Linear bleibt linear:</b> Manche dieser Verfahren interpolieren zwischen Nachbarregionen, aber die Beziehung zwischen Parameterzahl (oder Beispielzahl) und Regionenzahl bleibt linear. Sie generalisieren nur über den <b>Glätte-Prior</b>: Für <span class="m">u ≈ v</span> gelte <span class="m">f(u) ≈ f(v)</span>.</p>
+            <p><b>Der Fluch der Dimension:</b> Eine Funktion, die in vielen Regionen auf und ab geht, braucht mindestens so viele Beispiele wie Regionen. Jede Region ist dann ein Symbol mit eigenem Freiheitsgrad, und auf neue Symbole generalisiert nichts.</p>
+            <p>Verteilte Darstellungen haben einen statistischen Vorteil, wenn eine scheinbar komplizierte Struktur mit wenigen Parametern kompakt beschrieben werden kann. Das geometrische Argument des Buchs für binäre Merkmale aus Schwellen linearer Funktionen:</p>
+            <span class="eq">Σ<sub>j=0</sub><sup>d</sup> C(n, j) = O(n<sup>d</sup>)  Regionen für n Hyperebenen in ℝ<sup>d</sup></span>
+            <p><b>Der Satz dahinter:</b> Hyperebenenarrangements (Zaslavsky, 1975; Pascanu et al., 2014). Mit <span class="m">O</span>(nd) Parametern lassen sich <span class="m">O(n<sup>d</sup>)</span> Regionen unterscheiden: exponentiell in der Eingabegröße, polynomiell in der Zahl der verborgenen Einheiten.</p>
+            <p><b>Der Vergleich:</b> Ohne Annahme über die Daten, mit einem Symbol je Region, bräuchte man <span class="m">O(n<sup>d</sup>)</span> Beispiele. Lernt eine Transformation mit <span class="m">k</span> Parametern <span class="m">r</span> Regionen, <span class="m">k</span> ≪ <span class="m">r</span>, generalisiert sie weit besser als ein nicht verteiltes Verfahren mit <span class="m">O(r)</span> Beispielen.</p>
+            <div class="note def"><b class="h">Warum die Kapazität trotzdem begrenzt bleibt</b><p><b>Begrenzte Kapazität:</b> Ein Netz aus linearen Schwelleneinheiten hat nur VC-Dimension <span class="m">O(w log w)</span> für <span class="m">w</span> Gewichte (Sontag, 1998). Man kann viele Codes vergeben, aber nicht den ganzen Coderaum nutzen und nicht jede Funktion von <span class="m">h</span> nach <span class="m">y</span> mit einem linearen Kopf lernen.</p><ul><li><b>Der Prior dahinter:</b> Die Klassen sind in den kausalen Faktoren <b>linear trennbar</b>: alle grünen Objekte, alle Autos, aber nicht „rote Autos und grüne Lastwagen“ gegen „grüne Autos und rote Lastwagen“ (XOR).</li><li><b>Starker Regularisierer:</b> Ein Klassifikator für „Person oder nicht“ muss „Frau mit Brille“ und „Mann ohne Brille“ nicht unterscheiden und lernt, sich auf wenige <span class="m">h</span><sub><span class="m">i</span></sub> zu stützen.</li></ul></div>
+            <p><b>Empirisch:</b> Zhou et al. (2015) fanden in Faltungsnetzen auf ImageNet und Places verborgene Einheiten, die oft einem Label entsprechen, das Menschen natürlich vergeben würden; nicht immer, aber nahe der Spitze der besten Netze.</p>
+            <ul>
+              <li><b>Radford et al. (2015):</b> Ein generatives Modell von Gesichtern trägt getrennte Faktoren in getrennten Richtungen. Abbildung 15.9 (hier nicht gezeigt, generierte Gesichter) rechnet „Mann mit Brille“ minus „Mann ohne Brille“ plus „Frau ohne Brille“ und dekodiert „Frau mit Brille“.</li>
+              <li><b>Nicht vorgegeben:</b> Gradientenabstieg auf dem Ziel fand diese Merkmale, weil die Aufgabe sie braucht.</li>
+              <li><b>Statistische Trennbarkeit:</b> Man lernt etwas über Brillen, ohne alle Kombinationen der <span class="m">n − 1</span> anderen Merkmale gesehen zu haben; genau das erlaubt die Generalisierung auf nie gesehene Kombinationen.</li>
+            </ul>
+            <details>
+              <summary><span class="ttl">Mathematik und Code: die Regionenformel nachrechnen</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für <span class="m">n</span> Hyperebenen in allgemeiner Lage in <span class="m">ℝ<sup>d</sup></span> zählt die Formel die Regionen exakt. Einige Werte:</p>
+                <div class="tbl"><table>
+                  <thead><tr><th><span class="m">n</span></th><th><span class="m">d = 2</span></th><th><span class="m">d = 3</span></th><th><span class="m">d = 10</span></th><th>nächster Nachbar</th><th>2^<span class="m">n</span> (Obergrenze)</th></tr></thead>
+                  <tbody>
+                    <tr><td>3</td><td>7</td><td>8</td><td>8</td><td>3</td><td>8</td></tr>
+                    <tr><td>5</td><td>16</td><td>26</td><td>32</td><td>5</td><td>32</td></tr>
+                    <tr><td>10</td><td>56</td><td>176</td><td>1024</td><td>10</td><td>1024</td></tr>
+                    <tr><td>20</td><td>211</td><td>1351</td><td>616 666</td><td>20</td><td>1 048 576</td></tr>
+                    <tr><td>100</td><td>5051</td><td>166 751</td><td>≈ 1,9 · 10<sup>13</sup></td><td>100</td><td>≈ 1,3 · 10<sup>30</sup></td></tr>
+                  </tbody>
+                </table></div>
+                <p>Für <span class="m">n ≤ d</span> ist die Summe gleich 2^<span class="m">n</span>: Jeder Code ist erreichbar. Für <span class="m">n &gt; d</span> fehlen Codes (wie [0, 0, 0] in Abbildung 15.7), aber die Zahl wächst noch wie <span class="m">n<sup>d</sup></span>, während die Parameterzahl <span class="m">n(d + 1)</span> ist.</p>
+<pre><code>import numpy as np
+from math import comb
+
+def regions_formula(n, d):
+    return sum(comb(n, j) for j in range(d + 1))     # Zaslavsky, general position
+
+def regions_empirical(n, d, samples=200_000, seed=0):
+    """Count distinct sign patterns of n random hyperplanes on random points."""
+    rng = np.random.default_rng(seed)
+    W, b = rng.normal(size=(n, d)), rng.normal(size=n)
+    X = rng.uniform(-3, 3, size=(samples, d))
+    codes = (X @ W.T + b &gt; 0).astype(np.uint8)        # the distributed representation h
+    return len(np.unique(codes, axis=0))
+
+for n, d in [(3, 2), (10, 2), (10, 3), (20, 2)]:
+    print(n, d, regions_formula(n, d), regions_empirical(n, d))</code></pre>
+                <p>Die empirische Zählung bleibt unter der Formel, weil zufällige Punkte in einem Kasten nicht jede Region treffen; mit mehr Stichproben und größerem Kasten nähert sie sich an. Das ist dasselbe, was das Labor links zeigt.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Exponentieller Gewinn durch Tiefe<span class="oneline">Universelle Approximatoren brauchen eventuell exponentiell viele Einheiten; Tiefe spart sie. Das gilt auch für probabilistische Modelle.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Aus Abschnitt 6.4.1:</b> Mehrschichtige Perzeptrons sind universelle Approximatoren, und manche Funktionen brauchen in einem tiefen Netz exponentiell weniger Einheiten als in einem flachen. Weniger Einheiten heißt weniger Parameter heißt bessere statistische Effizienz.</p>
+        <p><b>Dieser Abschnitt:</b> Dasselbe gilt für andere Modelle mit verteilten verborgenen Darstellungen, und Tiefe passt zur Hypothese der kausalen Faktoren.</p>
+        <div class="cols">
+          <div class="tile"><h4>Warum tief?</h4><p>Das Gesichtermodell aus Abschnitt 5 lernte Geschlecht und Brille als Faktoren; ein lineares Netz könnte die nichtlineare Beziehung zwischen solchen Faktoren und Pixeln nicht lernen. Faktoren, die fast unabhängig wählbar sind, sind meist sehr hochrangig und entstehen durch Komposition vieler Nichtlinearitäten.</p></div>
+          <div class="tile"><h4>Zwei exponentielle Gewinne</h4><p>Der erste kommt von der verteilten Darstellung (Abschnitt 5). Der zweite kommt davon, die Berechnung als Hierarchie wiederverwendeter Merkmale zu organisieren. Beide stapeln sich.</p></div>
+          <div class="tile"><h4>Universell ist nicht billig</h4><p>Netze mit einer verborgenen Schicht approximieren jede stetige Funktion beliebig genau, aber die nötige Zahl der Einheiten kann riesig sein. Es gibt Funktionsfamilien, die Tiefe <span class="m">k</span> effizient darstellt, Tiefe 2 oder <span class="m">k − 1</span> aber nur mit exponentiell vielen Einheiten.</p></div>
+        </div>
+        <details>
+          <summary><span class="ttl">Die Ergebnisse für probabilistische Modelle und Schaltkreise</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <ul>
+              <li><b>Universelle Approximation von Verteilungen.</b> Viele Modelle mit einer Schicht latenter Variablen, darunter RBMs und Deep Belief Networks, approximieren jede Wahrscheinlichkeitsverteilung (Le Roux und Bengio, 2008, 2010; Montúfar und Ay, 2011; Montúfar, 2014; Krause et al., 2013).</li>
+              <li><b>Summen-Produkt-Netze</b> <span class="en">(sum-product networks, SPN)</span> rechnen Verteilungen mit Polynomschaltkreisen (Poon und Domingos, 2011). Delalleau und Bengio (2011) zeigten Verteilungen, die eine Mindesttiefe brauchen, um nicht exponentiell groß zu werden.</li>
+              <li><b>Zwischen allen Tiefen:</b> Martens und Medabalimi (2014) fanden deutliche Unterschiede zwischen je zwei endlichen Tiefen, und manche Einschränkungen, die SPNs handhabbar machen, begrenzen ihre Ausdruckskraft.</li>
+              <li><b>Faltungsartige Schaltkreise.</b> Cohen et al. (2015) zeigten den exponentiellen Vorteil des tiefen Schaltkreises sogar dann, wenn der flache die Funktion nur <i>approximieren</i> muss. Frühere Resultate verlangten, dass der flache Schaltkreis die Funktion exakt nachbildet, ein viel schwächerer Vergleich.</li>
+            </ul>
+            <div class="note def"><b class="h">Tiefe als Programm</b><p>Aus Abschnitt 7 vorweggenommen: Eine tiefe Architektur drückt den Glauben aus, dass die Aufgabe ein mehrschrittiges Programm ist, in dem jeder Schritt auf die Ausgabe der vorigen Schritte zurückgreift. Hohe Konzepte sind aus einfachen definiert; das ist eine Hierarchie der erklärenden Faktoren.</p></div>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: „Greifbar“ ist eine Funktion von Objektform, Lage, Greiferöffnung und Hindernissen, also eine Komposition vieler Faktoren, die ihrerseits aus Pixeln kommen. Flache Merkmalsbibliotheken für Greifpunkte sind daran gescheitert; tiefe Darstellungen nicht.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · Hinweise auf die verborgenen Ursachen: die Liste der Prioren<span class="oneline">Ein Label ist der stärkste Hinweis. Ohne Labels nimmt man Annahmen: Glätte, Linearität, Mannigfaltigkeit, Clusterung, Kohärenz, Sparsity …</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Zurück zur Ausgangsfrage:</b> Eine ideale Darstellung entwirrt die kausalen Faktoren, besonders die für die Anwendung relevanten. Die meisten Verfahren führen <b>Hinweise</b> <span class="en">(clues)</span> ein, die dem Lerner helfen, diese Faktoren zu finden.</p>
+        <ul>
+          <li><b>Der stärkste Hinweis:</b> ein Label <span class="m">y</span> zu jedem <span class="m">x</span>, das meist direkt den Wert mindestens eines Faktors angibt.</li>
+          <li><b>Ohne Labels:</b> indirektere Hinweise, also Vorannahmen, die wir als Entwerfer des Algorithmus einbauen.</li>
+          <li><b>No free lunch:</b> Ohne Regularisierung keine Generalisierung; das Ziel ist ein Satz ziemlich allgemeiner Annahmen, der für viele KI-Aufgaben taugt.</li>
+        </ul>
+        <div class="tbl"><table>
+          <thead><tr><th>Prior</th><th>Annahme</th><th>Wo im Buch</th><th>Beim Humanoiden (eigene Einordnung)</th></tr></thead>
+          <tbody>
+            <tr><td><b>Glätte</b></td><td><span class="m">f(x + εd) ≈ f(x)</span> für kleine <span class="m">ε</span>. Generalisiert auf Nachbarpunkte, reicht aber nicht gegen den Fluch der Dimension.</td><td>Kapitel 5</td><td>Ähnliche Bilder, ähnliche Aktion; versagt bei einem Pixel Unterschied, der den Kontakt entscheidet</td></tr>
+            <tr><td><b>Linearität</b></td><td>Beziehungen zwischen manchen Variablen sind linear. Erlaubt Vorhersagen weit weg von den Daten, manchmal zu extreme. Linear und glatt sind verschiedene Annahmen.</td><td>Kapitel 5, Abschnitt 7.13</td><td>Lineare Regler auf gelernten latenten Zuständen</td></tr>
+            <tr><td><b>Mehrere erklärende Faktoren</b></td><td>Die Daten entstehen aus mehreren Faktoren, und die meisten Aufgaben sind leicht, wenn man die Faktoren kennt. Motiviert halbüberwachtes Lernen und verteilte Darstellung.</td><td>Abschnitte 15.3, 15.4</td><td>Objektlage, Greiferzustand, Kontakt, Beleuchtung als getrennte Richtungen</td></tr>
+            <tr><td><b>Kausale Faktoren</b></td><td><span class="m">h</span> ist Ursache von <span class="m">x</span>, nicht umgekehrt. Robust, wenn sich die Verteilung der Ursachen ändert oder die Aufgabe wechselt.</td><td>Abschnitt 15.3</td><td>Dieselbe Physik in Halle und Labor, nur andere Häufigkeiten</td></tr>
+            <tr><td><b>Tiefe, Hierarchie</b></td><td>Abstrakte Konzepte sind aus einfachen definiert; die Aufgabe ist ein mehrschrittiges Programm.</td><td>Abschnitte 6.4.1, 15.5</td><td>Kanten, Teile, Objekte, Greifbarkeit</td></tr>
+            <tr><td><b>Geteilte Faktoren über Aufgaben</b></td><td>Viele Ziele <span class="m">y</span><sub><span class="m">i</span></sub> teilen eine Eingabe; jedes hängt an einer Teilmenge eines gemeinsamen Pools <span class="m">h</span>. Eine geteilte Zwischendarstellung <span class="m">P(h | x)</span> teilt statistische Stärke.</td><td>Abschnitte 7.7, 15.2</td><td>Greifen, Tragen, Ablegen teilen die Objektdarstellung</td></tr>
+            <tr><td><b>Mannigfaltigkeiten</b></td><td>Wahrscheinlichkeitsmasse konzentriert sich auf lokal zusammenhängende, winzige Gebiete, die sich durch niedrigdimensionale Mannigfaltigkeiten nähern lassen. Autoencoder lernen deren Struktur explizit.</td><td>Abschnitte 5.11.3, 14.6</td><td>Alle erreichbaren Posen sind eine dünne Fläche im Gelenkraum</td></tr>
+            <tr><td><b>Natürliche Clusterung</b></td><td>Jede zusammenhängende Mannigfaltigkeit gehört zu einer Klasse; Klassen liegen auf getrennten Mannigfaltigkeiten. Motiviert Tangentenpropagation, Double Backprop, Manifold Tangent Classifier, adversarielles Training.</td><td>Abschnitte 7.13, 7.14</td><td>„Griff gelungen“ und „Griff verfehlt“ als getrennte Blätter</td></tr>
+            <tr><td><b>Zeitliche und räumliche Kohärenz</b></td><td>Die wichtigsten Faktoren ändern sich langsam, oder sie sind leichter vorherzusagen als Rohpixel. Slow Feature Analysis.</td><td>Abschnitt 13.3</td><td>Objektidentität bleibt über das Video konstant, Pixel nicht</td></tr>
+            <tr><td><b>Sparsity</b></td><td>Die meisten Merkmale sind für die meisten Eingaben irrelevant; ein „vorhanden/fehlt“-Merkmal sollte meist fehlen. Kein Elefantenrüssel-Detektor für ein Katzenbild.</td><td>Abschnitte 7.10, 13.4, 14.2.1</td><td>Von tausend Fertigkeiten ist je eine aktiv</td></tr>
+            <tr><td><b>Einfache Abhängigkeiten der Faktoren</b></td><td>In guten hohen Darstellungen hängen die Faktoren einfach zusammen; am einfachsten marginal unabhängig, <span class="m">P(h) = Π</span><sub><span class="m">i</span></sub> <span class="m">P</span>(h<sub><span class="m">i</span></sub>), sonst linear oder durch einen flachen Autoencoder. Wird angenommen, wenn man einen linearen Prädiktor oder einen faktorisierten Prior auf <span class="m">h</span> setzt.</td><td>Kapitel 13, 19, 20</td><td>Objektlage und Beleuchtung unabhängig im latenten Zustand</td></tr>
+          </tbody>
+        </table></div>
+        <p>Die Liste stammt aus Bengio et al. (2013) und ist nicht vollständig. Das Buch schließt: Repräsentationslernen verbindet alle Formen des Deep Learning. Vorwärtsnetze, rekurrente Netze, Autoencoder und tiefe probabilistische Modelle lernen und nutzen Darstellungen; die bestmögliche zu lernen bleibt offen.</p>
+        <details>
+          <summary><span class="ttl">Welche Prioren sich widersprechen können</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Die Prioren sind keine Liste zum Abhaken, sondern Entscheidungen, und sie reiben sich:</p>
+            <ul>
+              <li><b>Glätte gegen Linearität.</b> Lineare Funktionen mit großen Gewichten in hohen Dimensionen sind nicht glatt (Goodfellow et al., 2014): Ein winziger Schritt in die richtige Richtung ändert die Ausgabe stark. Genau das macht adversarielle Beispiele möglich.</li>
+              <li><b>Sparsity gegen Informationserhalt.</b> Wer die meisten Merkmale ausschaltet, verliert Information über <span class="m">x</span>; der Zielkonflikt aus Abschnitt 1.</li>
+              <li><b>Unabhängigkeit gegen Kausalität.</b> Eine Darstellung, die die Ursachen sauber trennt, ist nicht zwingend leicht zu modellieren; das Kapitel <i>hofft</i>, dass beides für KI-Aufgaben zusammenfällt, beweist es aber nicht.</li>
+              <li><b>Kohärenz gegen Salienz.</b> „Langsam veränderlich“ ist ein guter Hinweis für Objektidentität, aber ein schlechter für den Tischtennisball, der schnell fliegt und für die Aufgabe das Wichtigste ist.</li>
+            </ul>
+            <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Für Roboterdaten ist zeitliche Kohärenz der billigste Hinweis, weil jede Kamera ein Video liefert; Labels sind der teuerste. Die Kunst liegt darin, die Aufgabe über die Belohnung oder die Demonstrationen so einzuspeisen, dass das Modell die aufgabenrelevanten Faktoren für salient hält.</p></div>
+          </div>
+        </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels, der Folien und der Entwicklung seit 2016.</p>
+    <div class="note limit"><b class="h">2016 gegen heute</b>
+      <p><b>Die Prognose des Buchs:</b> Unüberwachtes Vortraining sei „weitgehend aufgegeben, außer bei Sprache“. Seither ist das Gegenteil eingetreten: Selbstüberwachtes Vortraining ist der Normalfall.</p>
+      <ul>
+        <li><b>Sprache:</b> Aus Wortvektoren wurde das vortrainierte Transformer-Modell (BERT 2018, GPT ab 2018). Es löst Aufgaben mit wenigen oder null Beispielen, das Zero-shot-Szenario des Kapitels, mit dem Prompt als Aufgabenbeschreibung <span class="m">T</span>.</li>
+        <li><b>Bilder:</b> Kontrastive Verfahren (SimCLR, MoCo, DINO) und maskierte Autoencoder (MAE) brachten das Vortraining ohne Labels zurück; CLIP lernt Abbildung 15.3 im großen Maßstab aus Bild-Text-Paaren.</li>
+        <li><b>Skalierung:</b> Skalierungsgesetze zeigen, dass der Nutzen mit Daten und Modellgröße wächst, statt wie im Buch beschrieben zu verschwinden.</li>
+        <li><b>Was blieb:</b> Das Zweiphasenprotokoll (Vortraining, dann Feinabstimmung) ist exakt das des Buchs, und das Warum ist weiterhin nur halb verstanden.</li>
+      </ul>
+    </div>
+    <div class="note limit"><b class="h">Entwirren ohne Hinweise ist unmöglich</b>
+      <p><b>Der Beweis von 2019:</b> Locatello et al. zeigten, dass unüberwachtes Entwirren ohne Vorannahmen über Modell <i>und</i> Daten nicht identifizierbar ist. Zu jeder entwirrten Darstellung gibt es eine gleich gute verwirrte.</p>
+      <p><b>Was das Kapitel geahnt hat:</b> Es nennt „Hinweise“ als nötig. Das Feld heißt heute kausales Repräsentationslernen (Schölkopf et al., 2021) und braucht Interventionen, mehrere Umgebungen oder Zeitstruktur, um Faktoren zu identifizieren.</p>
+    </div>
+    <div class="note limit"><b class="h">Kein Regler für die Stärke, keine Vorhersage für den Nutzen</b>
+      <p><b>Das Buch sagt es selbst:</b> Vortraining hat keinen Hyperparameter für seine Regularisierungsstärke, und ob eine Aufgabe profitiert, ist nicht vorhersagbar (Ma et al.: im Mittel schädlich, oft hilfreich).</p>
+      <p><b>Heute:</b> Lernrate der Feinabstimmung, Zahl eingefrorener Schichten, LoRA-Rang und Datenmischung sind Stellschrauben dazugekommen. Eine Theorie, die den Nutzen vorab beziffert, gibt es weiterhin nicht.</p>
+    </div>
+    <div class="note limit"><b class="h">Salienz bleibt eine Entscheidung</b>
+      <p><b>Der Tischtennisball</b> ist das ehrlichste Bild des Kapitels: Das Kriterium bestimmt, was das Modell für wichtig hält, und MSE hält kleine Dinge für unwichtig.</p>
+      <p><b>Keine Lösung in Sicht:</b> Adversarielle Kriterien, Wahrnehmungsverluste und kontrastive Ziele sind andere Definitionen von Salienz. Für Robotik heißt das: Was die Aufgabe braucht, muss über die Aufgabe ins Kriterium, sonst fehlt es im latenten Zustand.</p>
+    </div>
+    <div class="note limit"><b class="h">Der Regionen-Beweis ist ein Zählargument</b>
+      <p><b>Was er sagt:</b> <span class="m">O(n<sup>d</sup>)</span> Regionen mit <span class="m">O</span>(nd) Parametern beziffert, wie viele Fälle eine verteilte Darstellung <i>unterscheiden könnte</i>, nicht, welche sie lernt und ob die Grenzen dort liegen, wo die Daten sie brauchen.</p>
+      <p><b>Was er nicht sagt:</b> Die Brücke zur Generalisierung läuft über den linear trennbaren Kopf und die VC-Dimension <span class="m">O(w log w)</span>, eine obere Schranke. Warum überparametrisierte Netze in der Praxis generalisieren, erklärt sie nicht.</p>
+    </div>
+    <div class="note limit"><b class="h">Kausalrichtung ist eine Annahme, keine Beobachtung</b>
+      <p><b>Die Voraussetzung:</b> Das Argument von Schölkopf setzt voraus, dass man Ursache und Wirkung kennt. Bei Pixeln und Objektklassen ist das plausibel.</p>
+      <p><b>Bei Robotern nicht:</b> Die Aktion ist Ursache des nächsten Bildes und Wirkung des vorigen. Welche Richtung das Modell lernt, entscheidet, ob es robust gegen Verschiebungen ist.</p>
+    </div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Kapitel 15 erklärt die Robotik der letzten Jahre am besten, weil fast jeder Fortschritt bei gelernten Policies (Imitationslernen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real) ein Fortschritt der Darstellung war. Wer gelernte Policies <i>prüfen</i> will, findet die Werkzeuge im Schwesterkurs <a href="../validierung-kurs/index.html">Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Unüberwachtes Vortraining (15.1)</b></td><td>Vortraining auf Videodaten: Internetvideos von Menschen und Roboterdaten ohne Aktionslabels liefern Encoder für Bilder und Clips (R3M, VC-1, V-JEPA), die mit wenigen Demonstrationen feinabgestimmt werden. Das Zweiphasenprotokoll des Buchs, mit Video als „Sprache“.</td><td>Das Vortrainingskriterium entscheidet, ob Greiferspitze und Kontakt im Encoder sind; Ma et al. gilt auch hier, manche Aufgaben verlieren</td></tr>
+        <tr><td><b>Transfer, Abbildung 15.2</b></td><td>Transfer zwischen Robotern: gleiche Aufgabe, andere Körper, Kameras, Gelenkzahlen. Cross-Embodiment-Datensätze (Open X-Embodiment, RT-X) teilen die mittleren Schichten über Roboter hinweg und halten Ein- und Ausgabe-Adapter je Körper, wie der Auswahlschalter im Bild.</td><td>Die Aktionsräume sind verschieden; welche Schicht geteilt ist, bestimmt, ob Vorwissen hilft oder die Dynamik des fremden Körpers einschleppt</td></tr>
+        <tr><td><b>Zero-shot, Abbildung 15.3</b></td><td>VLA-Modelle: Sprache als Aufgabenbeschreibung <span class="m">T</span>, Bild-Text-Paare verankern Bildraum und Textraum, die Policy berechnet <span class="m">p(a | x, T)</span>. „Lege den Schraubenschlüssel in die Kiste“ geht ohne Demonstration mit Schraubenschlüssel, weil der Name eine Einbettung hat.</td><td>Zero-shot im Erkennen ist nicht Zero-shot im Handeln: Das Greifen eines nie gesehenen Objekts braucht Kontaktfaktoren, die aus Text nicht kommen</td></tr>
+        <tr><td><b>Kausale Faktoren, Salienz (15.3)</b></td><td>Latente Zustände von Weltmodellen (Dreamer, TD-MPC) sind die Darstellung <span class="m">h</span>; Belohnungs- und Aktionsvorhersage als Zusatzkriterien machen aufgabenrelevante Faktoren salient, die reines Pixel-MSE übersähe.</td><td>Der Tischtennisball: dünne Kabel, Stecker, Schraubenköpfe ändern wenige Pixel; ohne aufgabenbezogenes Kriterium fehlen sie im Zustand</td></tr>
+        <tr><td><b>Domänenanpassung</b></td><td>Sim-to-Real ist Domänenanpassung im Buchsinn: gleiche Aufgabe, verschobene Eingabeverteilung (Rendering gegen Kamera). Domain Randomization erzwingt Merkmale, die über die Verschiebung hinweg stabil sind.</td><td>Die Verschiebung sitzt oft nicht in den Bildern, sondern in Kontakt und Reibung, also in <span class="m">p(x | h)</span>, nicht nur in <span class="m">p(h)</span></td></tr>
+        <tr><td><b>Verteilt gegen symbolisch (15.4)</b></td><td>Eine Bibliothek von Fertigkeiten (Primitive, Prototypbewegungen) ist symbolisch: <span class="m">n</span> Fertigkeiten, <span class="m">n</span> Fälle. Diffusion-Policies und VLA-Modelle arbeiten verteilt und kombinieren Faktoren (Objekt, Ort, Griff), die nie zusammen demonstriert wurden.</td><td>Verteilt heißt auch: Es gibt keinen Fall „Fertigkeit 7 ist geprüft“; die Prüfung muss den Faktorraum abdecken (Schwesterkurs)</td></tr>
+        <tr><td><b>Kausalinvarianz (Schölkopf)</b></td><td>Ein Dynamikmodell <span class="m">p(x′ | x, a)</span> ist der Mechanismus, der von der Halle ins Labor mitwandert; nur die Verteilung der Situationen ändert sich. Modelle in Mechanismus-Richtung brauchen weniger Neuanpassung.</td><td>Imitationslernen lernt <span class="m">p(a | x)</span>, die Anti-Kausalrichtung; Verschiebungen in der Situationsverteilung treffen die Policy direkt</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Vortraining auf Video und Transfer zwischen Körpern, genauer<span class="oneline">Welche Schichten teilt man zwischen Mensch-Video, Roboter A und Roboter B? Abbildung 15.2 in beide Richtungen.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Video ist das One-hot-Problem in umgekehrter Form</b>
+          <p><b>Bei Wörtern</b> hilft Vortraining, weil die Rohdarstellung arm ist. <b>Bei Video</b> ist sie reich, aber die Aktionslabels fehlen: Ein Mensch, der eine Tasse greift, trägt „Objekt, Griff, Kontakt“ im Bild, nicht in Gelenkwinkeln.</p>
+          <p><b>Die Arbeitsteilung:</b> Vortraining auf Video lernt die Darstellung der Szene, die wenigen Roboterdemonstrationen lernen die Abbildung auf Aktionen. Im Buchsinn: Die kausalen Faktoren der Szene sind für beide Aufgaben dieselben, nur die Ausgabe wechselt.</p>
+        </div>
+        <div class="note robot"><b class="h">Zwei Roboter, ein Kopf</b>
+          <p><b>Die Lage:</b> Roboter <span class="m">A</span> und <span class="m">B</span> sehen dieselbe Welt, haben aber andere Körper. Die Kamerabilder sind ähnlich (untere Schichten teilbar), die Aktionsräume verschieden (oberste Schicht je Körper).</p>
+          <p><b>Die Mitte:</b> Dazwischen liegt eine Darstellung der Absicht („nach links zum Griff“), die beide teilen sollten. Cross-Embodiment-Modelle bauen deshalb Adapter unten und oben und teilen die Mitte; das Transfer-Labor oben mit drei Blöcken statt einer Schichtzahl.</p>
+        </div>
+        <div class="note robot"><b class="h">Latente Zustände und die Frage, was salient ist</b>
+          <p><b>Weltmodell:</b> Es lernt <span class="m">h</span> so, dass sich <span class="m">h′</span> aus <span class="m">h</span> und <span class="m">a</span> vorhersagen lässt; das ist der Prior „zeitliche Kohärenz“ plus Aktionsbedingung.</p>
+          <p><b>Ob der Ball in <span class="m">h</span> landet,</b> hängt vom Vorhersageziel ab: Pixel (dann nicht), Belohnung (ja, sobald der Ball sie bestimmt) oder Merkmale eines vortrainierten Encoders (so gut, wie der Encoder den Ball sieht). Die Wahl des Ziels ist die Wahl der Salienz.</p>
+        </div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Was das für die Prüfung gelernter Policies heißt</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Fehlersuche im Faktorraum</b>
+          <p><b>Verteilt heißt:</b> Eine Policy versagt nicht pro Fertigkeit, sondern pro <i>Kombination</i> von Faktoren: Objekt bekannt, Ort bekannt, Beleuchtung bekannt, aber nie zusammen.</p>
+          <p><b>Folge für die Prüfung:</b> Die Fehlersuche aus dem Schwesterkurs sollte im Faktorraum suchen, nicht im Pixelraum. Die Regionen einer verteilten Darstellung sind die Schnitte der Faktor-Halbräume, und die Prüfung muss die Schnitte treffen, nicht die Beispiele.</p>
+        </div>
+        <div class="note robot"><b class="h">Was im Zustand fehlt, kann niemand prüfen</b>
+          <p><b>Der Fall:</b> Fehlt der Tischtennisball im latenten Zustand, ist „nie den Ball überfahren“ aus Sicht der Policy unerfüllbar und unprüfbar zugleich.</p>
+          <p><b>Die Anforderung:</b> Ein Prüfverfahren braucht einen Zustand mit den sicherheitsrelevanten Faktoren; das ist eine Forderung an das Repräsentationslernen, nicht an den Prüfer. „No Free Checker“ nennt genau das als Hauptgrund, warum formale Prüfer auf Hardware selten sind.</p>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: aufgabenbezogene Salienz für Weltmodelle</b>
+      <p><b>Die Lücke:</b> Der Tischtennisball ist ein offenes Problem mit Messvorschrift, aber ohne systematisches Experiment.</p>
+      <ul>
+        <li><b>Versuch:</b> Für einen Humanoiden kleine, aufgabenentscheidende Objekte festlegen (Stecker, Schraube, Kabel) und messen, welche Vortrainingskriterien sie im latenten Zustand halten: Pixel-MSE, maskierte Vorhersage, Kontrast, Belohnungsvorhersage, adversariell.</li>
+        <li><b>Messgröße:</b> eine lineare Sonde von <span class="m">h</span> auf die Objektlage. Das wäre Abbildung 15.5 als Studie statt als Anekdote.</li>
+      </ul>
+    </div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Faktor-Abdeckung statt Beispiel-Abdeckung</b>
+      <p><b>Die These:</b> Wenn Policies verteilt darstellen, sollte eine Testabdeckung Faktorkombinationen zählen, nicht Szenen.</p>
+      <ul>
+        <li><b>Messgröße:</b> Wie viele der erreichbaren Codes eines gelernten Encoders wurden in der Prüfung getroffen, und korrelieren untestete Codes mit Fehlern im Einsatz?</li>
+        <li><b>Verbindung:</b> Abschnitt 15.4 trifft die Fehlersuchverfahren des Schwesterkurses; prüfbar an einer Greifaufgabe mit kontrolliert variierten Faktoren.</li>
+      </ul>
+    </div>
+    <div class="note idea"><b class="h">Messbare Frage: Wann schadet Vortraining auf Video?</b>
+      <p><b>Die Lücke:</b> Ma et al. fanden für Chemie „im Mittel schädlich, oft hilfreich“. Für Roboter-Vortraining auf Video gibt es diese Verteilung nicht.</p>
+      <ul>
+        <li><b>Versuch:</b> Ein Benchmark über viele Manipulationsaufgaben mit identischem Protokoll (gleicher Encoder, gleiche Feinabstimmung, variierte Zahl Demonstrationen) liefert die Kurve aus dem Vortrainings-Labor empirisch.</li>
+        <li><b>Fragen:</b> Wo liegt der Kippunkt in Demonstrationen, und sagt die Ähnlichkeit zwischen Video- und Robotervokabular (Objekte, Griffe) den Nutzen voraus? Das wäre die Vorhersagetheorie für Transfer, die das Buch vermisst.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Robotik mit der Frage, was folgt, dann fünf Gegenfragen, die eine Annahme des Kapitels umdrehen.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle" for="chapter-done"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Regionen zählen und Schichten zuordnen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Zählen:</b> Wie viele Regionen erzeugen 6 Geraden in allgemeiner Lage in der Ebene, wie viele 6 Ebenen im <span class="m">ℝ³</span>, und wie viele Regionen hat ein Nächster-Nachbar-Verfahren mit 6 Prototypen?</li>
+          <li><b>(b) Zeichnen:</b> Zeichne für 4 Geraden ein Beispiel, in dem ein Binärcode <i>nicht</i> vorkommt, und nenne ihn.</li>
+          <li><b>(c) Zuordnen:</b> ImageNet-Netz für Röntgenbilder; Spracherkennung für einen neuen Sprecher; Stimmungsanalyse für eine neue Produktkategorie. Welche Schichten teilt man jeweils, und welcher Fall ist Domänenanpassung?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <ul>
+            <li><b>(a)</b> <span class="m">d = 2</span>: 1 + 6 + 15 = 22. <span class="m">d = 3</span>: 1 + 6 + 15 + 20 = 42. Nächster Nachbar: 6.</li>
+            <li><b>(b)</b> Vier Geraden als Viereck mit Pfeilen nach innen: Der Code „auf der Pfeilseite aller vier“ ist das Innere, der Code „auf keiner Pfeilseite“ existiert nicht, analog zu [0, 0, 0] in Abbildung 15.7.</li>
+            <li><b>(c)</b> Röntgen: gleiche Eingabeart, andere Ausgabe, untere Schichten teilen. Neuer Sprecher: gleiche Ausgabe, andere Eingabe, obere Schichten teilen (Abbildung 15.2). Produktkategorie: gleiche Aufgabe, verschobene Eingabe, das ist Domänenanpassung; alles teilen und anpassen.</li>
+          </ul>
+        </div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Vortraining gegen Zufallsstart auf wenigen Labels (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Daten:</b> MNIST oder Fashion-MNIST.</p>
+        <ul>
+          <li><b>(1) Vortrainieren:</b> einen Autoencoder (784, 256, 64) auf allen 60 000 Bildern ohne Labels.</li>
+          <li><b>(2) Drei Varianten:</b> Klassifikator mit <span class="m">N = 10</span>, 30, 100, 300, 1000, 3000 beschrifteten Beispielen, einmal mit eingefrorenem Encoder, einmal mit Feinabstimmung, einmal dasselbe Netz vom Zufallsstart.</li>
+          <li><b>(3) Streuung:</b> jeden Lauf mit fünf Seeds; Mittelwert und Streuung des Testfehlers über <span class="m">N</span> zeichnen (logarithmisch).</li>
+          <li><b>(4) Auswerten:</b> Wo kreuzen sich die Kurven, und ist die Streuung der vortrainierten Läufe kleiner, wie Abbildung 15.1 behauptet?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <ul>
+            <li><b>Kippunkt:</b> Bei <span class="m">N = 10</span> bis 100 gewinnt Vortraining deutlich, ab etwa 1000 holt der Zufallsstart auf, ab 3000 liegen alle nah beieinander; das Buch nennt 5000 Labels pro Klasse als Grenze.</li>
+            <li><b>Eingefroren:</b> bei <span class="m">N = 10</span> am besten, bei 3000 am schlechtesten, weil der lineare Kopf nicht ausbügeln kann, was den Merkmalen fehlt.</li>
+            <li><b>Streuung:</b> sollte mit Vortraining kleiner sein. Wenn nicht, prüfe, ob die Feinabstimmung mit zu hoher Lernrate die vortrainierten Gewichte überschreibt.</li>
+          </ul>
+        </div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Salienz im latenten Zustand eines Greifroboters (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Lage:</b> Ein Weltmodell für einen Greifroboter lernt seinen latenten Zustand <span class="m">h</span> aus Kamerabildern per Pixel-MSE. Die Aufgabe ist, eine M3-Schraube (im Bild etwa 6 × 6 Pixel) zu greifen.</p>
+        <ul>
+          <li><b>(1) Erklären:</b> Warum ist die Schraube wahrscheinlich nicht in <span class="m">h</span> (Abbildung 15.5)? Rechne grob: Welchen Anteil am MSE eines 128 × 128-Bildes kann die Schraube höchstens ausmachen?</li>
+          <li><b>(2) Kriterium ändern:</b> Schlage drei Änderungen vor, die die Schraube salient machen, und ordne jede einem Prior aus Abschnitt 7 zu.</li>
+          <li><b>(3) Messen:</b> Entwirf einen Test, der misst, ob die Schraube in <span class="m">h</span> ist, ohne die Policy auszuführen.</li>
+          <li><b>(4) Prüfen:</b> Wie prüft man im Schwesterkurs „Schraube nie überfahren“, wenn der Zustand die Schraube nicht enthält?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body">
+          <ul>
+            <li><b>(1)</b> 36 von 16 384 Pixeln sind 0,2 % der Fläche; selbst bei maximalem Kontrast trägt die Schraube höchstens etwa 0,2 % zum MSE bei, ein Rauschen im Hintergrund wiegt mehr.</li>
+            <li><b>(2)</b> Belohnungs- oder Erfolgsvorhersage als Zusatzterm (geteilte Faktoren über Aufgaben); adversarieller Term wie in Abbildung 15.6 (Salienz = Erkennbarkeit); Vorhersage der Merkmale eines Objektdetektors statt Pixel (Hierarchie, Tiefe).</li>
+            <li><b>(3)</b> Eine lineare Sonde von <span class="m">h</span> auf die Schraubenposition, trainiert auf wenigen beschrifteten Bildern: Ist ihr Fehler nahe dem Raten, fehlt die Schraube.</li>
+            <li><b>(4)</b> Gar nicht aus dem Zustand; man braucht einen externen Beobachter (Detektor, zweite Kamera) als Prüfer. Eine Spezifikation ist nur prüfbar, wenn ihr Prädikat aus etwas berechnet wird, das die Schraube enthält.</li>
+          </ul>
+        </div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>die Darstellung, die Repräsentation</td><td>representation</td><td>Abbildung der Rohdaten auf einen Vektor, der die nachfolgende Aufgabe leichter macht</td></tr>
+        <tr><td>das Repräsentationslernen</td><td>representation learning</td><td>Darstellungen aus Daten lernen statt sie zu entwerfen; jede verborgene Schicht tut das</td></tr>
+        <tr><td>das gierige schichtweise unüberwachte Vortraining</td><td>greedy layer-wise unsupervised pretraining</td><td>Schicht für Schicht ohne Labels trainieren, untere festhalten, dann gemeinsam feinabstimmen</td></tr>
+        <tr><td>die Feinabstimmung</td><td>fine-tuning</td><td>gemeinsames Training aller Schichten nach dem Vortraining, meist überwacht</td></tr>
+        <tr><td>das halbüberwachte Lernen</td><td>semi-supervised learning</td><td>wenige beschriftete und viele unbeschriftete Daten zusammen nutzen</td></tr>
+        <tr><td>das Transferlernen</td><td>transfer learning</td><td>in Verteilung <span class="m">P₁</span> Gelerntes verbessert die Generalisierung in <span class="m">P₂</span></td></tr>
+        <tr><td>die Domänenanpassung</td><td>domain adaptation</td><td>gleiche Aufgabe, leicht verschobene Eingabeverteilung</td></tr>
+        <tr><td>die Konzeptdrift</td><td>concept drift</td><td>die Datenverteilung wandert langsam mit der Zeit</td></tr>
+        <tr><td>das Multitask-Lernen</td><td>multitask learning</td><td>mehrere überwachte Aufgaben teilen eine Zwischendarstellung</td></tr>
+        <tr><td>das One-shot-Lernen</td><td>one-shot learning</td><td>ein beschriftetes Beispiel je neuer Klasse genügt, weil die Darstellung die Klassen schon trennt</td></tr>
+        <tr><td>das Zero-shot-Lernen</td><td>zero-shot learning, zero-data learning</td><td>kein Beispiel der Klasse; Aufgabenbeschreibung <span class="m">T</span> als Einbettung, Modell <span class="m">p(y | x, T)</span></td></tr>
+        <tr><td>das multimodale Lernen</td><td>multimodal learning</td><td>je eine Darstellung pro Modalität plus die Beziehung zwischen Paaren</td></tr>
+        <tr><td>die kausalen Faktoren</td><td>causal factors</td><td>die verborgenen Ursachen, die die Daten erzeugen; <span class="m">h</span> ist Elternteil von <span class="m">x</span></td></tr>
+        <tr><td>das Entwirren</td><td>disentangling</td><td>je ein Merkmal oder eine Richtung pro Ursache, unabhängig voneinander</td></tr>
+        <tr><td>die Salienz</td><td>salience</td><td>welche Ursachen das Kriterium als wichtig behandelt; bei MSE: was viele Pixel ändert</td></tr>
+        <tr><td>das generative adversarielle Netz</td><td>generative adversarial network (GAN)</td><td>Generator täuscht einen Klassifikator; alles, was der Klassifikator erkennt, ist salient</td></tr>
+        <tr><td>die verteilte Darstellung</td><td>distributed representation</td><td>viele Elemente, getrennt setzbar; <span class="m">n</span> Merkmale mit <span class="m">k</span> Werten beschreiben <span class="m">k<sup>n</sup></span> Konzepte</td></tr>
+        <tr><td>die symbolische Darstellung, One-hot</td><td>symbolic representation, one-hot</td><td>ein Symbol je Eingabe; <span class="m">n</span> Symbole, <span class="m">n</span> Regionen</td></tr>
+        <tr><td>die nicht verteilte Darstellung</td><td>nondistributed representation</td><td>viele Einträge ohne getrennte Kontrolle: Clustering, nächste Nachbarn, Bäume, Mischungen, Kernmaschinen</td></tr>
+        <tr><td>der Glätte-Prior</td><td>smoothness prior</td><td><span class="m">u ≈ v</span> impliziert <span class="m">f(u) ≈ f(v)</span>; generalisiert nur lokal</td></tr>
+        <tr><td>die VC-Dimension</td><td>VC dimension</td><td>Kapazitätsmaß; für Netze aus Schwelleneinheiten <span class="m">O(w log w)</span></td></tr>
+        <tr><td>das Summen-Produkt-Netz</td><td>sum-product network (SPN)</td><td>Verteilung als Polynomschaltkreis; manche brauchen Mindesttiefe</td></tr>
+        <tr><td>der universelle Approximator</td><td>universal approximator</td><td>Modellfamilie, die jede stetige Funktion beliebig genau nähert, oft mit sehr vielen Einheiten</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-16.html">Kapitel 16 →</a>
+    <a href="index.html">Alle Kapitel</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 15, Seiten 524 bis 554, Online-Fassung · Folien von Ian Goodfellow zu Kapitel 15 (2017) · Robotik-Brücke und Promotionsideen sind eigene Einordnung. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege meldet: „Unser Greif-Netz hat ImageNet-Vortraining, wird aber nicht besser, obwohl wir 50 000 gelabelte Greifbilder haben.“ Was folgt?', opts: ['Mehr Vortrainingsepochen: Der Nutzen wächst mit der Länge der unüberwachten Phase', 'Die Lernrate der Feinabstimmung halbieren, damit die vortrainierten Merkmale erhalten bleiben', 'Erwartbar: Bei 50 000 Labels trägt das Vortraining wenig; sein Nutzen liegt bei wenigen Labels', 'Vortraining nur auf der letzten Schicht wiederholen, weil die unteren Schichten schon passen'], a: 2, why: 'Denkmuster: Vortraining wirkt als Regularisierer, und Regularisierung zählt, wenn Labels knapp sind. Das Buch nennt mittlere Datensätze mit etwa 5000 Labels pro Klasse als Punkt, ab dem überwachtes Training mit Dropout oder Batch-Normalisierung vorn liegt. Bei 50 000 Labels ist nichts kaputt, nur der Hebel ist klein.' },
+  { q: 'Ein Autoencoder mit MSE für Bilder vom Roboterarbeitsplatz rekonstruiert Tisch und Greifer gut, aber die kleine Zielschraube verschwindet. Was ist der Fehler?', opts: ['Das Kriterium: MSE nennt salient, was viele Pixel ändert; die Schraube ändert zu wenige', 'Die Kapazität: Ein größerer Code nähme die Schraube automatisch vor dem Tisch auf', 'Die Lernrate: Zu große Schritte verwischen kleine Strukturen in jeder Rekonstruktion', 'Die Daten: Ohne ein Label für die Schraube kann ein Autoencoder sie nicht darstellen'], a: 0, why: 'Denkmuster: Das Kriterium entscheidet, was salient ist. MSE auf Pixeln hält nur für wichtig, was die Helligkeit vieler Pixel ändert; der Tischtennisball in Abbildung 15.5 verschwindet aus demselben Grund. Mehr Kapazität hilft erst, wenn das Kriterium die Schraube überhaupt bestraft; ein adversarielles oder aufgabenbezogenes Kriterium ändert die Salienz.' },
+  { q: 'Zwei Teams lernen auf P₁ unüberwacht Merkmale, Team A flach, Team B tief. Auf P₂ ist B mit 5 Labels pro Klasse weit vorn, mit 500 Labels liegen beide gleichauf. Was folgt?', opts: ['B hat Labels aus P₂ heimlich im Vortraining benutzt, sonst wäre der Vorsprung bei 5 Labels unmöglich', 'A ist das bessere Modell, weil es bei 500 Labels gleichzieht und weniger Rechenzeit braucht', 'Der Unterschied ist Zufall; bei 5 Labels pro Klasse ist jede Messung bedeutungslos', 'Tiefe Merkmale machen die Klassen schon fast trennbar; wenige Labels reichen, der Vorsprung schmilzt'], a: 3, why: 'Denkmuster: Transfer zeigt sich in der Lernkurve über die Zahl der Ziel-Labels, nicht in einem Punkt. Genau das war das Ergebnis des Wettbewerbs von 2011: Je tiefer die unüberwachte Darstellung, desto besser die Lernkurve und desto weniger Labels bis zur asymptotischen Leistung. Bei vielen Labels holt jede Darstellung auf.' },
+  { q: 'Für eine Spracherkennung mit vielen Sprechern teilt ein Kollege die unteren Schichten und hält die oberen pro Sprecher getrennt. Was ist der Fehler?', opts: ['Nichts; geteilte untere Schichten sind in jedem Transferfall die richtige und übliche Wahl', 'Verkehrt herum: Gleich ist hier die Ausgabe, also obere Schichten teilen, untere pro Sprecher', 'Er sollte gar nichts teilen; pro Sprecher ein eigenes Netz generalisiert erfahrungsgemäß am besten', 'Er sollte alles teilen; Sprecherunterschiede regelt die Batch-Normalisierung'], a: 1, why: 'Denkmuster: Geteilt wird, was die Aufgaben gemeinsam haben. Bei Spracherkennung ist die Ausgabe gemeinsam (gültige Sätze), die Eingabe nicht (jeder Sprecher spricht Phoneme anders). Das ist Abbildung 15.2: aufgabenspezifische untere Schichten, geteilte obere.' },
+  { q: 'Ein Modell von p(x) zeigt drei klar getrennte Buckel; es gibt genau ein Label pro Klasse. Ein Kollege sagt: zu wenige Labels, unbrauchbar. Was folgt?', opts: ['Er hat recht: Unter zehn Labels pro Klasse lernt kein Klassifikator etwas Brauchbares', 'Die Labels sind nur nützlich, wenn man die Buckel vorher mit PCA auf eine Achse projiziert', 'Drei Labels reichen: p(x) hat die Klassen schon getrennt, jedes Label benennt einen Buckel', 'Die Buckel müssen erst zu einem Buckel verschmolzen werden, sonst ist p(y | x) nicht definiert'], a: 2, why: 'Denkmuster: Wenn y eine saliente Ursache von x ist, steckt die Klassenstruktur schon in p(x). Abbildung 15.4: Sind die Mischkomponenten gut getrennt, verrät das unüberwachte Modell, wo jede liegt, und ein Label pro Komponente lernt p(y | x) perfekt.' },
+  { q: 'p(x) ist gleichverteilt, y hängt kompliziert von x ab. Ein Kollege will mit einer Million unbeschrifteter x vortrainieren. Was folgt?', opts: ['Vergebens: Ein gleichverteiltes p(x) verrät nichts über p(y | x), egal wie viele x man hat', 'Sinnvoll: Mehr unbeschriftete Daten senken die Varianz jedes Schätzers, auch die von p(y | x)', 'Sinnvoll, falls der Autoencoder tief genug ist, um die Funktion ohne Labels zu finden', 'Vergebens, weil Vortraining nur bei Bildern wirkt und nie bei tabellarischen Daten'], a: 0, why: 'Denkmuster: Unüberwachtes Lernen hilft nur, wenn p(x) Struktur hat, die mit y zusammenhängt. Das Buch nennt den gleichverteilten Fall ausdrücklich als Gegenbeispiel: Eine Trainingsmenge aus x-Werten allein trägt dann keine Information über E[y | x].' },
+  { q: 'Ein Kollege rechnet: „n = 1000 binäre Merkmale, d = 100 Eingabedimensionen, also 2¹⁰⁰⁰ Regionen; das Netz kann jede Zuordnung lernen und muss überanpassen.“ Was ist der Fehler?', opts: ['Die Zahl stimmt, aber Überanpassung hängt allein von der Zahl der Trainingsbeispiele ab', 'Er unterschätzt: Mit stetigen Merkmalen sind es unendlich viele Regionen, nicht 2¹⁰⁰⁰', 'Die Regionen sind egal, weil Dropout die effektive Zahl der Merkmale auf log n senkt', 'Doppelt falsch: Regionen sind O(nᵈ), nicht 2ⁿ, und der lineare Kopf hat nur VC O(w log w)'], a: 3, why: 'Denkmuster: Viele Codes heißt nicht viele lernbare Funktionen. n Hyperebenen in ℝᵈ erzeugen Σ C(n, j) für j ≤ d Regionen, also O(nᵈ), und nicht jeder Code ist erreichbar. Der lineare Klassifikator darauf hat VC-Dimension O(w log w) und kann nicht jeder Region eine eigene Klasse geben; genau diese Grenze ist der Regularisierer.' },
+  { q: 'Für den Humanoiden ersetzt ein Kollege gelernte Merkmale durch 200 Prototyp-Posen mit nächstem Nachbarn. In neuen Szenen versagt es, obwohl 200 Beispiele abgedeckt sind. Was folgt?', opts: ['Mehr Prototypen: Ab etwa 2000 Posen deckt der nächste Nachbar jede neue Szene ab', 'Erwartbar: 200 Prototypen heißen 200 Regionen; neue Kombinationen von Faktoren fallen durch', 'Der Abstand ist falsch: Mit Mahalanobis statt Euklid generalisiert der nächste Nachbar global', 'Das Problem ist die Glätte: Die Posen sollten vor dem Vergleich geglättet werden'], a: 1, why: 'Denkmuster: Nicht verteilte Darstellungen generalisieren nur lokal über den Glätte-Prior, und ihre Regionenzahl ist linear in der Zahl der Prototypen (Abbildung 15.8). Eine neue Szene ist eine neue Kombination von Faktoren; nur eine verteilte Darstellung kann sie aus bekannten Faktoren zusammensetzen.' },
+  { q: 'Ein Kollege nutzt Vortraining in zwei Phasen und will „die Regularisierungsstärke etwas senken“. Was folgt?', opts: ['Geht nicht direkt: Vortraining hat keinen Regler; gleichzeitiges Training hätte einen Koeffizienten', 'Weight Decay in der unüberwachten Phase halbieren; das überträgt sich linear auf die Feinabstimmung', 'Die Zahl der vortrainierten Schichten verdoppeln; mehr Schichten heißen weniger Regularisierung', 'Den Zufallsstart mit kleinerer Varianz wählen, das senkt die Stärke jeder Regularisierung'], a: 0, why: 'Denkmuster: Ein Regularisierer ohne Koeffizienten lässt sich nicht dosieren. Das Buch nennt das als Nachteil des Zweiphasenprotokolls: Entweder man startet von den vortrainierten Parametern oder nicht. Wer unüberwachtes und überwachtes Ziel gleichzeitig trainiert, hat einen Koeffizienten vor dem unüberwachten Term.' },
+  { q: 'Der Roboter soll einen Schraubenschlüssel greifen, hat nie ein Bild davon gesehen, kennt aber Textkorpora und Bild-Text-Paare anderer Werkzeuge. Ein Kollege: ohne Beispiel unmöglich. Was folgt?', opts: ['Er hat recht: Ohne mindestens ein Bild je Kategorie ist jede Klassifikation Zufall', 'Möglich nur über Datenaugmentation: aus Bildern anderer Werkzeuge einen Schlüssel zusammenmontieren', 'Möglich, wenn „Schraubenschlüssel“ eine Einbettung hat und Bild- und Textraum verankert sind', 'Möglich, aber nur mit einem One-hot-Code der Kategorie, den das Netz direkt ausgibt'], a: 2, why: 'Denkmuster: Zero-shot braucht eine Aufgabenbeschreibung T, die Generalisierung erlaubt, und eine Verankerung der Räume (Abbildung 15.3). Die Worteinbettung des Namens trägt, was der Text über Schraubenschlüssel sagt; die gepaarten Beispiele anderer Werkzeuge verbinden Bild- und Textraum. Mit One-hot-T gäbe es nichts zu generalisieren.' },
+  { q: 'Was wäre, wenn die Wörter eines Sprachmodells statt als One-hot schon als gute Einbettungen vorlägen, man aber trotzdem unüberwacht vortrainiert?', opts: ['Das Vortraining würde schaden, weil zwei Einbettungen sich gegenseitig überschreiben', 'Der Gewinn würde schrumpfen: Vortraining hilft am meisten bei einer armen Ausgangsdarstellung', 'Der Gewinn würde wachsen, weil Vortraining auf guten Merkmalen schneller konvergiert', 'Nichts würde sich ändern; der Nutzen hängt allein von der Menge der unbeschrifteten Daten ab'], a: 1, why: 'Folge: Der Vorteil wird klein, wie bei Bildern. Das Buch begründet den Sprach-Sonderfall genau damit, dass One-hot-Wörter keine Ähnlichkeit tragen; liegt die Ähnlichkeit schon in der Eingabe, hat das Vortraining weniger zu entdecken.' },
+  { q: 'Was wäre, wenn man im Regionen-Labor die Eingabedimension von 2 auf 10 erhöht, bei gleichen n = 20 Hyperebenen?', opts: ['Die Regionenzahl bliebe 211, weil sie nur von n abhängt', 'Die Regionenzahl fiele, weil Hyperebenen in hohen Dimensionen seltener schneiden', 'Die Regionenzahl stiege auf genau 2²⁰ = 1 048 576, weil jedes Merkmal unabhängig schaltet', 'Die Regionenzahl stiege auf Σ C(20, j) für j ≤ 10, über 600 000, bei nur 200 Parametern'], a: 3, why: 'Folge: Σ C(20, j) für j = 0 … 10 ist 616 666, gegenüber 211 in zwei Dimensionen, und die Parameterzahl bleibt bei n · d = 200. Das ist der exponentielle Vorsprung der verteilten Darstellung gegenüber 20 Regionen des nächsten Nachbarn; 2²⁰ wird erst erreicht, wenn d ≥ n ist.' },
+  { q: 'Was wäre, wenn sich im Einsatz die Verteilung der Ursachen p(y) verschiebt (mehr Nachtaufnahmen), das Modell aber die Ursachen und p(x | y) gelernt hat?', opts: ['p(x | y) bliebe gültig, nur p(y) wäre neu zu schätzen: Der Mechanismus Ursache → Wirkung bleibt', 'p(x | y) würde ungültig, weil jede Änderung von p(y) nach Bayes auch p(x | y) verändert', 'Das Modell müsste komplett neu trainiert werden, weil Nachtaufnahmen eine neue Modalität sind', 'Nichts wäre zu tun, weil ein Klassifikator p(y | x) von Verschiebungen in p(y) unberührt bleibt'], a: 0, why: 'Folge: Das Modell übersteht die Verschiebung mit einer Korrektur der Randverteilung. Das ist das Argument von Schölkopf et al.: In Kausalrichtung ist der Mechanismus invariant; nur in der Gegenrichtung zieht Bayes p(y | x) mit p(y) mit.' },
+  { q: 'Was wäre, wenn man das Vortraining durch gleichzeitiges Training ersetzt, also die Summe aus überwachtem und unüberwachtem Term optimiert?', opts: ['Die Regularisierung fiele weg, weil der überwachte Term den unüberwachten immer dominiert', 'Das Training würde instabil, weil zwei Ziele nie gleichzeitig optimiert werden können', 'Ein Koeffizient regelt die Stärke, und die Ausgabeschicht formt die Merkmale von Anfang an', 'Die unteren Schichten blieben eingefroren, weil das überwachte Ziel sie nicht erreicht'], a: 2, why: 'Folge: Man gewinnt den Stärkeregler und die Nebenbedingungen der Ausgabeschicht von Anfang an, und die zwei getrennten Hyperparametersätze entfallen. Das Buch nennt das als Grund, warum moderne Ansätze gleichzeitiges statt sequenzielles Lernen bevorzugen; Beispiele sind diskriminative RBMs und Ladder Networks.' },
+  { q: 'Was wäre, wenn ein Roboter-Weltmodell seinen latenten Zustand nur per MSE auf Pixeln lernt und die Aufgabe das Einfädeln eines dünnen Kabels ist?', opts: ['Das Weltmodell würde das Kabel gut erfassen, weil Kabel lange Strukturen mit vielen Pixeln sind', 'Das Kabel fiele wie der Tischtennisball aus dem Zustand; Salienz muss aus der Aufgabe kommen', 'Der latente Zustand würde zu groß, weil MSE jedes Pixel einzeln speichert', 'Das Weltmodell bräuchte nur mehr Trainingsschritte, bis das Kabel per MSE erscheint'], a: 1, why: 'Folge: Die Policy handelt blind gegenüber dem, was die Aufgabe entscheidet. Ein dünnes Kabel ändert wenige Pixel wenig, also ist es unter MSE nicht salient (Abbildung 15.5). Abhilfe ist ein Kriterium, das die Aufgabe trägt: Belohnungsvorhersage, adversarieller Term oder Merkmale eines Detektors.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: toy models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const pct = x => de(100 * x, 1) + ' %';
+  const fmtN = n => n >= 1000 ? Math.round(n / 100) * 100 : n >= 100 ? Math.round(n / 10) * 10 : Math.round(n);
+  const mkRng = seed => { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; };
+
+  /* --- Lab 1: pretraining vs random init, test error over labelled examples --- */
+  const pre = $('#pre');
+  if (pre) {
+    const svg = $('#pre-svg'), W = 640, H = 290, L = 46, R = 14, T = 16, B = 36, LO = 1, HI = 3.7, YM = 0.9, E0 = 0.04;
+    const X = v => L + (W - L - R) * (v - LO) / (HI - LO), Y = e => T + (H - T - B) * (1 - Math.max(0, Math.min(YM, e)) / YM);
+    const c = d => 0.6 * Math.sqrt(d);
+    const eRand = (N, d) => Math.min(YM, E0 + c(d) / Math.sqrt(N));
+    const ePre = (N, d, r, frz) => frz ? E0 + (1 - r) * 0.3 + 0.2 * c(d) / Math.sqrt(N) : E0 + (1 - r) * 0.06 + c(d) * (1 - 0.75 * r) / Math.sqrt(N);
+    const sRand = (N, d) => 0.5 * c(d) / Math.sqrt(N), sPre = (N, d) => 0.15 * c(d) / Math.sqrt(N);
+    const draw = () => {
+      const v = +$('#pre-n').value, r = +$('#pre-r').value, d = +$('#pre-d').value, frz = $('#pre-freeze').checked;
+      const N = fmtN(Math.pow(10, v));
+      $('#pre-n-out').textContent = N; $('#pre-r-out').textContent = de(r, 2); $('#pre-d-out').textContent = d;
+      const vs = []; for (let u = LO; u <= HI + 1e-9; u += 0.05) vs.push(u);
+      const pts = f => vs.map(u => X(u).toFixed(1) + ',' + Y(f(Math.pow(10, u))).toFixed(1)).join(' ');
+      const band = (f, s) => vs.map(u => X(u).toFixed(1) + ',' + Y(f(Math.pow(10, u)) + s(Math.pow(10, u))).toFixed(1)).join(' ') + ' ' + vs.slice().reverse().map(u => X(u).toFixed(1) + ',' + Y(f(Math.pow(10, u)) - s(Math.pow(10, u))).toFixed(1)).join(' ');
+      const fr = n => eRand(n, d), fp = n => ePre(n, d, r, frz);
+      svg.replaceChildren();
+      [0, 0.2, 0.4, 0.6, 0.8].forEach(e => { svg.append(el('line', { x1: L, x2: W - R, y1: Y(e), y2: Y(e), class: 'axis' }), el('text', { x: L - 6, y: Y(e) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, Math.round(e * 100) + ' %')); });
+      [1, 2, 3].forEach(u => svg.append(el('line', { x1: X(u), x2: X(u), y1: T, y2: H - B, class: 'axis' }), el('text', { x: X(u), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, Math.pow(10, u).toLocaleString('de-DE'))));
+      svg.append(el('text', { x: W - R, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'beschriftete Beispiele N (logarithmisch)'), el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'Testfehler'));
+      svg.append(el('polygon', { points: band(fr, n => sRand(n, d)), fill: 'var(--muted)', opacity: 0.18 }));
+      svg.append(el('polygon', { points: band(fp, n => sPre(n, d)), fill: 'var(--accent)', opacity: 0.22 }));
+      svg.append(el('polyline', { points: pts(fr), fill: 'none', stroke: 'var(--muted)', 'stroke-width': 2.2 }));
+      svg.append(el('polyline', { points: pts(fp), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.4 }));
+      svg.append(el('line', { x1: X(v), x2: X(v), y1: T, y2: H - B, stroke: 'var(--ink)', 'stroke-dasharray': '3 3' }));
+      const er = fr(N), ep = fp(N);
+      svg.append(el('circle', { cx: X(v), cy: Y(er), r: 5, fill: 'var(--surface)', stroke: 'var(--muted)', 'stroke-width': 2 }), el('circle', { cx: X(v), cy: Y(ep), r: 5, fill: 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      svg.append(el('text', { x: W - R - 4, y: T + 14, 'text-anchor': 'end', class: 't-sm t-b', fill: 'var(--muted)' }, 'Zufallsstart'), el('text', { x: W - R - 4, y: T + 30, 'text-anchor': 'end', class: 't-sm t-b', fill: 'var(--accent)' }, frz ? 'Vortraining, eingefroren' : 'Vortraining, feinabgestimmt'));
+      let cross = null, wasBetter = false;
+      for (const u of vs) { const n = Math.pow(10, u); if (fp(n) < fr(n)) wasBetter = true; else if (wasBetter) { cross = fmtN(n); break; } }
+      if (cross) svg.append(el('text', { x: X(Math.log10(cross)) + 4, y: H - B - 8, class: 't-sm', fill: 'var(--fail)' }, 'Kippunkt'));
+      const gain = (er - ep) * 100;
+      $('#pre-rand').textContent = pct(er); $('#pre-pre').textContent = pct(ep); $('#pre-gain').textContent = (gain >= 0 ? '+' : '') + de(gain, 1); $('#pre-cross').textContent = cross ? 'N ≈ ' + cross : (fp(10) >= fr(10) ? 'von Anfang an' : '–');
+      $('#pre-msg').textContent = gain > 5 ? 'Mit N = ' + N + ' Labels senkt Vortraining den Fehler um ' + de(gain, 1) + ' Punkte: das Regime der Transferwettbewerbe von 2011, wenige Labels und eine Darstellung aus vielen unbeschrifteten Daten.'
+        : gain < -1 ? 'Bei N = ' + N + ' schadet Vortraining um ' + de(-gain, 1) + ' Punkte: Die Verzerrung durch Merkmale, die zur Aufgabe nicht passen, überwiegt den Varianzgewinn, wie bei Ma et al. im Mittel.'
+          : frz ? 'Eingefroren bleibt der Sockel (1 − Verwandtschaft) stehen: Der lineare Kopf kann nur nutzen, was die Merkmale hergeben; Feinabstimmung würde ihn abbauen.'
+            : 'Fast gleich: Hier hat Vortraining weder Nutzen noch Schaden. Erhöhe die Verwandtschaft oder senke N, und der Vorteil kommt zurück.';
+    };
+    ['n', 'r', 'd', 'freeze'].forEach(i => $('#pre-' + i).addEventListener(i === 'freeze' ? 'change' : 'input', draw));
+    draw();
+  }
+
+  /* --- Lab 2: transfer learning, shared layers vs target data --- */
+  const tr = $('#tr');
+  if (tr) {
+    const svg = $('#tr-svg'), W = 640, H = 290, L = 46, T = 16, B = 36, PL = 380, RX = 430, NL = 6, E0 = 0.04, YM = 0.6;
+    const X = k => L + (PL - L) * k / NL, Y = e => T + (H - T - B) * (1 - Math.min(YM, e) / YM);
+    const draw = () => {
+      const k = +$('#tr-k').value, v = +$('#tr-n').value, q = +$('#tr-q').value, flip = $('#tr-flip').checked, top = $('#tr-top').checked;
+      const N = fmtN(Math.pow(10, v));
+      $('#tr-k-out').textContent = k; $('#tr-n-out').textContent = N; $('#tr-q-out').textContent = de(q, 2);
+      const base = flip ? [0.25, 0.4, 0.55, 0.7, 0.85, 1] : [1, 0.85, 0.7, 0.55, 0.4, 0.25];
+      const sim = base.map(b => q * b);
+      const shared = kk => { const s = new Set(); for (let i = 0; i < kk; i++) s.add(top ? NL - 1 - i : i); return s; };
+      const err = kk => { let m = 0; shared(kk).forEach(i => { m += 0.07 * (1 - sim[i]); }); return E0 + 0.9 * (0.1 + 0.9 * (NL - kk) / NL) / Math.sqrt(N) + m; };
+      const errs = []; for (let kk = 0; kk <= NL; kk++) errs.push(err(kk));
+      let best = 0; errs.forEach((e, i) => { if (e < errs[best] - 1e-9) best = i; });
+      svg.replaceChildren();
+      [0, 0.2, 0.4, 0.6].forEach(e => { svg.append(el('line', { x1: L, x2: PL, y1: Y(e), y2: Y(e), class: 'axis' }), el('text', { x: L - 6, y: Y(e) + 4, 'text-anchor': 'end', class: 't-sm s-muted' }, Math.round(e * 100) + ' %')); });
+      for (let kk = 0; kk <= NL; kk++) svg.append(el('text', { x: X(kk), y: H - 14, 'text-anchor': 'middle', class: 't-sm s-muted' }, kk));
+      svg.append(el('text', { x: PL, y: H - 2, 'text-anchor': 'end', class: 't-sm s-muted' }, 'geteilte Schichten k'), el('text', { x: L + 4, y: T + 10, class: 't-sm s-muted' }, 'Zielfehler'));
+      svg.append(el('polyline', { points: errs.map((e, i) => X(i).toFixed(1) + ',' + Y(e).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.4 }));
+      errs.forEach((e, i) => svg.append(el('circle', { cx: X(i), cy: Y(e), r: 3.5, fill: 'var(--accent)' })));
+      svg.append(el('circle', { cx: X(best), cy: Y(errs[best]), r: 8, fill: 'none', stroke: 'var(--safe)', 'stroke-width': 2 }), el('text', { x: X(best) + (best === 0 ? 12 : 0), y: Y(errs[best]) - 12, 'text-anchor': best === 0 ? 'start' : 'middle', class: 't-sm t-b', fill: 'var(--safe)' }, 'Optimum'));
+      svg.append(el('line', { x1: X(k), x2: X(k), y1: T, y2: H - B, stroke: 'var(--ink)', 'stroke-dasharray': '3 3' }), el('circle', { cx: X(k), cy: Y(errs[k]), r: 6, fill: 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 2 }));
+      /* right: the six layers, bottom to top */
+      const sh = shared(k), lh = (H - T - B - 10) / NL;
+      svg.append(el('text', { x: RX, y: T + 10, class: 't-sm s-muted' }, 'Schichten, Ähnlichkeit zur Quelle'));
+      for (let i = 0; i < NL; i++) {
+        const y = H - B - (i + 1) * lh;
+        svg.append(el('rect', { x: RX, y: y + 2, width: 200, height: lh - 4, rx: 5, class: sh.has(i) ? 's-acc' : 's-box' }));
+        svg.append(el('rect', { x: RX + 4, y: y + 6, width: 192 * sim[i], height: lh - 12, rx: 3, fill: 'var(--safe)', opacity: 0.25 }));
+        svg.append(el('text', { x: RX + 8, y: y + lh / 2 + 4, class: 't-sm' }, (i === 0 ? 'Eingabe · ' : i === NL - 1 ? 'Ausgabe · ' : '') + 'Schicht ' + (i + 1) + ' · ' + de(sim[i], 2) + (sh.has(i) ? ' · geteilt' : '')));
+      }
+      $('#tr-err').textContent = pct(errs[k]); $('#tr-best').textContent = best; $('#tr-besterr').textContent = pct(errs[best]); $('#tr-scratch').textContent = pct(errs[0]);
+      const diff = (errs[k] - errs[best]) * 100;
+      $('#tr-msg').textContent = best === 0 ? 'Mit N = ' + N + ' Zielbeispielen bringt Transfer nichts mehr: Jede geteilte Schicht schleppt Fehlanpassung ein, die die Zieldaten selbst besser lernen.'
+        : k === best ? 'Optimal: ' + k + ' geteilte Schichten sparen Varianz, ohne zu viel Fehlanpassung einzuschleppen. Verringere N, und das Optimum wandert nach rechts.'
+          : k < best ? 'Zu wenig geteilt: ' + diff.toFixed(1).replace('.', ',') + ' Punkte verschenkt, weil ' + (NL - k) + ' Schichten aus nur ' + N + ' Beispielen gelernt werden müssen.'
+            : 'Zu viel geteilt: ' + diff.toFixed(1).replace('.', ',') + ' Punkte Fehlanpassung aus Schichten, die der Quelle nur zu ' + de(Math.min(...[...sh].map(i => sim[i])), 2) + ' ähneln. ' + (flip && !top ? 'Bei gleicher Ausgabe lohnt es, oben statt unten zu teilen.' : 'Weniger teilen oder die Zieldaten erhöhen.');
+    };
+    ['k', 'n', 'q'].forEach(i => $('#tr-' + i).addEventListener('input', draw));
+    ['flip', 'top'].forEach(i => $('#tr-' + i).addEventListener('change', draw));
+    draw();
+  }
+
+  /* --- Lab 3: regions from n hyperplanes in 2-D vs nearest-neighbour cells --- */
+  const reg = $('#reg');
+  if (reg) {
+    const svg = $('#reg-svg'), CELL = 8, COLS = 35, ROWS = 30, PW = COLS * CELL, PH = ROWS * CELL, X0 = 20, X1 = 340, Y0 = 16;
+    const VARS = ['--accent', '--safe', '--warn', '--robot', '--fail', '--muted'], OPS = [0.25, 0.5, 0.8];
+    let seed = 7;
+    const comb = (n, j) => { let r = 1; for (let i = 1; i <= j; i++) r = r * (n - j + i) / i; return Math.round(r); };
+    const formula = (n, d) => { let s = 0; for (let j = 0; j <= Math.min(n, d); j++) s += comb(n, j); return s; };
+    const paint = (code, i) => { const h = ((code + 1) * 2654435761 + i * 40503) >>> 0; return { fill: 'var(' + VARS[h % 6] + ')', opacity: OPS[Math.floor(h / 6) % 3] }; };
+    const draw = () => {
+      const n = +$('#reg-n').value, d = +$('#reg-d').value;
+      $('#reg-n-out').textContent = n; $('#reg-d-out').textContent = d;
+      const rng = mkRng(seed);
+      const lines = [], protos = [];
+      for (let i = 0; i < n; i++) { const a = rng() * Math.PI; lines.push({ px: PW * (0.15 + 0.7 * rng()), py: PH * (0.15 + 0.7 * rng()), nx: Math.cos(a), ny: Math.sin(a) }); }
+      for (let i = 0; i < n; i++) protos.push({ x: PW * (0.08 + 0.84 * rng()), y: PH * (0.08 + 0.84 * rng()) });
+      svg.replaceChildren();
+      const seen = new Set();
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+        const x = (c + 0.5) * CELL, y = (r + 0.5) * CELL;
+        let code = 0; lines.forEach((l, i) => { if ((x - l.px) * l.nx + (y - l.py) * l.ny > 0) code |= 1 << i; });
+        seen.add(code);
+        const p = paint(code, 0);
+        svg.append(el('rect', { x: X0 + c * CELL, y: Y0 + r * CELL, width: CELL, height: CELL, fill: p.fill, opacity: p.opacity }));
+        let bi = 0, bd = Infinity; protos.forEach((q, i) => { const dd = (x - q.x) ** 2 + (y - q.y) ** 2; if (dd < bd) { bd = dd; bi = i; } });
+        const pp = paint(bi * 7 + 3, 1);
+        svg.append(el('rect', { x: X1 + c * CELL, y: Y0 + r * CELL, width: CELL, height: CELL, fill: pp.fill, opacity: pp.opacity }));
+      }
+      lines.forEach(l => { const tx = -l.ny, ty = l.nx, s = 600; svg.append(el('line', { x1: X0 + l.px - tx * s, y1: Y0 + l.py - ty * s, x2: X0 + l.px + tx * s, y2: Y0 + l.py + ty * s, stroke: 'var(--ink)', 'stroke-width': 1.2, 'clip-path': 'url(#reg-clip)' })); });
+      const defs = el('defs', {}); const cp = el('clipPath', { id: 'reg-clip' }); cp.append(el('rect', { x: X0, y: Y0, width: PW, height: PH })); defs.append(cp); svg.prepend(defs);
+      protos.forEach(q => svg.append(el('circle', { cx: X1 + q.x, cy: Y0 + q.y, r: 4, fill: 'var(--surface)', stroke: 'var(--ink)', 'stroke-width': 1.8 })));
+      [X0, X1].forEach(x => svg.append(el('rect', { x, y: Y0, width: PW, height: PH, fill: 'none', stroke: 'var(--line)' })));
+      svg.append(el('text', { x: X0, y: Y0 + PH + 18, class: 't-sm s-muted' }, 'verteilt: ' + n + ' Geraden, ' + seen.size + ' Codes sichtbar'), el('text', { x: X1, y: Y0 + PH + 18, class: 't-sm s-muted' }, 'nächster Nachbar: ' + n + ' Prototypen, ' + n + ' Zellen'));
+      const f2 = formula(n, 2), fd = formula(n, d);
+      $('#reg-seen').textContent = seen.size; $('#reg-f2').textContent = f2; $('#reg-fd').textContent = fd.toLocaleString('de-DE'); $('#reg-nn').textContent = n;
+      $('#reg-msg').textContent = n === 1 ? 'Eine Gerade, zwei Regionen; ein Prototyp, eine Zelle. Ab hier wächst links quadratisch, rechts linear.'
+        : seen.size < f2 ? seen.size + ' von ' + f2 + ' möglichen Regionen liegen im Bild; die übrigen Schnittpunkte liegen außerhalb. In d = ' + d + ' Dimensionen wären es ' + fd.toLocaleString('de-DE') + ' Regionen mit ' + (n * d) + ' Parametern, gegen ' + n + ' beim nächsten Nachbarn.'
+          : 'Alle ' + f2 + ' Regionen sind sichtbar: 1 + ' + n + ' + ' + comb(n, 2) + '. In d = ' + d + ' Dimensionen wären es ' + fd.toLocaleString('de-DE') + ' mit nur ' + (n * d) + ' Parametern; der nächste Nachbar bleibt bei ' + n + '.';
+    };
+    ['n', 'd'].forEach(i => $('#reg-' + i).addEventListener('input', draw));
+    $('#reg-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>

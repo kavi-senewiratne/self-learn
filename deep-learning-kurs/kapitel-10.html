@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 10 · Sequenzmodellierung: rekurrente Netze</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="10">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-09.html">← Kapitel 9</a> · <span class="eyebrow">Kapitel 10 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil II · Tiefe Netze: moderne Praxis</span>
+    <h1>Sequenzmodellierung: rekurrente Netze</h1>
+    <p class="lead">Ein Faltungsnetz liest ein Bild, ein rekurrentes Netz liest eine Folge: Wörter, Sensorwerte, Gelenkwinkel über die Zeit. Der Trick ist derselbe wie in Kapitel 9, nur in der Zeit statt im Raum: dieselben Gewichte an jeder Stelle. Dieses Kapitel zeigt, wie man so ein Netz entfaltet, trainiert, in Bauformen für Übersetzung und Bildbeschreibung kombiniert und warum es über lange Zeiträume vergisst oder explodiert, bis LSTM und Gatter das Problem zähmen.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#video">Video</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>rekurrentes Netz</b> <span class="en">(recurrent neural network, RNN)</span> wendet dieselbe Übergangsfunktion <span class="m">f</span> mit denselben Parametern an jedem Zeitschritt an. Diese <b>Parameterteilung über die Zeit</b> macht das Modell unabhängig von der Sequenzlänge; der Zustand <span class="m">h(t)</span> fasst die ganze Vergangenheit verlustbehaftet zusammen.</span></li>
+      <li><span class="n">2</span><span><b>Entfalten</b> <span class="en">(unfolding)</span> macht aus der Schleife einen azyklischen Rechengraphen mit einer Kopie pro Zeitschritt. Darauf läuft normales Backpropagation, dann <b>Backpropagation durch die Zeit</b> <span class="en">(BPTT)</span> genannt; Zeit und Speicher wachsen linear in der Länge <span class="m">τ</span>, ohne Parallelisierung über die Schritte.</span></li>
+      <li><span class="n">3</span><span>Aus einem Baustein werden viele <b>Bauformen</b>: Sequenz zu Sequenz gleicher Länge, Rekurrenz nur über die Ausgabe (trainierbar mit <b>Teacher Forcing</b>), Sequenz zu einem Vektor, Vektor zu Sequenz (Bildbeschreibung), <b>bidirektional</b> und <b>Encoder-Decoder</b> für Sequenzen verschiedener Länge (Übersetzung).</span></li>
+      <li><span class="n">4</span><span>Die Schwäche: Über viele Schritte wird dieselbe Jacobi-Matrix immer wieder multipliziert. Eigenwerte unter 1 lassen Gradienten <b>verschwinden</b>, über 1 <b>explodieren</b>. Gegen das Explodieren hilft <b>Gradient Clipping</b>, gegen das Verschwinden helfen Pfade mit Ableitungsprodukt nahe 1.</span></li>
+      <li><span class="n">5</span><span><b>LSTM</b> und <b>GRU</b> bauen genau solche Pfade: ein Zustand mit linearer Selbstschleife, deren Gewicht ein <b>Vergessensgatter</b> steuert. <b>Explizites Gedächtnis</b> (Neural Turing Machine) liest und schreibt Speicherzellen per weicher Adressierung, dieselbe Idee wie <b>Attention</b>, aus der der Transformer wurde.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 230" width="800" height="230" role="img" aria-label="Landkarte des Kapitels: oben die Kette vom dynamischen System über das Entfalten zum RNN und zu BPTT, unten das Problem der langen Abhängigkeiten mit den drei Antworten Clipping, LSTM und GRU, explizites Gedächtnis">
+    <defs><marker id="a10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+    <rect x="10" y="22" width="170" height="70" rx="8" class="s-box"/><text x="95" y="48" text-anchor="middle" class="t-b">Dynamisches System</text><text x="95" y="67" text-anchor="middle" class="t-sm">s(t) = f(s(t−1); θ)</text><text x="95" y="84" text-anchor="middle" class="t-sm s-muted">Abschnitt 10.1</text>
+    <rect x="215" y="22" width="150" height="70" rx="8" class="s-acc"/><text x="290" y="48" text-anchor="middle" class="t-b">Entfalten</text><text x="290" y="67" text-anchor="middle" class="t-sm">eine Kopie je Zeitschritt</text><text x="290" y="84" text-anchor="middle" class="t-sm s-muted">dieselben Gewichte</text>
+    <rect x="400" y="22" width="180" height="70" rx="8" class="s-acc"/><text x="490" y="48" text-anchor="middle" class="t-b">RNN und Bauformen</text><text x="490" y="67" text-anchor="middle" class="t-sm">h(t) = tanh(b + Wh(t−1) + Ux(t))</text><text x="490" y="84" text-anchor="middle" class="t-sm s-muted">Abschnitt 10.2 bis 10.6</text>
+    <rect x="615" y="22" width="175" height="70" rx="8" class="s-box"/><text x="702" y="48" text-anchor="middle" class="t-b">BPTT</text><text x="702" y="67" text-anchor="middle" class="t-sm">Backprop, entfaltet</text><text x="702" y="84" text-anchor="middle" class="t-sm s-muted">O(τ) Zeit und Speicher</text>
+    <path d="M180 57 L213 57" class="s-line" marker-end="url(#a10)"/><path d="M365 57 L398 57" class="s-line" marker-end="url(#a10)"/><path d="M580 57 L613 57" class="s-line" marker-end="url(#a10)"/>
+    <path d="M702 92 L702 118 L400 118 L400 142" class="s-line" marker-end="url(#a10)"/>
+    <text x="551" y="113" text-anchor="middle" class="t-sm s-muted">dieselbe Jacobi-Matrix τ-mal multipliziert: λ hoch τ</text>
+    <rect x="290" y="146" width="220" height="64" rx="8" class="s-box"/><text x="400" y="170" text-anchor="middle" class="t-b">Lange Abhängigkeiten</text><text x="400" y="190" text-anchor="middle" class="t-sm">|λ| &lt; 1 verschwindet, |λ| &gt; 1 explodiert</text>
+    <rect x="10" y="146" width="150" height="64" rx="8" class="s-safe"/><text x="85" y="170" text-anchor="middle" class="t-b">Gradient Clipping</text><text x="85" y="190" text-anchor="middle" class="t-sm">gegen Explosion, 10.11</text>
+    <rect x="170" y="146" width="105" height="64" rx="8" class="s-safe"/><text x="222" y="170" text-anchor="middle" class="t-b">Leaky, Skip</text><text x="222" y="190" text-anchor="middle" class="t-sm">10.9, ESN 10.8</text>
+    <rect x="525" y="146" width="120" height="64" rx="8" class="s-safe"/><text x="585" y="170" text-anchor="middle" class="t-b">LSTM, GRU</text><text x="585" y="190" text-anchor="middle" class="t-sm">Gatter, 10.10</text>
+    <rect x="655" y="146" width="135" height="64" rx="8" class="s-rob"/><text x="722" y="170" text-anchor="middle" class="t-b">Gedächtnis</text><text x="722" y="190" text-anchor="middle" class="t-sm">Attention, NTM, 10.12</text>
+    <path d="M290 178 L277 178" class="s-line" marker-end="url(#a10)"/><path d="M170 178 L162 178" class="s-line" marker-end="url(#a10)"/><path d="M510 178 L523 178" class="s-line" marker-end="url(#a10)"/><path d="M645 178 L653 178" class="s-line" marker-end="url(#a10)"/>
+    <text x="400" y="225" text-anchor="middle" class="t-sm s-muted">links die Antworten auf das Explodieren, rechts die Antworten auf das Verschwinden</text>
+      </svg>
+      </div>
+      <figcaption>Oben der Weg vom dynamischen System zum trainierbaren Netz, unten das Problem, das daraus folgt, und die Antworten des Kapitels. Die Attention-Box ist die Brücke zu Kapitel 12 und zu allem, was nach 2016 kam.</figcaption>
+    </figure>
+  </section>
+
+  <section id="video" class="stack">
+    <h2>Vorlesung zum Kapitel</h2>
+    <p>Ian Goodfellow erklärt das Kapitel in einer Lesegruppe: <a href="https://www.youtube.com/watch?v=ZVN14xYm7JA"><b>Chapter 10 auf YouTube</b></a>, gut eine Stunde Vortrag plus eine halbe Stunde Fragen. Sein Satz zum Mitnehmen: „Wir sehen nichts Neues, wir drücken beim Bauen des Netzes nur mehrmals auf Kopieren und Einfügen.“ Alle YouTube-Links des Kurses nutzen denselben Browser-Tab.</p>
+    <div id="player" data-video="ZVN14xYm7JA"></div>
+    <details class="overview">
+      <summary><span class="ttl">Die Vorlesung im Überblick<span class="oneline">16 Zeitmarken mit je ein, zwei Sätzen aus dem Transkript, in eigenen Worten. Ein Klick springt im Player an die Stelle.</span></span></summary>
+      <div class="body"><ul class="ov">
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=9s" data-t="9"><span class="t">0:09</span></a><span><b>Eine Sache im Kopf behalten.</b> Es kommt nichts Neues: Kapitel 6 mit Vorwärts- und Rückwärtsrechnung, nur dass dasselbe Stück Netz immer wieder eingefügt wird. Das spart Rechenaufwand und verallgemeinert besser.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=60s" data-t="60"><span class="t">1:00</span></a><span><b>Dynamisches System.</b> Ein Zustandsvektor <span class="m">s</span> zu ganzzahligen Zeitpunkten, eine Funktion <span class="m">f</span>, die aus dem Zustand jetzt den Zustand gleich macht. Die große Annahme: Die Regeln der Welt ändern sich nicht, dieselbe Annahme wie in jeder Wissenschaft.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=192s" data-t="192"><span class="t">3:12</span></a><span><b>Schleife mit schwarzem Kasten.</b> Links die Variable, die sich selbst beeinflusst, der schwarze Kasten steht für eine Verzögerung um einen Schritt. Entfalten heißt: die Kanten der Schleife auf Kopien der Variablen zu verschiedenen Zeiten übertragen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=316s" data-t="316"><span class="t">5:16</span></a><span><b>Versteckte Einheiten als Gedächtnis.</b> Ein Wort bei <span class="m">t − 1</span> beeinflusst <span class="m">h</span>, das beeinflusst <span class="m">h</span> bei <span class="m">t</span> und <span class="m">t + 1</span>; bei der Vorhersage von <span class="m">o</span> bei <span class="m">t + 1</span> ist die Information noch da.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=400s" data-t="400"><span class="t">6:40</span></a><span><b>Backpropagation durch die Zeit.</b> Vom Verlust bei <span class="m">t + 1</span> rückwärts zu jedem Vorkommen von <span class="m">W</span>, also durch alle Zeitschritte. Teuer, weil alle Aktivierungen gespeichert bleiben müssen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=588s" data-t="588"><span class="t">9:48</span></a><span><b>Teacher Forcing.</b> Hat das Netz Rekurrenz nur über die Ausgabe, nimmt man beim Training das wahre Label des Vorschritts als Eingabe. In das Label fließt nichts hinein, also stoppt Backprop dort, und alle Zeitschritte lassen sich parallel trainieren.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=655s" data-t="655"><span class="t">10:55</span></a><span><b>Der Haken.</b> Beim freien Generieren konditioniert das Netz auf eigene, womöglich ungewöhnliche Wörter, die es im Training nie gesehen hat, und wandert immer weiter weg. Abhilfen aus Konferenzpapieren: Scheduled Sampling und Professor Forcing.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=762s" data-t="762"><span class="t">12:42</span></a><span><b>Vollverbundenes graphisches Modell.</b> Jede Variable von jeder früheren abhängig zu machen explodiert kombinatorisch. Das RNN lernt stattdessen eine einzige Schrittregel und wendet sie zehnmal an, um von Schritt 1 zu Schritt 10 zu kommen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=1032s" data-t="1032"><span class="t">17:12</span></a><span><b>Frage aus dem Publikum: wie viele Parameter?</b> 100 Eingaben, 100 versteckte Einheiten: eine 100 × 100-Matrix für die Eingabe, eine für die Rekurrenz, zusammen rund 20.000 Parameter „für den ganzen Tag“, egal wie lang die Folge wird.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=1160s" data-t="1160"><span class="t">19:20</span></a><span><b>Vektor zu Sequenz.</b> Ein fester Vektor <span class="m">x</span> geht über eine Matrix <span class="m">R</span> in jeden Zeitschritt; typisch für Bildbeschreibung. Praktischer Hinweis: Rx einmal ausrechnen und wiederverwenden, denn <span class="m">x</span> ändert sich nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=1419s" data-t="1419"><span class="t">23:39</span></a><span><b>Bidirektional.</b> Information aus der Zukunft klingt verrückt, geht aber für gespeicherte Daten wie ein hochgeladenes Video. Für einen Roboter oder ein selbstfahrendes Auto in Echtzeit geht es nicht.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=1550s" data-t="1550"><span class="t">25:50</span></a><span><b>Sequenz zu Sequenz.</b> Ein Netz fasst den französischen Satz in einem Vektor zusammen, ein zweites entfaltet ihn zu Englisch. Trainingsdaten liefern Parlamentsprotokolle; die Verzerrung dabei: „mes chers compatriotes“ wurde zu „my fellow Americans“.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=2053s" data-t="2053"><span class="t">34:13</span></a><span><b>Wo es anders läuft.</b> Dieselbe Funktion fünfmal verkettet wird zackig; im Skalarfall ist das Netz eine Potenz <span class="m">w<sup>k</sup></span>: bei <span class="m">w &gt; 1</span> Explosion, bei <span class="m">w = 0,9</span> Zerfall. Tiefe Vorwärtsnetze haben je Schicht andere Gewichte, die sich wie ein Random Walk ausgleichen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=2399s" data-t="2399"><span class="t">39:59</span></a><span><b>LSTM: addieren statt multiplizieren.</b> Die Kernidee in Goodfellows Worten: Den Zustand des nächsten Schritts erhält man, indem man zum alten etwas addiert, nicht indem man ihn mit einer Matrix multipliziert. GRU und per Suche gefundene Zellen folgen derselben Idee.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=2600s" data-t="2600"><span class="t">43:20</span></a><span><b>Gradient Clipping an der Klippe.</b> Die Punkte wandern bergab zur Rinne, verfehlen sie knapp, landen auf der Klippenwand und fliegen ohne Clipping aus dem Bild. Mit Clipping glaubt man der Richtung, nicht der Länge; Adam hilft bei Trends, nicht bei der Überraschung, also beides nutzen.</span></li>
+      <li><a class="chip" href="https://www.youtube.com/watch?v=ZVN14xYm7JA&t=2968s" data-t="2968"><span class="t">49:28</span></a><span><b>Explizites Gedächtnis.</b> Gewichte sind wie Fahrradfahren: langsam gelernt, nie vergessen; eine E-Mail „Lesegruppe um 18:30“ merkt man sich sofort. Memory Networks und Neural Turing Machines schreiben per Gatter in Zellen, adressiert nach Ort oder Inhalt: nichts anderes als Attention.</span></li>
+      </ul></div>
+    </details>
+    <p class="en"><b>Buch:</b> Kapitel 10, Seiten 367 bis 415. Die Fragerunde ab Minute 59 bringt zusätzlich Layer Normalization, Minibatches ungleicher Länge und den Vergleich RNN gegen CNN.</p>
+    <p class="en"><b>Die Vorlesung lässt aus:</b> die BPTT-Gleichungen (10.2.2), Echo State Networks (10.8), Leaky Units und Skip-Verbindungen (10.9, nur kurz in den Fragen), die GRU-Gleichungen (10.10.2) und den Regularisierer für Informationsfluss (10.11.2).</p>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p>Die Autoren stellen zu jedem Kapitel einen Foliensatz bereit: <a href="https://www.deeplearningbook.org/lecture_slides.html">deeplearningbook.org, Lecture Slides</a>. Die 19 Folien zu Kapitel 10 sind die Abbildungen des Buchs mit einer Überschrift; sie bringen keine zusätzlichen Zahlen oder Beispiele. Zwei stehen hier als Einstieg; die übrigen wiederholen Abbildungen, die unten in den Abschnitten stehen.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-10/folie-003.webp" alt="Folie Unfolding Computation Graphs: links h mit Schleife und schwarzem Kasten über x, rechts die entfaltete Kette h(t−1), h(t), h(t+1) mit je einem x darunter" loading="lazy"><figcaption><b>Folie 3</b>: Entfalten. Links die Schleife mit dem schwarzen Kasten (Verzögerung um einen Schritt), rechts die Kette mit einer Kopie je Zeitschritt; jede Kante trägt dasselbe <span class="m">f</span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 10 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-10/folie-004.webp" alt="Folie Recurrent Hidden Units: links das RNN mit x, h, o, L, y und Schleife W an h, rechts entfaltet über drei Zeitschritte mit Matrizen U, W, V" loading="lazy"><figcaption><b>Folie 4</b>: das Standard-RNN des Kapitels. <span class="m">U</span> führt von der Eingabe zum Zustand, <span class="m">W</span> vom Zustand zum nächsten Zustand, <span class="m">V</span> vom Zustand zur Ausgabe; der Verlust <span class="m">L</span> vergleicht <span class="m">o</span> mit dem Ziel <span class="m">y</span>. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 10 (nur privat).</span></figcaption></figure>
+  </section>
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Entfalten und Parameterteilung<span class="oneline">Aus einer Schleife wird eine Kette, und dieselben Gewichte gelten an jedem Zeitschritt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p>Ein Faltungsnetz ist auf Gitter spezialisiert, ein rekurrentes Netz auf Folgen <span class="m">x(1)</span>, …, <span class="m">x(τ)</span>. Beide teilen Parameter: die Faltung über den Ort, das RNN über die Zeit. Ohne diese Teilung bräuchte ein Vorwärtsnetz für jede Position im Satz eigene Gewichte und müsste die Regeln der Sprache an jeder Stelle neu lernen.</p>
+    <div class="note def"><b class="h">Warum teilen?</b><p>„Ich war 2009 in Nepal“ und „2009 war ich in Nepal“: Das Jahr soll erkannt werden, ob es an zweiter oder sechster Stelle steht.</p><ul><li><b>Dieselbe Regel überall:</b> Ein RNN verallgemeinert deshalb auf Positionen und Längen, die im Training nie vorkamen.</li><li><b>Flach gegen tief:</b> Ein Faltungsnetz über die Zeit (Time-Delay-Netz) teilt auch, aber jede Ausgabe hängt nur von wenigen Nachbarn ab. Beim RNN hängt jede Ausgabe über den Zustand von allen früheren ab.</li></ul></div>
+    <p>Der Ausgangspunkt ist das klassische dynamische System. Sein Zustand <span class="m">s</span> hängt von seinem eigenen Wert einen Schritt vorher ab:</p>
+    <span class="eq">s<sup>(t)</sup> = f(s<sup>(t−1)</sup>; θ)</span>
+    <p>Die Definition verweist auf sich selbst, deshalb heißt sie rekurrent. Für endlich viele Schritte lässt sie sich ausschreiben, für <span class="m">τ = 3</span>:</p>
+    <span class="eq">s<sup>(3)</sup> = f(s<sup>(2)</sup>; θ) = f(f(s<sup>(1)</sup>; θ); θ)</span>
+    <p>Jetzt steht keine Rekurrenz mehr da, nur eine Verkettung, und die passt in einen gewöhnlichen gerichteten azyklischen Rechengraphen. Das ist das <b>Entfalten</b> <span class="en">(unfolding)</span>.</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-1.png" alt="Kette von Kreisen s(t−1), s(t), s(t+1) mit Pfeilen f dazwischen, links und rechts gestrichelte Kreise für weitere Schritte" loading="lazy" style="max-width:322px"><figcaption><b>Abbildung 10.1</b> aus dem Buch: das dynamische System als entfalteter Graph. Jeder Knoten ist der Zustand zu einer Zeit, jede Kante dasselbe <span class="m">f</span> mit demselben <span class="m">θ</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p>Mit einem äußeren Signal <span class="m">x(t)</span> wird daraus die Gleichung, die fast alle RNNs für ihre versteckten Einheiten nutzen; das Buch schreibt den Zustand dann als <span class="m">h</span>:</p>
+    <span class="eq">h<sup>(t)</sup> = f(h<sup>(t−1)</sup>, x<sup>(t)</sup>; θ)</span>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-2.png" alt="Links ein Kreis h mit Schleife über einen schwarzen Kasten, darunter x; rechts die entfaltete Kette h(t−1), h(t), h(t+1), jeweils mit x darunter" loading="lazy" style="max-width:395px"><figcaption><b>Abbildung 10.2</b> aus dem Buch: ein RNN ohne Ausgaben, links als Schaltung (der schwarze Kasten ist die Verzögerung um einen Schritt), rechts entfaltet. Die Schaltung ist knapp, der entfaltete Graph sagt genau, was zu rechnen ist. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <div class="cols">
+      <div class="tile"><h4>Zustand als Zusammenfassung</h4><p><span class="m">h(t)</span> bildet eine beliebig lange Vergangenheit auf einen Vektor fester Größe ab. Das ist zwangsläufig <b>verlustbehaftet</b>; was behalten wird, entscheidet das Trainingsziel. Für die Vorhersage des nächsten Worts reicht weniger als für die Rekonstruktion des ganzen Satzes.</p></div>
+      <div class="tile"><h4>Gleiche Eingabegröße</h4><p>Das Modell ist als Übergang von Zustand zu Zustand definiert, nicht als Funktion einer Geschichte variabler Länge. Darum passt eine einzige Funktion <span class="m">f</span> für alle Zeitschritte und alle Längen.</p></div>
+      <div class="tile"><h4>Weniger Beispiele</h4><p>Ein geteiltes <span class="m">f</span> lernt aus jedem Zeitschritt jedes Beispiels. Ohne Teilung bräuchte man für jede Länge und jede Position eigene Daten.</p></div>
+    </div>
+    <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Eine Policy, die aus der Geschichte von Gelenkwinkeln und Kontakten handelt, ist genau so ein dynamisches System mit äußerem Signal; die Annahme „die Regeln ändern sich nicht“ heißt dort: dieselbe Physik in jedem Regeltakt.</p></div>
+    <details>
+      <summary><span class="ttl">Zwei Sichten auf dieselbe Gleichung<span class="oneline">Schaltung oder Rechengraph, und was g(t) gegenüber f gewinnt.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Die <b>Schaltung</b> hat einen Knoten je Bauteil, wie ein biologisches Netz, dessen Zustand seinen eigenen zukünftigen Zustand beeinflusst. Der <b>entfaltete Graph</b> hat einen Knoten je Bauteil und Zeitschritt; seine Größe hängt von der Sequenzlänge ab. Das Entfalten ist die Abbildung von der ersten Sicht in die zweite.</p>
+        <p>Den entfalteten Zustand nach <span class="m">t</span> Schritten kann man als Funktion der ganzen Vergangenheit schreiben:</p>
+        <span class="eq">h<sup>(t)</sup> = g<sup>(t)</sup>(x<sup>(t)</sup>, x<sup>(t−1)</sup>, …, x<sup>(1)</sup>) = f(h<sup>(t−1)</sup>, x<sup>(t)</sup>; θ)</span>
+        <p><span class="m">g(t)</span> wäre für jede Länge eine andere Funktion. Die Entfaltung zerlegt sie in wiederholte Anwendungen desselben <span class="m">f</span>. Die Vorlesung rechnet vor, was das spart: Bei 100 Eingaben und 100 versteckten Einheiten sind es zwei Matrizen zu je 10.000 Einträgen, also rund 20.000 Parameter, unabhängig davon, wie viele Schritte die Folge hat.</p>
+        <p>Der Zeitindex muss übrigens keine Zeit sein, oft ist es nur die Position in der Folge. Und ist die ganze Folge vorab bekannt, dürfen Verbindungen auch rückwärts in der Zeit laufen (Abschnitt 6).</p>
+        <details>
+          <summary><span class="ttl">Code: die Entfaltung als Schleife</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+<pre><code>import numpy as np
+
+def step(h, x, W, U, b):            # f(h, x; theta): one time step
+    return np.tanh(b + W @ h + U @ x)
+
+def unfold(xs, h0, W, U, b):        # g^(t): apply the same f for every x^(t)
+    hs, h = [], h0
+    for x in xs:                    # tau steps, tau copies of the same weights
+        h = step(h, x, W, U, b)
+        hs.append(h)
+    return np.stack(hs)
+
+rng = np.random.default_rng(0)
+W = rng.normal(0, 0.3, (16, 16)); U = rng.normal(0, 0.3, (16, 8)); b = np.zeros(16)
+H = unfold(rng.normal(size=(30, 8)), np.zeros(16), W, U, b)
+print(H.shape)                      # (30, 16): one state per time step</code></pre>
+            <p>Die Schleife ist das Entfalten. Ein Framework mit automatischer Differenziation zeichnet dabei den Graphen mit 30 Kopien von <span class="m">W</span> auf; Backprop darauf ist BPTT aus Abschnitt 3.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Das Standard-RNN und seine Bauformen<span class="oneline">Vorwärtsrechnung mit U, W, V; Sequenz zu Sequenz, Sequenz zu Vektor, Vektor zu Sequenz, bidirektional.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p>Das repräsentative RNN des Kapitels (Abbildung 10.3) gibt an jedem Zeitschritt eine Ausgabe aus und hat rekurrente Verbindungen zwischen den versteckten Einheiten. Drei Matrizen tun die Arbeit: <span class="m">U</span> von der Eingabe zum Zustand, <span class="m">W</span> vom Zustand zum nächsten Zustand, <span class="m">V</span> vom Zustand zur Ausgabe.</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-3.png" alt="Links das RNN als Schaltung: x, h mit Schleife W, o, L, y übereinander; rechts entfaltet über drei Zeitschritte mit U, W, V an den Kanten" loading="lazy" style="max-width:386px"><figcaption><b>Abbildung 10.3</b> aus dem Buch: der Rechengraph für den Trainingsverlust. <span class="m">o</span> sind unnormierte Log-Wahrscheinlichkeiten, der Verlust <span class="m">L</span> bildet intern den Softmax und vergleicht mit dem Ziel <span class="m">y</span>. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p>Mit tanh als Aktivierung und einer diskreten Ausgabe (Wörter, Zeichen) lautet die Vorwärtsrechnung ab einem Startzustand <span class="m">h(0)</span> für <span class="m">t = 1</span>, …, <span class="m">τ</span>:</p>
+    <span class="eq">a<sup>(t)</sup> = b + W h<sup>(t−1)</sup> + U x<sup>(t)</sup></span>
+    <span class="eq">h<sup>(t)</sup> = tanh(a<sup>(t)</sup>)</span>
+    <span class="eq">o<sup>(t)</sup> = c + V h<sup>(t)</sup></span>
+    <span class="eq">ŷ<sup>(t)</sup> = softmax(o<sup>(t)</sup>)</span>
+    <p>Der Verlust einer Folge ist die Summe der Verluste je Schritt, bei negativer Log-Likelihood:</p>
+    <span class="eq">L = Σ<sub>t</sub> L<sup>(t)</sup> = −Σ<sub>t</sub> log p<sub>model</sub>(y<sup>(t)</sup> | x<sup>(1)</sup>, …, x<sup>(t)</sup>)</span>
+    <div class="note def"><b class="h">Turing-vollständig</b><p>Dieses RNN ist universell: Jede von einer Turing-Maschine berechenbare Funktion lässt sich mit einem solchen Netz endlicher Größe exakt berechnen (Siegelmann und Sontag; eine Konstruktion kommt mit 886 Einheiten aus). Der Beweis nutzt rationale Zahlen unbegrenzter Genauigkeit für einen Stapel; über die Lernbarkeit sagt er nichts.</p></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Bauform</th><th>Eingabe → Ausgabe</th><th>Abbildung</th><th>Typische Aufgabe</th></tr></thead>
+      <tbody>
+        <tr><td>Rekurrenz zwischen versteckten Einheiten</td><td>Sequenz → Sequenz gleicher Länge</td><td>10.3</td><td>Wortart je Wort, Sprachmodell</td></tr>
+        <tr><td>Rekurrenz nur über die Ausgabe</td><td>Sequenz → Sequenz, schwächer, parallel trainierbar</td><td>10.4</td><td>Teacher Forcing (Abschnitt 3)</td></tr>
+        <tr><td>Eine Ausgabe am Ende</td><td>Sequenz → Vektor</td><td>10.5</td><td>Stimmung einer Rezension, Encoder</td></tr>
+        <tr><td>Fester Vektor als Zusatzeingabe</td><td>Vektor → Sequenz</td><td>10.9</td><td>Bildbeschreibung, Decoder</td></tr>
+        <tr><td>Rekurrenz über Zustand und Ausgabe</td><td>Sequenz → beliebige Verteilung über Sequenzen</td><td>10.10</td><td>bedingte Sequenzen ohne Unabhängigkeitsannahme</td></tr>
+        <tr><td>Bidirektional</td><td>ganze Sequenz → Sequenz</td><td>10.11</td><td>Spracherkennung, Handschrift</td></tr>
+      </tbody>
+    </table></div>
+    <div class="cols">
+      <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-5.png" alt="Kette h(t−1), h(t), …, h(τ) mit Eingaben x darunter; nur am letzten Schritt eine Ausgabe o(τ), ein Ziel y(τ) und ein Verlust L(τ)" loading="lazy" style="max-width:292px"><figcaption><b>Abbildung 10.5</b> aus dem Buch: eine einzige Ausgabe am Ende fasst die Folge in einem Vektor fester Größe zusammen. Der Gradient kann auch aus weiteren Modulen dahinter kommen. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+      <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-9.png" alt="Entfaltetes RNN, bei dem ein einzelner Vektor x unten über Kanten R in jeden Zustand h(t) führt; die Ausgaben y dienen zugleich als Eingabe des nächsten Schritts" loading="lazy" style="max-width:293px"><figcaption><b>Abbildung 10.9</b> aus dem Buch: ein fester Vektor <span class="m">x</span> wird über <span class="m">R</span> zu einer Verteilung über Folgen entfaltet, etwa ein Bild zu einer Bildunterschrift. Jedes <span class="m">y(t)</span> ist Ziel für den vorigen und Eingabe für den aktuellen Schritt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    </div>
+    <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Sequenz zu Vektor ist die Zustandsschätzung aus einer Sensorgeschichte, Vektor zu Sequenz ist das Ausrollen eines Bewegungsplans aus einem Zielvektor; beides sind heute oft Bausteine in Policies, auch wenn die Rekurrenz durch Attention ersetzt wurde.</p></div>
+
+    <details>
+      <summary><span class="ttl">Bedingte Sequenzen: ein Vektor oder eine Sequenz als Kontext<span class="oneline">Wie x in das Modell kommt, und was die Unabhängigkeitsannahme kostet.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Ein Modell <span class="m">P(y; θ)</span> wird zum bedingten Modell <span class="m">P(y | x)</span>, indem man die Parameter zu einer Funktion von <span class="m">x</span> macht. Für einen einzelnen Vektor <span class="m">x</span> gibt es drei übliche Wege:</p>
+        <ol>
+          <li>als Zusatzeingabe an jedem Zeitschritt (Abbildung 10.9, Matrix <span class="m">R</span>),</li>
+          <li>als Startzustand <span class="m">h(0)</span>,</li>
+          <li>beides.</li>
+        </ol>
+        <p>Im ersten Fall wirkt <span class="m">R x</span> wie ein zusätzlicher Bias für jede versteckte Einheit, der von der Eingabe abhängt; die Gewichte selbst bleiben eingabeunabhängig.</p>
+        <p>Ist die Eingabe selbst eine Folge <span class="m">x(1)</span>, …, <span class="m">x(τ)</span>, dann modelliert das RNN aus Abbildung 10.3 die bedingte Verteilung mit einer Unabhängigkeitsannahme:</p>
+        <span class="eq">P(y<sup>(1)</sup>, …, y<sup>(τ)</sup> | x<sup>(1)</sup>, …, x<sup>(τ)</sup>) = Π<sub>t</sub> P(y<sup>(t)</sup> | x<sup>(1)</sup>, …, x<sup>(t)</sup>)</span>
+        <p>Die <span class="m">y</span> sind bedingt unabhängig gegeben die <span class="m">x</span>. Das verbietet Zusammenhänge zwischen den Ausgaben selbst, etwa dass ein zufällig gewähltes Wort das nächste beeinflusst. Verbindungen von der Ausgabe <span class="m">y(t)</span> zum Zustand <span class="m">h(t+1)</span> heben die Annahme auf:</p>
+        <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-10.png" alt="Entfaltetes RNN mit Eingabesequenz x, Zuständen h, Ausgaben o, Verlusten L und Zielen y; zusätzlich Kanten R von y(t−1) zu h(t)" loading="lazy" style="max-width:368px"><figcaption><b>Abbildung 10.10</b> aus dem Buch: Rekurrenz über Zustand und Ausgabe. Jetzt kann das Netz jede Verteilung über y-Folgen gleicher Länge darstellen. Die Einschränkung „gleiche Länge“ hebt erst der Encoder-Decoder in Abschnitt 5 auf. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Bidirektionale RNNs<span class="oneline">Ein Zustand liest von links, einer von rechts; die Ausgabe sieht Vergangenheit und Zukunft.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Kausal bis hierher:</b> <span class="m">h(t)</span> kennt nur <span class="m">x(1)</span> bis <span class="m">x(t)</span>. In der Spracherkennung hängt das richtige Phonem aber oft von den nächsten Lauten ab (Koartikulation) und manchmal von den nächsten Wörtern.</p>
+        <p><b>Bidirektionale RNNs</b> (Schuster und Paliwal, 1997) kombinieren einen Zustand <span class="m">h</span>, der vorwärts läuft, mit einem Zustand <span class="m">g</span>, der rückwärts vom Ende her läuft. Die Ausgabe <span class="m">o(t)</span> sieht beide und ist am empfindlichsten für die Eingaben um <span class="m">t</span>, ohne festes Fenster.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-11.png" alt="Drei Zeitschritte mit x unten, darüber h mit Pfeilen nach rechts und g mit Pfeilen nach links, beide führen in o, darüber L und y" loading="lazy" style="max-width:221px"><figcaption><b>Abbildung 10.11</b> aus dem Buch: die h-Kette trägt Information vorwärts, die g-Kette rückwärts; jede Ausgabe bekommt eine Zusammenfassung der Vergangenheit und eine der Zukunft. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p>Für Bilder lässt sich das auf vier Richtungen erweitern (oben, unten, links, rechts); teurer als Faltung, aber mit weitreichenden seitlichen Wechselwirkungen in derselben Merkmalskarte. Die Vorlesung zieht die Grenze klar: Für ein System, das in Echtzeit handelt, gibt es keine Zukunft zum Lesen.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Beim Nachbearbeiten aufgezeichneter Demonstrationen (Segmentieren, Beschriften) ist bidirektional erlaubt und nützlich; in der laufenden Policy nicht. Trainiert man eine Policy aus bidirektionalen Merkmalen, schleppt man Zukunftswissen ins Training, das der Roboter später nicht hat.</p></div>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Code: Vorwärtsrechnung in NumPy und als PyTorch-Modul</span><span class="lv">Ebene 3</span></summary>
+      <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+class CharRNN(nn.Module):
+    """Figure 10.3 as code: U = emb, W = rnn.weight_hh, V = out."""
+    def __init__(self, vocab, hidden=128):
+        super().__init__()
+        self.emb = nn.Embedding(vocab, hidden)          # U x^(t) for one-hot x
+        self.rnn = nn.RNN(hidden, hidden, nonlinearity='tanh', batch_first=True)
+        self.out = nn.Linear(hidden, vocab)             # o^(t) = c + V h^(t)
+
+    def forward(self, x, h0=None):
+        h, hT = self.rnn(self.emb(x), h0)               # h: (batch, tau, hidden)
+        return self.out(h), hT                          # logits per step, last state
+
+model = CharRNN(vocab=65)
+x = torch.randint(0, 65, (32, 50))                      # 32 sequences of 50 chars
+logits, _ = model(x[:, :-1])
+loss = nn.functional.cross_entropy(logits.reshape(-1, 65), x[:, 1:].reshape(-1))
+loss.backward()                                         # BPTT through 49 steps</code></pre>
+        <p>Die Verlustsumme über alle Schritte (Gleichung oben) entsteht hier durch das Umformen auf <code>(batch · τ, vocab)</code>. <code>nn.RNN</code> rechnet die Schleife aus Abschnitt 1 intern; der Aufruf <code>backward()</code> ist BPTT.</p>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Teacher Forcing und Backpropagation durch die Zeit<span class="oneline">Wie man trainiert: das wahre Ziel als Eingabe des nächsten Schritts, oder der volle Gradient durch alle Schritte.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p>Das Netz aus Abbildung 10.3 ist mächtig, aber teuer: Vorwärts von links nach rechts, rückwärts von rechts nach links, Laufzeit und Speicher <span class="m">O(τ)</span>, und keine Parallelisierung über die Schritte, weil jeder Zustand den vorigen braucht. Eine billigere Bauform hat Rekurrenz nur von der Ausgabe <span class="m">o(t)</span> zum Zustand <span class="m">h(t+1)</span>.</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-4.png" alt="RNN, bei dem die rekurrente Kante W von der Ausgabe o(t) zum Zustand h(t+1) läuft statt von h zu h; links Schaltung, rechts entfaltet" loading="lazy" style="max-width:393px"><figcaption><b>Abbildung 10.4</b> aus dem Buch: Rekurrenz nur über die Ausgabe. Das vorige <span class="m">h</span> erreicht die Gegenwart nur indirekt über die Vorhersage, die es erzeugt hat. Weniger mächtig, aber jeder Zeitschritt ist für sich trainierbar. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <div class="cols">
+      <div class="tile"><h4>Schwächer</h4><p>Die Ausgabe muss alles über die Vergangenheit tragen, was die Zukunft braucht. Sie ist aber darauf trainiert, dem Ziel zu gleichen, nicht, Zustand zu speichern. Eine universelle Turing-Maschine kann dieses Netz nicht simulieren.</p></div>
+      <div class="tile"><h4>Entkoppelt</h4><p>Vergleicht der Verlust Vorhersage und Ziel zur selben Zeit <span class="m">t</span>, sind alle Zeitschritte entkoppelt. Die ideale Eingabe des nächsten Schritts steht ja im Trainingssatz.</p></div>
+      <div class="tile"><h4>Teacher Forcing</h4><p>Beim Training bekommt der Schritt <span class="m">t + 1</span> das wahre <span class="m">y(t)</span> als Eingabe statt der eigenen Ausgabe. Das folgt direkt aus Maximum Likelihood, ist kein Trick.</p></div>
+    </div>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-6.png" alt="Links Trainingszeit: y(t−1) führt über W in h(t); rechts Testzeit: die eigene Ausgabe o(t−1) führt in h(t)" loading="lazy" style="max-width:295px"><figcaption><b>Abbildung 10.6</b> aus dem Buch: Teacher Forcing. Links im Training das Ziel <span class="m">y(t−1)</span> als Eingabe, rechts im Einsatz die eigene Ausgabe <span class="m">o(t−1)</span>, weil das wahre Ziel fehlt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p>Die Begründung aus der Likelihood für zwei Schritte:</p>
+    <span class="eq">log p(y<sup>(1)</sup>, y<sup>(2)</sup> | x<sup>(1)</sup>, x<sup>(2)</sup>) = log p(y<sup>(2)</sup> | y<sup>(1)</sup>, x<sup>(1)</sup>, x<sup>(2)</sup>) + log p(y<sup>(1)</sup> | x<sup>(1)</sup>, x<sup>(2)</sup>)</span>
+    <p>Bei <span class="m">t = 2</span> ist das Modell auf <span class="m">y(1)</span> aus dem Trainingssatz bedingt, nicht auf seine eigene Schätzung. Hat ein Netz zusätzlich Verbindungen von <span class="m">h</span> zu <span class="m">h</span>, braucht es trotzdem BPTT; beides lässt sich kombinieren.</p>
+    <div class="note limit"><b class="h">Der Haken: Exposure Bias</b><p>Im Einsatz läuft das Netz im <b>geschlossenen Kreis</b> <span class="en">(closed loop)</span>: Es sieht seine eigenen Ausgaben, die es im Training nie gesehen hat. Ein ungewöhnliches Wort früh im Satz führt zu Eingaben, auf die das Modell schlecht trainiert ist, und der Fehler wächst.</p><ul><li><b>Abhilfe 1:</b> zusätzlich mit freilaufenden Eingaben trainieren, also mehrere Schritte voraussagen.</li><li><b>Abhilfe 2, Scheduled Sampling:</b> zufällig zwischen Ziel und eigener Ausgabe wechseln und den Anteil eigener Ausgaben nach und nach erhöhen (Bengio et al., 2015).</li></ul></div>
+
+    <details>
+      <summary><span class="ttl">Labor: Teacher Forcing gegen freies Laufen<span class="oneline">Ein kleines Modell mit festem Fehler je Schritt; sieh, wie der Fehler ohne Lehrer wächst.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="lab" id="tf">
+          <div class="controls">
+            <label for="tf-eps">Modellfehler <span class="m">ε</span> je Schritt = <output id="tf-eps-out">0,04</output><input id="tf-eps" type="range" min="0" max="0.12" step="0.005" value="0.04"></label>
+            <label for="tf-p">Anteil wahrer Eingaben <span class="m">p</span> = <output id="tf-p-out">0,50</output><input id="tf-p" type="range" min="0" max="1" step="0.05" value="0.5"></label>
+            <label for="tf-T">Länge <span class="m">T</span> = <output id="tf-T-out">40</output><input id="tf-T" type="range" min="20" max="80" step="5" value="40"></label>
+          </div>
+          <div class="fig"><svg id="tf-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Wahre Schwingung und drei Vorhersagekurven: mit Teacher Forcing, mit gemischten Eingaben und frei laufend"></svg></div>
+          <div class="readout">
+            <div><b id="tf-e1">0</b><span>mittlerer Fehler mit Teacher Forcing <span class="m">(p = 1)</span></span></div>
+            <div><b id="tf-ep">0</b><span>mittlerer Fehler bei gewähltem <span class="m">p</span></span></div>
+            <div><b id="tf-e0">0</b><span>mittlerer Fehler frei laufend <span class="m">(p = 0)</span></span></div>
+            <div><b id="tf-drift">–</b><span>Schritt, ab dem der freie Lauf um mehr als 0,5 daneben liegt</span></div>
+          </div>
+          <div class="row"><button type="button" id="tf-again">Neu würfeln</button></div>
+          <p id="tf-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Die Wahrheit ist eine Schwingung, die exakt der Regel <span class="m">y<sub>t+1</sub> = 2 cos(ω) y<sub>t</sub> − y<sub>t−1</sub></span> folgt. Das Modell kennt die Regel bis auf einen Fehler <span class="m">ε</span> im Koeffizienten und etwas Rauschen.</p>
+        <ul><li><b>Teacher Forcing:</b> Bekommt das Modell an jedem Schritt die wahren Werte, bleibt der Fehler klein und konstant.</li><li><b>Freier Lauf:</b> Bekommt es seine eigenen Ausgaben, bedingt es auf Werte, die schon falsch sind, und der Fehler wächst mit jedem Schritt.</li><li><b>Dazwischen:</b> Scheduled Sampling mit Anteil <span class="m">p</span>. Das Modell ist eine eigene Vereinfachung fürs Labor, kein gelerntes Netz.</li></ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">BPTT: der Gradient durch den entfalteten Graphen<span class="oneline">Kein neuer Algorithmus, nur Backprop auf einem langen Graphen; die Rechnung Schritt für Schritt.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Kein Spezialalgorithmus:</b> Den Gradienten durch ein RNN zu berechnen ist Backprop aus Abschnitt 6.5.6 auf dem entfalteten Graphen. Die Knoten sind die Parameter <span class="m">U</span>, <span class="m">V</span>, <span class="m">W</span>, <span class="m">b</span>, <span class="m">c</span> und die Folgen <span class="m">x(t)</span>, <span class="m">h(t)</span>, <span class="m">o(t)</span>, <span class="m">L(t)</span>.</p>
+        <p><b>Hinten anfangen:</b> Für Softmax-Ausgabe und negative Log-Likelihood ist der Gradient an der Ausgabe die bekannte Differenz:</p>
+        <span class="eq">(∇<sub>o<sup>(t)</sup></sub> L)<sub>i</sub> = ŷ<sub>i</sub><sup>(t)</sup> − 1<sub>i = y<sup>(t)</sup></sub></span>
+        <p>Der letzte Zustand <span class="m">h(τ)</span> hat nur <span class="m">o(τ)</span> als Nachfolger:</p>
+        <span class="eq">∇<sub>h<sup>(τ)</sup></sub> L = V<sup>T</sup> ∇<sub>o<sup>(τ)</sup></sub> L</span>
+        <p>Jeder frühere Zustand hat zwei Nachfolger, die Ausgabe desselben Schritts und den Zustand des nächsten. Beide Beiträge addieren sich, und der zweite enthält die Jacobi-Matrix von tanh:</p>
+        <span class="eq">∇<sub>h<sup>(t)</sup></sub> L = W<sup>T</sup> diag(1 − (h<sup>(t+1)</sup>)<sup>2</sup>) ∇<sub>h<sup>(t+1)</sup></sub> L + V<sup>T</sup> ∇<sub>o<sup>(t)</sup></sub> L</span>
+        <p>Diese Rekursion läuft von <span class="m">t = τ − 1</span> bis <span class="m">t = 1</span>. In ihr steckt das ganze Problem von Abschnitt 6: Jeder Schritt zurück multipliziert mit <span class="m">W<sup>T</sup></span> und einer Diagonalmatrix mit Einträgen zwischen 0 und 1.</p>
+        <details>
+          <summary><span class="ttl">Mathematik: Gradienten der Parameter mit Zeitkopien</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+            <p>Weil <span class="m">W</span> an jedem Schritt benutzt wird, führt das Buch Hilfskopien <span class="m">W(t)</span> ein, die nur im Schritt <span class="m">t</span> vorkommen; <span class="m">∇<sub>W(t)</sub></span> ist dann der Beitrag dieses Schritts. Der Gesamtgradient ist die Summe über alle Schritte:</p>
+            <span class="eq">∇<sub>c</sub> L = Σ<sub>t</sub> ∇<sub>o<sup>(t)</sup></sub> L</span>
+            <span class="eq">∇<sub>b</sub> L = Σ<sub>t</sub> diag(1 − (h<sup>(t)</sup>)<sup>2</sup>) ∇<sub>h<sup>(t)</sup></sub> L</span>
+            <span class="eq">∇<sub>V</sub> L = Σ<sub>t</sub> (∇<sub>o<sup>(t)</sup></sub> L) h<sup>(t)T</sup></span>
+            <span class="eq">∇<sub>W</sub> L = Σ<sub>t</sub> diag(1 − (h<sup>(t)</sup>)<sup>2</sup>) (∇<sub>h<sup>(t)</sup></sub> L) h<sup>(t−1)T</sup></span>
+            <span class="eq">∇<sub>U</sub> L = Σ<sub>t</sub> diag(1 − (h<sup>(t)</sup>)<sup>2</sup>) (∇<sub>h<sup>(t)</sup></sub> L) x<sup>(t)T</sup></span>
+            <p>Einen Gradienten nach <span class="m">x(t)</span> braucht das Training nicht, denn vor der Eingabe liegen keine Parameter. Zahlenbeispiel für die Kosten: Bei <span class="m">τ = 1000</span> Schritten und 512 versteckten Einheiten in float32 liegen allein die Zustände einer Folge bei</p>
+            <ul>
+              <li>1000 · 512 · 4 Byte ≈ 2 MB je Folge,</li>
+              <li>bei 64 Folgen im Minibatch ≈ 131 MB, die bis zum Rückwärtslauf gehalten werden,</li>
+              <li>plus die Rückwärtsrechnung, die genauso viele Schritte nacheinander braucht.</li>
+            </ul>
+            <p>Abgeschnittenes BPTT <span class="en">(truncated BPTT)</span>, das den Gradienten nach <span class="m">k</span> Schritten kappt, ist die übliche Antwort in der Praxis; das Buch erwähnt es in diesem Kapitel nicht ausdrücklich.</p>
+          </div>
+        </details>
+        <details>
+          <summary><span class="ttl">Code: BPTT von Hand für ein skalares RNN</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+<pre><code>import numpy as np
+# scalar RNN: h_t = tanh(w*h_{t-1} + u*x_t), loss = 0.5*sum_t (v*h_t - y_t)^2
+def bptt(xs, ys, w, u, v):
+    T = len(xs); h = np.zeros(T + 1)
+    for t in range(1, T + 1):                      # forward, keep every state
+        h[t] = np.tanh(w * h[t-1] + u * xs[t-1])
+    gw = gu = gv = 0.0; dh_next = 0.0
+    for t in range(T, 0, -1):                      # backward through time
+        do = v * h[t] - ys[t-1]                    # dL/do_t
+        gv += do * h[t]
+        dh = v * do + dh_next                      # two successors: o_t and h_{t+1}
+        da = dh * (1 - h[t] ** 2)                  # tanh Jacobian
+        gw += da * h[t-1]; gu += da * xs[t-1]
+        dh_next = da * w                           # the factor that vanishes or explodes
+    return gw, gu, gv
+
+xs = np.sin(np.arange(30) * 0.3); ys = np.roll(xs, -1)
+print(bptt(xs, ys, w=0.9, u=0.5, v=1.0))</code></pre>
+            <p><code>dh_next = da * w</code> ist die skalare Form von <span class="m">W<sup>T</sup></span> diag<span class="m">(1 − h<sup>2</sup>)</span>: Der Gradient trägt bei jedem Schritt zurück einen Faktor <span class="m">w · (1 − h<sub>t</sub><sup>2</sup>)</span> mit sich. Das Labor in Abschnitt 6 zeigt, was aus diesem Faktor über 50 Schritte wird.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Das RNN als gerichtetes graphisches Modell<span class="oneline">Vollständiger Graph mit O(1) Parametern, und wie das Modell weiß, wann eine Folge endet.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p>Fast jeder Verlust passt zu einem RNN; meist deutet man die Ausgabe als Wahrscheinlichkeitsverteilung und nimmt die zugehörige Kreuzentropie. Ohne Eingaben <span class="m">x</span>, wenn die Eingabe eines Schritts die Ausgabe des vorigen ist, definiert das RNN eine Verteilung über die Folge <span class="m">Y = {y(1), …, y(τ)}</span> über die Kettenregel:</p>
+    <span class="eq">P(Y) = Π<sub>t=1</sub><sup>τ</sup> P(y<sup>(t)</sup> | y<sup>(t−1)</sup>, y<sup>(t−2)</sup>, …, y<sup>(1)</sup>)</span>
+    <span class="eq">L<sup>(t)</sup> = −log P(y<sup>(t)</sup> | y<sup>(t−1)</sup>, …, y<sup>(1)</sup>)</span>
+    <p>Ignoriert man die versteckten Einheiten (marginalisiert sie aus), ist das graphische Modell der <b>vollständige Graph</b>: Jede frühere Beobachtung darf jede spätere direkt beeinflussen.</p>
+    <div class="cols">
+      <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-7.png" alt="Fünf Kreise y(1) bis y(5) in einer Reihe, von jedem laufen Bögen zu allen späteren" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 10.7</b> aus dem Buch: der vollständige Graph über eine Folge. Direkt parametrisiert wächst die Zahl der Eingaben und Parameter je Element immer weiter. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+      <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-8.png" alt="Zwei Reihen: oben h(1) bis h(5) als Kette, unten y(1) bis y(5); jedes y führt in sein h und jedes h in das nächste y" loading="lazy" style="max-width:350px"><figcaption><b>Abbildung 10.8</b> aus dem Buch: mit den Zuständen <span class="m">h</span> hat jede Stufe dieselbe Struktur und kann dieselben Parameter teilen; <span class="m">h</span> entkoppelt Vergangenheit und Zukunft. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    </div>
+    <div class="note def"><b class="h">Die Rechnung dahinter</b><p>Kann <span class="m">y</span> genau <span class="m">k</span> Werte annehmen, braucht eine Tabelle über alle Folgen <span class="m">O(k<sup>τ</sup>)</span> Einträge. Das RNN hat <span class="m">O(1)</span> Parameter als Funktion der Länge.</p><ul><li><b>Zahlenbeispiel:</b> Bei <span class="m">k = 10</span> und <span class="m">τ = 20</span> sind das 10<sup>20</sup> Tabelleneinträge gegen die etwa 20.000 Gewichte aus der Vorlesung.</li><li><b>Der Preis:</b> Die Optimierung wird schwer, und die <b>Stationarität</b> muss ungefähr stimmen: Die Übergangsverteilung von <span class="m">t</span> nach <span class="m">t + 1</span> hängt nicht von <span class="m">t</span> ab.</li></ul></div>
+    <p><b>Markov-Annahme:</b> Sie behält nur Kanten aus den letzten <span class="m">k</span> Schritten. RNNs sind dann nützlich, wenn ein <span class="m">y(i)</span> aus ferner Vergangenheit das <span class="m">y(t)</span> auf eine Weise beeinflusst, die nicht schon über <span class="m">y(t−1)</span> läuft.</p>
+    <p><b>Beispiel der Vorlesung:</b> Morgens hört man „Lesegruppe um 18:30“, speichert es im Zustand und kopiert es den Tag über weiter, bis es um 18:25 gebraucht wird. Man muss es nicht um 18:25 aus den Pixeln neu herleiten.</p>
+    <details>
+      <summary><span class="ttl">Wann hört die Folge auf? Drei Wege, die Länge zu bestimmen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Zum Ziehen von Stichproben zieht man an jedem Schritt aus der bedingten Verteilung. Das Modell muss aber wissen, wann Schluss ist:</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Weg</th><th>Wie</th><th>Grenzen</th></tr></thead>
+          <tbody>
+            <tr><td>Ende-Symbol</td><td>Ein Sonderzeichen im Vokabular, im Training direkt nach <span class="m">x(τ)</span> eingefügt; wird es erzeugt, stoppt das Ziehen</td><td>nur für Symbolfolgen</td></tr>
+            <tr><td>Bernoulli-Ausgabe</td><td>Eine Sigmoid-Einheit je Schritt entscheidet „weiter oder stopp“, trainiert mit Kreuzentropie</td><td>allgemein, auch für reelle Folgen</td></tr>
+            <tr><td>Länge <span class="m">τ</span> vorhersagen</td><td>Erst <span class="m">τ</span> ziehen, dann <span class="m">τ</span> Schritte; die Restlänge <span class="m">τ − t</span> ist Zusatzeingabe, damit der Satz nicht abrupt endet</td><td>Zerlegung <span class="m">P(x) = P(τ) P(x | τ)</span></td></tr>
+          </tbody>
+        </table></div>
+        <p>Schwer bleibt auch mit effizienter Parametrisierung das Auffüllen fehlender Werte in der Mitte einer Folge; dafür ist das vorwärts gerichtete Modell nicht gebaut.</p>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Eine Policy, die Aktionsstücke <span class="en">(action chunks)</span> erzeugt, hat dasselbe Problem in Kleinformat: feste Länge, Stopp-Token oder ein Fertig-Signal. Diffusion-Policies umgehen es mit fester Horizontlänge.</p></div>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Encoder-Decoder, tiefe und rekursive Netze<span class="oneline">Zwei RNNs für Folgen verschiedener Länge, Tiefe in drei Blöcken, und Bäume statt Ketten.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p>Bisher mussten Ein- und Ausgabefolge gleich lang sein. Übersetzung, Spracherkennung und Fragebeantwortung brauchen verschiedene Längen <span class="m">n<sub>x</sub></span> und <span class="m">n<sub>y</sub></span>. Die <b>Encoder-Decoder-</b> oder <b>Sequence-to-Sequence-Architektur</b> (Cho et al., 2014; Sutskever et al., 2014) löst das mit zwei Netzen:</p>
+    <ol>
+      <li>Ein <b>Encoder</b> (Leser) verarbeitet die Eingabe und gibt einen Kontext <span class="m">C</span> aus, meist eine Funktion seines letzten Zustands.</li>
+      <li>Ein <b>Decoder</b> (Schreiber) ist auf <span class="m">C</span> bedingt wie das Vektor-zu-Sequenz-Netz aus Abschnitt 2 und erzeugt die Ausgabe.</li>
+    </ol>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-12.png" alt="Oben ein Encoder-Kasten mit Eingaben x(1) bis x(n_x), dessen letzter Zustand in einen Knoten C führt; unten ein Decoder-Kasten, in den C an jedem Schritt eingeht und der y(1) bis y(n_y) erzeugt" loading="lazy" style="max-width:320px"><figcaption><b>Abbildung 10.12</b> aus dem Buch: Encoder liest, Kontext <span class="m">C</span> fasst zusammen, Decoder schreibt. Beide werden gemeinsam trainiert, um die mittlere Log-Wahrscheinlichkeit der Ausgabefolge gegeben die Eingabefolge zu maximieren. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <div class="cols">
+      <div class="tile"><h4>Zwei Wege für <span class="m">C</span></h4><p>Als Startzustand des Decoders, als Zusatzeingabe an jedem Schritt, oder beides. Encoder und Decoder müssen nicht gleich große Zustände haben.</p></div>
+      <div class="tile"><h4>Die Schwachstelle</h4><p>Ist <span class="m">C</span> ein Vektor fester Größe, fasst er lange Sätze schlecht zusammen (Bahdanau et al., 2015). Abhilfe: <span class="m">C</span> wird eine Folge, und ein <b>Attention-Mechanismus</b> lernt, welche Teile von <span class="m">C</span> zu welchem Ausgabeschritt gehören (Abschnitt 12.4.5.1).</p></div>
+      <div class="tile"><h4>Aus der Vorlesung</h4><p>Trainingsdaten sind Parlamentsprotokolle in zwei Sprachen. Die Verzerrung: „mes chers compatriotes“ wurde zu „my fellow Americans“, auch wenn ein Franzose zu Franzosen sprach.</p></div>
+    </div>
+    <details>
+      <summary><span class="ttl">Tiefe rekurrente Netze: wo die Tiefe hin kann</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Die Rechnung eines RNN zerfällt in drei Blöcke: Eingabe zu Zustand, Zustand zu Zustand, Zustand zu Ausgabe. In Abbildung 10.3 ist jeder Block eine einzige affine Abbildung plus Nichtlinearität, also flach. Experimente (Graves et al., 2013; Pascanu et al., 2014) zeigen, dass Tiefe in diesen Blöcken hilft.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-13.png" alt="Drei Varianten: (a) zwei gestapelte rekurrente Zustände h und z mit je eigener Schleife, (b) eine zusätzliche Schicht im Übergang von h zu h, (c) wie b mit einer zusätzlichen Sprungverbindung" loading="lazy" style="max-width:319px"><figcaption><b>Abbildung 10.13</b> aus dem Buch: (a) der Zustand in hierarchische Gruppen zerlegt, (b) ein MLP in jedem Block, was den kürzesten Pfad zwischen Zeitschritten verlängert, (c) eine Sprungverbindung, die den Pfad wieder verkürzt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p><b>Der Preis der Tiefe im Übergang:</b> Ein MLP mit einer versteckten Schicht zwischen <span class="m">h(t)</span> und <span class="m">h(t+1)</span> verdoppelt die Länge des kürzesten Pfads zwischen zwei Zeitschritten, und längere Pfade sind schwerer zu optimieren. Die Sprungverbindung in (c) hält den kurzen Pfad offen.</p>
+        <p><b>Beispiel für (b):</b> Die Vorlesung nennt ein Faltungsnetz, das jedes Videobild liest, bevor der Zustand aktualisiert wird.</p>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Rekursive Netze: Baum statt Kette</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Ein <b>rekursives Netz</b> <span class="en">(recursive neural network)</span> hat einen Rechengraphen in Baumform (Pollack, 1990). Je zwei Nachbarn werden mit denselben Gewichten zu einem Vektor zusammengefasst, dann je zwei dieser Vektoren, bis ein Vektor die ganze Folge beschreibt. Das Buch rät, die Abkürzung „RNN“ dafür nicht zu benutzen.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-14.png" alt="Binärbaum: vier Eingaben x(1) bis x(4) unten, je zwei werden über U und W zu einem Knoten verbunden, oben die Ausgabe o, das Ziel y und der Verlust L" loading="lazy" style="max-width:236px"><figcaption><b>Abbildung 10.14</b> aus dem Buch: ein rekursives Netz mit festen Matrizen <span class="m">U</span>, <span class="m">V</span>, <span class="m">W</span> bildet eine Folge variabler Länge auf einen Vektor fester Größe ab. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <p><b>Der Vorteil:</b> Für eine Folge der Länge <span class="m">τ</span> sinkt die Tiefe von <span class="m">τ</span> auf <span class="m">O(log τ)</span>, was langen Abhängigkeiten hilft.</p>
+        <ul><li><b>Offene Baumstruktur:</b> ein balancierter Binärbaum unabhängig von den Daten, der Parse-Baum eines Satzes aus einem externen Parser (Socher et al.) oder im Idealfall vom Lerner selbst entdeckt (Bottou, 2011).</li><li><b>Knoten frei wählbar:</b> Socher et al. nutzen Tensoroperationen und Bilinearformen statt gewöhnlicher Neuronen.</li><li><b>Einordnung 2017:</b> Die Vorlesung merkt an, dass man schon weniger davon hörte als ein paar Jahre zuvor.</li></ul>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Lange Abhängigkeiten: verschwindende und explodierende Gradienten<span class="oneline">Dieselbe Matrix τ-mal multipliziert; Eigenwerte hoch τ; und erste Auswege ohne Gatter.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p><b>Verschwinden oder explodieren:</b> Gradienten über viele Stufen <b>verschwinden</b> (meistens) oder <b>explodieren</b> (selten, mit großem Schaden). Selbst wenn das Netz stabil ist und Erinnerungen speichern kann, bekommt eine Wechselwirkung über lange Zeit exponentiell kleineres Gewicht als eine über kurze, weil viele Jacobi-Matrizen multipliziert werden.</p>
+    <p><b>Entdeckt</b> haben das unabhängig Hochreiter (1991) und Bengio et al. (1993, 1994).</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-15.png" alt="Diagramm Projektion der Ausgabe über der Eingabekoordinate von −60 bis 60 mit sechs Kurven für 0 bis 5 Kompositionen: die erste eine Gerade, die späteren flach mit scharfen Wellen nahe null" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 10.15</b> aus dem Buch: wiederholte Komposition derselben linear-tanh-Schicht, als eindimensionaler Schnitt durch einen 100-dimensionalen Zustandsraum. Nach wenigen Schritten ist die Funktion fast überall flach (winzige Ableitung) und an wenigen Stellen sehr steil. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p>Die Komposition ähnelt einer Matrixpotenz. Ein lineares RNN ohne Eingabe,</p>
+    <span class="eq">h<sup>(t)</sup> = W<sup>T</sup> h<sup>(t−1)</sup>, also h<sup>(t)</sup> = (W<sup>t</sup>)<sup>T</sup> h<sup>(0)</sup></span>
+    <p>ist die Potenzmethode aus Abschnitt 8.2.5. Mit einer Eigenzerlegung <span class="m">W = Q Λ Q<sup>T</sup></span> (orthogonales <span class="m">Q</span>) wird daraus</p>
+    <span class="eq">h<sup>(t)</sup> = Q<sup>T</sup> Λ<sup>t</sup> Q h<sup>(0)</sup></span>
+    <p>Die Eigenwerte werden hoch <span class="m">t</span> genommen: Beträge unter 1 zerfallen auf null, Beträge über 1 explodieren, und jede Komponente von <span class="m">h(0)</span>, die nicht entlang des größten Eigenvektors liegt, geht verloren. Im Skalarfall ist es einfach <span class="m">w<sup>t</sup></span>.</p>
+    <div class="note def"><b class="h">Warum tiefe Vorwärtsnetze das weniger trifft</b><p>Hat jede Schicht ein eigenes Gewicht <span class="m">w(t)</span>, zufällig mit Mittel 0 und Varianz <span class="m">v</span>, dann hat das Produkt die Varianz <span class="m">O(v<sup>n</sup>)</span>; mit <span class="m">v = ⁿ√v*</span> trifft man eine gewünschte Varianz (Sussillo, 2014).</p><ul><li><b>Bild der Vorlesung:</b> Faktoren über und unter 1 gleichen sich im Mittel aus wie ein Random Walk, der nur mit der Wurzel der Tiefe wandert, nicht exponentiell.</li><li><b>Beim RNN</b> ist es immer dasselbe <span class="m">w</span>.</li></ul></div>
+    <div class="note limit"><b class="h">Das Dilemma</b><p>Man könnte hoffen, einfach in einem Bereich des Parameterraums zu bleiben, in dem nichts verschwindet. Aber um Erinnerungen robust gegen kleine Störungen zu speichern, muss das RNN gerade in den Bereich, in dem Gradienten verschwinden (Bengio et al., 1994).</p><ul><li><b>Lernen bleibt möglich,</b> dauert aber sehr lange, weil das Signal über lange Abhängigkeiten unter den Schwankungen der kurzen begraben wird.</li><li><b>Zahl von 1994:</b> Die Erfolgswahrscheinlichkeit von SGD auf einem gewöhnlichen RNN fiel schon bei Längen von 10 bis 20 schnell auf 0.</li></ul></div>
+
+    <details>
+      <summary><span class="ttl">Labor: ein Faktor, fünfzig Mal<span class="oneline">Stelle den Eigenwert λ ein und sieh, was aus Zustand und Gradient über T Schritte wird.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="lab" id="eig">
+          <div class="controls">
+            <label for="eig-lam">Eigenwert <span class="m">λ</span> = <output id="eig-lam-out">0,90</output><input id="eig-lam" type="range" min="0.5" max="1.5" step="0.01" value="0.9"></label>
+            <label for="eig-T">Zeitschritte <span class="m">T</span> = <output id="eig-T-out">50</output><input id="eig-T" type="range" min="10" max="100" step="5" value="50"></label>
+            <label class="toggle" for="eig-tanh"><input id="eig-tanh" type="checkbox"> tanh zwischen den Schritten</label>
+          </div>
+          <div class="fig"><svg id="eig-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Links der Zustand über die Zeit, rechts der Betrag des Gradienten vom letzten Schritt zurück zu jedem früheren Schritt auf einer logarithmischen Achse"></svg></div>
+          <div class="readout">
+            <div><b id="eig-gT">0</b><span>|<span class="m">∂h</span><sub><span class="m">T</span></sub>/<span class="m">∂h</span><sub>0</sub>|, der Gradient über alle <span class="m">T</span> Schritte</span></div>
+            <div><b id="eig-half">–</b><span>Schritte, bis der Gradient unter 1 % fällt oder über 100 steigt</span></div>
+            <div><b id="eig-hT">0</b><span>Zustand <span class="m">h<sub>T</sub></span> aus <span class="m">h<sub>0</sub> = 0,8</span></span></div>
+          </div>
+          <p id="eig-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Ein skalares RNN <span class="m">h<sub>t</sub> = λ h<sub>t−1</sub></span> ohne Eingabe. Der Gradient vom Schritt <span class="m">T</span> zurück zu Schritt <span class="m">t</span> ist <span class="m">λ<sup>T−t</sup></span>: bei <span class="m">λ = 0,9</span> nach 50 Schritten 0,005, bei <span class="m">λ = 1,1</span> schon 117.</p>
+        <ul><li><b>Logarithmische Achse</b> rechts, deshalb Geraden.</li><li><b>Mit tanh:</b> Der Zustand bleibt beschränkt, aber der Gradient trägt zusätzlich den Faktor <span class="m">1 − h<sub>t</sub><sup>2</sup></span> und verschwindet eher. Bei <span class="m">λ &gt; 1</span> wandert <span class="m">h</span> zu einem Fixpunkt, an dem tanh sättigt, und der Gradient fällt trotzdem.</li><li><b>Nur <span class="m">λ = 1</span> ohne tanh</b> erhält alles: Das ist die Idee hinter Leaky Units und LSTM.</li></ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Echo State Networks: die Rekurrenz gar nicht lernen<span class="oneline">Rekurrente Gewichte fest an der Stabilitätsgrenze, nur die Ausgabe wird trainiert.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Feste Gewichte:</b> Die rekurrenten und die Eingabegewichte sind die schwersten Parameter. <b>Echo State Networks</b> (Jaeger) und <b>Liquid State Machines</b> (Maass, mit Spiking-Neuronen) setzen sie fest und lernen nur die Ausgabegewichte; zusammen heißt das <b>Reservoir Computing</b>.</p>
+        <p><b>Reservoir plus linearer Leser:</b> Der Zustand ist ein Reservoir zeitlicher Merkmale, auf dem ein linearer Prädiktor sitzt. Mit quadratischem Fehler ist das Kriterium konvex und einfach lösbar, wie bei einer Kernmaschine.</p>
+        <p><b>Wie die festen Gewichte wählen?</b> Das Netz als dynamisches System nahe der Stabilitätsgrenze einstellen. Entscheidend ist der <b>Spektralradius</b> der Jacobi-Matrix <span class="m">J(t) = ∂s(t)/∂s(t−1)</span>, der größte Eigenwertbetrag.</p>
+        <p><b>Warum:</b> Ist <span class="m">J</span> konstant (lineares Netz) und <span class="m">v</span> ein Eigenvektor zum Eigenwert <span class="m">λ</span>, dann trennen sich zwei Rückwärtsrechnungen, die mit <span class="m">g</span> und <span class="m">g + δv</span> starten, nach <span class="m">n</span> Schritten um</p>
+        <span class="eq">‖J<sup>n</sup> δv‖ = δ |λ|<sup>n</sup></span>
+        <p><b>Kontraktiv heißt vergessen:</b> Bei <span class="m">|λ| &gt; 1</span> exponentiell groß, bei <span class="m">|λ| &lt; 1</span> exponentiell klein. Eine Abbildung mit Spektralradius unter 1 ist <b>kontraktiv</b>: Jede kleine Änderung wird pro Schritt kleiner, und mit endlicher Genauigkeit vergisst das Netz zwangsläufig.</p>
+        <ul><li><b>Mit tanh:</b> Die Vorwärtsdynamik ist beschränkt; rückwärts kann sie trotzdem unbeschränkt sein, wenn alle Einheiten gleichzeitig im linearen Bereich liegen, was selten ist.</li><li><b>Wahl der ESNs:</b> Spektralradius wie 3. Information wird getragen, die Sättigung verhindert die Explosion.</li><li><b>Später:</b> Dieselbe Einstellung (Spektralradius 1,2 plus dünne Initialisierung) startet auch ein voll trainierbares RNN gut (Sutskever, 2012).</li></ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Leaky Units, Sprungverbindungen, entfernte Verbindungen<span class="oneline">Mehrere Zeitskalen im selben Netz, noch ohne Gatter.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="cols">
+          <div class="tile"><h4>Sprünge durch die Zeit</h4><p>Direkte Verbindungen von <span class="m">t</span> nach <span class="m">t + d</span> (Lin et al., 1996). Gradienten zerfallen dann exponentiell in <span class="m">τ/d</span> statt in <span class="m">τ</span>; explodieren können sie über die Einzelschritte weiterhin.</p></div>
+          <div class="tile"><h4>Leaky Units</h4><p>Eine lineare Selbstverbindung mit Gewicht nahe 1, wie ein gleitender Mittelwert <span class="m">μ(t)</span> ← <span class="m">α μ(t−1) + (1 − α) v(t)</span>. <span class="m">α</span> nahe 1 erinnert lange, nahe 0 vergisst schnell; <span class="m">α</span> ist reell, feiner einstellbar als eine ganzzahlige Sprunglänge, und kann fest oder gelernt sein.</p></div>
+          <div class="tile"><h4>Verbindungen entfernen</h4><p>Einschritt-Kanten aktiv durch längere ersetzen (El Hihi und Bengio, 1996; Koutnik et al., 2014): Gruppen von Einheiten werden gezwungen, auf langen Zeitskalen zu arbeiten, statt nur die Möglichkeit zu bekommen.</p></div>
+        </div>
+        <p><b>Gemeinsam ist allen:</b> Pfade im Graphen schaffen, auf denen das Produkt der Ableitungen nahe 1 bleibt. Die Gatter im nächsten Abschnitt machen das Gewicht dieser Pfade vom Kontext abhängig.</p>
+        <p><b>Einordnung 2017:</b> Die Vorlesung sagt, dass solche handgebauten Zeitskalen seltener geworden sind: „LSTM oder GRU, Adam mit Gradient Clipping, und auf das Beste hoffen.“</p>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 7 -->
+    <details>
+      <summary><span class="ttl">7 · LSTM und GRU: Gatter steuern die Zeitskala<span class="oneline">Ein Zustand mit linearer Selbstschleife, deren Gewicht das Netz selbst bestimmt.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p><b>Gegatterte RNNs</b> <span class="en">(gated RNNs)</span> sind die wirksamsten Sequenzmodelle (Stand des Buchs): das <b>Long Short-Term Memory</b> (LSTM, Hochreiter und Schmidhuber, 1997) und Netze aus <b>Gated Recurrent Units</b> (GRU). Wie Leaky Units schaffen sie Pfade, auf denen Ableitungen weder verschwinden noch explodieren.</p>
+    <p><b>Der Unterschied:</b> Das Gewicht dieser Pfade ist nicht fest oder gelernt, sondern wird an jedem Zeitschritt vom Netz selbst ausgegeben. Eine Leaky Unit sammelt Belege; ein Gatter kann den Zustand außerdem löschen, wenn eine Teilfolge zu Ende ist, und das Netz lernt, wann.</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-16.png" alt="Blockdiagramm einer LSTM-Zelle: unten vier Einheiten input, input gate, forget gate, output gate; die Eingabe wird mit dem Eingangsgatter multipliziert und in den Zustand addiert, der Zustand hat eine Selbstschleife über ein Produkt mit dem Vergessensgatter, die Ausgabe ist der Zustand mal Ausgangsgatter" loading="lazy" style="max-width:315px"><figcaption><b>Abbildung 10.16</b> aus dem Buch: die LSTM-Zelle. Der Zustand (grau, Pluszeichen) hat eine lineare Selbstschleife, deren Gewicht das Vergessensgatter liefert. Eingangsgatter und Ausgangsgatter schalten Schreiben und Lesen; alle Gatter sind Sigmoid-Einheiten, der schwarze Kasten die Verzögerung um einen Schritt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p>Die Kernidee in einem Satz (Goodfellow in der Vorlesung): Der neue Zustand entsteht durch <b>Addition</b> zum alten, nicht durch Multiplikation mit einer Matrix. Für Zelle <span class="m">i</span> zur Zeit <span class="m">t</span>:</p>
+    <span class="eq">f<sub>i</sub><sup>(t)</sup> = σ(b<sub>i</sub><sup>f</sup> + Σ<sub>j</sub> U<sub>i,j</sub><sup>f</sup> x<sub>j</sub><sup>(t)</sup> + Σ<sub>j</sub> W<sub>i,j</sub><sup>f</sup> h<sub>j</sub><sup>(t−1)</sup>)</span>
+    <span class="eq">s<sub>i</sub><sup>(t)</sup> = f<sub>i</sub><sup>(t)</sup> s<sub>i</sub><sup>(t−1)</sup> + g<sub>i</sub><sup>(t)</sup> σ(b<sub>i</sub> + Σ<sub>j</sub> U<sub>i,j</sub> x<sub>j</sub><sup>(t)</sup> + Σ<sub>j</sub> W<sub>i,j</sub> h<sub>j</sub><sup>(t−1)</sup>)</span>
+    <span class="eq">h<sub>i</sub><sup>(t)</sup> = tanh(s<sub>i</sub><sup>(t)</sup>) q<sub>i</sub><sup>(t)</sup></span>
+    <p><b>Drei Gatter:</b> Das <b>Vergessensgatter</b> <span class="m">f</span> setzt das Gewicht der Selbstschleife zwischen 0 und 1; das <b>Eingangsgatter</b> <span class="m">g</span> und das <b>Ausgangsgatter</b> <span class="m">q</span> haben dieselbe Form mit eigenen Parametern <span class="m">b<sup>g</sup></span>, <span class="m">U<sup>g</sup></span>, <span class="m">W<sup>g</sup></span> und <span class="m">b<sup>o</sup></span>, <span class="m">U<sup>o</sup></span>, <span class="m">W<sup>o</sup></span>.</p>
+    <p><b>Optional:</b> Der Zustand <span class="m">s</span> geht als Zusatzeingabe in die drei Gatter (drei weitere Parameter je Zelle). Jede Zelle hat dieselben Ein- und Ausgänge wie eine gewöhnliche rekurrente Einheit, nur mehr Parameter und ein Gattersystem.</p>
+    <div class="cols">
+      <div class="tile"><h4>Warum das hilft</h4><p>Bei <span class="m">f ≈ 1</span> kopiert die Zelle ihren Zustand; der Gradient entlang der Selbstschleife ist das Produkt der f-Werte, nicht eine Potenz von W. Ist das Gatter offen, fließt der Gradient über Hunderte Schritte.</p></div>
+      <div class="tile"><h4>Erfolge im Buch</h4><p>Handschrifterkennung und -erzeugung, Spracherkennung, maschinelle Übersetzung, Bildbeschreibung, Parsing: überall LSTM-basierte Bestwerte um 2013 bis 2015.</p></div>
+      <div class="tile"><h4>Die eine Zutat</h4><p>Greff et al. (2015) fanden das Vergessensgatter entscheidend; Jozefowicz et al. (2015) fanden, dass ein Bias von 1 im Vergessensgatter (Gers et al., 2000) das LSTM so stark macht wie die beste gesuchte Variante.</p></div>
+    </div>
+    <div class="note robot"><b class="h">Humanoid</b><p>Eigene Einordnung: Ein Vergessensgatter ist genau das, was eine Policy beim Aufgabenwechsel braucht: Greifphase zu Ende, Zustand löschen, neue Belege sammeln. Diffusion- und VLA-Policies lösen das heute meist über ein Beobachtungsfenster statt über Gatter.</p></div>
+
+    <details>
+      <summary><span class="ttl">Labor: eine LSTM-Zelle an einer Zahlenfolge<span class="oneline">Stelle die drei Gatter von Hand ein und sieh, wie lange ein Impuls im Zustand überlebt.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="lab" id="lstm">
+          <div class="controls">
+            <label for="lstm-f">Vergessensgatter <span class="m">f</span> = <output id="lstm-f-out">0,90</output><input id="lstm-f" type="range" min="0" max="1" step="0.05" value="0.9"></label>
+            <label for="lstm-g">Eingangsgatter <span class="m">g</span> = <output id="lstm-g-out">1,00</output><input id="lstm-g" type="range" min="0" max="1" step="0.05" value="1"></label>
+            <label for="lstm-q">Ausgangsgatter <span class="m">q</span> = <output id="lstm-q-out">1,00</output><input id="lstm-q" type="range" min="0" max="1" step="0.05" value="1"></label>
+            <label class="toggle" for="lstm-reset"><input id="lstm-reset" type="checkbox"> bei Schritt 8 einmal vergessen</label>
+          </div>
+          <div class="fig"><svg id="lstm-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Drei Balkenreihen über 14 Zeitschritte: Eingabe x, Zustand s der LSTM-Zelle und Ausgabe h; darunter zum Vergleich der Zustand einer gewöhnlichen tanh-Einheit"></svg></div>
+          <div class="readout">
+            <div><b id="lstm-s14">0</b><span>Zustand <span class="m">s</span> nach Schritt 14</span></div>
+            <div><b id="lstm-grad">0</b><span><span class="m">∂s</span><sub>14</sub>/<span class="m">∂s</span><sub>1</sub>, der Gradient entlang der Selbstschleife</span></div>
+            <div><b id="lstm-half">–</b><span>Schritte, bis der Impuls auf die Hälfte zerfallen ist</span></div>
+          </div>
+          <p id="lstm-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Die Eingabe hat zwei Impulse (Schritt 2 und Schritt 9). Der Zustand folgt <span class="m">s<sub>t</sub> = f s<sub>t−1</sub> + g x<sub>t</sub></span>, die Ausgabe ist tanh<span class="m">(s<sub>t</sub>) q</span>.</p>
+        <ul><li><b><span class="m">f = 1</span>:</b> Die Zelle addiert einfach auf und vergisst nichts, der Gradient entlang der Schleife ist genau 1.</li><li><b><span class="m">f = 0,9</span>:</b> Ein Impuls halbiert sich nach etwa 7 Schritten, der Gradient über 13 Schritte ist 0,9¹³ ≈ 0,25.</li><li><b>Vergleich darunter:</b> eine gewöhnliche tanh-Einheit mit Gewicht <span class="m">f</span>, die den Impuls zusätzlich durch die Nichtlinearität quetscht.</li><li><b>Der Schalter</b> zeigt, wozu ein gelerntes Vergessensgatter da ist: Teilfolge zu Ende, Zustand auf null, neue Belege sammeln. Gatterwerte sind hier Regler, im echten LSTM Sigmoid-Ausgaben des Netzes.</li></ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">GRU: ein Gatter für Vergessen und Aktualisieren<span class="oneline">Die Gleichungen, der Unterschied zum LSTM, und was die Architektursuchen fanden.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p>Die <b>Gated Recurrent Unit</b> (Cho et al., 2014) vereinfacht: Ein einziges <b>Update-Gatter</b> <span class="m">u</span> steuert zugleich den Vergessensfaktor und die Entscheidung, den Zustand zu aktualisieren; ein <b>Reset-Gatter</b> <span class="m">r</span> bestimmt, welche Teile des alten Zustands in den neuen Zielwert einfließen.</p>
+        <span class="eq">h<sub>i</sub><sup>(t)</sup> = u<sub>i</sub><sup>(t−1)</sup> h<sub>i</sub><sup>(t−1)</sup> + (1 − u<sub>i</sub><sup>(t−1)</sup>) σ(b<sub>i</sub> + Σ<sub>j</sub> U<sub>i,j</sub> x<sub>j</sub><sup>(t)</sup> + Σ<sub>j</sub> W<sub>i,j</sub> r<sub>j</sub><sup>(t−1)</sup> h<sub>j</sub><sup>(t−1)</sup>)</span>
+        <span class="eq">u<sub>i</sub><sup>(t)</sup> = σ(b<sub>i</sub><sup>u</sup> + Σ<sub>j</sub> U<sub>i,j</sub><sup>u</sup> x<sub>j</sub><sup>(t)</sup> + Σ<sub>j</sub> W<sub>i,j</sub><sup>u</sup> h<sub>j</sub><sup>(t)</sup>)</span>
+        <span class="eq">r<sub>i</sub><sup>(t)</sup> = σ(b<sub>i</sub><sup>r</sup> + Σ<sub>j</sub> U<sub>i,j</sub><sup>r</sup> x<sub>j</sub><sup>(t)</sup> + Σ<sub>j</sub> W<sub>i,j</sub><sup>r</sup> h<sub>j</sub><sup>(t)</sup>)</span>
+        <p><b>Update-Gatter:</b> wirkt wie ein bedingter Leaky-Integrator je Dimension, an einem Ende der Sigmoid kopieren, am anderen Ende durch den neuen Zielwert ersetzen. Das <b>Reset-Gatter</b> fügt eine zusätzliche Nichtlinearität zwischen altem und neuem Zustand ein.</p>
+        <p><b>Varianten:</b> Viele sind denkbar (geteilte Gatter über Gruppen, globales mal lokales Gatter), aber die Suchen von Greff et al. und Jozefowicz et al. fanden keine, die LSTM und GRU über viele Aufgaben hinweg klar schlägt.</p>
+        <details>
+          <summary><span class="ttl">Code: LSTM-Schritt von Hand und mit PyTorch</span><span class="lv">Ebene 3</span></summary>
+          <div class="body">
+<pre><code>import torch, torch.nn as nn
+
+def lstm_step(x, h, s, Wx, Wh, b):
+    """One LSTM time step for a whole layer; gates stacked as [f, g, input, q]."""
+    z = x @ Wx + h @ Wh + b                        # (batch, 4*hidden)
+    f, g, a, q = z.chunk(4, dim=-1)
+    f, g, q = torch.sigmoid(f), torch.sigmoid(g), torch.sigmoid(q)
+    s = f * s + g * torch.tanh(a)                  # eq. 10.41, additive state update
+    h = torch.tanh(s) * q                          # eq. 10.43
+    return h, s
+
+cell = nn.LSTM(input_size=8, hidden_size=16, batch_first=True)
+with torch.no_grad():                              # forget-gate bias of 1 (Gers et al. 2000)
+    for name, p in cell.named_parameters():
+        if 'bias' in name: p[16:32].fill_(1.0)      # PyTorch order: [i, f, g, o], f = 16:32
+x = torch.randn(4, 30, 8)
+out, (hT, sT) = cell(x)
+print(out.shape, sT.shape)                         # (4, 30, 16), (1, 4, 16)</code></pre>
+            <p>Die Reihenfolge der Gatter unterscheidet sich zwischen Buch und Framework; die Idee nicht. Der Bias von 1 im Vergessensgatter hält die Schleife anfangs offen <span class="m">(σ(1) ≈ 0,73)</span>, damit Gradienten von Beginn an über viele Schritte fließen.</p>
+          </div>
+        </details>
+      </div>
+    </details>
+      </div>
+    </details>
+
+    <!-- 8 -->
+    <details>
+      <summary><span class="ttl">8 · Optimierung für lange Abhängigkeiten und explizites Gedächtnis<span class="oneline">Gradient Clipping an der Klippe, ein Regularisierer für Informationsfluss, und Netze mit Speicherzellen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+    <p><b>Zweite Ordnung:</b> Zweite Ableitungen verschwinden oft zugleich mit den ersten; weil Verfahren zweiter Ordnung den Gradienten grob durch die Krümmung teilen, bleibt das Verhältnis brauchbar (Martens und Sutskever, 2011). Später reichten Nesterov-Momentum mit guter Initialisierung, zuletzt schlichtes SGD auf LSTMs.</p>
+    <p><b>Motto des Buchs:</b> Es ist oft leichter, ein Modell zu bauen, das sich gut optimieren lässt, als einen mächtigeren Optimierer zu bauen.</p>
+    <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-17.png" alt="Zwei 3D-Flächen J(w,b) mit flachem Tal und steiler Klippe; links ohne Clipping springt die Punktfolge von der Klippe weit aus dem Bild, rechts mit Clipping bleibt sie nahe am Talboden" loading="lazy" style="max-width:354px"><figcaption><b>Abbildung 10.17</b> aus dem Buch (nach Pascanu et al., 2013): Gradient Clipping bei zwei Parametern <span class="m">w</span> und <span class="m">b</span>. Die Klippe ist exponentiell steil in der Zahl der Zeitschritte, weil die Gewichtsmatrix für jeden Schritt einmal mit sich selbst multipliziert wird. Links schießt der Abstieg über das Tal hinaus und wird von der Klippe aus dem Bild geschleudert; rechts bleibt die Schrittlänge begrenzt. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+    <p><b>Klippen:</b> Die Landschaft stark nichtlinearer Funktionen hat weite flache Gebiete, getrennt von winzigen Gebieten, in denen sich der Wert schlagartig ändert. Ein großer Gradient dort wirft die Parameter weit in ein Gebiet mit höherem Verlust und macht viel Arbeit zunichte.</p>
+    <p><b>Gradient Clipping:</b> Der Gradient beschreibt nur eine infinitesimale Umgebung; außerhalb kann der Verlust wieder ansteigen. Die Praxis kappt ihn, elementweise (Mikolov, 2012) oder über die Norm (Pascanu et al., 2013):</p>
+    <span class="eq">wenn ‖g‖ &gt; v: g ← g v / ‖g‖</span>
+    <div class="cols">
+      <div class="tile"><h4>Richtung bleibt</h4><p>Norm-Clipping skaliert alle Parameter mit demselben Faktor, der Schritt zeigt weiter in Gradientenrichtung, ist aber in der Länge beschränkt. Elementweises Clipping ändert die Richtung, bleibt aber eine Abstiegsrichtung; beide wirken ähnlich.</p></div>
+      <div class="tile"><h4>Sogar Zufall hilft</h4><p>Ein zufälliger Schritt bei zu großem Gradienten wirkt fast genauso gut. Ist der Gradient numerisch Inf oder NaN, bringt ein Zufallsschritt der Länge <span class="m">v</span> die Parameter aus der instabilen Konfiguration.</p></div>
+      <div class="tile"><h4>Ein kleiner Bias</h4><p>Der Mittelwert geclippter Minibatch-Gradienten ist nicht der geclippte wahre Gradient; Beispiele mit großer Norm und ihre Batch-Nachbarn zählen weniger. SGD ist unverzerrt, Clipping ist eine empirisch nützliche Heuristik.</p></div>
+    </div>
+    <p><b>Adam und Clipping zusammen:</b> Adam und RMSProp skalieren den Schritt nach vergangenen Gradienten und helfen bei Trends; nach vielen kleinen Gradienten skalieren sie den plötzlichen großen aber sogar hoch. Clipping schützt vor der Überraschung, also beides nutzen (Vorlesung).</p>
+    <p><b>Vertrauensbereich</b> <span class="en">(trust region)</span>: Mathematisch ist Clipping genau das, denn die lineare Näherung stimmt nur nahe am Punkt.</p>
+
+    <details>
+      <summary><span class="ttl">Labor: Gradient Clipping an einer Klippe<span class="oneline">Eine eindimensionale Klippe, deren Steilheit mit der Zahl der Zeitschritte wächst; mit und ohne Clipping.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="lab" id="clip">
+          <div class="controls">
+            <label for="clip-T">Zeitschritte <span class="m">T</span> = <output id="clip-T-out">12</output><input id="clip-T" type="range" min="4" max="20" step="1" value="12"></label>
+            <label for="clip-lr">Lernrate <span class="m">η</span> = <output id="clip-lr-out">1,40</output><input id="clip-lr" type="range" min="0.2" max="1.9" step="0.05" value="1.4"></label>
+            <label for="clip-v">Schwelle <span class="m">v</span> = <output id="clip-v-out">1,0</output><input id="clip-v" type="range" min="0.2" max="5" step="0.1" value="1"></label>
+            <label class="toggle" for="clip-on"><input id="clip-on" type="checkbox" checked> Clipping an</label>
+          </div>
+          <div class="fig"><svg id="clip-svg" viewBox="0 0 640 280" width="640" height="280" role="img" aria-label="Verlustkurve über dem Parameter w mit einem Tal und einer steilen Klippe links davon; Punktfolgen des Gradientenabstiegs ohne und mit Clipping"></svg></div>
+          <div class="readout">
+            <div><b id="clip-w0">0</b><span>Verlust nach 12 Schritten ohne Clipping</span></div>
+            <div><b id="clip-w1">0</b><span>Verlust nach 12 Schritten mit Clipping</span></div>
+            <div><b id="clip-gmax">0</b><span>größter |Gradient| unterwegs</span></div>
+            <div><b id="clip-n">0</b><span>Schritte, in denen Clipping eingriff</span></div>
+          </div>
+          <p id="clip-msg" class="en"></p>
+        </div>
+        <p><b>Was man sieht:</b> Der Verlust ist ein flaches Tal <span class="m">0,5 (w + 0,3)²</span> mit einer Klippe links von <span class="m">w = −0,5</span>, deren Steigung 1,5ᵀ beträgt, bei <span class="m">T = 12</span> also etwa 130. Der Abstieg startet rechts bei <span class="m">w = 1,5</span>.</p>
+        <ul><li><b>Ohne Clipping:</b> Mit Lernrate über 1 schwingt der Abstieg über das Tal hinaus, trifft die Klippe und bekommt einen riesigen Gradienten; der nächste Punkt fliegt weit nach rechts, weit höher als der Start.</li><li><b>Mit Clipping:</b> Jeder Schritt ist höchstens <span class="m">η v</span> lang, und der Abstieg findet zurück ins Tal.</li><li><b><span class="m">T = 20</span>:</b> Die Klippe ist 3300-mal steiler als das Tal. Eigene Vereinfachung fürs Labor; die echte Landschaft hat Millionen Dimensionen.</li></ul>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Regularisieren für Informationsfluss<span class="oneline">Ein Strafterm, der den rückwärts laufenden Gradienten auf konstanter Größe hält.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Gegen das Verschwinden:</b> Clipping hilft nur gegen Explosion. Gegen das Verschwinden will man Pfade, auf denen das Produkt der Gradienten nahe 1 ist; LSTMs bauen sie ein, Regularisierung kann sie erzwingen.</p>
+        <p><b>Gewünscht:</b> Der zurückgereichte Gradient behält seine Größe, selbst wenn nur das Ende der Folge bestraft wird:</p>
+        <span class="eq">(∇<sub>h<sup>(t)</sup></sub> L) ∂h<sup>(t)</sup>/∂h<sup>(t−1)</sup> soll so groß sein wie ∇<sub>h<sup>(t)</sup></sub> L</span>
+        <span class="eq">Ω = Σ<sub>t</sub> ( ‖(∇<sub>h<sup>(t)</sup></sub> L) ∂h<sup>(t)</sup>/∂h<sup>(t−1)</sup>‖ / ‖∇<sub>h<sup>(t)</sup></sub> L‖ − 1 )<sup>2</sup></span>
+        <p><b>Trick:</b> Pascanu et al. (2013) behandeln die Gradienten <span class="m">∇L</span> nach <span class="m">h(t)</span> dabei als Konstanten, damit man nicht durch sie zurückrechnen muss.</p>
+        <p><b>Wirkung:</b> Mit Norm-Clipping zusammen vergrößert der Term die Spanne lernbarer Abhängigkeiten deutlich; er hält das Netz am Rand der Explosion, weshalb Clipping unverzichtbar ist. Schwäche: Bei reichlich Daten, etwa in der Sprachmodellierung, bleibt das LSTM besser.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><span class="ttl">Explizites Gedächtnis: Memory Networks und Neural Turing Machine<span class="oneline">Ein Netz, das Speicherzellen liest und schreibt, mit weicher Adressierung, die sich als Attention entpuppt.</span></span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <p><b>Zwei Sorten Wissen:</b> implizit (wie man geht, wie eine Katze aussieht) und explizit (die Besprechung ist um 15:00 in Raum 141). Neuronale Netze speichern implizites Wissen gut, aber Fakten schlecht: SGD braucht viele Wiederholungen derselben Eingabe und speichert sie dann unpräzise.</p>
+        <p><b>Vermutung von Graves et al. (2014):</b> Es fehlt das <b>Arbeitsgedächtnis</b>, mit dem Menschen Informationen gezielt halten und damit schrittweise schließen.</p>
+        <figure class="book"><img src="bilder/buch/kapitel-10/fig-10-18.png" alt="Oben eine Reihe von vier Speicherzellen; unten ein abgerundeter Kasten Aufgabennetz mit eigener Schleife; dicke Pfeile Schreibmechanismus und Lesemechanismus zwischen beiden, dünne Pfeile für die Adressen" loading="lazy" style="max-width:291px"><figcaption><b>Abbildung 10.18</b> aus dem Buch: Schema eines Netzes mit explizitem Gedächtnis nach Art der Neural Turing Machine. Das Aufgabennetz unten (hier rekurrent) steuert, wo gelesen und geschrieben wird; die Speicherzellen oben halten Fakten. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Memory Networks</h4><p>Weston et al. (2014): Speicherzellen mit Adressierung, anfangs mit Aufsicht darüber, wie der Speicher zu nutzen ist.</p></div>
+          <div class="tile"><h4>Neural Turing Machine</h4><p>Graves et al. (2014): lernt Lesen und Schreiben beliebigen Inhalts ohne solche Aufsicht, Ende zu Ende, über weiche inhaltsbasierte Adressierung. Die Idee kommt vom Attention-Mechanismus der Übersetzung (Bahdanau et al., 2015).</p></div>
+          <div class="tile"><h4>Weiche Adressen</h4><p>Ganzzahlige Adressen sind nicht differenzierbar. Darum liest die NTM einen gewichteten Mittelwert vieler Zellen und schreibt in viele Zellen verschieden stark; die Gewichte kommen aus einem Softmax und ballen sich um wenige Zellen.</p></div>
+        </div>
+        <p><b>Vektoren statt Skalare:</b> Die Zellen enthalten Vektoren, nicht Skalare wie in LSTM oder GRU. Der Zugriff kostet einen Koeffizienten je Zelle, ein Vektor je Lesevorgang gleicht das aus.</p>
+        <ul><li><b>Inhaltsbasierte Adressierung:</b> Man liefert ein Muster, das einige Elemente trifft, und erhält den ganzen Eintrag, wie den ganzen Songtext aus dem Fragment „yellow submarine“.</li><li><b>Ortsbasierte Adressierung</b> sagt dagegen „Platz 347“; sie taugt auch bei kleinen Zellen, etwa zum Sortieren.</li><li><b>Kopieren schützt:</b> Wird der Inhalt einer Zelle meistens kopiert, fließen Information vorwärts und Gradient rückwärts, ohne zu verschwinden oder zu explodieren.</li><li><b>Harte Alternative:</b> stochastisch genau eine Zelle lesen (Zaremba und Sutskever, 2015); das braucht Verfahren für diskrete Entscheidungen (Abschnitt 20.9.1), die schwerer zu trainieren sind.</li></ul>
+        <div class="note def"><b class="h">Der Satz, der zum Transformer führt</b><p>Ob weich oder hart: Der Mechanismus zur Wahl einer Adresse ist in seiner Form identisch mit dem <b>Attention-Mechanismus</b> aus der Übersetzung (Bahdanau et al., 2015) und noch früher der Handschrifterzeugung (Graves, 2013), dort nur vorwärts in der Zeit beweglich.</p><ul><li><b>Vorlesung:</b> Attention ist der Softmax, der bestimmt, aus welchen Zellen gelesen wird; derselbe Softmax kann auf Wörter eines Satzes oder Einbettungen zeigen.</li><li><b>2016 gegen 2017:</b> Was ein Zusatz zum RNN war, wurde das ganze Modell (siehe „2016 gegen heute“).</li></ul></div>
+      </div>
+    </details>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis von Buch, Vorlesung und dem, was seit 2016 passiert ist.</p>
+    <div class="note limit"><b class="h">Sequenziell heißt nicht parallel</b><p>BPTT braucht <span class="m">O(τ)</span> Schritte nacheinander, vorwärts wie rückwärts, und hält alle Zustände im Speicher. Auf einer GPU mit Tausenden Kernen ist das der Flaschenhals: Die Hardware wartet auf den vorigen Zeitschritt.</p><ul><li><b>Teacher Forcing</b> entkoppelt nur Netze ohne Zustandsrekurrenz.</li><li><b>Das Buch</b> nennt das Problem, löst es aber nicht; die Lösung kam ein Jahr später von außerhalb der RNN-Familie.</li></ul></div>
+    <div class="note limit"><b class="h">Ein Vektor für alles</b><p><span class="m">h(t)</span> muss die ganze Vergangenheit in fester Größe halten. Für lange Dokumente oder eine Stunde Sensordaten ist das eine verlustbehaftete Kompression, deren Verluste niemand vorab kennt. Der Encoder-Decoder leidet am stärksten: ein Vektor <span class="m">C</span> für einen ganzen Satz. Das Buch verweist auf Attention, behandelt sie aber erst in Kapitel 12.</p></div>
+    <div class="note limit"><b class="h">Das Dilemma ist nicht gelöst, nur verschoben</b><p>Robust speichern heißt kontraktiv sein, kontraktiv sein heißt vergessen. LSTM-Gatter verschieben die Grenze auf Hunderte Schritte, aber das Produkt der Vergessensgatter ist immer noch ein Produkt.</p><ul><li><b>Tausende Schritte</b> bleiben laut Buch „eine der Hauptherausforderungen“.</li><li><b>Die Zahl aus 1994</b> (Erfolgsrate nahe 0 ab Länge 10 bis 20 für einfache RNNs) ist eine Warnung, keine Anekdote.</li></ul></div>
+    <div class="note limit"><b class="h">Exposure Bias</b><p>Teacher Forcing trainiert auf wahren Vorgängern, der Einsatz läuft auf eigenen. Scheduled Sampling ist eine Heuristik ohne saubere Begründung aus der Likelihood, Professor Forcing braucht ein zweites Netz.</p><ul><li><b>Für Policies</b> ist das derselbe Fehler wie beim Imitationslernen: Verteilungsverschiebung durch die eigenen Aktionen, in der Robotik als DAgger-Problem bekannt.</li></ul></div>
+    <div class="note limit"><b class="h">Stationarität</b><p>Dieselben Parameter für jeden Zeitschritt setzen voraus, dass die Übergangsregel nicht von <span class="m">t</span> abhängt. Für Sprache stimmt das ungefähr, für einen Roboter mit sich erwärmenden Motoren, nachlassenden Batterien oder Verschleiß nur näherungsweise. <span class="m">t</span> als Zusatzeingabe hilft, zwingt das Netz aber zur Extrapolation auf ungesehene Zeiten.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p>Das Kapitel endet mit dem Satz, dass Attention die Form der Speicheradressierung ist. 2017 drehte „Attention Is All You Need“ (Vaswani et al.) das um: Der <b>Transformer</b> streicht die Rekurrenz ganz.</p><ul>
+    <li><b>Self-Attention:</b> Jede Position sieht jede andere direkt, die Position selbst kommt als Kodierung in die Eingabe.</li>
+    <li><b>Drei Probleme auf einmal weg:</b> Der kürzeste Pfad zwischen zwei Zeitschritten ist 1 statt <span class="m">τ</span>, also keine Matrixpotenz und kein Verschwinden über die Distanz; alle Positionen rechnen parallel; kein Vektor fester Größe muss alles halten.</li>
+    <li><b>Der Preis:</b> Rechenaufwand <span class="m">O(τ<sup>2</sup>)</span> statt <span class="m">O(τ)</span> und ein Kontextfenster, hinter dem das Modell schlicht nichts sieht.</li>
+    <li><b>Teacher Forcing lebt weiter,</b> als Kausalmaske im Decoder: Jedes Token wird auf den wahren Vorgängern trainiert, und Exposure Bias ist damit auch ein Problem großer Sprachmodelle.</li>
+    <li><b>Was daraus wurde:</b> BERT (Encoder, 2018), GPT (Decoder, 2018 bis heute) und die Skalierungsgesetze (Kaplan et al., 2020): Verlust fällt als Potenzgesetz in Parametern, Daten und Rechenleistung, was RNNs nie so sauber zeigten.</li>
+    <li><b>Bilder und Roboter:</b> Der Vision Transformer (2020) ersetzte das Faltungsnetz; VLA-Modelle (RT-2, OpenVLA, <span class="m">π<sub>0</sub></span>) sind Transformer, die Aktions-Token ausgeben.</li>
+    <li><b>Rückkehr der Rekurrenz:</b> Seit 2023 kosten <b>Zustandsraummodelle</b> (S4, Mamba) und lineare Attention (RWKV) wieder <span class="m">O(τ)</span> und laufen zur Inferenz als RNN. Im Kern sind sie Leaky Units mit gelernten, eingabeabhängigen Zeitkonstanten, Abschnitt 10.9 und 10.10 mit besserer Parallelisierung im Training.</li>
+    <li><b>Layer Normalization:</b> Die Fragerunde nennt sie als Ersatz für Batch Norm im RNN; im Transformer ist sie Standard.</li>
+    <li><b>Fazit:</b> Entfalten, Zustand, Gatter, Clipping und Attention als Adressierung sind nicht veraltet, sie sind die Sprache, in der die heutigen Modelle erklärt werden.</li>
+    </ul></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p>Was bedeutet das Kapitel für gelernte Policies eines Humanoiden, also für Imitationslernen aus Demonstrationen, VLA-Modelle, Diffusion-Policies, Weltmodelle und Sim-to-Real? Die Zuordnungen sind eigene Einordnung; wo es um das Prüfen gelernter Policies geht, verweist die Tabelle auf den <a href="../validierung-kurs/index.html">Schwesterkurs zur Validierung</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+    <tr><td><b>Zustand <span class="m">h(t)</span> als Gedächtnis</b></td><td>Eine Policy braucht Geschichte: Ist die Kiste schon gegriffen? Welche Seite der Tür war offen? Ein rekurrenter Zustand oder ein Beobachtungsfenster der letzten <span class="m">k</span> Bilder liefert sie</td><td>Fenster vergessen hart nach <span class="m">k</span> Schritten; ein RNN-Zustand vergisst weich, aber unkontrolliert. Die Vorlesung nennt Atari mit vier Bildern als Gegenbeispiel: Oft reicht wenig</td></tr>
+    <tr><td><b>Teacher Forcing</b></td><td>Verhaltensklonen ist Teacher Forcing: Die Policy sieht im Training nur Zustände, die der Mensch erzeugt hat</td><td>Exposure Bias = kovariate Verschiebung; DAgger und Rauschinjektion in Demonstrationen sind das Scheduled Sampling der Robotik</td></tr>
+    <tr><td><b>Entfalten durch die Zeit</b></td><td>Ein gelerntes Weltmodell wird für Planung ausgerollt: Zustand, Aktion, nächster Zustand, Dutzende Schritte</td><td>Fehler kompoundieren wie im Labor zu Teacher Forcing; Gradient durch den Rollout verschwindet oder explodiert wie in Abschnitt 6</td></tr>
+    <tr><td><b>Sequenz zu Sequenz</b></td><td>Beobachtungsfolge zu Aktionsstück: Action Chunking (ACT) und Diffusion-Policies geben 10 bis 50 Aktionen auf einmal aus</td><td>Feste Chunk-Länge statt Ende-Symbol; Übergänge zwischen Chunks ruckeln, zeitliches Ensembling glättet</td></tr>
+    <tr><td><b>Bidirektional</b></td><td>Erlaubt beim Beschriften und Segmentieren aufgezeichneter Demonstrationen, beim Lernen von Belohnungen aus Videos</td><td>Verboten in der laufenden Policy: keine Zukunft zum Lesen, die Vorlesung sagt es wörtlich für Roboter und Autos</td></tr>
+    <tr><td><b>Gradient Clipping</b></td><td>Standard in jedem Policy-Training, besonders bei Rollouts durch Simulatoren und bei RL-Feinabstimmung</td><td>Clipping verdeckt Instabilität statt sie zu beheben; die Klippe bleibt in der Landschaft</td></tr>
+    <tr><td><b>Explizites Gedächtnis, Attention</b></td><td>VLA-Modelle sind Transformer: Attention über Bild-Token, Sprach-Token und Aktions-Token; ein Erinnerungsspeicher über Episoden ist Forschung</td><td>Kontextfenster statt Zustand: Was vor dem Fenster lag, ist weg; Latenz quadratisch im Kontext ist auf dem Roboter teuer</td></tr>
+      </tbody>
+    </table></div>
+    <details>
+      <summary><span class="ttl">Verteilungsverschiebung: Teacher Forcing trifft Imitationslernen</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+    <div class="note robot"><b class="h">Dieselbe Rechnung</b><p>Im Labor oben wächst der Fehler im freien Lauf mit jedem Schritt, weil das Modell auf eigene, falsche Vorgänger bedingt. Beim Verhaltensklonen ist der Vorgänger der Zustand des Roboters, den die eigene Aktion erzeugt hat.</p><ul><li><b>Ross und Bagnell (2010):</b> Der Fehler über einen Horizont <span class="m">T</span> wächst beim Klonen wie <span class="m">T<sup>2</sup> ε</span>, nicht wie <span class="m">T ε</span>: genau die Drift der roten Kurve.</li></ul></div>
+    <div class="note robot"><b class="h">Die Abhilfen entsprechen sich</b><p>Jede Abhilfe aus Abschnitt 3 hat ein Gegenstück in der Robotik.</p><ul><li><b>Scheduled Sampling gegen DAgger:</b> Das eine mischt eigene Ausgaben ins Training; das andere lässt die Policy fahren und holt sich die Aktionen des Experten auf den eigenen Zuständen.</li><li><b>Rauschen in Demonstrationen (DART)</b> entspricht dem Training mit gestörten Vorgängern.</li><li><b>Diffusion-Policies</b> umgehen das Problem teils, weil sie ganze Aktionsstücke erzeugen und seltener auf eigene Ausgaben bedingen.</li></ul></div>
+    <div class="note robot"><b class="h">Was der Schwesterkurs daraus macht</b><p>Das Validieren solcher Policies fragt genau nach den Zuständen außerhalb der Trainingsverteilung; Fehlersuche per Optimierung (Kapitel 4 dort) sucht die Störung, die den Rollout aus dem Tal in die Klippe treibt.</p></div>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Gedächtnis in der Policy: Zustand, Fenster oder Speicher?</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+    <div class="note robot"><b class="h">Drei Wege</b><p>Das Kapitel liefert die Begriffe, um die Wahl zu begründen: Wie weit zurück muss die Information reichen, und muss sie hart gelöscht werden können?</p><ul><li><b>Rekurrenter Zustand:</b> LSTM-Policy, in der Sim-to-Real-Lokomotion seit 2019 verbreitet, weil sie unbeobachtete Größen wie Reibung und Last schätzt.</li><li><b>Beobachtungsfenster:</b> die meisten VLA- und Diffusion-Policies.</li><li><b>Expliziter Speicher:</b> Forschung.</li></ul></div>
+    <div class="note robot"><b class="h">Sim-to-Real und die Zeitkonstante</b><p>Eine LSTM-Policy, die in der Simulation gelernt hat, die Bodenreibung aus den letzten Schritten zu schätzen, hat eine Zeitkonstante aus den Vergessensgattern.</p><ul><li><b>Bruch auf der Hardware:</b> Ändern sich Regelfrequenz oder Latenz, stimmt die Zeitkonstante nicht mehr. Das ist die Stationaritätsannahme aus Abschnitt 4, gebrochen durch den Übergang in die Realität.</li></ul></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Zeitkonstanten, die mit der Hardware wandern</b><p>LSTM- und Zustandsraum-Policies tragen gelernte Zeitkonstanten in ihren Gattern.</p><ul><li><b>Messbare Frage:</b> Wie verschieben sich die effektiven Vergessensfaktoren einer Lokomotions-Policy, wenn Regelfrequenz, Latenz und Motortemperatur auf dem Humanoiden von der Simulation abweichen?</li><li><b>Hebel:</b> Lässt sich die Policy über eine explizite Zeitkonstante als Eingabe robust machen? Die Vorlesung schlägt das für Periodizität vor.</li></ul></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Exposure Bias messen statt vermuten</b><p>Das Labor zu Teacher Forcing zeigt eine Drift, die mit der Schrittzahl wächst.</p><ul><li><b>Messung am Roboter:</b> Für eine geklonte Manipulations-Policy dieselbe Kurve aufnehmen, Fehler gegen Demonstrationen als Funktion der Zahl eigener Schritte seit der letzten Korrektur.</li><li><b>Was folgt:</b> eine Regel, wann ein Sicherheitsfilter oder ein Mensch eingreifen muss, und ein Vergleich, ob Diffusion-Policies die quadratische Fehlerkurve wirklich auf linear drücken.</li></ul></div>
+    <div class="note idea"><b class="h">Messbar: Kontextfenster gegen Zustand bei langen Aufgaben</b><p>Transformer-Policies vergessen hart am Fensterrand, rekurrente Policies weich.</p><ul><li><b>Aufgabenfamilie:</b> Ein Objekt wird nach <span class="m">k</span> Sekunden verdeckt und dann gebraucht; für Humanoiden quantifizieren, ab welchem <span class="m">k</span> jede Architektur scheitert und ob ein kleiner expliziter Speicher (Abschnitt 8) den Bruch verschiebt.</li><li><b>Kosten dagegenhalten:</b> Latenz quadratisch im Fenster gegen linear im Zustand.</li></ul></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Fünfzehn Situationen aus Training und Roboterbetrieb; es geht um das Denkmuster, nicht um die Formel.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle"><input type="checkbox" id="chapter-done"> Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Entfalten und Potenzen (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+    <p>(a) Entfalte <span class="m">h(t)</span> = tanh<span class="m">(w h(t−1) + u x(t))</span> für <span class="m">τ = 3</span> ab <span class="m">h(0) = 0</span> und schreibe <span class="m">h(3)</span> als Funktion von <span class="m">x(1)</span>, <span class="m">x(2)</span>, <span class="m">x(3)</span>. (b) Lineares RNN ohne tanh: Wie groß ist <span class="m">∂h(50)/∂h(0)</span> für <span class="m">w = 0,9</span>, <span class="m">w = 1</span>, <span class="m">w = 1,1</span>? (c) Welche Varianz brauchen 50 unabhängige Gewichte <span class="m">w(t)</span>, damit das Produkt Varianz 1 hat?</p>
+    <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><p>(a) <span class="m">h(3)</span> = tanh(w tanh(w tanh<span class="m">(u x(1)) + u x(2)</span>) + <span class="m">u x(3)</span>): drei Kopien von <span class="m">w</span> und <span class="m">u</span>. (b) 0,9⁵⁰ ≈ 0,005, dann 1, dann 1,1⁵⁰ ≈ 117. (c) Varianz des Produkts ist <span class="m">v<sup>50</sup></span>, also <span class="m">v = 1</span>; mit Mittel 0 und Varianz 1 je Gewicht bleibt die Produktvarianz 1, der einzelne Lauf wandert trotzdem wie ein Random Walk.</p></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Zeichen-RNN mit und ohne Clipping (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+    <p>Nimm das <code>CharRNN</code> aus Abschnitt 2 und einen Textkorpus von ein paar hundert Kilobyte.</p>
+    <ul><li><b>(1) Normen protokollieren:</b> Trainiere mit Teacher Forcing, Sequenzlänge 50, und protokolliere je Schritt die Gradientennorm vor dem Clipping.</li><li><b>(2) Mit und ohne Clipping:</b> einmal ohne, einmal mit <code>clip_grad_norm_(…, 1.0)</code>; zähle die Schritte, in denen die Norm über 10 lag, und vergleiche die Verlustkurven.</li><li><b>(3) LSTM:</b> Ersetze <code>nn.RNN</code> durch <code>nn.LSTM</code> und wiederhole.</li><li><b>(4) Frei laufen:</b> Erzeuge 200 Zeichen und bewerte, ab welcher Länge der Text „abdriftet“.</li></ul>
+    <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>tanh-RNN:</b> Vereinzelt Normen weit über 100 (die Klippe), die ohne Clipping den Verlust für Hunderte Schritte zurückwerfen; mit Clipping bleibt die Kurve glatt.</li><li><b>LSTM:</b> seltener Ausreißer, lernt längere Muster (Anführungszeichen schließen, Zeilenlängen).</li><li><b>Freier Text:</b> meist nach einigen Dutzend Zeichen unplausibel; der Übergang ist der Exposure Bias aus Abschnitt 3.</li></ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Gedächtnisbedarf einer Manipulations-Policy (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+    <p>Ein Humanoid soll eine Schublade öffnen, ein Teil entnehmen, die Schublade schließen und das Teil in eine Kiste legen; die Kamera sieht die Schublade nach dem Schließen nicht mehr.</p>
+    <ul><li><b>(1) Gedächtnisbedarf:</b> Welche Information muss die Policy über wie viele Regeltakte (bei 10 Hz) halten?</li><li><b>(2) Drei Varianten:</b> Beobachtungsfenster, LSTM-Zustand, expliziter Speicher mit zwei Zellen. Welche Vergessensgatter-Werte bräuchte das LSTM grob, damit „Teil entnommen“ 30 Sekunden überlebt?</li><li><b>(3) Exposure Bias:</b> Wo kann jede Variante scheitern, und welche Messung auf dem Roboter würde es zeigen?</li><li><b>(4) Echtzeit:</b> Welche Variante ist mit 20 ms Budget am sichersten?</li></ul>
+    <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul><li><b>(1)</b> „Teil entnommen“ und „Schublade zu“ über etwa 300 Takte.</li><li><b>(2)</b> Bei <span class="m">f<sup>300</sup> ≥ 0,5</span> braucht es <span class="m">f ≥ 0,9977</span>, ein fast ganz offenes Gatter. Ein Fenster von 300 Bildern ist für einen Transformer teuer; zwei Speicherzellen (Schublade, Teil) sind die billigste Lösung, brauchen aber gelernte Adressierung.</li><li><b>(3)</b> Eine Policy, die nach einem verpassten Griff weitermacht, bedingt auf einen Zustand, den keine Demonstration enthielt. Messung: Fehlerrate als Funktion der Schritte seit der letzten erfolgreichen Teilhandlung.</li><li><b>(4)</b> Der rekurrente Zustand oder der kleine Speicher: konstante Kosten je Takt; das Fenster kostet quadratisch im Kontext.</li></ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+    <tr><td>das rekurrente Netz</td><td>recurrent neural network (RNN)</td><td>Netz, dessen Zustand von seinem eigenen vorigen Wert abhängt; dieselben Parameter an jedem Zeitschritt</td></tr>
+    <tr><td>das Entfalten</td><td>unfolding, unrolling</td><td>die Schleife als Kette mit einer Kopie je Zeitschritt zeichnen; ergibt einen azyklischen Rechengraphen</td></tr>
+    <tr><td>die Parameterteilung</td><td>parameter sharing</td><td>dieselben Gewichte für verschiedene Teile des Modells, hier für alle Zeitschritte</td></tr>
+    <tr><td>der versteckte Zustand</td><td>hidden state</td><td><span class="m">h(t)</span>, verlustbehaftete Zusammenfassung der bisherigen Eingaben</td></tr>
+    <tr><td>die Backpropagation durch die Zeit</td><td>back-propagation through time (BPTT)</td><td>gewöhnliches Backprop auf dem entfalteten Graphen, Kosten <span class="m">O(τ)</span></td></tr>
+    <tr><td>das Teacher Forcing</td><td>teacher forcing</td><td>im Training das wahre Ziel des Vorschritts als Eingabe nehmen statt der eigenen Ausgabe</td></tr>
+    <tr><td>das bidirektionale RNN</td><td>bidirectional RNN</td><td>ein Zustand läuft vorwärts, einer rückwärts; die Ausgabe sieht beide</td></tr>
+    <tr><td>der Encoder-Decoder</td><td>encoder-decoder, sequence-to-sequence</td><td>zwei RNNs für Folgen verschiedener Länge, verbunden über einen Kontext <span class="m">C</span></td></tr>
+    <tr><td>das rekursive Netz</td><td>recursive neural network</td><td>Rechengraph als Baum statt Kette; Tiefe <span class="m">O(log τ)</span></td></tr>
+    <tr><td>der verschwindende Gradient</td><td>vanishing gradient</td><td>Produkt vieler Jacobi-Matrizen mit Eigenwerten unter 1 geht gegen null</td></tr>
+    <tr><td>der explodierende Gradient</td><td>exploding gradient</td><td>dasselbe Produkt mit Eigenwerten über 1 wächst exponentiell</td></tr>
+    <tr><td>das Echo State Network</td><td>echo state network (ESN)</td><td>rekurrente Gewichte fest an der Stabilitätsgrenze, nur die Ausgabe wird gelernt (Reservoir Computing)</td></tr>
+    <tr><td>die undichte Einheit</td><td>leaky unit</td><td>lineare Selbstverbindung mit Gewicht nahe 1, wie ein gleitender Mittelwert</td></tr>
+    <tr><td>das Vergessensgatter</td><td>forget gate</td><td>Sigmoid-Einheit, die das Gewicht der Selbstschleife einer LSTM-Zelle setzt</td></tr>
+    <tr><td>das Long Short-Term Memory</td><td>long short-term memory (LSTM)</td><td>Zelle mit Zustand, Selbstschleife und drei Gattern; additive Zustandsänderung</td></tr>
+    <tr><td>die Gated Recurrent Unit</td><td>gated recurrent unit (GRU)</td><td>ein Update-Gatter und ein Reset-Gatter statt dreier Gatter</td></tr>
+    <tr><td>das Gradient Clipping</td><td>gradient clipping</td><td>Gradientennorm auf <span class="m">v</span> begrenzen; Richtung bleibt, Schrittlänge nicht</td></tr>
+    <tr><td>das explizite Gedächtnis</td><td>explicit memory</td><td>Speicherzellen, die ein Netz per weicher Adressierung liest und schreibt (Memory Networks, NTM)</td></tr>
+    <tr><td>der Attention-Mechanismus</td><td>attention mechanism</td><td>Softmax-Gewichte darüber, welche Elemente gelesen werden; Grundlage des Transformers</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-11.html">Kapitel 11 →</a>
+    <a href="index.html">Alle Kapitel</a>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 10, Seiten 367 bis 415, Online-Fassung · Folien der Autoren zu Kapitel 10 · Vorlesungsvideo „Chapter 10“ (Ian Goodfellow, YouTube ZVN14xYm7JA, Transkript gelesen) · Robotik-Brücke und Promotionsideen sind eigene Einordnung. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege rechnet vor: „Unser RNN verarbeitet Folgen der Länge 100 statt 10, also haben wir jetzt zehnmal so viele Parameter.“ Was folgt?',
+    opts: ['Die Parameterzahl bleibt gleich, nur der entfaltete Graph wird länger', 'Die Parameterzahl wächst linear, weil jede Kopie im entfalteten Graphen eigene Gewichte hat', 'Die Parameterzahl wächst quadratisch mit der Länge der Folge', 'Die Parameterzahl sinkt, weil mehr Zeitschritte mehr Daten liefern'],
+    a: 0, why: 'Denkmuster: Entfalten erzeugt Kopien derselben Funktion mit denselben Parametern (U, V, W, b, c); die Länge ändert die Rechenzeit O(τ), nicht die Modellgröße.' },
+  { q: 'Die Verlustkurve eines tanh-RNN ist 2000 Schritte lang glatt gefallen, dann springt der Verlust in einem Schritt auf das Hundertfache und die Gewichte sehen zufällig aus. Was folgt?',
+    opts: ['Die Lernrate war von Anfang an zu klein gewählt und muss jetzt verzehnfacht werden', 'Die Daten enthalten ab dieser Stelle einen Fehler, der Datensatz ist zu prüfen', 'Das Modell ist zu klein, es braucht deutlich mehr versteckte Einheiten', 'Der Abstieg hat eine Klippe getroffen; Norm-Clipping einführen'],
+    a: 3, why: 'Denkmuster: Ein einzelner riesiger Gradient an einer steilen Wand des Verlusts wirft die Parameter weit weg; Clipping der Gradientennorm begrenzt die Schrittlänge und lässt die Richtung.' },
+  { q: 'Ein Zeichenmodell sagt im Training mit Teacher Forcing fast jedes Zeichen richtig vorher, erzeugt im freien Lauf aber nach etwa 30 Zeichen nur noch Buchstabensalat. Was folgt?',
+    opts: ['Das Vokabular ist zu groß; seltene Zeichen entfernen und das Modell auf dem Rest neu trainieren', 'Es bedingt auf eigene Fehler, die es nie gesehen hat; eigene Ausgaben ins Training mischen', 'Der Zustand ist zu klein, 30 Zeichen passen nicht hinein', 'Die Sequenzlänge im Training muss unter 30 Zeichen liegen'],
+    a: 1, why: 'Denkmuster: Teacher Forcing trainiert nur auf wahren Vorgängern; im geschlossenen Kreis verschiebt sich die Eingabeverteilung (Exposure Bias). Scheduled Sampling oder Professor Forcing schließen die Lücke.' },
+  { q: 'Du sollst Phoneme in bereits aufgezeichneten Tonaufnahmen beschriften. Ein Kollege besteht darauf, dass das RNN nur die Vergangenheit sehen darf, „weil RNNs so funktionieren“. Was folgt?',
+    opts: ['Er hat recht, Rekurrenz läuft nur in eine Richtung', 'Offline darf ein bidirektionales RNN beide Richtungen nutzen', 'Nur ein Faltungsnetz könnte hier die Zukunft lesen', 'Man muss die Aufnahme rückwärts abspielen und neu trainieren'],
+    a: 1, why: 'Denkmuster: Kausalität ist eine Anforderung des Einsatzes, nicht der Architektur. Liegt die ganze Folge vor, liefert ein Zustand vorwärts und einer rückwärts die Ausgabe aus beiden Richtungen (Abschnitt 10.3).' },
+  { q: 'Ein Übersetzungssystem mit Encoder-Decoder und einem festen Kontextvektor übersetzt kurze Sätze gut, lange Sätze deutlich schlechter. Was folgt?',
+    opts: ['Lange Sätze aus den Trainingsdaten entfernen', 'Der Decoder braucht mehr Schichten, der Encoder bleibt wie er ist, dann reicht es', 'Der feste Vektor ist der Engpass; Kontext variabler Länge mit Attention', 'Die Lernrate für den Encoder verdoppeln'],
+    a: 2, why: 'Denkmuster: Ein Vektor fester Größe muss einen ganzen Satz halten; Bahdanau et al. ersetzen ihn durch gewichtetes Lesen aller Encoder-Zustände. Das ist der Kern des späteren Transformers.' },
+  { q: 'Beim Debuggen siehst du: Der Gradient am letzten Zustand h(50) ist normal groß, der am ersten Zustand h(1) liegt bei 10 hoch minus 12. Was folgt?',
+    opts: ['Das Netz hat die Aufgabe bereits gelernt', 'Die Rekurrenz ist kontraktiv; frühe Schritte lernen nichts, Gatter oder Leaky Units einsetzen', 'Ein Programmierfehler in der Backpropagation, Gradienten müssen an allen Zeitschritten gleich groß sein', 'Die Lernrate an frühen Schritten um 10 hoch 12 erhöhen'],
+    a: 1, why: 'Denkmuster: Ein Produkt von 49 Jacobi-Matrizen mit Eigenwerten unter 1 geht exponentiell gegen null; das Signal vom Ende erreicht den Anfang nicht. Pfade mit Ableitung nahe 1 (LSTM, Leaky Units) sind die Antwort.' },
+  { q: 'Ein LSTM lernt auf einer Aufgabe mit Abhängigkeiten über 100 Schritte nichts. Du findest in der Initialisierung: Bias des Vergessensgatters 0. Was folgt?',
+    opts: ['Den Bias des Vergessensgatters auf 1 setzen, damit die Zelle zunächst behält', 'Das Vergessensgatter ganz entfernen, weil es den Gradienten entlang der Schleife nur stört', 'Die Lernrate auf null setzen und nur die Ausgabe trainieren', 'Den Bias des Ausgangsgatters auf minus 1 setzen'],
+    a: 0, why: 'Denkmuster: Bei Bias 0 ist f = σ(0) = 0,5; der Gradient über 100 Schritte ist 0,5 hoch 100. Jozefowicz et al. (2015) fanden den Bias 1 als wichtigste Stellschraube: Gatter offen, bis das Netz gelernt hat, wann es vergessen soll.' },
+  { q: 'Ein Kollege baut ein Echo State Network und setzt den Spektralradius der rekurrenten Matrix auf 0,3, „damit es stabil ist“. Was folgt?',
+    opts: ['Der Zustand hält Eingaben lange, das Netz ist bereit', 'Eingaben verblassen in wenigen Schritten; Radius nahe 1 wählen', 'Der Zustand explodiert trotzdem, der Radius muss noch kleiner werden', 'Der Radius spielt keine Rolle, nur die Ausgabe wird gelernt'],
+    a: 1, why: 'Denkmuster: Das Reservoir muss die Eingabegeschichte tragen; bei Radius 0,3 ist nach zehn Schritten nur noch ein Faktor 0,3 hoch 10 übrig. Das Buch empfiehlt die Stabilitätsgrenze, mit tanh sogar Radius bis 3.' },
+  { q: 'Beim Erzeugen von Sätzen schlägt ein Kollege vor, immer 100 Wörter zu erzeugen und den Text danach per Hand zu kürzen. Was folgt?',
+    opts: ['Gut, weil das Netz feste Längen besser lernt', 'Die Länge mit einem zweiten Netz vorhersagen und dann nie unterschreiten', 'Das Netz bidirektional machen, damit es das Ende sieht', 'Ein Ende-Symbol ins Vokabular, das Netz lernt selbst, wann Schluss ist'],
+    a: 3, why: 'Denkmuster: Variable Länge gehört zum Modell. Das Buch nennt drei Wege: Ende-Symbol, Bernoulli-Ausgabe „weiter oder Stopp“, oder τ vorhersagen und den Rest als Eingabe geben; das Ende-Symbol ist der einfachste.' },
+  { q: 'Eine LSTM-Lokomotions-Policy funktioniert in der Simulation bei 50 Hz. Auf dem Humanoiden läuft der Regler mit 100 Hz, und der Gang wird unsicher. Was folgt?',
+    opts: ['Gatter zählen Schritte, nicht Sekunden; Takt angleichen oder den Zeitschritt als Eingabe geben', 'Die Policy ist zu groß für die Hardware; die Zahl der Einheiten halbieren und neu trainieren', 'Mehr Rauschen auf den Beobachtungen in der Simulation hätte das verhindert', 'Das LSTM muss durch ein GRU ersetzt werden'],
+    a: 0, why: 'Denkmuster: Ein Vergessensfaktor f pro Schritt bedeutet ein Gedächtnis von etwa 1/(1−f) Schritten; doppelter Takt halbiert die Zeitspanne in Sekunden. Das ist die Stationaritätsannahme, gebrochen durch den Übergang.' },
+  { q: 'Was wäre, wenn man Teacher Forcing bei einem RNN mit Verbindungen von h(t−1) nach h(t) nutzen wollte, um alle Zeitschritte parallel zu trainieren?',
+    opts: ['Es gelingt, weil die wahren Ausgaben alle Zustände eindeutig festlegen', 'Es gelingt nur mit Sigmoid-Ausgaben', 'Es gelingt nicht; die Zustandskette bleibt, BPTT ist weiter nötig', 'Es gelingt, wenn man die Folge umdreht'],
+    a: 2, why: 'Folge: Teacher Forcing löst nur die Abhängigkeit über die Ausgabe (o → h). Hängt h(t) direkt von h(t−1) ab, muss der Gradient weiterhin durch die ganze Kette laufen; die Entkopplung ist nur beim Ausgaberekurrenz-Netz vollständig.' },
+  { q: 'Was wäre, wenn alle Eigenwerte der rekurrenten Matrix genau Betrag 1 hätten und keine Nichtlinearität dazwischen läge?',
+    opts: ['Der Gradient verschwindet trotzdem nach etwa 50 Schritten vollständig', 'Der Gradient explodiert, weil Eigenwerte 1 instabil sind', 'Das Netz wird zu einem Faltungsnetz', 'Der Gradient bleibt erhalten, aber das Netz kann nichts vergessen'],
+    a: 3, why: 'Folge: Ein Produkt von Faktoren mit Betrag 1 behält Betrag 1, Information und Gradient bleiben; dafür gibt es keinen Mechanismus, alte Inhalte loszuwerden. Genau deshalb sind die Faktoren beim LSTM gelernte Gatter statt fester Einsen.' },
+  { q: 'Was wäre, wenn man beim Clipping nicht die Norm des ganzen Gradienten begrenzt, sondern jede Komponente einzeln auf ±v kappt?',
+    opts: ['Die Richtung des Schritts ändert sich, es funktioniert in der Praxis trotzdem', 'Das Training divergiert immer, weil die Schrittrichtung dann nicht mehr stimmt', 'Es wirkt genau wie Norm-Clipping, nur schneller', 'Der Gradient wird dadurch zu null'],
+    a: 0, why: 'Folge: Elementweises Kappen dreht den Vektor, bleibt aber auf eine Hyperwürfel-Umgebung begrenzt; das Buch berichtet, dass beide Varianten ähnlich gut arbeiten. Norm-Clipping hat den Vorteil, die Richtung zu bewahren.' },
+  { q: 'Was wäre, wenn man die Zeitschritte einer Folge nicht als Kette, sondern als balancierten Baum verknüpft, mit derselben Funktion an jedem Knoten?',
+    opts: ['Die Tiefe steigt auf τ zum Quadrat', 'Parameterteilung ist dann nicht mehr möglich, jeder Knoten braucht eigene Gewichte', 'Tiefe etwa log τ, kürzere Gradientenpfade; die Baumform muss gewählt werden', 'Das Netz kann keine variablen Längen mehr verarbeiten'],
+    a: 2, why: 'Folge: Das ist das rekursive Netz (Abschnitt 10.6): Pfade von O(τ) auf O(log τ) verkürzt, dafür die offene Frage, welcher Baum; Lösungen sind ein fester balancierter Baum, ein Parser oder ein gelernter Baum.' },
+  { q: 'Was wäre, wenn man die Rekurrenz ganz streicht und jede Position über Attention direkt auf alle anderen Positionen zugreift?',
+    opts: ['Das Modell könnte keine Reihenfolge mehr lernen und bleibt für Sprache unbrauchbar', 'Der Gradient verschwindet schneller, weil kein Zustand mehr da ist', 'Es entspricht genau einem Echo State Network', 'Pfadlänge 1 zwischen Positionen, paralleles Training, Kosten quadratisch in der Länge'],
+    a: 3, why: 'Folge: Das ist der Transformer (2017). Kein Produkt vieler Jacobi-Matrizen über die Distanz, alle Positionen gleichzeitig berechenbar, Reihenfolge über Positionskodierung; Preis sind O(τ²) Rechenkosten und ein endliches Kontextfenster.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+(function(){
+  // Labs for chapter 10: teacher forcing, eigenvalue products, LSTM cell, gradient clipping.
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const big = x => { if (!isFinite(x)) return 'unendlich'; const ax = Math.abs(x); if (ax >= 1e6) return x.toExponential(1).replace('.', ',').replace('e+', ' · 10^'); if (ax >= 100) return de(x, 0); if (ax >= 1) return de(x, 2); if (ax >= 0.001) return de(x, 4); return x.toExponential(1).replace('.', ',').replace('e-', ' · 10^-'); };
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const clear = svg => { while (svg.firstChild) svg.removeChild(svg.firstChild); };
+  const poly = (pts, cls, extra) => { const p = el('polyline', Object.assign({ points: pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '), 'class': cls }, extra || {})); return p; };
+  const text = (x, y, s, cls, extra) => el('text', Object.assign({ x, y, 'class': cls || 't-sm s-muted' }, extra || {}), s);
+
+  // ---- Lab 1: teacher forcing vs free running ----
+  (function(){
+    const svg = $('#tf-svg'); if (!svg) return;
+    let seed = 7;
+    const omega = 2 * Math.PI / 16;
+    const c = 2 * Math.cos(omega);
+    function run(eps, p, T, rng){
+      const y = [0, Math.sin(omega)];
+      for (let t = 1; t < T; t++) y.push(c * y[t] - y[t - 1]);
+      const yh = [0, Math.sin(omega)];
+      const sig = 0.002 + eps * 0.5;
+      for (let t = 1; t < T; t++){
+    const useTrue = rng() < p;
+    const a = useTrue ? y[t] : yh[t];
+    const b = useTrue ? y[t - 1] : yh[t - 1];
+    let v = (1 + eps) * c * a - b + sig * rng.g();
+    if (v > 3) v = 3; if (v < -3) v = -3;
+    yh.push(v);
+      }
+      let err = 0; for (let t = 2; t <= T; t++) err += Math.abs(yh[t] - y[t]);
+      return { y, yh, err: err / (T - 1) };
+    }
+    function draw(){
+      const eps = +$('#tf-eps').value, p = +$('#tf-p').value, T = +$('#tf-T').value;
+      $('#tf-eps-out').textContent = de(eps, 3); $('#tf-p-out').textContent = de(p, 2); $('#tf-T-out').textContent = T;
+      const r1 = run(eps, 1, T, mkRng(seed)), rp = run(eps, p, T, mkRng(seed + 1)), r0 = run(eps, 0, T, mkRng(seed + 2));
+      let drift = null; for (let t = 2; t <= T; t++) if (Math.abs(r0.yh[t] - r0.y[t]) > 0.5) { drift = t; break; }
+      clear(svg);
+      const x0 = 40, x1 = 620, ym = 140, sc = 60;
+      const X = t => x0 + (x1 - x0) * t / T, Y = v => ym - sc * Math.max(-2, Math.min(2, v));
+      svg.appendChild(el('line', { x1: x0, y1: ym, x2: x1, y2: ym, 'class': 'axis' }));
+      svg.appendChild(el('line', { x1: x0, y1: 20, x2: x0, y2: 260, 'class': 'axis' }));
+      svg.appendChild(text(x1, ym + 14, 't = ' + T, 't-sm s-muted', { 'text-anchor': 'end' }));
+      svg.appendChild(text(x0 + 4, 30, 'y', 't-sm s-muted'));
+      const mk = (arr, col, w, dash) => { const q = []; for (let t = 0; t <= T; t++) q.push([X(t), Y(arr[t])]); const pl = poly(q, ''); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', col); pl.setAttribute('stroke-width', w); if (dash) pl.setAttribute('stroke-dasharray', dash); svg.appendChild(pl); };
+      mk(r1.y, 'var(--muted)', 3);
+      mk(r1.yh, 'var(--safe)', 1.6);
+      mk(rp.yh, 'var(--accent)', 1.6, '6 3');
+      mk(r0.yh, 'var(--fail)', 1.6);
+      const lg = [['Wahrheit', 'var(--muted)'], ['p = 1 (Teacher Forcing)', 'var(--safe)'], ['p = ' + de(p, 2), 'var(--accent)'], ['p = 0 (frei)', 'var(--fail)']];
+      lg.forEach((L, i) => { const xx = [60, 160, 330, 440][i]; svg.appendChild(el('line', { x1: xx, y1: 272, x2: xx + 18, y2: 272, stroke: L[1], 'stroke-width': 3 })); svg.appendChild(text(xx + 24, 276, L[0], 't-sm s-muted')); });
+      if (drift) { svg.appendChild(el('line', { x1: X(drift), y1: 20, x2: X(drift), y2: 260, stroke: 'var(--fail)', 'stroke-dasharray': '3 3' })); svg.appendChild(text(X(drift) + 4, 32, 'Drift ab t = ' + drift, 't-sm s-muted')); }
+      $('#tf-e1').textContent = de(r1.err, 3); $('#tf-ep').textContent = de(rp.err, 3); $('#tf-e0').textContent = de(r0.err, 3);
+      $('#tf-drift').textContent = drift ? String(drift) : 'nie';
+      const ratio = r1.err > 1e-9 ? r0.err / r1.err : 0;
+      $('#tf-msg').textContent = eps === 0 ? 'Ohne Modellfehler bleiben alle Kurven auf der Wahrheit; erhöhe ε.' :
+    (drift ? 'Der freie Lauf liegt ab Schritt ' + drift + ' mehr als 0,5 daneben; mit Teacher Forcing ist der Fehler ' + de(ratio, 1) + '-mal kleiner, weil jedes Bedingen auf die Wahrheit den Fehler zurücksetzt.' :
+    'Der freie Lauf bleibt auf dieser Länge unter 0,5 Abweichung; der Fehler ist trotzdem ' + de(ratio, 1) + '-mal größer als mit Teacher Forcing. Verlängere T oder vergrößere ε.');
+    }
+    ['tf-eps', 'tf-p', 'tf-T'].forEach(i => $('#' + i).addEventListener('input', draw));
+    $('#tf-again').addEventListener('click', () => { seed = (seed * 31 + 11) % 100003; draw(); });
+    draw();
+  })();
+
+  // ---- Lab 2: one factor, fifty times ----
+  (function(){
+    const svg = $('#eig-svg'); if (!svg) return;
+    function draw(){
+      const lam = +$('#eig-lam').value, T = +$('#eig-T').value, useTanh = $('#eig-tanh').checked;
+      $('#eig-lam-out').textContent = de(lam, 2); $('#eig-T-out').textContent = T;
+      const h = [0.8], jac = [];
+      for (let t = 1; t <= T; t++){ const pre = lam * h[t - 1]; const v = useTanh ? Math.tanh(pre) : pre; h.push(v); jac.push(useTanh ? lam * (1 - v * v) : lam); }
+      // grad[t] = |d h_T / d h_t| = product of jac from t+1..T
+      const grad = new Array(T + 1); grad[T] = 1;
+      for (let t = T - 1; t >= 0; t--) grad[t] = grad[t + 1] * Math.abs(jac[t]);
+      let half = null; for (let k = 1; k <= T; k++){ const g = grad[T - k]; if (g < 0.01 || g > 100) { half = k; break; } }
+      clear(svg);
+      // left panel: state
+      const L = { x0: 40, x1: 300, y0: 30, y1: 230 };
+      const R = { x0: 360, x1: 620, y0: 30, y1: 230 };
+      const hmax = Math.max(1, ...h.map(Math.abs));
+      const lx = t => L.x0 + (L.x1 - L.x0) * t / T, ly = v => (L.y0 + L.y1) / 2 - (L.y1 - L.y0) / 2 * v / hmax;
+      svg.appendChild(el('line', { x1: L.x0, y1: ly(0), x2: L.x1, y2: ly(0), 'class': 'axis' }));
+      svg.appendChild(el('line', { x1: L.x0, y1: L.y0, x2: L.x0, y2: L.y1, 'class': 'axis' }));
+      svg.appendChild(text(L.x0, L.y1 + 18, 'Zustand h_t, Skala ±' + big(hmax), 't-sm s-muted'));
+      const pts = []; for (let t = 0; t <= T; t++) pts.push([lx(t), ly(h[t])]);
+      const pl = poly(pts, ''); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', 'var(--accent)'); pl.setAttribute('stroke-width', 2); svg.appendChild(pl);
+      // right panel: log10 gradient
+      const lo = -6, hi = 6;
+      const rx = t => R.x0 + (R.x1 - R.x0) * t / T, ry = g => { let v = Math.log10(Math.max(g, 1e-300)); v = Math.max(lo, Math.min(hi, v)); return R.y1 - (R.y1 - R.y0) * (v - lo) / (hi - lo); };
+      for (let e = lo; e <= hi; e += 2){ const yy = ry(Math.pow(10, e)); svg.appendChild(el('line', { x1: R.x0, y1: yy, x2: R.x1, y2: yy, 'class': 'axis', 'stroke-dasharray': e === 0 ? '' : '2 4' })); svg.appendChild(text(R.x0 - 4, yy + 4, '10^' + e, 't-sm s-muted', { 'text-anchor': 'end' })); }
+      svg.appendChild(text(R.x0, R.y1 + 18, '|∂h_T/∂h_t| für t = 0 … T (log)', 't-sm s-muted'));
+      const gp = []; for (let t = 0; t <= T; t++) gp.push([rx(t), ry(grad[t])]);
+      const gl = poly(gp, ''); gl.setAttribute('fill', 'none'); gl.setAttribute('stroke', grad[0] < 0.01 || grad[0] > 100 ? 'var(--fail)' : 'var(--safe)'); gl.setAttribute('stroke-width', 2); svg.appendChild(gl);
+      svg.appendChild(el('rect', { x: R.x0, y: ry(100), width: R.x1 - R.x0, height: ry(0.01) - ry(100), 'class': 's-safe', opacity: 0.25 }));
+      svg.appendChild(text(L.x0, 20, 'λ = ' + de(lam, 2) + (useTanh ? ', tanh' : ', linear') + ', T = ' + T, 't-sm t-b s-muted'));
+      $('#eig-gT').textContent = big(grad[0]);
+      $('#eig-half').textContent = half ? String(half) : 'nie';
+      $('#eig-hT').textContent = big(h[T]);
+      let msg;
+      if (useTanh && lam > 1) msg = 'Mit tanh läuft h in einen Fixpunkt bei ±' + big(Math.abs(h[T])) + '; dort ist 1 − h² klein und der Gradient fällt trotz λ > 1 auf ' + big(grad[0]) + '.';
+      else if (grad[0] < 0.01) msg = 'Verschwindend: Der Gradient über ' + T + ' Schritte ist ' + big(grad[0]) + '; ab Schritt ' + half + ' zurück zählt der Anfang praktisch nichts mehr.';
+      else if (grad[0] > 100) msg = 'Explodierend: ' + big(grad[0]) + ' nach ' + T + ' Schritten; ein Schritt Gradientenabstieg würde die Parameter weit wegwerfen (Clipping, Abschnitt 8).';
+      else msg = 'Im grünen Band: Der Gradient bleibt zwischen 1 % und 100; das gelingt nur nahe λ = 1, dem Arbeitspunkt von Leaky Units und LSTM.';
+      $('#eig-msg').textContent = msg;
+    }
+    ['eig-lam', 'eig-T'].forEach(i => $('#' + i).addEventListener('input', draw));
+    $('#eig-tanh').addEventListener('change', draw);
+    draw();
+  })();
+
+  // ---- Lab 3: an LSTM cell on a number sequence ----
+  (function(){
+    const svg = $('#lstm-svg'); if (!svg) return;
+    const N = 14;
+    function draw(){
+      const f = +$('#lstm-f').value, g = +$('#lstm-g').value, q = +$('#lstm-q').value, reset = $('#lstm-reset').checked;
+      $('#lstm-f-out').textContent = de(f, 2); $('#lstm-g-out').textContent = de(g, 2); $('#lstm-q-out').textContent = de(q, 2);
+      const x = []; for (let t = 1; t <= N; t++) x.push(t === 2 || t === 9 ? 1 : 0);
+      const s = [], h = [], plain = [];
+      let sp = 0, pp = 0, gradProd = 1;
+      for (let t = 1; t <= N; t++){
+    const ft = (reset && t === 8) ? 0 : f;
+    sp = ft * sp + g * x[t - 1]; s.push(sp); h.push(Math.tanh(sp) * q);
+    pp = Math.tanh(ft * pp + g * x[t - 1]); plain.push(pp);
+    if (t >= 2) gradProd *= ft;
+      }
+      // half life of the first impulse (from step 2 on), measured without the reset switch
+      let half = null; const s2 = s[1]; if (s2 > 0) { let v = s2; for (let k = 1; k <= 60; k++){ v *= f; if (v <= s2 / 2) { half = k; break; } } }
+      clear(svg);
+      const rows = [['Eingabe x', x, 'var(--muted)'], ['Zustand s (LSTM)', s, 'var(--accent)'], ['Ausgabe h = tanh(s)·q', h, 'var(--safe)'], ['Vergleich: tanh-Einheit', plain, 'var(--fail)']];
+      const x0 = 150, w = 30, rh = 62;
+      rows.forEach((row, i) => {
+    const base = 18 + i * rh + 44;
+    const mx = Math.max(1, ...row[1].map(Math.abs));
+    svg.appendChild(text(8, base - 16, row[0], 't-sm s-muted'));
+    svg.appendChild(text(8, base - 2, 'max ' + de(mx, 2), 't-sm s-muted'));
+    svg.appendChild(el('line', { x1: x0, y1: base, x2: x0 + N * w + 10, y2: base, 'class': 'axis' }));
+    row[1].forEach((v, t) => { const hgt = 40 * Math.abs(v) / mx; svg.appendChild(el('rect', { x: x0 + 6 + t * w, y: base - hgt, width: w - 10, height: Math.max(hgt, 0.5), fill: row[2], opacity: 0.85, rx: 2 })); if (i === 0) svg.appendChild(text(x0 + 6 + t * w + 10, base + 14, String(t + 1), 't-sm s-muted', { 'text-anchor': 'middle' })); });
+    if (reset && i === 1) svg.appendChild(el('line', { x1: x0 + 6 + 7 * w - 3, y1: base - 44, x2: x0 + 6 + 7 * w - 3, y2: base, stroke: 'var(--fail)', 'stroke-dasharray': '3 3' }));
+      });
+      $('#lstm-s14').textContent = de(s[N - 1], 3);
+      $('#lstm-grad').textContent = big(gradProd);
+      $('#lstm-half').textContent = half ? String(half) : 'nie';
+      let msg;
+      if (reset) msg = 'Bei Schritt 8 setzt das Gatter den Zustand auf null; der erste Impuls ist weg, der zweite (Schritt 9) startet frisch. Der Gradient durch Schritt 8 ist 0: Vergessen heißt auch, dass nichts von davor mehr lernt.';
+      else if (f >= 0.999) msg = 'f = 1: Die Zelle integriert; beide Impulse addieren sich zu ' + de(s[N - 1], 2) + ', der Gradient entlang der Schleife ist genau 1. Perfektes Gedächtnis, aber kein Vergessen.';
+      else if (f <= 0.3) msg = 'Kleines f: Ein Impuls ist nach ' + half + ' Schritt(en) halbiert, die Zelle verhält sich fast wie ein Netz ohne Zustand; der Gradient über 13 Schritte ist ' + big(gradProd) + '.';
+      else msg = 'f = ' + de(f, 2) + ': Halbwertszeit ' + half + ' Schritte, Gradient über 13 Schritte ' + big(gradProd) + ' (= f hoch 13). Die tanh-Einheit darunter quetscht zusätzlich und verliert den Impuls schneller.';
+      $('#lstm-msg').textContent = msg;
+    }
+    ['lstm-f', 'lstm-g', 'lstm-q'].forEach(i => $('#' + i).addEventListener('input', draw));
+    $('#lstm-reset').addEventListener('change', draw);
+    draw();
+  })();
+
+  // ---- Lab 4: gradient clipping at a cliff ----
+  (function(){
+    const svg = $('#clip-svg'); if (!svg) return;
+    const K = 12, STEPS = 12;
+    const softplus = z => z > 30 ? z : Math.log1p(Math.exp(z));
+    const sigm = z => 1 / (1 + Math.exp(-z));
+    function loss(w, S){ return 0.5 * (w + 0.3) * (w + 0.3) + (S / K) * softplus(-K * (w + 0.5)); }
+    function grad(w, S){ return (w + 0.3) - S * sigm(-K * (w + 0.5)); }
+    function descend(lr, S, v, on){
+      let w = 1.5; const path = [w]; let gmax = 0, n = 0;
+      for (let i = 0; i < STEPS; i++){
+    let gr = grad(w, S); gmax = Math.max(gmax, Math.abs(gr));
+    if (on && Math.abs(gr) > v) { gr = gr * v / Math.abs(gr); n++; }
+    w = w - lr * gr; if (!isFinite(w)) w = 1e6; w = Math.max(-1e6, Math.min(1e6, w));
+    path.push(w);
+      }
+      return { path, gmax, n, L: loss(w, S) };
+    }
+    function draw(){
+      const T = +$('#clip-T').value, lr = +$('#clip-lr').value, v = +$('#clip-v').value, on = $('#clip-on').checked;
+      $('#clip-T-out').textContent = T; $('#clip-lr-out').textContent = de(lr, 2); $('#clip-v-out').textContent = de(v, 1);
+      const S = Math.pow(1.5, T);
+      const r0 = descend(lr, S, v, false), r1 = descend(lr, S, v, on);
+      clear(svg);
+      const wl = -1.2, wr = 3.2, x0 = 40, x1 = 620, y0 = 20, y1 = 240;
+      const Lmax = 8;
+      const X = w => x0 + (x1 - x0) * (w - wl) / (wr - wl), Y = L => y1 - (y1 - y0) * Math.min(L, Lmax) / Lmax;
+      svg.appendChild(el('line', { x1: x0, y1: y1, x2: x1, y2: y1, 'class': 'axis' }));
+      svg.appendChild(el('line', { x1: x0, y1: y0, x2: x0, y2: y1, 'class': 'axis' }));
+      svg.appendChild(text(x1, y1 + 14, 'w', 't-sm s-muted', { 'text-anchor': 'end' }));
+      svg.appendChild(text(x0 + 4, y0 + 10, 'L(w), Deckel bei ' + Lmax, 't-sm s-muted'));
+      const curve = []; for (let i = 0; i <= 220; i++){ const w = wl + (wr - wl) * i / 220; curve.push([X(w), Y(loss(w, S))]); }
+      const cl = poly(curve, ''); cl.setAttribute('fill', 'none'); cl.setAttribute('stroke', 'var(--muted)'); cl.setAttribute('stroke-width', 2.5); svg.appendChild(cl);
+      const mkPath = (r, col, dy) => { const pts = r.path.map((w, i) => [X(Math.max(wl, Math.min(wr, w))), Y(loss(w, S)) + dy]); const pl = poly(pts, ''); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', col); pl.setAttribute('stroke-width', 1.5); svg.appendChild(pl); pts.forEach((p, i) => svg.appendChild(el('circle', { cx: p[0], cy: p[1], r: i === pts.length - 1 ? 5 : 3, fill: col, opacity: 0.9 }))); };
+      mkPath(r0, 'var(--fail)', 0);
+      if (on) mkPath(r1, 'var(--safe)', -4);
+      svg.appendChild(el('line', { x1: 60, y1: 266, x2: 78, y2: 266, stroke: 'var(--fail)', 'stroke-width': 3 })); svg.appendChild(text(84, 270, 'ohne Clipping, Ende bei w = ' + big(r0.path[STEPS]), 't-sm s-muted'));
+      if (on) { svg.appendChild(el('line', { x1: 340, y1: 266, x2: 358, y2: 266, stroke: 'var(--safe)', 'stroke-width': 3 })); svg.appendChild(text(364, 270, 'mit Clipping, Ende bei w = ' + big(r1.path[STEPS]), 't-sm s-muted')); }
+      else svg.appendChild(text(340, 270, 'Clipping aus', 't-sm s-muted'));
+      $('#clip-w0').textContent = big(r0.L);
+      $('#clip-w1').textContent = on ? big(r1.L) : 'aus';
+      $('#clip-gmax').textContent = big(Math.max(r0.gmax, on ? r1.gmax : 0));
+      $('#clip-n').textContent = on ? String(r1.n) : '0';
+      const hit = r0.gmax > 5;
+      let msg;
+      if (!hit) msg = 'Klippe ' + big(Math.pow(1.5, T)) + '-mal steiler als das Tal; mit η = ' + de(lr, 2) + ' bleibt der Abstieg im Tal und erreicht die Klippe nie; erhöhe die Lernrate über 1, damit er über das Minimum hinausschwingt.';
+      else if (!on) msg = 'Die ' + big(Math.pow(1.5, T)) + '-mal steilere Klippe liefert einen Gradienten von ' + big(r0.gmax) + '; ohne Clipping landet der Abstieg bei w = ' + big(r0.path[STEPS]) + ', Verlust ' + big(r0.L) + '. Schalte Clipping ein.';
+      else if (r1.L < r0.L) msg = 'Clipping griff ' + r1.n + '-mal ein und hielt jeden Schritt unter η·v = ' + de(lr * v, 2) + '; Verlust ' + big(r1.L) + ' statt ' + big(r0.L) + '. Die Richtung blieb, nur die Länge nicht.';
+      else msg = 'Schwelle v = ' + de(v, 1) + ' ist so groß, dass Clipping hier kaum greift (' + r1.n + '-mal); senke v, damit der Schritt an der Klippe kurz bleibt.';
+      $('#clip-msg').textContent = msg;
+    }
+    ['clip-T', 'clip-lr', 'clip-v'].forEach(i => $('#' + i).addEventListener('input', draw));
+    $('#clip-on').addEventListener('change', draw);
+    draw();
+  })();
+})();
+</script>
+</body>
+</html>

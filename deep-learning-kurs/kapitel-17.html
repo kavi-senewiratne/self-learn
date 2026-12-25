@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kapitel 17 · Monte-Carlo-Methoden</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="course.css">
+<script>try{var t=JSON.parse(localStorage.getItem('theme'));if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+</head>
+<body data-chapter="17">
+<div class="wrap">
+
+  <nav class="topnav" aria-label="Kursnavigation">
+    <a href="index.html">← Alle Kapitel</a>
+    <span><a href="kapitel-16.html">← Kapitel 16</a> · <span class="eyebrow">Kapitel 17 von 20</span></span>
+  </nav>
+
+  <header class="stack">
+    <span class="eyebrow">Teil III · Deep-Learning-Forschung</span>
+    <h1>Monte-Carlo-Methoden</h1>
+    <p class="lead">Viele Summen und Integrale im Deep Learning kann niemand ausrechnen: zu viele Terme, kein geschlossener Ausdruck. Dieses Kapitel zeigt den Ausweg, der überall im Buch steckt: Zufallsstichproben ziehen und mitteln. Es erklärt, wann das Mittel ehrlich ist, wie man Stichproben aus einer anderen Verteilung umgewichtet, wie man mit einer Markov-Kette aus einem ungerichteten Modell zieht, und warum solche Ketten oft in einer Ecke der Verteilung stecken bleiben.</p>
+    <div class="jump" aria-label="Sprungmarken">
+      <a href="#ueberblick">Überblick</a><a href="#folien">Folien</a><a href="#lernen">Inhalte</a><a href="#grenzen">Grenzen</a><a href="#robotik">Robotik</a><a href="#promotion">Promotion</a><a href="#quiz-sec">Quiz</a><a href="#uebungen">Übungen</a><a href="#glossar">Glossar</a>
+    </div>
+  </header>
+
+  <section id="ueberblick" class="panel stack-lg">
+    <h2>Das Kapitel in einer Minute</h2>
+    <ul class="keypoints">
+      <li><span class="n">1</span><span>Ein <b>Monte-Carlo-Verfahren</b> <span class="en">(Monte Carlo method)</span> liefert eine Antwort mit zufälligem Fehler, den man mit mehr Rechenzeit verkleinert; ein <b>Las-Vegas-Verfahren</b> liefert die exakte Antwort nach zufälliger Zeit. Im Deep Learning sind exakte Antworten meist unerreichbar, also zählt die erste Sorte.</span></li>
+      <li><span class="n">2</span><span>Jede Summe oder jedes Integral lässt sich als <b>Erwartungswert</b> <span class="m">E</span><sub><span class="m">p</span></sub><span class="m">[f(x)]</span> lesen und durch das Mittel über <span class="m">n</span> Stichproben schätzen. Der Schätzer ist <b>erwartungstreu</b> <span class="en">(unbiased)</span>, seine Varianz schrumpft wie <span class="m">1/n</span>, der Standardfehler also nur wie <span class="m">1/√n</span>.</span></li>
+      <li><span class="n">3</span><span><b>Importance Sampling</b> zieht aus einer bequemen Verteilung <span class="m">q</span> und wiegt jede Stichprobe mit <span class="m">p/q</span>. Der Erwartungswert bleibt richtig für jedes <span class="m">q</span>, die Varianz hängt ganz von <span class="m">q</span> ab: Die beste Wahl ist proportional zu <span class="m">p·|f|</span>, eine schlechte Wahl erzeugt seltene, riesige Gewichte.</span></li>
+      <li><span class="n">4</span><span>Aus einem <b>ungerichteten Modell</b> kann man nicht in einem Durchgang ziehen. Eine <b>Markov-Kette</b> <span class="en">(Markov chain)</span> aktualisiert den Zustand immer wieder zufällig; nach dem <b>Einbrennen</b> <span class="en">(burn-in)</span> stammen die Zustände aus der <b>stationären Verteilung</b>.</span></li>
+      <li><span class="n">5</span><span><b>Gibbs-Sampling</b> zieht dafür eine Variable nach der anderen, bedingt auf ihre Nachbarn; mit <b>Block-Gibbs</b> ziehen ganze Gruppen auf einmal.</span></li>
+      <li><span class="n">6</span><span>Die Hauptschwäche ist das <b>Mischen</b> <span class="en">(mixing)</span>: Zwischen getrennten Moden liegen Energieberge, und die Kette bleibt in einer Mode hängen. <b>Tempering</b> senkt die Berge vorübergehend, tiefe Repräsentationen können helfen; gelöst ist das Problem nicht, und es macht Kapitel 18 (Zustandssumme) so schwer.</span></li>
+    </ul>
+    <figure>
+      <div class="fig">
+      <svg viewBox="0 0 800 225" width="800" height="225" role="img" aria-label="Landkarte des Kapitels: vom Integral über das Monte-Carlo-Mittel zu Importance Sampling und Markov-Ketten, darunter Gibbs-Sampling, das Mischproblem und Tempering">
+        <defs><marker id="a17" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="s-muted"/></marker></defs>
+        <rect x="10" y="22" width="165" height="70" rx="8" class="s-box"/><text x="92" y="48" text-anchor="middle" class="t-b">Summe oder Integral</text><text x="92" y="67" text-anchor="middle" class="t-sm">s = Σ p(x) f(x) = E<tspan baseline-shift="sub" font-size="9">p</tspan>[f(x)]</text><text x="92" y="84" text-anchor="middle" class="t-sm s-muted">nicht exakt berechenbar</text>
+        <rect x="200" y="22" width="185" height="70" rx="8" class="s-acc"/><text x="292" y="48" text-anchor="middle" class="t-b">Monte-Carlo-Mittel</text><text x="292" y="67" text-anchor="middle" class="t-sm">ŝ = (1/n) Σ f(x⁽ⁱ⁾), x⁽ⁱ⁾ ~ p</text><text x="292" y="84" text-anchor="middle" class="t-sm s-muted">erwartungstreu, Fehler ∝ 1/√n</text>
+        <path d="M175 57 L198 57" class="s-line" marker-end="url(#a17)"/>
+        <rect x="470" y="10" width="145" height="50" rx="8" class="s-box"/><text x="542" y="31" text-anchor="middle" class="t-b">Importance Sampling</text><text x="542" y="49" text-anchor="middle" class="t-sm">aus q ziehen, mit p/q wiegen</text>
+        <rect x="470" y="68" width="145" height="50" rx="8" class="s-acc"/><text x="542" y="89" text-anchor="middle" class="t-b">Markov-Kette (MCMC)</text><text x="542" y="107" text-anchor="middle" class="t-sm">x ← x′ ~ T(x′ | x), stationär</text>
+        <path d="M385 48 L468 35" class="s-line" marker-end="url(#a17)"/><text x="466" y="19" text-anchor="end" class="t-sm s-muted">p unzugänglich</text>
+        <path d="M385 66 L468 90" class="s-line" marker-end="url(#a17)"/><text x="452" y="108" text-anchor="end" class="t-sm s-muted">kein gutes q</text>
+        <rect x="640" y="10" width="150" height="50" rx="8" class="s-safe"/><text x="715" y="31" text-anchor="middle" class="t-b">Varianz zählt</text><text x="715" y="49" text-anchor="middle" class="t-sm">q* ∝ p·|f|, Gewichte prüfen</text>
+        <path d="M615 35 L638 35" class="s-line" marker-end="url(#a17)"/>
+        <rect x="640" y="68" width="150" height="50" rx="8" class="s-box"/><text x="715" y="89" text-anchor="middle" class="t-b">Gibbs-Sampling</text><text x="715" y="107" text-anchor="middle" class="t-sm">x<tspan baseline-shift="sub" font-size="9">i</tspan> ~ p(x<tspan baseline-shift="sub" font-size="9">i</tspan> | Nachbarn)</text>
+        <path d="M615 93 L638 93" class="s-line" marker-end="url(#a17)"/>
+        <rect x="10" y="150" width="190" height="60" rx="8" class="s-box"/><text x="105" y="174" text-anchor="middle" class="t-b">Einbrennen, Mischzeit</text><text x="105" y="193" text-anchor="middle" class="t-sm">zweitgrößter Eigenwert von A</text>
+        <rect x="230" y="150" width="200" height="60" rx="8" class="s-acc"/><text x="330" y="174" text-anchor="middle" class="t-b">Mischen zwischen Moden</text><text x="330" y="193" text-anchor="middle" class="t-sm">Energieberg → Kette bleibt hängen</text>
+        <rect x="460" y="150" width="170" height="60" rx="8" class="s-safe"/><text x="545" y="174" text-anchor="middle" class="t-b">Tempering, Tiefe</text><text x="545" y="193" text-anchor="middle" class="t-sm">p<tspan baseline-shift="sub" font-size="9">β</tspan> ∝ exp(−βE), β &lt; 1</text>
+        <rect x="660" y="150" width="130" height="60" rx="8" class="s-rob"/><text x="725" y="174" text-anchor="middle" class="t-b">Humanoid</text><text x="725" y="193" text-anchor="middle" class="t-sm">Rollouts sind Monte Carlo</text>
+        <path d="M715 118 L725 148" class="s-line" marker-end="url(#a17)"/>
+        <path d="M200 180 L228 180" class="s-line" marker-end="url(#a17)"/><path d="M430 180 L458 180" class="s-line" marker-end="url(#a17)"/><path d="M630 180 L658 180" class="s-line" marker-end="url(#a17)"/>
+        <text x="400" y="138" text-anchor="middle" class="t-sm s-muted">oben: Schätzen (Gl. 17.1, 17.2) und Ziehen (Gl. 17.3, 17.4); unten: warum Ketten langsam sind (Gl. 17.3, 17.5) und was dagegen hilft</text>
+      </svg>
+      </div>
+      <figcaption>Die Landkarte des Kapitels: Links beginnt alles mit einer Summe, die niemand ausrechnen kann. Rechts oben die zwei Wege, wenn man nicht direkt aus <span class="m">p</span> ziehen kann, unten der Preis, den Markov-Ketten dafür zahlen.</figcaption>
+    </figure>
+  </section>
+
+  <section id="folien" class="stack">
+    <h2>Folien zum Kapitel</h2>
+    <p><b>Foliensatz:</b> Ian Goodfellow hat zu diesem Kapitel 21 Folien (Stand 2017-12-29) veröffentlicht: <a href="https://www.deeplearningbook.org/lecture_slides.html"><b>Lecture Slides auf deeplearningbook.org</b></a>. Ein Vorlesungsvideo gibt es zu diesem Kapitel nicht.</p>
+    <p><b>Aufbau:</b> Die Folien folgen dem Buch in drei Schritten (Grundlagen, Importance Sampling, Markov-Ketten). Die zwei wichtigsten Einstiegsfolien stehen hier, die übrigen bei den Inhalten, zu denen sie gehören.</p>
+    <figure class="slide"><img src="bilder/folien/kapitel-17/folie-003.webp" alt="Folie Randomized Algorithms: Tabelle mit zwei Spalten Las Vegas und Monte Carlo; Zeile Type of Answer: exakt gegen zufälliger Fehler; Zeile Runtime: zufällig bis Antwort gefunden gegen vom Nutzer gewählt, längere Laufzeit gibt weniger Fehler" loading="lazy"><figcaption><b>Folie 3</b>: die zwei Sorten Zufallsalgorithmen als Tabelle. Las Vegas: exakte Antwort, zufällige Laufzeit. Monte Carlo: Laufzeit wählt man selbst, der Fehler ist zufällig und schrumpft mit der Laufzeit. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+    <figure class="slide"><img src="bilder/folien/kapitel-17/folie-004.webp" alt="Folie Estimating sums / integrals with samples: Gleichung 17.1 Summe über x von p(x) f(x) gleich E_p[f(x)], Gleichung 17.2 als Integral, beide mit Pfeilen auf Gleichung 17.3, das Stichprobenmittel ŝ_n gleich 1/n Summe f(x^(i))" loading="lazy"><figcaption><b>Folie 4</b>: der ganze Trick in einem Bild. Summe (Gl. 17.1) und Integral (Gl. 17.2) sind beides Erwartungswerte unter <span class="m">p</span>, und beide werden durch dasselbe Stichprobenmittel (Gl. 17.3) geschätzt. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+  </section>
+
+  <main id="lernen" class="stack">
+    <h2>Inhalte zum Aufklappen</h2>
+    <div class="depthbar" role="group" aria-label="Tiefe wählen">
+      <span class="lbl">Tiefe:</span>
+      <button type="button" data-depth="1" aria-pressed="true">Nur Überblick</button>
+      <button type="button" data-depth="2" aria-pressed="false">Ebene 2 öffnen</button>
+      <button type="button" data-depth="4" aria-pressed="false">Alles öffnen</button>
+    </div>
+
+    <!-- 1 -->
+    <details>
+      <summary><span class="ttl">1 · Warum Stichproben? Las Vegas gegen Monte Carlo<span class="oneline">Zwei Sorten Zufallsalgorithmen, und warum das Deep Learning fast nur die zweite braucht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Ein Algorithmus darf würfeln. Das Buch teilt solche Algorithmen danach ein, <i>wo</i> der Zufall landet: in der Laufzeit oder in der Antwort.</p>
+        <div class="cols">
+          <div class="tile"><h4>Las Vegas</h4><p>Liefert <b>immer die exakte Antwort</b> (oder meldet, dass es nicht geklappt hat). Zufällig ist, wie lange es dauert und wie viel Speicher es braucht. Beispiel: randomisiertes Quicksort.</p></div>
+          <div class="tile"><h4>Monte Carlo</h4><p>Liefert eine Antwort mit <b>zufälligem Fehler</b>. Der Fehler wird kleiner, wenn man mehr Rechenzeit investiert. Bei jedem festen Budget gibt es eine Näherung.</p></div>
+          <div class="tile"><h4>Im Deep Learning</h4><p>Die meisten Fragen sind so schwer, dass eine exakte Antwort nie kommt. Das streicht exakte und Las-Vegas-Verfahren. Bleiben deterministische Näherungen (Kapitel 19) und Monte Carlo (dieses Kapitel).</p></div>
+        </div>
+        <div class="note def"><b class="h">Drei Gründe, Stichproben zu ziehen</b><ul>
+          <li><b>Teure Summe billiger machen:</b> Die Trainingskosten über alle Beispiele werden durch ein Minibatch ersetzt (Kapitel 8). Die Summe wäre machbar, nur zu langsam.</li>
+          <li><b>Unlösbare Summe nähern:</b> Der Gradient der Log-Zustandssumme eines ungerichteten Modells läuft über exponentiell viele Zustände (Kapitel 18).</li>
+          <li><b>Ziehen als Ziel:</b> Ein generatives Modell soll Bilder erzeugen, die aussehen wie die Trainingsdaten (Kapitel 20).</li>
+        </ul></div>
+        <details>
+          <summary><span class="ttl">Beispiele aus dem Buch, und was dem Humanoiden entspricht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="tbl"><table>
+              <thead><tr><th>Wo im Buch</th><th>Die Summe, die niemand ausrechnet</th><th>Was gezogen wird</th><th>Stichprobenmittel schätzt</th></tr></thead>
+              <tbody>
+                <tr><td>Kapitel 8, SGD</td><td>Kosten über alle m Trainingsbeispiele</td><td>ein Minibatch von 32 bis 256 Beispielen</td><td>den Gradienten der Gesamtkosten</td></tr>
+                <tr><td>Kapitel 18, ungerichtete Modelle</td><td>Gradient von <span class="m">log Z</span> über alle Zustände</td><td>Zustände aus dem Modell per Markov-Kette</td><td>den „negativen“ Teil des Gradienten</td></tr>
+                <tr><td>Kapitel 20, VAE</td><td>Log-Likelihood mit Integral über <span class="m">z</span></td><td><span class="m">z</span> aus dem Encoder, mit Importance Sampling gewichtet</td><td>die Likelihood eines Testbildes</td></tr>
+                <tr><td>Kapitel 12, Sprachmodelle</td><td>Softmax über ein Vokabular von 100 000 Wörtern</td><td>eine Handvoll falscher Wörter aus einem Vorschlag <span class="m">q</span></td><td>den Gradienten des Softmax-Nenners</td></tr>
+                <tr><td>Humanoid (eigene Einordnung)</td><td>Erwartete Sturzrate über alle Startzustände, Lasten, Böden</td><td>einige hundert Rollouts in der Simulation</td><td>die Fehlerwahrscheinlichkeit der Policy</td></tr>
+              </tbody>
+            </table></div>
+            <p>Die letzte Zeile ist dieselbe Rechnung wie die erste: Ein Mittel über Zufallsläufe schätzt einen Erwartungswert, der sich nicht ausrechnen lässt. Der Schwesterkurs widmet dieser Zeile ein ganzes Kapitel (<a href="../validierung-kurs/kapitel-07.html">Validierungskurs, Kapitel 7: Fehlerwahrscheinlichkeit schätzen</a>).</p>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Jede Zahl, die man über eine gelernte Policy berichtet (Erfolgsrate, mittlere Zeit bis zum Sturz), ist ein Monte-Carlo-Schätzer aus Rollouts. Der Rest des Kapitels sagt, wie groß der Fehler dieser Zahl ist und wann er lügt.</p></div>
+      </div>
+    </details>
+
+    <!-- 2 -->
+    <details>
+      <summary><span class="ttl">2 · Das Monte-Carlo-Mittel und seine Fehlerbalken<span class="oneline">Erwartungstreu, Varianz durch n, zentraler Grenzwertsatz: Was das Mittel verspricht und was nicht.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>Die Grundidee: Man liest die Summe oder das Integral als Erwartungswert einer Funktion <span class="m">f</span> unter einer Verteilung <span class="m">p</span> und ersetzt den Erwartungswert durch ein Mittel über Stichproben.</p>
+        <span class="eq">s = Σ<sub>x</sub> p(x) f(x) = E<sub>p</sub>[f(x)]   (Summe, 17.1)</span>
+        <span class="eq">s = ∫ p(x) f(x) dx = E<sub>p</sub>[f(x)]   (Integral, 17.2)</span>
+        <p>Dann zieht man <span class="m">n</span> Stichproben <span class="m">x⁽¹⁾</span>, …, <span class="m">x⁽ⁿ⁾</span> aus <span class="m">p</span> und bildet das empirische Mittel:</p>
+        <span class="eq">ŝ<sub>n</sub> = (1/n) Σ<sub>i=1</sub><sup>n</sup> f(x⁽ⁱ⁾)   (17.3)</span>
+        <p>Drei Eigenschaften rechtfertigen das. Die Reihenfolge ist die des Buchs, und jede sagt etwas anderes:</p>
+        <div class="cols">
+          <div class="tile"><h4>Erwartungstreu</h4><p><span class="m">E</span>[ŝ<sub><span class="m">n</span></sub>] = <span class="m">s</span> für jedes endliche <span class="m">n</span> (Gl. 17.4). Eine einzelne Schätzung hat einen zufälligen Fehler, aber die Fehler verschiedener Stichprobensätze heben sich im Mittel auf.</p></div>
+          <div class="tile"><h4>Gesetz der großen Zahlen</h4><p>Sind die Stichproben unabhängig und identisch verteilt und ist die Varianz von <span class="m">f(x)</span> endlich, konvergiert ŝ<sub><span class="m">n</span></sub> fast sicher gegen <span class="m">s</span> (Gl. 17.5).</p></div>
+          <div class="tile"><h4>Varianz schrumpft wie <span class="m">1/n</span></h4><p>Var[ŝ<sub><span class="m">n</span></sub>] = Var<span class="m">[f(x)]/n</span> (Gl. 17.7). Das liefert gleich die Fehlerbalken mit: empirische Varianz der <span class="m">f(x⁽ⁱ⁾)</span> durch <span class="m">n</span>.</p></div>
+        </div>
+        <span class="eq">Var[ŝ<sub>n</sub>] = (1/n²) Σ<sub>i=1</sub><sup>n</sup> Var[f(x)] = Var[f(x)] / n   (17.6, 17.7)</span>
+        <div class="note def"><b class="h">Der zentrale Grenzwertsatz macht daraus ein Konfidenzintervall</b><p>Die Verteilung von ŝ<sub><span class="m">n</span></sub> nähert sich einer Normalverteilung mit Mittel <span class="m">s</span> und Varianz Var<span class="m">[f(x)]/n</span>. Also: Mittel ± <span class="m">1,96 · √</span>(empirische Varianz / <span class="m">n</span>) deckt den wahren Wert in etwa 95 % der Fälle. Fußnote des Buchs: Für die empirische Varianz teilt man meist durch <span class="m">n − 1</span> statt <span class="m">n</span>.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-005.webp" alt="Folie Justification: Unbiased, der Erwartungswert für endliches n ist der richtige Wert; die Fehler verschiedener Stichprobensätze heben sich auf. Low variance: Varianz ist O(1/n); für sehr großes n konvergiert der Fehler fast sicher gegen 0" loading="lazy"><figcaption><b>Folie 5</b>: die Rechtfertigung in zwei Punkten. „Unbiased“ spricht über den Erwartungswert über viele Stichprobensätze, „low variance“ über den Fehler eines einzelnen Satzes. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <details>
+          <summary><span class="ttl">Rechnung: Wie viele Stichproben für einen Fehler von 1 %?<span class="oneline">Die Wurzel ist der Haken: zehnmal genauer kostet hundertmal mehr.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Der <b>Standardfehler</b> ist die Wurzel aus der Varianz des Mittels:</p>
+            <span class="eq">SE(ŝ<sub>n</sub>) = √(Var[f(x)] / n) = σ<sub>f</sub> / √n</span>
+            <p>Beispiel: Eine Policy fällt in einem Rollout mit Wahrscheinlichkeit <span class="m">s = 0,1</span>. Dann ist <span class="m">f</span> eine 0/1-Variable mit Var<span class="m">[f] = s(1 − s) = 0,09</span>, also <span class="m">σ</span><sub><span class="m">f</span></sub> = 0,3.</p>
+            <ul>
+              <li><span class="m">n = 100</span>: Standardfehler 0,3 / 10 = 0,03, also „10 % ± 3 %“</li>
+              <li><span class="m">n = 10 000</span>: Standardfehler 0,3 / 100 = 0,003, also „10 % ± 0,3 %“</li>
+              <li>Für ein Zehntel des Fehlers braucht man das Hundertfache an Rollouts</li>
+            </ul>
+            <p>Wird das Ereignis seltener, wird es schlimmer: Bei <span class="m">s = 0,001</span> ist der <b>relative</b> Standardfehler <span class="m">√((1 − s)/(s·n))</span>; für 10 % relativen Fehler braucht man rund 100 000 Rollouts. Genau dieser Fall ist der Einstieg in das nächste Thema: Man will dort ziehen, wo das Ereignis passiert.</p>
+            <details>
+              <summary><span class="ttl">Code: Mittel, Standardfehler und 95-%-Intervall</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+def mc_estimate(f, sample_p, n, rng):
+    """Monte Carlo mean of f under p with its standard error (eq. 17.3, 17.7)."""
+    x = sample_p(n, rng)                 # n i.i.d. samples from p
+    fx = f(x)
+    s_hat = fx.mean()
+    se = fx.std(ddof=1) / np.sqrt(n)     # ddof=1: divide by n-1 (book footnote)
+    return s_hat, se, (s_hat - 1.96 * se, s_hat + 1.96 * se)
+
+rng = np.random.default_rng(0)
+# s = E[x^2] for x ~ N(0,1) is exactly 1
+for n in (100, 10_000, 1_000_000):
+    print(n, mc_estimate(lambda x: x**2, lambda n, r: r.standard_normal(n), n, rng))</code></pre>
+                <p>Die Ausgabe zeigt den Standardfehler bei jedem Schritt um den Faktor 10 fallen, während <span class="m">n</span> um den Faktor 100 wächst.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>„Erfolgsrate 97 % in 30 Versuchen“ hat einen Standardfehler von rund 3 Prozentpunkten; die Zahl unterscheidet nicht zwischen 92 % und 100 %. Ohne <span class="m">n</span> und Fehlerbalken ist sie keine Messung.</p></div>
+      </div>
+    </details>
+
+    <!-- 3 -->
+    <details>
+      <summary><span class="ttl">3 · Importance Sampling: woanders ziehen, richtig wiegen<span class="oneline">Jedes q ist erlaubt, aber nur ein gutes q hat kleine Varianz. Die beste Wahl kennt man, kann sie aber nicht nutzen.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p>In Gleichung 17.2 steht <span class="m">p(x) f(x)</span>. Welcher Teil des Integranden die Rolle der Verteilung spielt und welcher die Rolle der Funktion, ist nicht festgelegt. Man kann jederzeit eine andere Verteilung <span class="m">q</span> hineinschreiben:</p>
+        <span class="eq">p(x) f(x) = q(x) · p(x) f(x) / q(x)   (17.8)</span>
+        <p>Jetzt zieht man aus <span class="m">q</span> und mittelt <span class="m">p f / q</span>. Aus dem gewöhnlichen Schätzer (Gl. 17.9) wird der <b>Importance-Sampling-Schätzer</b> <span class="en">(importance sampling estimator)</span>:</p>
+        <span class="eq">ŝ<sub>p</sub> = (1/n) Σ<sub>i, x⁽ⁱ⁾ ~ p</sub> f(x⁽ⁱ⁾)   (17.9)</span>
+        <span class="eq">ŝ<sub>q</sub> = (1/n) Σ<sub>i, x⁽ⁱ⁾ ~ q</sub> p(x⁽ⁱ⁾) f(x⁽ⁱ⁾) / q(x⁽ⁱ⁾)   (17.10)</span>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-008.webp" alt="Folie Importance Sampling: Gleichung 17.8 p(x) f(x) = q(x) mal p(x) f(x) durch q(x); ein Pfeil auf q(x) mit Text This is our new p, meaning it is the distribution we will draw samples from; ein Pfeil auf den Bruch mit Text This ratio is our new f, meaning we will evaluate it at each sample" loading="lazy"><figcaption><b>Folie 8</b>: die Rollenverteilung. <span class="m">q</span> ist das neue <span class="m">p</span> (daraus wird gezogen), der Bruch <span class="m">p f / q</span> ist das neue <span class="m">f</span> (das wird an jeder Stichprobe ausgewertet). <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Erwartungswert: unabhängig von <span class="m">q</span></h4><p><span class="m">E</span><sub><span class="m">q</span></sub>[ŝ<sub><span class="m">q</span></sub>] = <span class="m">s</span> (Gl. 17.11). Jede Vorschlagsverteilung, die überall dort positiv ist, wo <span class="m">p f</span> nicht null ist, liefert im Mittel die richtige Antwort.</p></div>
+          <div class="tile"><h4>Varianz: ganz abhängig von <span class="m">q</span></h4><p>Var[ŝ<sub><span class="m">q</span></sub>] = Var<sub><span class="m">q</span></sub><span class="m">[p f / q] / n</span> (Gl. 17.12). Ist <span class="m">q</span> irgendwo winzig, wo <span class="m">p|f|</span> es nicht ist, explodiert der Quotient.</p></div>
+          <div class="tile"><h4>Die beste Wahl</h4><p><span class="m">q*(x) = p(x)|f(x)| / Z</span> (Gl. 17.13). Mehr Gewicht dorthin, wo der Integrand groß ist. Wechselt <span class="m">f</span> das Vorzeichen nicht, ist die Varianz null: Eine Stichprobe reicht.</p></div>
+        </div>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-010.webp" alt="Folie Optimal q: Gleichung 17.13 q*(x) = p(x)|f(x)| / Z; vier Punkte: Bestimmen des optimalen q verlangt das ursprüngliche Integral, also in der Praxis unbrauchbar; nützlich für die Intuition; dieses q minimiert die Varianz; legt mehr Masse auf Punkte mit großer gewichteter Funktion" loading="lazy"><figcaption><b>Folie 10</b>: das optimale <span class="m">q</span> ist eine Einsicht, kein Rezept. Seine Normierungskonstante <span class="m">Z</span> ist bis aufs Vorzeichen das gesuchte Integral selbst. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Die Falle in hohen Dimensionen</b><p><b>Einfaches <span class="m">q</span>, schlechter Sitz:</b> <span class="m">q</span> wählt man einfach, damit man daraus ziehen kann. In vielen Dimensionen passt so ein einfaches <span class="m">q</span> schlecht zu <span class="m">p|f|</span>, und dann passiert zweierlei.</p><ul>
+          <li><b>Meist zu kleine Gewichte:</b> <span class="m">q(x⁽ⁱ⁾)</span> ≫ <span class="m">p(x⁽ⁱ⁾)|f(x⁽ⁱ⁾)|</span>, die Stichproben tragen fast nichts bei.</li>
+          <li><b>Selten ein Riesengewicht:</b> Einmal ist es umgekehrt, und ein einziges Gewicht trägt alles. Weil das in einer typischen Stichprobe fehlt, <b>unterschätzt</b> man <span class="m">s</span> fast immer und überschätzt es selten grob.</li>
+          <li><b>Erwartungstreu und trotzdem nutzlos:</b> Der Mittelwert über viele Versuche stimmt; der einzelne Versuch lügt.</li>
+        </ul></div>
+
+        <details>
+          <summary><span class="ttl">Labor: Vorschlagsverteilung verschieben und die Varianz beobachten<span class="oneline">p = N(0, 1), f = „x liegt über c“. Zieh aus q = N(μ, σ) und sieh, wann die Gewichte zahm bleiben und wann eines alles frisst.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="is">
+              <div class="controls">
+                <label for="is-c">Schwelle <span class="m">c</span> = <output id="is-c-out">3,0</output><input id="is-c" type="range" min="1" max="3.5" step="0.1" value="3"></label>
+                <label for="is-mu">Lage von <span class="m">q</span>: <span class="m">μ</span> = <output id="is-mu-out">0,0</output><input id="is-mu" type="range" min="-1" max="5" step="0.1" value="0"></label>
+                <label for="is-sg">Breite von <span class="m">q</span>: <span class="m">σ</span> = <output id="is-sg-out">1,0</output><input id="is-sg" type="range" min="0.4" max="2.5" step="0.1" value="1"></label>
+                <label for="is-n">Stichproben <span class="m">n</span> = <output id="is-n-out">1000</output><input id="is-n" type="range" min="100" max="5000" step="100" value="1000"></label>
+              </div>
+              <div class="fig"><svg id="is-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Dichten p und q, der Zielbereich rechts der Schwelle, darunter die gezogenen Stichproben mit ihren Gewichten als Kreise"></svg></div>
+              <div class="readout">
+                <div><b id="is-true">0</b><span>wahrer Wert <span class="m">s = P(x &gt; c)</span></span></div>
+                <div><b id="is-est">0</b><span>Schätzung ŝ<sub><span class="m">q</span></sub></span></div>
+                <div><b id="is-se">0</b><span>geschätzter Standardfehler</span></div>
+                <div><b id="is-ess">0</b><span>effektive Stichprobenzahl</span></div>
+                <div><b id="is-max">0</b><span>Anteil des größten Gewichts</span></div>
+              </div>
+              <div class="row"><button type="button" id="is-again">Neu würfeln</button></div>
+              <p id="is-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Drei Einstellungen zeigen die drei Gesichter des Importance Sampling.</p>
+            <ul>
+              <li><b><span class="m">q = p (μ = 0, σ = 1)</span>:</b> gewöhnliches Monte Carlo. Von 1000 Stichproben landen bei <span class="m">c = 3</span> etwa 1,35 rechts der Schwelle, die Schätzung springt zwischen 0 und 0,004.</li>
+              <li><b><span class="m">μ</span> auf 3 schieben:</b> <span class="m">q</span> liegt dort, wo <span class="m">p·f</span> lebt. Die Hälfte der Stichproben zählt, jede mit kleinem Gewicht <span class="m">p/q</span>, und der Standardfehler fällt um mehr als den Faktor 10.</li>
+              <li><b><span class="m">σ</span> unter 1:</b> <span class="m">q</span> hat leichtere Ränder als <span class="m">p</span>, das Gewicht <span class="m">p/q</span> ist unbeschränkt. Ein einzelner Punkt weit draußen trägt die ganze Schätzung, die Fehlerbalken aus der empirischen Varianz werden unglaubwürdig.</li>
+              <li><b>Warnlampe:</b> die effektive Stichprobenzahl <span class="m">(Σw)²/Σw²</span>. Fällt sie weit unter <span class="m">n</span>, tragen wenige Gewichte alles.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Rechnung: dieselbe Frage, 200-mal weniger Varianz</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Gesucht ist <span class="m">s = P(x &gt; 3)</span> für <span class="m">x ~ N(0, 1)</span>, exakt <span class="m">s ≈ 0,00135</span>. Mit <span class="m">n = 1000</span> Stichproben:</p>
+            <ul>
+              <li>Direkt aus <span class="m">p</span>: <span class="m">f</span> ist 0/1, Varianz <span class="m">s(1 − s)</span>, relativer Standardfehler <span class="m">√((1 − s)/(s n)) ≈ 0,86</span>, also 86 %</li>
+              <li>Aus <span class="m">q = N(3, 1)</span>: Varianz von <span class="m">p f / q</span> numerisch 6,2 · 10⁻⁶, relativer Standardfehler <span class="m m-wrap">√(6,2·10⁻⁶ / 1000) / 0,00135 ≈ 0,058</span>, also 5,8 %</li>
+              <li>Aus <span class="m">q = N(2, 1)</span>: 8,7 %; aus <span class="m">q = N(4, 1)</span>: 7,2 %. Die Lage muss nicht genau stimmen, nur grob</li>
+            </ul>
+            <p>Das Verhältnis der Standardfehler ist etwa 15, das der Varianzen also rund 220. Dieselbe Genauigkeit wie 1000 Importance-Stichproben kosten 220 000 direkte Stichproben.</p>
+            <p>Warum <span class="m">q = N(3, 1)</span> gut ist: Für <span class="m">x &gt; 3</span> ist das Gewicht <span class="m">p(x)/q(x) = exp(−3x + 4,5)</span>, am Rand <span class="m">x = 3</span> gleich <span class="m">e</span><sup>−4,5</sup> ≈ 0,011 und danach nur noch kleiner. Kein Gewicht kann ausreißen.</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Unnormierte Verteilungen: verzerrtes Importance Sampling</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Oft kennt man <span class="m">p</span> und <span class="m">q</span> nur bis auf eine Konstante <span class="m">(p̃, q̃)</span>, etwa bei energiebasierten Modellen, deren Zustandssumme unbekannt ist. Dann teilt man durch die Summe der Gewichte statt durch <span class="m">n</span>:</p>
+            <span class="eq">ŝ<sub>BIS</sub> = Σ<sub>i</sub> (p(x⁽ⁱ⁾)/q(x⁽ⁱ⁾)) f(x⁽ⁱ⁾) / Σ<sub>i</sub> p(x⁽ⁱ⁾)/q(x⁽ⁱ⁾)   (17.14)</span>
+            <span class="eq">    = Σ<sub>i</sub> (p̃(x⁽ⁱ⁾)/q̃(x⁽ⁱ⁾)) f(x⁽ⁱ⁾) / Σ<sub>i</sub> p̃(x⁽ⁱ⁾)/q̃(x⁽ⁱ⁾)   (17.16)</span>
+            <p>Die unbekannten Konstanten kürzen sich heraus. Der Preis: Der Schätzer ist <b>verzerrt</b> <span class="en">(biased)</span>, weil der Nenner selbst zufällig ist. Für <span class="m">n → ∞</span> konvergiert der Nenner gegen 1 (bzw. die Konstante), und die Verzerrung verschwindet: <b>asymptotisch erwartungstreu</b>. In der Praxis ist dieser Schätzer meist der bessere, weil er auch die Varianz senkt.</p>
+            <div class="note def"><b class="h">Wo das Buch Importance Sampling einsetzt</b><p>Beschleunigtes Training von Sprachmodellen mit großem Vokabular (12.4.3.3), Schätzen der Zustandssumme (18.7), Schätzen der Log-Likelihood tiefer gerichteter Modelle wie des VAE (20.10.3), und ein Gradientenschätzer, der schwierige Trainingsbeispiele öfter zieht, weil sie den Großteil der Kosten tragen (Hinton, 2006).</p></div>
+            <details>
+              <summary><span class="ttl">Code: Importance Sampling mit effektiver Stichprobenzahl</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+from scipy.stats import norm
+
+def importance_sampling(f, logp, logq, sample_q, n, rng):
+    """Eq. 17.10 with log-weights; also returns the effective sample size."""
+    x = sample_q(n, rng)
+    logw = logp(x) - logq(x)
+    w = np.exp(logw - logw.max()) * np.exp(logw.max())   # stable weights
+    est = np.mean(w * f(x))
+    se = np.std(w * f(x), ddof=1) / np.sqrt(n)
+    ess = w.sum() ** 2 / (w ** 2).sum()                  # (sum w)^2 / sum w^2
+    return est, se, ess
+
+rng = np.random.default_rng(1)
+c, mu = 3.0, 3.0
+est, se, ess = importance_sampling(
+    f=lambda x: (x &gt; c).astype(float),
+    logp=norm(0, 1).logpdf, logq=norm(mu, 1).logpdf,
+    sample_q=lambda n, r: r.normal(mu, 1, n), n=1000, rng=rng)
+print(est, se, ess, norm.sf(c))          # ~0.00135 with ~5 % relative error</code></pre>
+                <p>Gewichte immer im Logarithmus bilden: In hohen Dimensionen reicht der Zahlenbereich von float64 sonst nicht für <span class="m">p/q</span>.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Stürze sind selten; wer sie zählen will, zieht gezielt schwierige Startzustände (starke Störung, glatter Boden) und wiegt mit <span class="m">p/q</span> zurück. Der Schwesterkurs rechnet das für Fehlerverteilungen durch (<a href="../validierung-kurs/kapitel-07.html">Validierungskurs, Kapitel 7</a>).</p></div>
+      </div>
+    </details>
+
+    <!-- 4 -->
+    <details>
+      <summary><span class="ttl">4 · Markov-Ketten: Ziehen aus einem ungerichteten Modell<span class="oneline">Zustand zufällig aktualisieren, bis die Verteilung stillsteht. Matrix, Eigenwerte, Einbrennen, Mischzeit.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Wann die Kette nötig ist:</b> Manchmal gibt es weder einen Weg, exakt aus <span class="m">p</span><sub>model</sub> zu ziehen, noch ein brauchbares <span class="m">q</span>. Im Deep Learning passiert das vor allem bei <b>ungerichteten Modellen</b>.</p>
+        <p><b>Energiebasierte Modelle:</b> Das Buch stellt die Verfahren für <b>energiebasierte Modelle</b> <span class="en">(energy-based model, EBM)</span> vor, <span class="m">p(x)</span> ∝ <span class="m">exp(−E(x))</span>. Dort hat jeder Zustand positive Wahrscheinlichkeit, und die allgemeinen Garantien gelten.</p>
+        <div class="note def"><b class="h">Das Henne-Ei-Problem</b><p>Ein EBM über zwei Variablen <span class="m">a</span> und <span class="m">b</span>: Um <span class="m">a</span> zu ziehen, braucht man <span class="m">p(a | b)</span>; um <span class="m">b</span> zu ziehen, <span class="m">p(b | a)</span>. Gerichtete Modelle haben das Problem nicht: <b>Ancestral Sampling</b> zieht jede Variable in topologischer Reihenfolge gegeben ihre Eltern, ein Durchgang reicht (Abschnitt 16.3). Im ungerichteten Modell gibt es keine Reihenfolge.</p></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-013.webp" alt="Folie Sampling from undirected models: Ziehen aus ungerichteten Modellen ist schwerer; keine faire Stichprobe in einem Durchgang; ein Monte-Carlo-Algorithmus, der Stichproben schrittweise aktualisiert und mit jedem Schritt näher an die richtige Verteilung kommt; das heißt Markov-Kette" loading="lazy"><figcaption><b>Folie 13</b>: die Idee der Markov-Kette in einem Satz: Stichproben schrittweise verbessern, statt sie in einem Durchgang zu erzeugen. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <p>Eine <b>Markov-Kette</b> besteht aus einem Zustand <span class="m">x</span>, der mit einem beliebigen Wert beginnt, und einer <b>Übergangsverteilung</b> <span class="en">(transition distribution)</span> <span class="m">T(x′ | x)</span>. Die Kette laufen lassen heißt, immer wieder <span class="m">x</span> ← <span class="m">x′ ~ T(x′ | x)</span> zu setzen. Irgendwann ist <span class="m">x</span> (sehr nahe an) eine faire Stichprobe aus <span class="m">p(x)</span>.</p>
+        <div class="cols">
+          <div class="tile"><h4>Als Matrix</h4><p>Bei abzählbar vielen Zuständen ist <span class="m">x</span> eine ganze Zahl, die Verteilung ein Vektor <span class="m">v</span> mit <span class="m">q(x = i) = v</span><sub><span class="m">i</span></sub> und <span class="m">T</span> eine Matrix <span class="m">A</span><sub><span class="m">i</span>,<span class="m">j</span></sub> = <span class="m">T(x′ = i | x = j)</span>. Jede Spalte ist eine Verteilung: eine <b>stochastische Matrix</b>.</p></div>
+          <div class="tile"><h4>Unendlich viele Ketten</h4><p>Lässt man unendlich viele Ketten parallel laufen, beschreibt <span class="m">v</span><sup>(t)</sup> die Verteilung ihrer Zustände nach <span class="m">t</span> Schritten. Ein Schritt ist eine Matrixmultiplikation, <span class="m">t</span> Schritte sind eine Potenz: <span class="m">v</span><sup>(t)</sup> = <span class="m">A</span><sup><span class="m">t</span></sup> <span class="m">v</span><sup>(0)</sup>.</p></div>
+          <div class="tile"><h4>Stationäre Verteilung</h4><p>Ist jeder Zustand von jedem aus in endlich vielen Schritten erreichbar, hat <span class="m">A</span> nach Perron-Frobenius den größten Eigenwert 1. Alle anderen Eigenwerte werden beim Potenzieren klein; übrig bleibt der Eigenvektor zu 1: <span class="m">v′</span> = Av = <span class="m">v</span>.</p></div>
+        </div>
+        <span class="eq">q<sup>(t+1)</sup>(x′) = Σ<sub>x</sub> q<sup>(t)</sup>(x) T(x′ | x)   (17.18)</span>
+        <span class="eq">v<sup>(t)</sup> = A<sup>t</sup> v<sup>(0)</sup> = V diag(λ)<sup>t</sup> V<sup>−1</sup> v<sup>(0)</sup>   (17.21, 17.22)</span>
+        <span class="eq">v′ = A v = v   (stationär, 17.23)</span>
+        <p>Hat man <span class="m">T</span> richtig gewählt, ist die stationäre Verteilung genau das <span class="m">p</span>, aus dem man ziehen wollte. Wie man <span class="m">T</span> wählt, ist das Thema des nächsten Kastens. Für kontinuierliche Zustände gilt dasselbe mit einem Integral statt der Summe (manche nennen das dann Harris-Kette):</p>
+        <span class="eq">q′(x′) = E<sub>x ~ q</sub> T(x′ | x)   (17.24)</span>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-016.webp" alt="Folie Equilibrium: Eine Markov-Kette lange genug laufen lassen bringt sie zum Mischen; danach zieht sie aus einer Gleichgewichtsverteilung; die Stichprobe vor dem Update stammt aus π(x), die nach dem Update ist eine andere Stichprobe, aber immer noch aus π(x)" loading="lazy"><figcaption><b>Folie 16</b>: das Gleichgewicht erklärt ohne Matrix. Vor und nach einem Update kommt der Zustand aus derselben Verteilung <span class="m">π</span>, nur der einzelne Wert ändert sich. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <div class="note def"><b class="h">Einbrennen, Korrelation, Mischzeit</b><ul>
+          <li><b>Einbrennen</b> <span class="en">(burning in)</span>: die Kette laufen lassen, bis sie im Gleichgewicht ist. Danach sind alle Zustände identisch verteilt.</li>
+          <li><b>Korrelierte Nachbarn:</b> Aufeinanderfolgende Zustände sind stark korreliert. Abhilfe: nur jeden n-ten Zustand behalten, oder viele Ketten parallel (das Buch nennt 100, etwa die Minibatch-Größe).</li>
+          <li><b>Mischzeit</b> <span class="en">(mixing time)</span>: die Zahl der Schritte bis zum Gleichgewicht, bestimmt vom zweitgrößten Eigenwert von <span class="m">A</span>.</li>
+          <li><b>Niemand kennt sie:</b> <span class="m">A</span> ist exponentiell groß, die Eigenwerte kann niemand ausrechnen. Ob die Kette gemischt hat, weiß man nie sicher.</li>
+        </ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-017.webp" alt="Folie Downsides: Generell nicht machbar, vorab zu wissen, wie lange das Mischen dauert, wie weit eine Kette vom Gleichgewicht entfernt ist, ob eine Kette im Gleichgewicht ist; im Deep Learning lässt man meist n Schritte laufen, für ein n, das groß genug scheint, und hofft das Beste" loading="lazy"><figcaption><b>Folie 17</b>: Goodfellows ehrliche Zusammenfassung der Praxis: <span class="m">n</span> Schritte laufen lassen „and hope for the best“. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Labor: eine Metropolis-Kette mit Schrittweite<span class="oneline">Zielverteilung N(0, 1), Vorschlag x′ = x + σ·ε, annehmen nach Metropolis. Sieh, wie Schrittweite, Akzeptanzrate und Mischen zusammenhängen.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="mh">
+              <div class="controls">
+                <label for="mh-step">Schrittweite <span class="m">σ</span> = <output id="mh-step-out">1,0</output><input id="mh-step" type="range" min="0.05" max="8" step="0.05" value="1"></label>
+                <label for="mh-x0">Startwert <span class="m">x₀</span> = <output id="mh-x0-out">6,0</output><input id="mh-x0" type="range" min="-8" max="8" step="0.5" value="6"></label>
+                <label for="mh-n">Schritte <span class="m">T</span> = <output id="mh-n-out">1000</output><input id="mh-n" type="range" min="200" max="4000" step="100" value="1000"></label>
+              </div>
+              <div class="fig"><svg id="mh-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links der Verlauf des Kettenzustands über die Schritte mit markiertem Einbrennen, rechts das Histogramm der Zustände nach dem Einbrennen neben der Zieldichte"></svg></div>
+              <div class="readout">
+                <div><b id="mh-acc">0</b><span>Akzeptanzrate</span></div>
+                <div><b id="mh-burn">0</b><span>Schritte bis <span class="m">|x| &lt; 1</span> (Einbrennen)</span></div>
+                <div><b id="mh-rho">0</b><span>Autokorrelation bei Abstand 1</span></div>
+                <div><b id="mh-ess">0</b><span>effektiv unabhängige Stichproben</span></div>
+                <div><b id="mh-mean">0</b><span>Schätzung <span class="m">E[x]</span> nach Einbrennen (wahr 0)</span></div>
+              </div>
+              <div class="row"><button type="button" id="mh-again">Neu würfeln</button></div>
+              <p id="mh-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Der Metropolis-Schritt schlägt <span class="m">x′ = x + σε</span> vor und nimmt ihn mit Wahrscheinlichkeit <span class="m">min(1, p(x′)/p(x))</span> an, sonst bleibt <span class="m">x</span>.</p>
+            <ul>
+              <li><b>Winzige Schrittweite:</b> Fast alles wird angenommen, aber die Kette kriecht: hohe Autokorrelation, wenige effektive Stichproben, langes Einbrennen vom Startwert 6 bis in die Mitte.</li>
+              <li><b>Riesige Schrittweite:</b> Fast jeder Vorschlag landet im Nichts und wird abgelehnt; die Kette steht lange still.</li>
+              <li><b>Dazwischen:</b> Für dieses Ziel mischt sie bei <span class="m">σ ≈ 2</span> bis 3 (Akzeptanzrate um 40 bis 50 %) am schnellsten.</li>
+              <li><b>Effektive Stichprobenzahl:</b> <span class="m">T</span> / (1 + 2 Σ<sub><span class="m">k</span></sub> <span class="m">ρ</span><sub><span class="m">k</span></sub>) mit den Autokorrelationen <span class="m">ρ</span><sub><span class="m">k</span></sub>, hier bis zum ersten Vorzeichenwechsel summiert.</li>
+            </ul>
+            <p>Das Buch erwähnt Metropolis-Hastings nur in einem Satz („in anderen Disziplinen verbreitet“); im Deep Learning nutzt man fast nur Gibbs-Sampling. Das Labor nimmt Metropolis, weil man an ihm die Schrittweite als Drehknopf hat. Der Schwesterkurs baut auf derselben Kette seine Fehlersuche auf (<a href="../validierung-kurs/kapitel-06.html">Validierungskurs, Kapitel 6: Fehlerverteilung</a>).</p>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Rechnung: eine Kette mit drei Zuständen, Schritt für Schritt<span class="oneline">Matrix A, ihre Eigenwerte 1, 0,9 und 0,7, und wie die Verteilung gegen die stationäre kriecht.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Drei Zustände in einer Reihe. Von jedem Randzustand geht man mit 0,1 zur Mitte, von der Mitte mit je 0,1 nach links und rechts, sonst bleibt man:</p>
+            <span class="eq">A = [[0,9  0,1  0,0], [0,1  0,8  0,1], [0,0  0,1  0,9]]</span>
+            <p>Jede Spalte summiert zu 1 (stochastisch). Die Matrix ist symmetrisch, also ist die Gleichverteilung <span class="m">v = (1/3, 1/3, 1/3)</span> stationär: Av = <span class="m">v</span>. Die Eigenwerte sind 1, 0,9 und 0,7. Startet man alle Ketten im linken Zustand, <span class="m">v</span><sup>(0)</sup> = (1, 0, 0):</p>
+            <ul>
+              <li><span class="m">t = 1</span>: (0,900; 0,100; 0,000)</li>
+              <li><span class="m">t = 5</span>: (0,657; 0,277; 0,066)</li>
+              <li><span class="m">t = 10</span>: (0,512; 0,324; 0,164)</li>
+              <li><span class="m">t = 20</span>: (0,394; 0,333; 0,273)</li>
+              <li><span class="m">t = 50</span>: (0,336; 0,333; 0,331)</li>
+            </ul>
+            <p>Der Abstand zur stationären Verteilung schrumpft wie 0,9<sup><span class="m">t</span></sup>, der zweitgrößte Eigenwert. Nach 50 Schritten ist 0,9⁵⁰ ≈ 0,005. Wäre der zweite Eigenwert 0,99, bräuchte man rund zehnmal so viele Schritte für dieselbe Nähe: 0,99⁵⁰⁰ ≈ 0,007. Genau das meint „die Mischzeit wird vom zweitgrößten Eigenwert bestimmt“.</p>
+            <details>
+              <summary><span class="ttl">Code: Potenzen der Übergangsmatrix und Eigenwerte</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import numpy as np
+
+A = np.array([[0.9, 0.1, 0.0],
+              [0.1, 0.8, 0.1],
+              [0.0, 0.1, 0.9]])          # columns are distributions (eq. 17.19)
+assert np.allclose(A.sum(axis=0), 1)
+
+v = np.array([1.0, 0.0, 0.0])           # all chains start in state 0
+for t in range(1, 51):
+    v = A @ v                           # eq. 17.20
+    if t in (1, 5, 10, 20, 50):
+        print(t, v.round(3))
+
+lam = np.sort(np.linalg.eigvals(A).real)[::-1]
+print("eigenvalues", lam.round(3))      # [1.0, 0.9, 0.7]
+print("mixing scale 1/(1-lambda_2) =", 1 / (1 - lam[1]))   # ~10 steps</code></pre>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Ein Rollout ist selbst eine Markov-Kette: Zustand, Policy, Dynamik, nächster Zustand. Die Verteilung der besuchten Zustände nach langem Laufen ist die stationäre Verteilung der Policy, und wie bei MCMC weiß niemand vorher, wie viele Schritte das Einbrennen braucht.</p></div>
+      </div>
+    </details>
+
+    <!-- 5 -->
+    <details>
+      <summary><span class="ttl">5 · Gibbs-Sampling: eine Variable nach der anderen<span class="oneline">Die Übergangsverteilung T aus den bedingten Verteilungen des Modells bauen; Block-Gibbs für die RBM.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Was noch fehlt:</b> Bisher stand nur, dass man <span class="m">x</span> ← <span class="m">x′ ~ T(x′ | x)</span> wiederholt. Offen ist, wie man <span class="m">T</span> so wählt, dass die stationäre Verteilung das gewünschte <span class="m">p</span><sub>model</sub> ist.</p>
+        <p><b>Zwei Wege:</b> <span class="m">T</span> aus einem gegebenen <span class="m">p</span><sub>model</sub> ableiten (dieser Kasten), oder <span class="m">T</span> direkt parametrisieren und lernen, sodass seine stationäre Verteilung das Modell implizit definiert (Abschnitte 20.12 und 20.13).</p>
+        <div class="note def"><b class="h">Gibbs-Sampling</b><ul>
+          <li><b>Ein Schritt:</b> Wähle eine Variable <span class="m">x</span><sub><span class="m">i</span></sub> und ziehe sie aus <span class="m">p</span><sub>model</sub> bedingt auf ihre <b>Nachbarn</b> im ungerichteten Graphen.</li>
+          <li><b>Markov-Decke</b> <span class="en">(Markov blanket)</span>: Die Nachbarn sind alles, was <span class="m">x</span><sub><span class="m">i</span></sub> vom Rest trennt; bei einem ungerichteten Modell genügt es, sie zu kennen.</li>
+          <li><b>Block-Gibbs-Sampling:</b> Mehrere Variablen dürfen gleichzeitig gezogen werden, wenn sie gegeben alle ihre Nachbarn bedingt unabhängig sind.</li>
+        </ul></div>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-014.webp" alt="Folie Simple Markov Chain: Gibbs sampling: Wiederholt alle Variablen durchlaufen; für jede Variable zufällig gegeben ihre Markov-Decke ziehen; bei einem ungerichteten Modell ist die Markov-Decke einfach die Nachbarn im Graphen; Block-Gibbs-Trick: bedingt unabhängige Variablen dürfen gleichzeitig gezogen werden" loading="lazy"><figcaption><b>Folie 14</b>: das Rezept. Durchlaufen, bedingt auf die Nachbarn ziehen, bedingt unabhängige Variablen als Block. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-015.webp" alt="Folie Gibbs sampling example: Graph aus drei Knoten a, s, b in einer Kette; a, s, b initialisieren; für n Wiederholungen: a aus P(a|s) und b aus P(b|s) ziehen, dann s aus P(s|a,b); Pfeil: der Block-Gibbs-Trick erlaubt, a und b parallel zu ziehen" loading="lazy"><figcaption><b>Folie 15</b>: das kleinste Beispiel. <span class="m">a</span> und <span class="m">b</span> hängen nur über <span class="m">s</span> zusammen, sind also gegeben <span class="m">s</span> unabhängig und werden gemeinsam gezogen; dann <span class="m">s</span> gegeben beide. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>RBM, der Standardfall</h4><p>Alle versteckten Einheiten sind gegeben die sichtbaren bedingt unabhängig, und umgekehrt (Abschnitt 16.7.1). Ein Gibbs-Schritt ist also: alle <span class="m">h</span> auf einmal aus <span class="m">p(h | v)</span>, dann alle <span class="m">v</span> auf einmal aus <span class="m">p(v | h)</span>. Zwei Matrixprodukte pro Schritt.</p></div>
+          <div class="tile"><h4>Warum es funktioniert</h4><p>Jeder Einzelschritt lässt <span class="m">p</span><sub>model</sub> unverändert: Ist der Zustand aus <span class="m">p</span> gezogen und ersetzt man <span class="m">x</span><sub><span class="m">i</span></sub> durch eine Ziehung aus der exakten bedingten Verteilung, ist der neue Zustand wieder aus <span class="m">p</span>. Also ist <span class="m">p</span> stationär.</p></div>
+          <div class="tile"><h4>Alternativen</h4><p>Metropolis-Hastings ist in anderen Fächern Standard; im Deep Learning nutzt man „selten etwas anderes als Gibbs-Sampling“. Bessere Sampler sind laut Buch eine mögliche Forschungsfront (dazu „2016 gegen heute“ unten).</p></div>
+        </div>
+
+        <details>
+          <summary><span class="ttl">Labor: Gibbs-Sampling auf einem kleinen Gitter<span class="oneline">Ein Ising-Modell mit 16 × 12 Spins: Kopplung einstellen, Durchläufe zählen, Block-Update per Schachbrett. Sieh, wie die Kette bei starker Kopplung in einer Mode festsitzt.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="gibbs">
+              <div class="controls">
+                <label for="gibbs-j">Kopplung <span class="m">J</span> = <output id="gibbs-j-out">0,30</output><input id="gibbs-j" type="range" min="0" max="1.2" step="0.05" value="0.3"></label>
+                <label for="gibbs-sweeps">Durchläufe (Sweeps) = <output id="gibbs-sweeps-out">10</output><input id="gibbs-sweeps" type="range" min="0" max="80" step="1" value="10"></label>
+                <label class="toggle" for="gibbs-block"><input type="checkbox" id="gibbs-block">Block-Gibbs (Schachbrett)</label>
+              </div>
+              <div class="fig"><svg id="gibbs-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links das Spin-Gitter nach den Durchläufen, dunkle und helle Zellen für plus und minus eins, rechts der Verlauf der Magnetisierung über die Durchläufe"></svg></div>
+              <div class="readout">
+                <div><b id="gibbs-m">0</b><span>Magnetisierung m (Mittel der Spins)</span></div>
+                <div><b id="gibbs-e">0</b><span>Energie pro Spin</span></div>
+                <div><b id="gibbs-flips">0</b><span>Spins, die im letzten Durchlauf kippten</span></div>
+                <div><b id="gibbs-cross">0</b><span>Vorzeichenwechsel von m</span></div>
+              </div>
+              <div class="row"><button type="button" id="gibbs-again">Neu würfeln</button></div>
+              <p id="gibbs-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Das Modell ist <span class="m">E(x) = −J Σ</span><sub>⟨<span class="m">i</span>,<span class="m">j</span>⟩</sub> <span class="m">x</span><sub><span class="m">i</span></sub> <span class="m">x</span><sub><span class="m">j</span></sub> über Nachbarpaare mit <span class="m">x</span><sub><span class="m">i</span></sub> ∈ {−1, +1}. Ein Gibbs-Schritt zieht einen Spin aus <span class="m">P</span>(x<sub><span class="m">i</span></sub> = 1 | Nachbarn) = <span class="m">σ</span>(2J Σ<sub><span class="m">j</span></sub> <span class="m">x</span><sub><span class="m">j</span></sub>).</p>
+            <ul>
+              <li><b><span class="m">J = 0</span>:</b> Alle Spins sind unabhängig, jeder Durchlauf ist eine frische Stichprobe.</li>
+              <li><b><span class="m">J ≈ 0,44</span></b> (kritischer Wert des unendlichen Gitters): Domänen entstehen und zerfallen, die Magnetisierung wandert langsam.</li>
+              <li><b><span class="m">J ≈ 0,8</span> und mehr:</b> Das Gitter friert in einer von zwei gleich wahrscheinlichen Moden ein (fast alles +1 oder fast alles −1). Die Magnetisierung wechselt ihr Vorzeichen praktisch nie, obwohl das Modell beide gleich wahrscheinlich findet.</li>
+              <li><b>Schachbrett-Update:</b> Alle „weißen“ Felder gleichzeitig (gegeben die „schwarzen“ bedingt unabhängig), dann alle schwarzen. Dieselbe stationäre Verteilung, auf einer GPU ein Matrixprodukt statt einer Schleife.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Rechnung: zwei Spins, die sich einig sind, und wie selten Gibbs sie umdreht</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Das Beispiel des Buchs: zwei Variablen <span class="m">a</span>, <span class="m">b ∈ {−1, 1}</span> mit <span class="m">E(a, b) = −w a b</span> für großes <span class="m">w</span>. Das Modell glaubt stark, dass beide dasselbe Vorzeichen haben. Ein Gibbs-Schritt für <span class="m">b</span> bei <span class="m">a = 1</span>:</p>
+            <span class="eq">P(b = 1 | a = 1) = exp(w) / (exp(w) + exp(−w)) = σ(2w)</span>
+            <p>Das Buch schreibt <span class="m">σ(w)</span>; der Faktor 2 hängt nur davon ab, ob man Zustände als ±1 oder 0/1 kodiert, die Aussage bleibt gleich. Wie oft kippt die Kette das Vorzeichen? Die Flip-Wahrscheinlichkeit pro Schritt ist <span class="m">1 − σ(w)</span>, die erwartete Wartezeit <span class="m">1/(1 − σ(w)) = 1 + e</span><sup><span class="m">w</span></sup>:</p>
+            <ul>
+              <li><span class="m">w = 2</span>: <span class="m">σ = 0,881</span>, ein Flip etwa alle 8 Schritte</li>
+              <li><span class="m">w = 5</span>: <span class="m">σ = 0,9933</span>, ein Flip etwa alle 150 Schritte</li>
+              <li><span class="m">w = 10</span>: <span class="m">σ = 0,99995</span>, ein Flip etwa alle 22 000 Schritte</li>
+            </ul>
+            <p><b>Zwei Verteilungen, zwei Aussagen:</b> Laut <span class="m">P</span><sub>model</sub><span class="m">(a, b)</span> sind beide Vorzeichen gleich wahrscheinlich. Laut der bedingten Verteilung, aus der Gibbs zieht, sollen beide gleich bleiben.</p>
+            <p><b>Folge für die Kette:</b> 10 000 Schritte bei <span class="m">w = 10</span> zeigen mit hoher Wahrscheinlichkeit nur eine der beiden Moden und schätzen <span class="m">E[a]</span> als ±1 statt 0. Das ist das Mischproblem in seiner kleinsten Form; der nächste Kasten macht es groß.</p>
+            <details>
+              <summary><span class="ttl">Code: Block-Gibbs für eine RBM in PyTorch</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+<pre><code>import torch
+
+def gibbs_rbm(W, b, c, v, k):
+    """k steps of block Gibbs sampling in an RBM with binary units.
+    v: (n_chains, n_visible). W: (n_visible, n_hidden). b, c: biases."""
+    for _ in range(k):
+        p_h = torch.sigmoid(v @ W + c)          # all hidden units at once
+        h = torch.bernoulli(p_h)
+        p_v = torch.sigmoid(h @ W.T + b)        # all visible units at once
+        v = torch.bernoulli(p_v)
+    return v
+
+n_v, n_h, n_chains = 784, 500, 100              # 100 chains, like a minibatch
+W = 0.01 * torch.randn(n_v, n_h); b = torch.zeros(n_v); c = torch.zeros(n_h)
+v0 = torch.bernoulli(torch.full((n_chains, n_v), 0.5))
+v_k = gibbs_rbm(W, b, c, v0, k=50)             # "run for k steps and hope"</code></pre>
+                <p>Zwei Matrixprodukte pro Schritt für 100 Ketten gleichzeitig. Kapitel 18 nutzt genau diese Funktion für Contrastive Divergence (k = 1 ab den Daten) und persistente Ketten.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Eine Policy, die Gelenke nacheinander „bedingt auf die anderen“ anpasst, verhält sich wie Gibbs: Jeder Schritt ist lokal plausibel, aber ein Wechsel der ganzen Strategie (anderes Standbein) braucht viele unwahrscheinliche Einzelschritte. Koordinierte Blockschritte sind das Gegenmittel, dort wie hier.</p></div>
+      </div>
+    </details>
+
+    <!-- 6 -->
+    <details>
+      <summary><span class="ttl">6 · Das Mischproblem: Energieberge zwischen den Moden<span class="oneline">Warum MCMC in einer Mode hängen bleibt, Tempering als Gegenmittel, und warum Tiefe helfen kann.</span></span><span class="lv">Ebene 1</span></summary>
+      <div class="body">
+        <p><b>Die Hauptschwäche von MCMC:</b> Die Ketten <b>mischen schlecht</b>. Ideal wären Stichproben, die unabhängig voneinander alle Regionen des Raums proportional zu ihrer Wahrscheinlichkeit besuchen; stattdessen sind aufeinanderfolgende Stichproben, vor allem in hohen Dimensionen, stark korreliert.</p>
+        <p><b>Verrauschter Abstieg:</b> Das Buch beschreibt eine schlecht mischende Kette als <b>verrauschten Gradientenabstieg auf der Energie</b>. Kleine Schritte, bevorzugt zu niedrigerer Energie, von einem unwahrscheinlichen Start hinab in eine Mode, dort ein Zufallsspaziergang, nur selten ein Ausbruch, der meist zurückführt.</p>
+        <div class="note def"><b class="h">Energieberg</b><p><b>Exponentiell selten:</b> Die Wahrscheinlichkeit, in einer festen Zahl von Schritten in eine Nachbarmode zu kommen, hängt vom <b>Energieberg</b> <span class="en">(energy barrier)</span> dazwischen ab. Übergänge über einen hohen Berg (eine Region niedriger Wahrscheinlichkeit) sind in seiner Höhe exponentiell unwahrscheinlicher.</p><p><b>Wann es schlimm wird:</b> wenn viele hohe Moden durch solche Täler getrennt sind und jeder Gibbs-Schritt nur wenige Variablen ändern darf, deren Werte von den anderen weitgehend festgelegt sind.</p></div>
+        <figure class="book"><img src="bilder/buch/kapitel-17/fig-17-1.png" alt="Drei Quadrate mit Höhenlinien einer Verteilung und roten Gibbs-Pfaden: links ein runder Gauß, der Pfad in roten Treppenschritten weit verteilt; Mitte ein schmaler, diagonal gestreckter Gauß, der Pfad bleibt in kleinen Treppen nahe der Mitte; rechts zwei getrennte runde Moden, der Pfad liegt vollständig in der oberen rechten Mode, die untere linke bleibt leer" loading="lazy" style="max-width:380px"><figcaption><b>Abbildung 17.1</b> aus dem Buch: Gibbs-Pfade (rot) für drei Verteilungen, jeweils in der Mode gestartet. Links zwei unabhängige Variablen: Die Kette mischt gut. Mitte stark korrelierte Variablen: Jeder Schritt ändert nur eine Koordinate und muss sich nach der anderen richten, die Kette kommt kaum vom Start weg. Rechts eine Mischung zweier weit getrennter, nicht achsenparalleler Gaußglocken: Die Kette bleibt in einer Mode, die zweite wird nie besucht. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+        <figure class="slide"><img src="bilder/folien/kapitel-17/folie-018.webp" alt="Folie Trouble in Practice: Mischen kann unpraktikabel lange dauern; das gilt besonders für hochdimensionale Verteilungen, Verteilungen mit starken Korrelationen zwischen Variablen und Verteilungen mit mehreren stark getrennten Moden" loading="lazy"><figcaption><b>Folie 18</b>: die drei Fälle, in denen das Mischen scheitert, in derselben Reihenfolge wie die drei Felder der Abbildung: hohe Dimension, Korrelation, getrennte Moden. <span class="src">Quelle: Goodfellow, Folien zu Kapitel 17 (nur privat).</span></figcaption></figure>
+        <div class="cols">
+          <div class="tile"><h4>Blöcke helfen, aber nicht immer</h4><p>Gruppen stark abhängiger Einheiten gemeinsam zu ziehen, würde den Berg umgehen. Sind die Abhängigkeiten kompliziert, ist das Ziehen aus der Gruppe selbst unlösbar; das war ja das Problem, für das die Kette eingeführt wurde.</p></div>
+          <div class="tile"><h4>Latente Variablen: Zielkonflikt</h4><p>Bei <span class="m">p(x, h)</span> wechselt man zwischen <span class="m">p(x | h)</span> und <span class="m">p(h | x)</span>. Fürs Mischen soll <span class="m">p(h | x)</span> hohe Entropie haben; für eine nützliche Repräsentation soll <span class="m">h</span> viel über <span class="m">x</span> wissen. Beides zugleich geht nicht. Je schärfer eine Boltzmann-Maschine lernt, desto schlechter mischt ihre Kette.</p></div>
+          <div class="tile"><h4>Mannigfaltigkeiten pro Klasse</h4><p>Hat jede Klasse ihre eigene Mannigfaltigkeit, getrennt durch weite Regionen hoher Energie, ist das genau die Verteilung, die MCMC am langsamsten durchläuft. Das ist in Klassifikationsproblemen der Normalfall.</p></div>
+        </div>
+        <figure class="book"><img src="bilder/buch/kapitel-17/fig-17-2.png" alt="Zwei Raster aus je 100 handgeschriebenen Ziffern auf schwarzem Grund: links fast nur Einsen und Vieren, benachbarte Felder nahezu identisch, die Ziffer wechselt nur langsam über die Zeilen; rechts bunt gemischte Ziffern 0 bis 9 ohne Ähnlichkeit zwischen Nachbarn" loading="lazy" style="max-width:375px"><figcaption><b>Abbildung 17.2</b> aus dem Buch: links aufeinanderfolgende Gibbs-Stichproben einer tiefen Boltzmann-Maschine auf MNIST, zeilenweise zu lesen. Benachbarte Stichproben gleichen sich; die Kette wechselt die Ziffer nur selten. Rechts aufeinanderfolgende Ancestral-Stichproben eines GAN: jede unabhängig von der vorigen, kein Mischproblem. <span class="src">Quelle: Buch, Online-Fassung (nur privat).</span></figcaption></figure>
+
+        <details>
+          <summary><span class="ttl">Tempering: die Berge vorübergehend abtragen<span class="oneline">Ein Parameter β steuert, wie spitz die Verteilung ist. Mit β unter 1 mischt die Kette, bei β = 1 liefert sie die echten Stichproben.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p>Ein energiebasiertes Modell bekommt einen Zusatzparameter <span class="m">β</span>, den Kehrwert der <b>Temperatur</b> aus der statistischen Physik:</p>
+            <span class="eq">p(x) ∝ exp(−E(x))   (17.25)</span>
+            <span class="eq">p<sub>β</sub>(x) ∝ exp(−β E(x))   (17.26)</span>
+            <ul>
+              <li><span class="m">β → ∞</span> (Temperatur null): Die Verteilung wird deterministisch, nur das Energieminimum bleibt</li>
+              <li><span class="m">β → 0</span> (Temperatur unendlich): Die Verteilung wird gleichförmig (bei diskretem <span class="m">x</span>)</li>
+              <li><span class="m">β = 1</span>: das trainierte Modell; <span class="m">β &lt; 1</span> macht die Spitzen flacher und die Täler weniger tief</li>
+            </ul>
+            <p><b>Tempering</b> heißt, mit <span class="m">β &lt; 1</span> zwischen den Moden zu wandern. Das Buch nennt zwei Formen, beide auf RBMs angewendet (Salakhutdinov 2010; Desjardins et al. 2010; Cho et al. 2010).</p>
+            <ul>
+              <li><b>Getemperte Übergänge</b> <span class="en">(tempered transitions, Neal 1994)</span>: Die Kette zieht zeitweise bei hoher Temperatur und kehrt dann zu <span class="m">β = 1</span> zurück.</li>
+              <li><b>Paralleles Tempering</b> <span class="en">(parallel tempering, Iba 2001)</span>: Viele Zustände laufen bei verschiedenen Temperaturen parallel; der Übergangsoperator tauscht Zustände zwischen benachbarten Stufen zufällig. Ein guter Zustand aus einer heißen Stufe kann so in eine kalte springen.</li>
+            </ul>
+            <div class="note limit"><b class="h">Ehrliche Bilanz des Buchs</b><p>Tempering ist vielversprechend, hat aber beim Ziehen aus komplexen EBMs keinen Durchbruch gebracht. Ein möglicher Grund sind <b>kritische Temperaturen</b>, an denen der Übergang sehr langsam erfolgen muss, damit die Methode wirkt.</p></div>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Labor: zwei Moden, eine Temperatur<span class="oneline">Doppelmulde E(x) = h·(x² − 1)², lokale Schritte. Senke β und sieh, wie die Kette die Mode wechselt, und was sie dabei über p₁ verliert.</span></span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <div class="lab" id="temp">
+              <div class="controls">
+                <label for="temp-beta"><span class="m">β</span> = <output id="temp-beta-out">1,00</output><input id="temp-beta" type="range" min="0.05" max="2" step="0.05" value="1"></label>
+                <label for="temp-h">Berghöhe <span class="m">h</span> = <output id="temp-h-out">4,0</output><input id="temp-h" type="range" min="1" max="10" step="0.5" value="4"></label>
+                <label for="temp-step">Schrittweite <span class="m">σ</span> = <output id="temp-step-out">0,40</output><input id="temp-step" type="range" min="0.1" max="1.5" step="0.05" value="0.4"></label>
+              </div>
+              <div class="fig"><svg id="temp-svg" viewBox="0 0 640 290" width="640" height="290" role="img" aria-label="Links die Dichte p_beta mit zwei Moden und dem Histogramm der Kette, rechts der Verlauf des Zustands über die Schritte mit Wechseln zwischen den Moden"></svg></div>
+              <div class="readout">
+                <div><b id="temp-barrier">0</b><span>Dichte am Berg relativ zur Mode, <span class="m">e</span><sup>−<span class="m">βh</span></sup></span></div>
+                <div><b id="temp-switch">0</b><span>Modenwechsel in 3000 Schritten</span></div>
+                <div><b id="temp-right">0</b><span>Anteil der Zeit rechts (wahr 0,5)</span></div>
+                <div><b id="temp-acc">0</b><span>Akzeptanzrate</span></div>
+              </div>
+              <div class="row"><button type="button" id="temp-again">Neu würfeln</button></div>
+              <p id="temp-msg" class="en"></p>
+            </div>
+            <p><b>Was man sieht:</b> Dieselbe Doppelmulde bei drei Temperaturen.</p>
+            <ul>
+              <li><b><span class="m">β = 1</span>, <span class="m">h = 4</span>:</b> Die Dichte am Berg ist nur <span class="m">e⁻⁴ ≈ 0,018</span> der Dichte in der Mode. Die Kette braucht hunderte Schritte für einen Wechsel und schätzt den Anteil rechts oft als 0,1 oder 0,9 statt 0,5.</li>
+              <li><b><span class="m">β = 0,25</span>:</b> Das Verhältnis ist <span class="m">e⁻¹ ≈ 0,37</span>, die Kette wechselt alle paar Dutzend Schritte. Aber ihre Stichproben stammen aus <span class="m">p</span><sub>0,25</sub>, nicht aus <span class="m">p₁</span>: Moden breiter, Tal gefüllt.</li>
+              <li><b>Tempering:</b> nutzt die heiße Kette nur zum Wandern und zieht die eigentlichen Stichproben bei <span class="m">β = 1</span>.</li>
+              <li><b>Schrittweite:</b> Hier hilft auch ein großer Schritt, weil eine Dimension leicht zu überspringen ist; in 784 Dimensionen gibt es keine Richtung, in der ein großer Schritt sicher landet.</li>
+            </ul>
+          </div>
+        </details>
+
+        <details>
+          <summary><span class="ttl">Tiefe kann das Mischen erleichtern</span><span class="lv">Ebene 2</span></summary>
+          <div class="body">
+            <p><b>Das Problem:</b> Wenn <span class="m">p(h | x)</span> das <span class="m">x</span> zu gut kodiert, ändert das Ziehen aus <span class="m">p(x | h)</span> das <span class="m">x</span> kaum. Ein Ausweg: <span class="m">h</span> zu einer <b>tiefen Repräsentation</b> machen, in der eine Markov-Kette leichter mischt.</p>
+            <p><b>Warum das plausibel ist:</b> Autoencoder und RBMs liefern eine Randverteilung über <span class="m">h</span>, die gleichmäßiger und unimodaler ist als die Datenverteilung über <span class="m">x</span>. Wer den Rekonstruktionsfehler bei voller Nutzung des Repräsentationsraums minimiert, trennt die Trainingsbeispiele im h-Raum gut, verteilt sie also breit.</p>
+            <p><b>Beobachtung:</b> Bengio et al. <span class="m">(2013a)</span> sahen bei tieferen Stapeln regularisierter Autoencoder oder RBMs eine Randverteilung in der obersten h-Schicht, die gleichmäßiger wirkt und weniger Lücken zwischen den Klassen hat. Eine dort trainierte RBM mischte per Gibbs schneller zwischen den Moden.</p>
+            <p><b>Offen:</b> Wie man diese Beobachtung nutzt, um tiefe generative Modelle besser zu trainieren und daraus zu ziehen, lässt das Buch unbeantwortet.</p>
+            <details>
+              <summary><span class="ttl">Mathematik: warum Tempering die stationäre Verteilung verändert</span><span class="lv">Ebene 3</span></summary>
+              <div class="body">
+                <p>Für die Doppelmulde des Labors mit <span class="m">E(x) = h (x² − 1)²</span> hat <span class="m">p</span><sub><span class="m">β</span></sub> ihre Moden bei <span class="m">x = ±1</span> und ihr Tal bei <span class="m">x = 0</span> mit <span class="m">E(0) = h</span>:</p>
+                <span class="eq">p<sub>β</sub>(0) / p<sub>β</sub>(±1) = exp(−β h)</span>
+                <p><b>Arrhenius-Bild:</b> Die Wahrscheinlichkeit, mit lokalen Schritten in <span class="m">T</span> Schritten die Mode zu wechseln, skaliert grob wie <span class="m">T · exp(−β h)</span>. Halbiert man <span class="m">β</span>, wird der Berg exponentiell leichter.</p>
+                <p><b>Preis der Hitze:</b> Nahe <span class="m">x = 1</span> ist <span class="m">E ≈ 4h (x − 1)²</span>, also eine Gaußglocke mit Varianz <span class="m">1/(8 β h)</span>. Bei <span class="m">β h = 4</span> ist die Standardabweichung 0,18, bei <span class="m">β h = 1</span> schon 0,35, und die Moden laufen ineinander: Die heiße Kette sieht eine andere Welt.</p>
+                <span class="eq">P(Tausch i ↔ j) = min(1, exp((β<sub>i</sub> − β<sub>j</sub>)(E(x<sub>i</sub>) − E(x<sub>j</sub>))))</span>
+                <p><b>Deshalb der Tauschschritt:</b> Paralleles Tempering tauscht Zustände zwischen Temperaturstufen nur mit dieser Metropolis-Wahrscheinlichkeit; sie erhält die gemeinsame stationäre Verteilung aller Stufen.</p>
+              </div>
+            </details>
+          </div>
+        </details>
+        <div class="note robot"><b class="h">Humanoid</b><p>Zwei Gangarten (Mode links, Mode rechts) und ein Explorationsverfahren mit kleinen Schritten: Es findet die zweite Gangart fast nie. Hohe Temperatur in der Exploration (großes Rauschen in der Policy) wechselt die Mode, taugt aber nicht zum Laufen; das ist Tempering im Reinforcement Learning.</p></div>
+      </div>
+    </details>
+  </main>
+
+  <section id="grenzen" class="stack">
+    <h2>Grenzen und offene Probleme</h2>
+    <p>Eigene Einordnung auf Basis des Buchkapitels, der Folien und der Entwicklung seit 2016.</p>
+    <div class="note limit"><b class="h">Die Fehlerbalken setzen endliche Varianz voraus</b><p><b>Die stille Annahme:</b> Alles in 17.1 hängt an Var<span class="m">[f(x)] &lt; ∞</span>. Beim Importance Sampling mit zu schmalem <span class="m">q</span> ist die Varianz unendlich, die empirische Varianz trotzdem endlich und klein.</p><p><b>Folge:</b> Die Fehlerbalken wirken beruhigend, während der Schätzer systematisch zu niedrig liegt. Das Buch nennt das Phänomen, gibt aber kein Diagnosewerkzeug; die effektive Stichprobenzahl aus dem Labor ist eine Heuristik, kein Beweis.</p></div>
+    <div class="note limit"><b class="h">Konvergenz ist bewiesen, aber nicht messbar</b><p><b>Was die Theorie sagt:</b> Die Kette konvergiert. Wann, sagt sie nicht; da <span class="m">A</span> exponentiell groß ist, bleiben nur Heuristiken wie Stichproben ansehen und Korrelationen messen.</p><p><b>Was das heißt:</b> Eine Kette in einer Mode sieht genauso „konvergiert“ aus wie eine gemischte. Jede Schätzung aus MCMC trägt eine unbezifferte Unsicherheit über den Fehlerbalken hinaus.</p></div>
+    <div class="note limit"><b class="h">Schärfer gelernt heißt schlechter gezogen</b><p>Der Zielkonflikt bei latenten Variablen ist strukturell: Ein gutes Modell hat scharfe Moden, scharfe Moden haben hohe Berge, hohe Berge stoppen die Kette. Das Buch bietet Tempering und Tiefe an und sagt zu beidem, dass sie das Problem nicht gelöst haben.</p></div>
+    <div class="note limit"><b class="h">Das Kapitel kennt fast nur Gibbs</b><p>Metropolis-Hastings steht in einem Satz, Hamilton-Monte-Carlo, Langevin-Dynamik und Slice Sampling fehlen ganz. Für das Deep Learning von 2016 war das die Praxis; wer heute aus energiebasierten Modellen zieht, nimmt fast immer Langevin-Schritte mit Gradienten der Energie.</p></div>
+    <div class="note limit"><b class="h">2016 gegen heute</b><p><b>Umgangen statt gelöst:</b> Die generativen Modelle, die seit 2016 dominieren, brauchen keine Kette im Datenraum. Unverändert gilt: Standardfehler ∝ <span class="m">1/√n</span>, und niemand weiß, ob eine Kette gemischt hat.</p><ul>
+      <li><b>GANs, VAEs, Transformer:</b> ziehen per Ancestral Sampling bzw. Token für Token; die rechte Hälfte von Abbildung 17.2 war der Vorbote.</li>
+      <li><b>Diffusionsmodelle:</b> die interessante Ausnahme. Ihr Sampler ist eine gelernte Kette, verwandt mit Langevin-Dynamik auf einer Folge von Rauschstufen; das Ausglühen vom Rauschen zum Bild ist gedanklich Tempering von <span class="m">β ≈ 0</span> nach 1, nur ist jede Stufe trainiert.</li>
+      <li><b>Moderne EBMs und Score-Modelle:</b> nutzen Langevin-MCMC mit Gradienten der Energie statt Gibbs.</li>
+      <li><b>Importance Sampling im RL:</b> lebt als Gewicht <span class="m">π</span><sub>neu</sub>/<span class="m">π</span><sub>alt</sub> in PPO und im Off-Policy-RL weiter, mit allen Varianzproblemen aus Abschnitt 3.</li>
+      <li><b>Bayessche Werkzeuge:</b> seit 2014 NUTS/HMC in Stan und PyMC, mit <span class="m">R̂</span> als Konvergenzdiagnostik über mehrere Ketten, genau das, was dem Buch fehlte.</li>
+    </ul></div>
+    <div class="note limit"><b class="h">Kontinuierliche Zustände nur am Rand</b><p>Das Kapitel führt die Theorie für abzählbare Zustände und sagt, der Rest verallgemeinere sich „unter milden Bedingungen“. Für Policies eines Roboters mit kontinuierlichen Zuständen sind diese Bedingungen (Irreduzibilität, Aperiodizität, positive Rekurrenz) nicht selbstverständlich, etwa wenn ein Sturz ein absorbierender Zustand ist.</p></div>
+  </section>
+
+  <section id="robotik" class="stack">
+    <h2>Robotik-Brücke</h2>
+    <p><b>Eigene Einordnung:</b> Für einen Humanoiden mit gelernter Policy (Imitationslernen, VLA-Modelle, Diffusion-Policies, Weltmodelle, Sim-to-Real) ist Kapitel 17 weniger ein Kapitel über Sampler als eines über <b>Messfehler</b>. Jede berichtete Zahl ist ein Monte-Carlo-Mittel, jeder Rollout eine Markov-Kette, jede Exploration kämpft mit Moden.</p>
+    <p><b>Schwesterkurs:</b> Dort sind dieselben Verfahren Werkzeuge der Sicherheitsprüfung: <a href="../validierung-kurs/kapitel-06.html">Kapitel 6 (Fehlerverteilung: Verwerfung, Markov-Ketten, Glättung)</a> und <a href="../validierung-kurs/kapitel-07.html">Kapitel 7 (Fehlerwahrscheinlichkeit: Direktschätzung, Importance Sampling, Kreuzentropie-Methode)</a>; Übersicht unter <a href="../validierung-kurs/index.html">Validierungskurs</a>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Konzept</th><th>Übertragung auf den Humanoiden</th><th>Wo es hakt</th></tr></thead>
+      <tbody>
+        <tr><td><b>Monte-Carlo-Mittel, Var/<span class="m">n</span></b></td><td>Erfolgsrate einer Policy aus <span class="m">n</span> Rollouts, mit Standardfehler <span class="m">√(s(1 − s)/n)</span></td><td>Rollouts auf echter Hardware sind teuer; 30 Versuche geben ±5 Prozentpunkte, die Zahl reicht für kein Zulassungsargument</td></tr>
+        <tr><td><b>Importance Sampling</b></td><td>Gezielt schwere Startzustände ziehen (Störung, Last, Boden) und mit <span class="m">p/q</span> auf die Einsatzverteilung zurückwiegen; Off-Policy-Bewertung mit <span class="m">π</span><sub>neu</sub>/<span class="m">π</span><sub>alt</sub></td><td>Die Einsatzverteilung <span class="m">p</span> kennt niemand genau; in langen Episoden explodieren Produkte von Gewichten (Abschnitt 3, hohe Dimension)</td></tr>
+        <tr><td><b>Optimales <span class="m">q</span> ∝ <span class="m">p|f|</span></b></td><td>Die beste Testverteilung legt ihre Masse dorthin, wo Stürze passieren; die Kreuzentropie-Methode des Schwesterkurses nähert sie iterativ</td><td>Wer <span class="m">q*</span> kennt, kennt die Sturzrate schon; man kann nur grob dorthin ziehen</td></tr>
+        <tr><td><b>Markov-Kette, Einbrennen</b></td><td>Ein Rollout ist eine Kette aus Zustand, Policy, Dynamik; Kennzahlen „im stationären Gang“ brauchen Einbrennen nach dem Start</td><td>Stürze sind absorbierend, es gibt keine stationäre Verteilung über alle Zustände; Kennzahlen hängen vom Horizont ab</td></tr>
+        <tr><td><b>Gibbs, lokale Schritte</b></td><td>Exploration, die ein Gelenk oder einen Parameter nach dem anderen ändert; Diffusion-Policies, die eine Aktionsfolge schrittweise entrauschen</td><td>Lokale Schritte wechseln keine Gangart; Diffusion-Policies erben die Multimodalität der Demonstrationen, aber das Entrauschen ist keine gemischte MCMC-Kette</td></tr>
+        <tr><td><b>Mischen zwischen Moden</b></td><td>Demonstrationen enthalten mehrere Strategien (links oder rechts um das Hindernis); eine Policy, die mittelt, trifft keine; eine Kette, die eine Mode findet, kennt die andere nie</td><td>Welche Mode im Einsatz gefährlich ist, zeigt sich erst, wenn die Kette sie besucht hat; schlechtes Mischen versteckt genau die seltenen Fehler</td></tr>
+        <tr><td><b>Tempering</b></td><td>Hohe Policy-Temperatur zum Erkunden, niedrige zum Ausführen; Curriculum von leicht nach schwer in der Simulation</td><td>Kritische Temperaturen: Zu schnelles Abkühlen friert die falsche Gangart ein; der Übergang Sim-to-Real ist ein Temperaturwechsel ohne Tauschschritt</td></tr>
+        <tr><td><b>Weltmodelle</b></td><td>Ein gelerntes Übergangsmodell <span class="m">T(x′ | x, a)</span> ist eine Markov-Kette; Planen im Weltmodell heißt, aus ihr zu ziehen</td><td>Modellfehler akkumulieren pro Schritt; die „stationäre Verteilung“ des Weltmodells kann Zustände enthalten, die es physisch nicht gibt</td></tr>
+      </tbody>
+    </table></div>
+
+    <details>
+      <summary><span class="ttl">Was die Validierungssicht anders macht</span><span class="lv">Ebene 2</span></summary>
+      <div class="body">
+        <div class="note robot"><b class="h">Dieselbe Kette, anderes Ziel</b><p><b>Hier:</b> Die Markov-Kette zieht aus einem gelernten Modell, um dessen Zustandssumme oder Bilder zu bekommen.</p><p><b>Im Validierungskurs (Kapitel 6):</b> Dieselbe Metropolis-Kette zieht aus der <b>Verteilung der Fehler</b> einer Policy, also aus Zuständen, die zum Sturz führen.</p><p><b>Dort besonders bitter:</b> Fehlermoden sind klein und getrennt; die Glättung des Schwesterkurses entspricht dem Tempering hier.</p></div>
+        <div class="note robot"><b class="h">Fehlerbalken sind dort Pflicht</b><p><b>Kapitel 7 des Schwesterkurses</b> rechnet vor, was 17.1 nur anlegt: Konfidenzintervalle für Fehlerwahrscheinlichkeiten, auch bei null beobachteten Fehlern (bayessche Schätzung, Dreierregel).</p><p><b>Beispiel:</b> „0 Stürze in 100 Versuchen“ hat nach Abschnitt 2 einen Standardfehler von null und nach Kapitel 7 eine obere Schranke von etwa 3 %.</p></div>
+        <div class="note robot"><b class="h">Importance Sampling in beide Richtungen</b><p><b>Hier:</b> <span class="m">q</span> dient dazu, ein Integral unter <span class="m">p</span> billiger zu schätzen.</p><p><b>In der Robotik:</b> Daten wurden unter einer alten Policy oder in der Simulation gesammelt (q), bewertet werden soll die neue Policy auf der echten Verteilung (p). Die Gewichte <span class="m">p/q</span> sind dann Verhältnisse von Policies oder von Sim- zu Real-Dichten, und die Warnung aus Abschnitt 3 gilt wörtlich: Wo <span class="m">q</span> nie war, hilft kein Gewicht.</p></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="promotion" class="stack">
+    <h2>Ideen für deine Promotion</h2>
+    <div class="note idea"><b class="h">Physische KI: Importance Sampling für Sim-to-Real-Bewertung</b><p><b>Frage:</b> Ein Humanoid wird in der Simulation unter <span class="m">q</span> getestet, soll aber unter der echten Verteilung <span class="m">p</span> bewertet werden. Lässt sich <span class="m">p/q</span> aus wenigen echten Läufen lernen (Dichteverhältnis-Schätzung)?</p><p><b>Messbar:</b> die effektive Stichprobenzahl, bevor die Varianz aus Abschnitt 3 den Schätzer wertlos macht, und der Fehler der vorhergesagten echten Sturzrate gegen die Zahl echter Läufe.</p></div>
+    <div class="note idea"><b class="h">Sicherheit gelernter Policies: Mischdiagnostik für Fehlersuche</b><p><b>Lücke:</b> MCMC-Fehlersuche (Schwesterkurs Kapitel 6) findet eine Fehlermode und bleibt darin.</p><p><b>Idee:</b> Eine Diagnostik aus mehreren Ketten (R̂, Tempering-Tausch-Raten) schätzt, wie viele Fehlermoden <i>nicht</i> gefunden wurden. Das wäre ein Zulassungsargument: nicht „<span class="m">x</span> Fehler gefunden“, sondern „die Kette hat mit Wahrscheinlichkeit <span class="m">y</span> gemischt“.</p><p><b>Offen:</b> ob das Energieberg-Argument aus Abschnitt 6 auf die Verteilung über Störungen einer Policy übertragbar ist.</p></div>
+    <div class="note idea"><b class="h">Messbare Frage: Diffusion-Policies und Moden der Demonstrationen</b><p><b>Frage:</b> Diffusion-Policies erzeugen Aktionen mit einer gelernten Kette, die dem Tempering ähnelt. Treffen sie bei multimodalen Demonstrationen die Moden in den richtigen Anteilen (wie <span class="m">p₁</span>), oder verzerren wenige Entrauschungsschritte die Anteile (wie eine ungemischte Kette)?</p><p><b>Experiment:</b> zwei gleich häufige Umgehungsstrategien, Modenanteile über die Zahl der Entrauschungsschritte zählen. Das liefert eine Zahl, die heute niemand berichtet.</p></div>
+  </section>
+
+  <section id="quiz-sec" class="stack">
+    <h2>Quiz</h2>
+    <p>Zehn Situationen aus Training und Roboterlabor, dann fünf Was-wäre-wenn-Fragen; jede Erklärung nennt das Denkmuster.</p>
+    <div id="quiz" class="stack"></div>
+    <p id="quiz-score" class="score"></p>
+    <label class="toggle" for="chapter-done"><input type="checkbox" id="chapter-done">Kapitel gelernt</label>
+  </section>
+
+  <section id="uebungen" class="stack">
+    <h2>Übungen zum Selbermachen</h2>
+    <details>
+      <summary><span class="ttl">Übung 1 · Fehlerbalken und Gewichte von Hand (15 Minuten, Papier)</span><span class="lv">leicht</span></summary>
+      <div class="body">
+        <ul>
+          <li><b>(a) Fehlerbalken:</b> Eine Policy stürzt in 12 von 400 Rollouts. Gib Schätzung und Standardfehler der Sturzrate an. Wie viele Rollouts bräuchtest du für einen Standardfehler von 0,005?</li>
+          <li><b>(b) Gewichte:</b> <span class="m">p = N(0, 1)</span>, <span class="m">q = N(0, σ²)</span>. Schreibe <span class="m">p(x)/q(x)</span> auf und entscheide für <span class="m">σ = 2</span> und <span class="m">σ = 0,5</span>, ob es für <span class="m">|x| → ∞</span> beschränkt bleibt.</li>
+          <li><b>(c) Mischzeit:</b> Die Kette aus Abschnitt 4 hat Eigenwerte 1, 0,9, 0,7. Nach wie vielen Schritten ist 0,9<sup><span class="m">t</span></sup> unter 0,01?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(a)</b> ŝ = 0,03, SE = <span class="m m-wrap">√(0,03 · 0,97 / 400) ≈ 0,0085</span>. Für 0,005: <span class="m">n = 0,0291 / 0,005² ≈ 1164</span>, also etwa dreimal so viele.</li>
+          <li><b>(b)</b> <span class="m m-wrap">p/q = σ · exp(x² (1/σ² − 1)/2)</span>. Für <span class="m">σ = 2</span> ist der Exponent negativ, das Gewicht fällt gegen 0: beschränkt (Maximum 2 bei <span class="m">x = 0</span>). Für <span class="m">σ = 0,5</span> ist der Exponent <span class="m">1,5 x²</span>: unbeschränkt, die Varianz des Schätzers ist unendlich.</li>
+          <li><b>(c)</b> <span class="m">t</span> &gt; ln(0,01)/ln(0,9) ≈ 43,7, also 44 Schritte.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 2 · Gibbs gegen Metropolis auf zwei korrelierten Variablen (60 Minuten, Code)</span><span class="lv">mittel</span></summary>
+      <div class="body">
+        <p><b>Zielverteilung:</b> zweidimensionale Normalverteilung mit Korrelation <span class="m">ρ</span>.</p>
+        <ul>
+          <li><b>(1) Zwei Sampler:</b> Gibbs (abwechselnd <span class="m">x₁ | x₂</span> und <span class="m">x₂ | x₁</span>, beide eindimensional normal) und Metropolis mit isotropem Vorschlag.</li>
+          <li><b>(2) Messen:</b> Starte beide bei (4, 4) und miss für <span class="m">ρ ∈ {0; 0,5; 0,9; 0,99}</span> die Autokorrelation von <span class="m">x₁</span> und die effektive Stichprobenzahl bei 10 000 Schritten.</li>
+          <li><b>(3) Zeichnen:</b> die ersten 50 Schritte wie in Abbildung 17.1.</li>
+          <li><b>(4) Zusatz:</b> Rotiere die Koordinaten, bis die Hauptachsen der Verteilung mit den Achsen zusammenfallen, und wiederhole Gibbs. Was passiert?</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>Bedingte Verteilung:</b> <span class="m">x₁ | x₂ ~ N(ρ x₂, 1 − ρ²)</span>. Bei <span class="m">ρ = 0,99</span> ist die bedingte Standardabweichung 0,14: Jeder Gibbs-Schritt bewegt sich nur entlang einer Achse um winzige Beträge.</li>
+          <li><b>Kennzahlen:</b> Autokorrelation nahe 0,98, effektive Stichprobenzahl wenige hundert von 10 000. Metropolis mit kleiner Schrittweite leidet ähnlich, mit großer lehnt er fast alles ab.</li>
+          <li><b>Nach der Rotation:</b> Die Variablen sind unabhängig, Gibbs liefert in jedem Schritt eine frische Stichprobe. Die Korrelation war das Problem, nicht der Sampler; deshalb hofft das Buch in 17.5.2 auf bessere Repräsentationen.</li>
+        </ul></div></details>
+      </div>
+    </details>
+    <details>
+      <summary><span class="ttl">Übung 3 · Sturzrate eines Humanoiden mit Importance Sampling (45 Minuten, Robotik)</span><span class="lv">anspruchsvoll</span></summary>
+      <div class="body">
+        <p><b>Modell:</b> Der Humanoid stürzt, wenn ein Stoß <span class="m">u ~ N(0, 1)</span> (Einsatzverteilung <span class="m">p</span>) die Schwelle <span class="m">c = 2,5</span> überschreitet; die Sturzrate ist <span class="m">P(u &gt; 2,5) ≈ 0,0062</span>.</p>
+        <ul>
+          <li><b>(1) Direkt:</b> Schätze sie mit 1000 Simulationen und gib den Standardfehler an.</li>
+          <li><b>(2) Importance Sampling:</b> Wähle eine Testverteilung <span class="m">q = N(μ, σ²)</span>; berichte Schätzung, Standardfehler und effektive Stichprobenzahl für drei Wahlen von <span class="m">(μ, σ)</span>.</li>
+          <li><b>(3) Unbekannte Schwelle:</b> <span class="m">c</span> ~ Uniform(2, 3), abhängig vom Boden. Erweitere beide Schätzer.</li>
+          <li><b>(4) Prüfergespräch:</b> Schreibe in fünf Sätzen, was du einem Prüfer zur Unsicherheit der Zahl sagst und welche Annahme des Kapitels (endliche Varianz, <span class="m">q &gt; 0</span> wo <span class="m">p f &gt; 0</span>) am ehesten verletzt ist.</li>
+        </ul>
+        <details><summary><span class="ttl">Lösungshinweis</span></summary><div class="body"><ul>
+          <li><b>(1)</b> Etwa 6 Treffer, relativer Standardfehler <span class="m m-wrap">√(0,9938/(0,0062 · 1000)) ≈ 0,40</span>.</li>
+          <li><b>(2)</b> <span class="m">q = N(2,5, 1)</span> senkt den relativen Fehler auf wenige Prozent. <span class="m">σ = 0,5</span> liefert kleine empirische Fehlerbalken bei unendlicher Varianz, erkennbar an einer effektiven Stichprobenzahl, die zwischen den Läufen stark schwankt.</li>
+          <li><b>(3)</b> Ziehe <span class="m">(u, c)</span> gemeinsam; das Gewicht betrifft nur <span class="m">u</span>, wenn <span class="m">q</span> die Verteilung von <span class="m">c</span> unverändert lässt.</li>
+          <li><b>(4)</b> Die verletzte Annahme ist meist, dass <span class="m">p</span> bekannt ist: Die Einsatzverteilung der Stöße ist selbst eine Schätzung, und ein Gewicht <span class="m">p/q</span> ist nur so gut wie <span class="m">p</span>.</li>
+        </ul></div></details>
+      </div>
+    </details>
+  </section>
+
+  <section id="glossar" class="stack">
+    <h2>Glossar Deutsch · Englisch</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Deutsch</th><th>Englisch</th><th>Kurz erklärt</th></tr></thead>
+      <tbody>
+        <tr><td>das Monte-Carlo-Verfahren</td><td>Monte Carlo method</td><td>Antwort mit zufälligem Fehler, der mit mehr Rechenzeit kleiner wird</td></tr>
+        <tr><td>das Las-Vegas-Verfahren</td><td>Las Vegas algorithm</td><td>exakte Antwort nach zufälliger Laufzeit</td></tr>
+        <tr><td>das Stichprobenmittel</td><td>empirical average, sample mean</td><td><span class="m">(1/n) Σ f(x⁽ⁱ⁾)</span>, schätzt <span class="m">E</span><sub><span class="m">p</span></sub><span class="m">[f]</span></td></tr>
+        <tr><td>erwartungstreu</td><td>unbiased</td><td>Erwartungswert des Schätzers ist der wahre Wert, für jedes <span class="m">n</span></td></tr>
+        <tr><td>das Gesetz der großen Zahlen</td><td>law of large numbers</td><td>das Mittel <span class="m">i</span>.<span class="m">i</span>.<span class="m">d</span>.-Stichproben konvergiert fast sicher gegen den Erwartungswert</td></tr>
+        <tr><td>der zentrale Grenzwertsatz</td><td>central limit theorem</td><td>das Mittel wird normalverteilt mit Varianz Var<span class="m">[f]/n</span></td></tr>
+        <tr><td>der Standardfehler</td><td>standard error</td><td>Wurzel der Varianz des Mittels, <span class="m">σ</span><sub><span class="m">f</span></sub>/<span class="m">√n</span></td></tr>
+        <tr><td>das Importance Sampling</td><td>importance sampling</td><td>aus <span class="m">q</span> ziehen, mit <span class="m">p/q</span> gewichten; erwartungstreu für jedes <span class="m">q</span></td></tr>
+        <tr><td>die Vorschlagsverteilung</td><td>proposal distribution</td><td>das <span class="m">q</span>, aus dem man tatsächlich zieht</td></tr>
+        <tr><td>das optimale Importance Sampling</td><td>optimal importance sampling</td><td><span class="m">q*</span> ∝ <span class="m">p|f|</span>, kleinste Varianz; nicht benutzbar, weil <span class="m">Z</span> das gesuchte Integral ist</td></tr>
+        <tr><td>das verzerrte Importance Sampling</td><td>biased importance sampling</td><td>durch die Summe der Gewichte teilen; für unnormierte <span class="m">p̃</span>, <span class="m">q̃</span>; asymptotisch erwartungstreu</td></tr>
+        <tr><td>die effektive Stichprobenzahl</td><td>effective sample size</td><td><span class="m">(Σw)²/Σw²</span>; wie viele gleichgewichtete Stichproben die Schätzung wert ist</td></tr>
+        <tr><td>die Markov-Kette</td><td>Markov chain</td><td>Zustand <span class="m">x</span> und Übergangsverteilung <span class="m">T(x′ | x)</span>, wiederholt angewendet</td></tr>
+        <tr><td>das Markov-Chain-Monte-Carlo-Verfahren</td><td>Markov chain Monte Carlo (MCMC)</td><td>Monte-Carlo-Schätzung mit Stichproben aus einer Markov-Kette</td></tr>
+        <tr><td>das energiebasierte Modell</td><td>energy-based model (EBM)</td><td><span class="m">p(x)</span> ∝ <span class="m">exp(−E(x))</span>; jeder Zustand hat positive Wahrscheinlichkeit</td></tr>
+        <tr><td>das Ancestral Sampling</td><td>ancestral sampling</td><td>gerichtetes Modell: jede Variable in topologischer Reihenfolge gegeben ihre Eltern, ein Durchgang</td></tr>
+        <tr><td>die stochastische Matrix</td><td>stochastic matrix</td><td>Übergangsmatrix <span class="m">A</span>, jede Spalte eine Verteilung</td></tr>
+        <tr><td>die stationäre Verteilung</td><td>stationary (equilibrium) distribution</td><td>Eigenvektor von <span class="m">A</span> zum Eigenwert 1: Av = <span class="m">v</span></td></tr>
+        <tr><td>das Einbrennen</td><td>burn-in</td><td>die Kette laufen lassen, bis sie die stationäre Verteilung erreicht hat</td></tr>
+        <tr><td>die Mischzeit</td><td>mixing time</td><td>Schritte bis zum Gleichgewicht; bestimmt vom zweitgrößten Eigenwert</td></tr>
+        <tr><td>das Gibbs-Sampling</td><td>Gibbs sampling</td><td>eine Variable aus ihrer bedingten Verteilung gegeben die Nachbarn ziehen</td></tr>
+        <tr><td>das Block-Gibbs-Sampling</td><td>block Gibbs sampling</td><td>bedingt unabhängige Variablen gleichzeitig ziehen (RBM: alle <span class="m">h</span>, dann alle <span class="m">v</span>)</td></tr>
+        <tr><td>das Mischen</td><td>mixing</td><td>wie schnell die Kette alle Regionen proportional zu ihrer Wahrscheinlichkeit besucht</td></tr>
+        <tr><td>der Energieberg</td><td>energy barrier</td><td>Region niedriger Wahrscheinlichkeit zwischen zwei Moden; Übergang exponentiell unwahrscheinlich in der Höhe</td></tr>
+        <tr><td>das Tempering</td><td>tempering</td><td>mit <span class="m">β &lt; 1</span> ziehen, damit die Kette Moden wechselt; getemperte Übergänge, paralleles Tempering</td></tr>
+        <tr><td>die Temperatur</td><td>temperature</td><td>Kehrwert von <span class="m">β</span> in <span class="m">p</span><sub><span class="m">β</span></sub> ∝ <span class="m">exp(−βE)</span></td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <nav class="topnav" aria-label="Weiter">
+    <a href="kapitel-16.html">← Kapitel 16</a>
+    <span><a href="index.html">Alle Kapitel</a> · <a href="kapitel-18.html">Kapitel 18 →</a></span>
+  </nav>
+
+  <footer>Quellen: <i>Deep Learning</i> (Goodfellow, Bengio, Courville, MIT Press 2016), Kapitel 17, Seiten 587 bis 602 · Folien „Monte Carlo Methods“ von Ian Goodfellow zu Kapitel 17 (21 Folien, 2017) · kein Vorlesungsvideo zu diesem Kapitel · Validierungskurs Kapitel 6 und 7 für die Robotik-Brücke. Abbildungen und Folien nur für den privaten Lerngebrauch.</footer>
+</div>
+
+<script>
+window.QUIZ = [
+  { q: 'Ein Kollege schätzt den Gradienten der Log-Zustandssumme mit 10 Stichproben aus dem Modell. Drei Läufe geben drei ganz verschiedene Werte. Er sagt: „Der Schätzer ist verzerrt, wir müssen ihn korrigieren.“ Was folgt?', opts: ['Er hat recht: Schwankung zwischen Läufen ist das Kennzeichen eines verzerrten Schätzers', 'Die Verzerrung verschwindet, wenn man die drei Werte mittelt und das Mittel nochmals mittelt', 'Das Mittel ist erwartungstreu; die Streuung ist Varianz und schrumpft mit n wie 1/n', 'Der Gradient der Zustandssumme lässt sich grundsätzlich nicht per Stichprobe schätzen'], a: 2, why: 'Denkmuster: Verzerrung und Varianz auseinanderhalten. E[ŝ_n] = s gilt für jedes n (Gl. 17.4); dass einzelne Läufe streuen, ist Var[f]/n (Gl. 17.7). Abhilfe ist mehr n oder eine bessere Verteilung, keine „Korrektur“.' },
+  { q: 'Eine Monte-Carlo-Schätzung mit 100 Rollouts hat einen Standardfehler von 0,02. Die Zulassung verlangt 0,002. Der Projektleiter plant 1000 Rollouts. Was folgt?', opts: ['Es braucht 10 000 Rollouts: Der Standardfehler fällt nur mit der Wurzel aus n', '1000 Rollouts reichen, weil der Standardfehler linear mit der Zahl der Rollouts fällt', '1000 Rollouts reichen, wenn man die Rollouts in zehn Blöcke mittelt', 'Es braucht 1 000 000 Rollouts, weil die Varianz quadratisch in n fällt'], a: 0, why: 'Denkmuster: Standardfehler ∝ 1/√n. Zehnmal kleiner heißt hundertmal mehr Stichproben: 100 · 100 = 10 000. Blockmittel ändern an der Gesamtvarianz nichts.' },
+  { q: 'Importance Sampling für ein seltenes Ereignis unter p = N(0, 1). Ein Kollege wählt q = N(0, 0,5²), „damit die Stichproben enger beieinander liegen“. Die Schätzung sieht 20 Läufe lang stabil aus, dann springt sie um den Faktor 50. Was ist der Fehler?', opts: ['Die Stichprobenzahl war zu klein; ab 10 000 Stichproben kann so ein Sprung nicht mehr vorkommen', 'q hat leichtere Ränder als p, das Gewicht p/q ist unbeschränkt und die Varianz unendlich', 'q muss immer breiter als p sein, weil Importance Sampling sonst verzerrt ist', 'Der Sprung zeigt, dass p und q nicht normiert waren; der verzerrte Schätzer hätte geholfen'], a: 1, why: 'Denkmuster: Die Varianz von p f/q hängt an den Rändern von q. Mit σ_q < σ_p wächst p/q wie exp(x²·const); typische Läufe unterschätzen, ein seltener Lauf überschätzt grob (Gl. 17.12). Der Schätzer bleibt erwartungstreu, nur nützt das nichts.' },
+  { q: 'Ein Kollege liest Gleichung 17.13 und schlägt vor: „Wir berechnen q* = p|f|/Z und brauchen dann nur noch eine einzige Stichprobe.“ Was ist der Fehler?', opts: ['q* gilt nur für diskrete Variablen, bei Integralen gibt es kein optimales q', 'Z ist das gesuchte Integral selbst; wer q* normieren kann, hat die Aufgabe schon gelöst', 'Eine einzelne Stichprobe hat immer unendliche Varianz, egal aus welcher Verteilung sie stammt', 'q* minimiert nicht die Varianz, sondern nur die Verzerrung des Schätzers'], a: 1, why: 'Denkmuster: Das optimale q ist eine Einsicht über die Richtung („Masse dorthin, wo p|f| groß ist“), kein Rezept. Seine Normierungskonstante Z = ∫ p|f| ist das Problem selbst (Folie 10).' },
+  { q: 'Für eine RBM soll ein Kollege Stichproben ziehen. Er schreibt Ancestral Sampling: erst v aus p(v), dann h aus p(h | v). Was ist der Fehler?', opts: ['p(v) ist im ungerichteten Modell unzugänglich; ohne Reihenfolge braucht es eine Markov-Kette', 'Die Reihenfolge ist falsch: Erst h aus p(h), dann v aus p(v | h), dann ist es korrekt', 'Ancestral Sampling funktioniert, aber nur, wenn man es mindestens 100-mal wiederholt und die Ergebnisse mittelt', 'RBMs haben keine Stichproben, weil sie nur eine Energie und keine Verteilung definieren'], a: 0, why: 'Denkmuster: Henne-Ei. Um v zu ziehen, braucht man p(v | h), um h zu ziehen, p(h | v); die Randverteilung p(v) verlangt die Zustandssumme. Gerichtete Modelle haben eine Reihenfolge, ungerichtete nicht (Gl. 17.3).' },
+  { q: 'Eine Gibbs-Kette läuft 50 Schritte. Ab Schritt 10 sehen die Stichproben „alle gleich aus“. Der Kollege sagt: „Konvergiert, wir sind im Gleichgewicht.“ Was folgt?', opts: ['Richtig: Gleich aussehende Stichproben sind die Definition der stationären Verteilung einer Kette', 'Richtig, falls die Kette mindestens so viele Schritte wie Variablen gemacht hat', 'Ähnliche Nachbarn zeigen Korrelation, nicht Konvergenz; die Kette kann in einer Mode stecken', 'Falsch: Im Gleichgewicht müssen aufeinanderfolgende Stichproben unabhängig sein'], a: 2, why: 'Denkmuster: Stationär heißt „die Verteilung über viele Ketten ändert sich nicht“, nicht „der einzelne Zustand ändert sich nicht“. Eine Kette in einer Mode sieht genauso konvergiert aus wie eine gemischte; das Buch nennt nur Heuristiken.' },
+  { q: 'Zwei Übergangsmatrizen für dasselbe Ziel: Bei A ist der zweitgrößte Eigenwert 0,5, bei B ist er 0,99. Beide werden 100 Schritte lang laufen gelassen. Was folgt?', opts: ['Beide sind nach 100 Schritten gleich nah am Gleichgewicht, weil nur der Eigenwert 1 zählt', 'B ist näher am Gleichgewicht, weil Eigenwerte nahe 1 die stationäre Verteilung stabilisieren', 'A braucht mehr Schritte, weil kleine Eigenwerte die Kette bremsen', 'A ist längst gemischt (0,5¹⁰⁰ ≈ 0), B noch nicht (0,99¹⁰⁰ ≈ 0,37)'], a: 3, why: 'Denkmuster: Die Mischzeit steckt im zweitgrößten Eigenwert. Der Abstand zur stationären Verteilung schrumpft wie λ₂ᵗ (Gl. 17.22); 0,5¹⁰⁰ ist praktisch null, 0,99¹⁰⁰ ≈ 0,37.' },
+  { q: 'Eine RBM mit 500 versteckten Einheiten. Ein Kollege zieht im Gibbs-Schritt die versteckten Einheiten nacheinander, jede bedingt auf alle anderen Einheiten, und wundert sich über die Laufzeit. Was folgt?', opts: ['Die Reihenfolge ist egal, aber man muss nach jeder Einheit die Energie neu berechnen', 'Nacheinander ist zwingend, weil Gibbs-Sampling per Definition nur eine Variable pro Schritt ändern darf', 'Block-Gibbs: Gegeben v sind alle h bedingt unabhängig, also alle 500 auf einmal per Matrixprodukt', 'Besser Metropolis-Hastings, weil Gibbs bei mehr als 100 Einheiten nicht konvergiert'], a: 2, why: 'Denkmuster: Bedingte Unabhängigkeit im Graphen ausnutzen. In der RBM gibt es keine Kanten zwischen versteckten Einheiten; gegeben v sind sie unabhängig und werden als Block gezogen, ebenso v gegeben h (Gl. 17.4).' },
+  { q: 'Modell E(a, b) = −w·a·b mit w = 10, a, b ∈ {−1, 1}. Eine Gibbs-Kette zeigt 10 000 Schritte lang (1, 1). Ein Kollege folgert: „Das Modell hält (1, 1) für viel wahrscheinlicher als (−1, −1).“ Was folgt?', opts: ['Das Modell ist symmetrisch; Gibbs kippt das Vorzeichen nur mit 1 − σ(10) ≈ 5 · 10⁻⁵ pro Schritt', 'Der Kollege hat recht; 10 000 Schritte reichen bei nur zwei Variablen mit Sicherheit zum Mischen', 'Die Kette ist defekt, weil eine korrekte Gibbs-Kette jeden Zustand gleich oft besucht', 'Das Modell hat nur eine Mode, weil w positiv ist und damit nur gleiche Vorzeichen Energie sparen'], a: 0, why: 'Denkmuster: Modellverteilung gegen bedingte Verteilung. P(a, b) ist symmetrisch, P(b | a) sagt „gleiches Vorzeichen“ mit σ(w). Erwartete Wartezeit bis zum Flip 1 + e¹⁰ ≈ 22 000 Schritte: Die Kette hat die zweite Mode nicht gesehen (Gl. 17.5).' },
+  { q: 'Eine tiefe Boltzmann-Maschine auf MNIST liefert per Gibbs 100 Stichproben hintereinander, fast alle Vieren. Ein GAN liefert 100 bunt gemischte Ziffern. Der Kollege: „Das GAN hat die Verteilung besser gelernt.“ Was folgt?', opts: ['Richtig: Die Vielfalt der Stichproben ist der direkte Beweis für eine besser gelernte Modellverteilung', 'Sagt nichts über die Modelle: Ancestral Sampling hat kein Mischproblem, die Gibbs-Kette steckt in einer Mode', 'Die Boltzmann-Maschine ist besser, weil konsistente Stichproben auf eine scharf gelernte Verteilung deuten', 'Beide Modelle sind gleich gut, weil 100 Stichproben für keinen Schluss reichen'], a: 1, why: 'Denkmuster: Sampler und Modell trennen. Abbildung 17.2 zeigt genau das: Die Ähnlichkeit links ist Korrelation der Kette, nicht Modellgüte. Das GAN zieht jede Stichprobe unabhängig.' },
+  { q: 'Was wäre, wenn man beim Tempering β bis fast auf 0 senkt und die Stichproben der heißen Kette direkt als Modellstichproben verwendet?', opts: ['Die Kette mischt sofort, aber ihre Stichproben kommen aus einer fast gleichförmigen Verteilung', 'Die Stichproben sind korrekt, weil Tempering die stationäre Verteilung der Kette nicht verändert', 'Die Kette friert ein, weil β gegen 0 der Temperatur null entspricht', 'Die Energieberge werden höher und die Kette wechselt seltener die Mode'], a: 0, why: 'Folge: p_β ∝ exp(−βE) wird für β → 0 gleichförmig (Gl. 17.26); Mischen ist leicht, Aussagekraft null. Deshalb kehren getemperte Übergänge zu β = 1 zurück oder tauschen Zustände zwischen Temperaturstufen.' },
+  { q: 'Was wäre, wenn man statt einer Kette mit 100 Stichproben 100 Ketten mit je einer Stichprobe nach dem Einbrennen laufen lässt?', opts: ['Die Stichproben werden abhängiger, weil alle Ketten vom selben zufälligen Startzustand ausgehen', 'Die Rechenzeit sinkt, weil jede Kette nur einen Schritt machen muss', 'Unabhängige Stichproben, aber jede Kette zahlt das volle Einbrennen: mehr Rechnung, weniger Latenz', 'Die stationäre Verteilung ändert sich, weil sie von der Zahl der Ketten abhängt'], a: 2, why: 'Folge: Unabhängige Stichproben gegen Einbrennkosten pro Kette. Das Buch nennt beide Extreme und die Praxis dazwischen: etwa so viele Ketten wie Beispiele im Minibatch, oft 100, und daraus so viele Stichproben wie nötig.' },
+  { q: 'Was wäre, wenn man p und q nur bis auf eine Konstante kennt und trotzdem Gleichung 17.10 mit Division durch n verwendet?', opts: ['Nichts, weil sich die Normierungskonstanten im Quotienten p/q immer von selbst herauskürzen', 'Der Schätzer ist um die Konstanten falsch; stattdessen durch die Summe der Gewichte teilen', 'Der Schätzer wird sogar exakt, weil unnormierte Dichten die Varianz des Gewichts verkleinern', 'Importance Sampling ist dann unmöglich, man muss stattdessen eine Markov-Kette laufen lassen'], a: 1, why: 'Folge: Der Quotient p̃/q̃ ist um das Verhältnis der Normierungskonstanten falsch. Der verzerrte Schätzer (Gl. 17.14 bis 17.16) teilt durch Σ p̃/q̃, kürzt die Konstanten heraus und ist asymptotisch erwartungstreu.' },
+  { q: 'Was wäre, wenn man im Metropolis-Labor die Schrittweite σ von 2 auf 0,05 senkt?', opts: ['Die Akzeptanzrate sinkt, weil kleine Schritte öfter in Regionen niedriger Dichte landen', 'Die Kette mischt schneller, weil jeder Schritt angenommen wird', 'Die stationäre Verteilung wird schmaler, weil die Kette kleinere Bereiche erreicht', 'Fast alles wird angenommen, aber die Kette kriecht: hohe Autokorrelation, lange Mischzeit'], a: 3, why: 'Folge: Akzeptanzrate und Mischen sind verschiedene Dinge. Kleine Schritte werden fast immer angenommen (p(x′)/p(x) ≈ 1), bewegen die Kette aber kaum; die effektive Stichprobenzahl fällt. Die stationäre Verteilung bleibt dieselbe.' },
+  { q: 'Was wäre, wenn man eine RBM nicht im Pixelraum, sondern auf der obersten Schicht eines tiefen Autoencoder-Stapels trainiert, wie in 17.5.2 beschrieben?', opts: ['Die Zustandssumme wird exakt berechenbar, weil der h-Raum kleiner ist', 'Die Randverteilung über h ist gleichmäßiger, die Moden liegen näher, Gibbs mischt schneller', 'Gibbs-Sampling wird unmöglich, weil die Variablen der obersten Schicht nicht binär sind', 'Das Mischen wird schlechter, weil tiefe Repräsentationen die Daten schärfer trennen'], a: 1, why: 'Folge: Bengio et al. (2013a) beobachteten, dass tiefere Stapel eine obere h-Schicht mit weniger Lücken zwischen den Klassen ergeben; eine dort trainierte RBM mischte schneller. Das Buch nennt es eine Beobachtung, deren Nutzung offen ist.' }
+];
+</script>
+<script src="course.js"></script>
+<script>
+/* Labs of this chapter: small self-contained models in plain JS and SVG, no dependencies. */
+(function () {
+  const $ = s => document.querySelector(s);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const de = (x, n) => x.toFixed(n).replace('.', ',');
+  const mkRng = seed => { let s = seed >>> 0; const r = () => { s = (s * 1664525 + 1013904223) >>> 0; return (s + 0.5) / 4294967296; }; r.g = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r()); return r; };
+  const erfc = x => { const z = Math.abs(x), t = 1 / (1 + 0.3275911 * z); const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z); return x >= 0 ? 1 - y : 1 + y; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const SUP = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+  const fmtExp = v => { if (v === 0) return '0'; const [m, e] = v.toExponential(2).split('e'); return m.replace('.', ',') + ' · 10' + [...String(+e)].map(ch => SUP[ch]).join(''); };
+  const axisText = (svg, x, y, t, anchor) => svg.append(el('text', { x, y, 'text-anchor': anchor || 'middle', class: 't-sm s-muted' }, t));
+
+  /* --- Lab 1: importance sampling, p = N(0,1), f = 1[x > c], q = N(mu, sg^2) --- */
+  const isLab = $('#is');
+  if (isLab) {
+    const svg = $('#is-svg'), W = 640, H = 290, L = 36, R = 14, T = 14, B = 70, X0 = -4, X1 = 7;
+    let seed = 11;
+    const X = v => L + (W - L - R) * (v - X0) / (X1 - X0);
+    const draw = () => {
+      const c = +$('#is-c').value, mu = +$('#is-mu').value, sg = +$('#is-sg').value, n = +$('#is-n').value;
+      $('#is-c-out').textContent = de(c, 1); $('#is-mu-out').textContent = de(mu, 1); $('#is-sg-out').textContent = de(sg, 1); $('#is-n-out').textContent = n;
+      const r = mkRng(seed), xs = [], ws = [];
+      for (let i = 0; i < n; i++) { const x = mu + sg * r.g(); xs.push(x); ws.push(sg * Math.exp(-x * x / 2 + (x - mu) * (x - mu) / (2 * sg * sg))); }
+      const wf = xs.map((x, i) => x > c ? ws[i] : 0);
+      const est = wf.reduce((a, v) => a + v, 0) / n;
+      const v2 = wf.reduce((a, v) => a + (v - est) * (v - est), 0) / Math.max(1, n - 1);
+      const se = Math.sqrt(v2 / n);
+      const sw = ws.reduce((a, v) => a + v, 0), sw2 = ws.reduce((a, v) => a + v * v, 0), ess = sw * sw / sw2;
+      const swf = wf.reduce((a, v) => a + v, 0), share = swf > 0 ? Math.max(...wf) / swf : null;
+      const strue = 0.5 * erfc(c / Math.SQRT2);
+      const hits = wf.filter(v => v > 0).length;
+      /* curves */
+      svg.replaceChildren();
+      const pd = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI), qd = x => Math.exp(-(x - mu) * (x - mu) / (2 * sg * sg)) / (sg * Math.sqrt(2 * Math.PI));
+      const ymax = Math.max(0.4, qd(mu)) * 1.08, Y = d => T + (H - T - B) * (1 - d / ymax);
+      const pts = f => { let s = ''; for (let i = 0; i <= 220; i++) { const x = X0 + (X1 - X0) * i / 220; s += X(x).toFixed(1) + ',' + Y(f(x)).toFixed(1) + ' '; } return s.trim(); };
+      let area = 'M' + X(c).toFixed(1) + ',' + Y(0).toFixed(1); for (let i = 0; i <= 60; i++) { const x = c + (X1 - c) * i / 60; area += ' L' + X(x).toFixed(1) + ',' + Y(pd(x)).toFixed(1); } area += ' L' + X(X1).toFixed(1) + ',' + Y(0).toFixed(1) + ' Z';
+      svg.append(el('path', { d: area, fill: 'var(--safe-soft)', stroke: 'none' }));
+      svg.append(el('polyline', { points: pts(pd), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2 }));
+      svg.append(el('polyline', { points: pts(qd), fill: 'none', stroke: 'var(--robot)', 'stroke-width': 2, 'stroke-dasharray': '6 4' }));
+      svg.append(el('line', { x1: X(c), x2: X(c), y1: T, y2: H - B + 4, stroke: 'var(--safe)', 'stroke-width': 1.5 }));
+      svg.append(el('text', { x: X(c) + 5, y: Y(0) - 6, class: 't-sm t-b', fill: 'var(--safe)' }, 'x > c'));
+      svg.append(el('text', { x: X(-1.6) - 4, y: Y(pd(-1.6)) - 8, 'text-anchor': 'end', class: 't-sm t-b', fill: 'var(--accent)' }, 'p = N(0, 1)'));
+      const qLeft = mu > 4.5 || (mu > c - 1.8 && mu <= c + 0.5);
+      svg.append(el('text', { x: X(mu) + (qLeft ? -6 : 6), y: Y(qd(mu)) - 6, 'text-anchor': qLeft ? 'end' : 'start', class: 't-sm t-b', fill: 'var(--robot)' }, 'q = N(' + de(mu, 1) + ', ' + de(sg, 1) + '²)'));
+      svg.append(el('line', { x1: L, x2: W - R, y1: Y(0), y2: Y(0), class: 'axis' }));
+      [-4, -2, 0, 2, 4, 6].forEach(v => axisText(svg, X(v), Y(0) + 14, String(v)));
+      /* samples: hits as circles scaled by weight, misses as ticks */
+      const yS = H - 30, wmax = Math.max(...wf, 1e-12);
+      const shown = Math.min(n, 600);
+      svg.append(el('text', { x: L, y: yS - 14, class: 't-sm s-muted' }, 'Stichproben aus q (erste ' + shown + '); Kreisfläche ~ Gewicht p/q der Treffer'));
+      for (let i = 0; i < shown; i++) {
+        const x = clamp(xs[i], X0, X1);
+        if (wf[i] > 0) svg.append(el('circle', { cx: X(x), cy: yS, r: 2 + 9 * Math.sqrt(wf[i] / wmax), fill: 'var(--safe)', opacity: 0.45 }));
+        else svg.append(el('line', { x1: X(x), x2: X(x), y1: yS + 8, y2: yS + 16, stroke: 'var(--muted)', 'stroke-width': 0.6, opacity: 0.5 }));
+      }
+      $('#is-true').textContent = fmtExp(strue);
+      $('#is-est').textContent = fmtExp(est);
+      $('#is-se').textContent = est > 0 ? de(100 * se / est, 0) + ' % relativ' : '–';
+      $('#is-ess').textContent = de(ess, 0) + ' von ' + n;
+      $('#is-max').textContent = share == null ? '–' : de(100 * share, 0) + ' %';
+      $('#is-msg').textContent = sg < 1 && mu <= c
+        ? 'σ < 1: q hat leichtere Ränder als p. Das Gewicht p/q wächst wie exp(x²·(1/σ² − 1)/2) ohne Schranke; die Varianz ist unendlich, der Standardfehler aus der Stichprobe lügt. Mit „Neu würfeln“ springt die Schätzung zwischen weit auseinanderliegenden Werten.'
+        : Math.abs(mu) < 0.3 && Math.abs(sg - 1) < 0.15
+          ? 'q = p: gewöhnliches Monte Carlo. Nur ' + hits + ' von ' + n + ' Stichproben liegen über c; die Schätzung hängt an diesen wenigen Treffern und ihr relativer Fehler ist riesig.'
+          : hits === 0 ? 'Kein Treffer: q liegt dort, wo f null ist. Die Schätzung 0 ist „erwartungstreu“ und trotzdem nutzlos, weil die Varianz in den fehlenden seltenen Treffern steckt.'
+            : share > 0.5 ? 'Ein einziges Gewicht trägt ' + de(100 * share, 0) + ' % der Schätzung: Die Stichprobe hat das seltene große p/q erwischt. Vorsicht, in anderen Läufen fehlt es, und die Schätzung liegt zu niedrig.'
+              : hits + ' Treffer mit zahmen Gewichten (größtes ' + de(100 * share, 0) + ' % der Summe). Verschiebe μ in Richtung c und beobachte, wie der relative Fehler fällt; die effektive Stichprobenzahl zeigt, wie viele gleichwertige Stichproben die Gewichte noch wert sind.';
+    };
+    ['c', 'mu', 'sg', 'n'].forEach(i => $('#is-' + i).addEventListener('input', draw));
+    $('#is-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 2: Metropolis chain on N(0,1), proposal x' = x + sigma*eps --- */
+  const mh = $('#mh');
+  if (mh) {
+    const svg = $('#mh-svg'), W = 640, H = 290, L = 34, T = 14, B = 30, SPLIT = 410, YM = 8;
+    let seed = 5;
+    const draw = () => {
+      const sg = +$('#mh-step').value, x0 = +$('#mh-x0').value, n = +$('#mh-n').value;
+      $('#mh-step-out').textContent = de(sg, 2); $('#mh-x0-out').textContent = de(x0, 1); $('#mh-n-out').textContent = n;
+      const r = mkRng(seed), xs = [x0]; let x = x0, acc = 0, burn = -1;
+      for (let t = 1; t <= n; t++) {
+        const xp = x + sg * r.g();
+        if (Math.log(r()) < (x * x - xp * xp) / 2) { x = xp; acc++; }
+        xs.push(x);
+        if (burn < 0 && Math.abs(x) < 1) burn = t;
+      }
+      const burnt = burn < 0;
+      const post = burnt ? xs : xs.slice(burn);
+      const m = post.length, mean = post.reduce((a, v) => a + v, 0) / m;
+      const v0 = post.reduce((a, v) => a + (v - mean) * (v - mean), 0) / m;
+      const rho = k => { if (v0 < 1e-12 || k >= m) return 0; let s = 0; for (let i = 0; i + k < m; i++) s += (post[i] - mean) * (post[i + k] - mean); return s / ((m - k) * v0); };
+      const rho1 = rho(1); let tau = 1; for (let k = 1; k < Math.min(400, m); k++) { const rk = rho(k); if (rk <= 0.05) break; tau += 2 * rk; }
+      const ess = m / tau;
+      /* left: trace */
+      svg.replaceChildren();
+      const X = t => L + (SPLIT - L - 10) * t / n, Y = v => T + (H - T - B) * (1 - (clamp(v, -YM, YM) + YM) / (2 * YM));
+      svg.append(el('rect', { x: L, y: Y(1), width: SPLIT - L - 10, height: Y(-1) - Y(1), fill: 'var(--accent-soft)', opacity: 0.6 }));
+      [[YM, '+8'], [0, '0'], [-YM, '−8']].forEach(([v, t]) => { svg.append(el('line', { x1: L, x2: SPLIT - 10, y1: Y(v), y2: Y(v), class: 'axis' })); svg.append(el('text', { x: L - 4, y: Y(v) + 4, 'text-anchor': 'end', class: 't-sm' }, t)); });
+      axisText(svg, L, H - 10, '0', 'start'); axisText(svg, SPLIT - 10, H - 10, n + ' Schritte', 'end');
+      svg.append(el('text', { x: L + 4, y: T + 12, class: 't-sm s-muted' }, 'Zustand x der Kette; Band |x| < 1'));
+      const step = Math.max(1, Math.floor(n / 1200));
+      let pts = ''; for (let t = 0; t <= n; t += step) pts += X(t).toFixed(1) + ',' + Y(xs[t]).toFixed(1) + ' ';
+      svg.append(el('polyline', { points: pts.trim(), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.1 }));
+      if (!burnt) { svg.append(el('line', { x1: X(burn), x2: X(burn), y1: T, y2: H - B, stroke: 'var(--fail)', 'stroke-dasharray': '4 3', 'stroke-width': 1.4 })); svg.append(el('text', { x: X(burn) + 4, y: H - B - 6, class: 't-sm t-b', fill: 'var(--fail)' }, 'eingebrannt: ' + burn)); }
+      /* right: histogram after burn-in against N(0,1) */
+      const RX = SPLIT + 26, RW = W - RX - 10, BINS = 24, h = new Array(BINS).fill(0);
+      post.forEach(v => { if (v > -4 && v < 4) h[Math.floor((v + 4) / 8 * BINS)]++; });
+      const dens = h.map(c => c / m / (8 / BINS)), dmax = Math.max(0.42, ...dens) * 1.05;
+      const RXv = v => RX + RW * (v + 4) / 8, RY = d => T + (H - T - B) * (1 - d / dmax), bw = RW / BINS;
+      dens.forEach((d, i) => svg.append(el('rect', { x: RXv(-4 + 8 * i / BINS) + 0.5, y: RY(d), width: bw - 1, height: RY(0) - RY(d), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.6 })));
+      let cp = ''; for (let i = 0; i <= 80; i++) { const v = -4 + 8 * i / 80; cp += RXv(v).toFixed(1) + ',' + RY(Math.exp(-v * v / 2) / Math.sqrt(2 * Math.PI)).toFixed(1) + ' '; }
+      svg.append(el('polyline', { points: cp.trim(), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.6 }));
+      svg.append(el('line', { x1: RX, x2: W - 10, y1: RY(0), y2: RY(0), class: 'axis' }));
+      [-4, 0, 4].forEach(v => axisText(svg, RXv(v), RY(0) + 14, String(v)));
+      svg.append(el('text', { x: RX, y: T + 12, class: 't-sm s-muted' }, 'nach Einbrennen, Ziel N(0, 1)'));
+      $('#mh-acc').textContent = de(100 * acc / n, 0) + ' %'; $('#mh-burn').textContent = burnt ? 'nie (' + n + ' Schritte)' : String(burn);
+      $('#mh-rho').textContent = de(rho1, 2); $('#mh-ess').textContent = de(ess, 0) + ' von ' + m; $('#mh-mean').textContent = de(mean, 2);
+      const ar = acc / n;
+      $('#mh-msg').textContent = burnt ? 'Die Kette hat das Band |x| < 1 in ' + n + ' Schritten nie erreicht: zu kleine Schrittweite für einen so fernen Start. Alle Kennzahlen stammen aus der nicht eingebrannten Kette und beschreiben den Start, nicht das Ziel.'
+        : ar > 0.85 ? 'Akzeptanzrate ' + de(100 * ar, 0) + ' %: fast jeder Vorschlag wird angenommen, weil p(x′)/p(x) ≈ 1. Die Kette kriecht, Autokorrelation ' + de(rho1, 2) + ', nur ' + de(ess, 0) + ' effektive Stichproben aus ' + m + ' Schritten.'
+          : ar < 0.15 ? 'Akzeptanzrate ' + de(100 * ar, 0) + ' %: die meisten Vorschläge landen weit draußen und werden abgelehnt. Die Kette steht lange still; die Treppen im Verlauf sind abgelehnte Schritte.'
+            : 'Akzeptanzrate ' + de(100 * ar, 0) + ' %, ' + de(ess, 0) + ' effektive Stichproben: hier mischt die Kette gut. Für eine eindimensionale Normalverteilung liegt das Optimum bei etwa 44 % Akzeptanz; in hohen Dimensionen sinkt der beste Wert auf rund 23 %.';
+    };
+    ['step', 'x0', 'n'].forEach(i => $('#mh-' + i).addEventListener('input', draw));
+    $('#mh-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 3: Gibbs sampling on a 16 x 12 Ising grid, sequential or checkerboard block updates --- */
+  const gibbs = $('#gibbs');
+  if (gibbs) {
+    const svg = $('#gibbs-svg'), GW = 16, GH = 12, CELL = 18, GX = 12, GY = 26, W = 640, H = 290;
+    let seed = 3;
+    const nb = (s, i, j) => (i > 0 ? s[(i - 1) * GW + j] : 0) + (i < GH - 1 ? s[(i + 1) * GW + j] : 0) + (j > 0 ? s[i * GW + j - 1] : 0) + (j < GW - 1 ? s[i * GW + j + 1] : 0);
+    const draw = () => {
+      const J = +$('#gibbs-j').value, sweeps = +$('#gibbs-sweeps').value, block = $('#gibbs-block').checked;
+      $('#gibbs-j-out').textContent = de(J, 2); $('#gibbs-sweeps-out').textContent = sweeps;
+      const r = mkRng(seed), N = GW * GH, s = new Array(N);
+      for (let k = 0; k < N; k++) s[k] = r() < 0.5 ? -1 : 1;
+      const mag = () => s.reduce((a, v) => a + v, 0) / N;
+      const ms = [mag()]; let flips = 0;
+      const update = k => { const i = Math.floor(k / GW), j = k % GW; const pUp = 1 / (1 + Math.exp(-2 * J * nb(s, i, j))); const v = r() < pUp ? 1 : -1; if (v !== s[k]) flips++; s[k] = v; };
+      for (let t = 0; t < sweeps; t++) {
+        flips = 0;
+        if (block) { for (let par = 0; par < 2; par++) for (let k = 0; k < N; k++) if ((Math.floor(k / GW) + k % GW) % 2 === par) update(k); }
+        else for (let k = 0; k < N; k++) update(k);
+        ms.push(mag());
+      }
+      let E = 0; for (let i = 0; i < GH; i++) for (let j = 0; j < GW; j++) { if (j < GW - 1) E -= J * s[i * GW + j] * s[i * GW + j + 1]; if (i < GH - 1) E -= J * s[i * GW + j] * s[(i + 1) * GW + j]; }
+      let cross = 0; for (let t = 1; t < ms.length; t++) if (Math.sign(ms[t]) !== Math.sign(ms[t - 1]) && ms[t] !== 0 && ms[t - 1] !== 0) cross++;
+      svg.replaceChildren();
+      svg.append(el('text', { x: GX, y: 14, class: 't-sm s-muted' }, 'Gitter nach ' + sweeps + (sweeps === 1 ? ' Durchlauf' : ' Durchläufen') + ' (' + (block ? 'Schachbrett' : 'sequenziell') + ')'));
+      for (let i = 0; i < GH; i++) for (let j = 0; j < GW; j++) svg.append(el('rect', { x: GX + j * CELL, y: GY + i * CELL, width: CELL - 1, height: CELL - 1, fill: s[i * GW + j] > 0 ? 'var(--accent)' : 'var(--sunk)', stroke: 'var(--line)', 'stroke-width': 0.5 }));
+      svg.append(el('text', { x: GX, y: GY + GH * CELL + 16, class: 't-sm s-muted' }, '+1 dunkel, −1 hell'));
+      /* right: magnetisation trace */
+      const RX = GX + GW * CELL + 36, RW = W - RX - 12, T = 26, B = 50, Xm = t => RX + RW * (sweeps ? t / sweeps : 0), Ym = v => T + (H - T - B) * (1 - (v + 1) / 2);
+      svg.append(el('text', { x: RX, y: 14, class: 't-sm s-muted' }, 'Magnetisierung m je Durchlauf'));
+      [[1, '+1'], [0, '0'], [-1, '−1']].forEach(([v, t]) => { svg.append(el('line', { x1: RX, x2: W - 12, y1: Ym(v), y2: Ym(v), class: 'axis' })); svg.append(el('text', { x: RX - 4, y: Ym(v) + 4, 'text-anchor': 'end', class: 't-sm' }, t)); });
+      svg.append(el('polyline', { points: ms.map((v, t) => Xm(t).toFixed(1) + ',' + Ym(v).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1.8 }));
+      ms.forEach((v, t) => svg.append(el('circle', { cx: Xm(t), cy: Ym(v), r: 2.2, fill: 'var(--accent)' })));
+      axisText(svg, RX, H - B + 16, '0', 'start'); axisText(svg, W - 12, H - B + 16, sweeps + ' Sweeps', 'end');
+      $('#gibbs-m').textContent = de(ms[ms.length - 1], 2); $('#gibbs-e').textContent = de(E / N, 2); $('#gibbs-flips').textContent = sweeps ? flips + ' von ' + N : '–'; $('#gibbs-cross').textContent = String(cross);
+      $('#gibbs-msg').textContent = sweeps === 0 ? 'Startzustand: jeder Spin zufällig ±1. Zieh den Regler nach rechts, um Gibbs-Durchläufe zu machen.'
+        : J < 0.2 ? 'Schwache Kopplung: Die Spins sind fast unabhängig, jeder Durchlauf ist praktisch eine frische Stichprobe. m schwankt um 0, genau wie das Modell es vorhersagt.'
+          : J < 0.6 ? 'Nahe der kritischen Kopplung (≈ 0,44 im unendlichen Gitter): Domänen entstehen und zerfallen, m wandert langsam. Das ist Korrelation zwischen aufeinanderfolgenden Stichproben, noch kein Einfrieren.'
+            : (Math.abs(ms[ms.length - 1]) > 0.8 ? 'Eingefroren in einer Mode mit m = ' + de(ms[ms.length - 1], 2) + '. Das Modell findet +m und −m gleich wahrscheinlich, aber ' + (cross ? 'nur ' + cross : 'kein') + ' Vorzeichenwechsel in ' + sweeps + ' Durchläufen: Die Kette hat die andere Mode nicht besucht. Jeder Flip gegen die Nachbarn kostet exp(−8J).' : 'Starke Kopplung: Domänen mit scharfen Grenzen. Die Kette braucht viele Durchläufe, bis eine Domäne die andere verschluckt; danach steckt sie in einer Mode fest.');
+    };
+    ['j', 'sweeps'].forEach(i => $('#gibbs-' + i).addEventListener('input', draw));
+    $('#gibbs-block').addEventListener('change', draw);
+    $('#gibbs-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+
+  /* --- Lab 4: two modes and a temperature: Metropolis on E(x) = h (x^2 - 1)^2 with p_beta ~ exp(-beta E) --- */
+  const temp = $('#temp');
+  if (temp) {
+    const svg = $('#temp-svg'), W = 640, H = 290, L = 30, T = 14, B = 30, SPLIT = 250, STEPS = 3000, XR = 2.2;
+    let seed = 8;
+    const draw = () => {
+      const beta = +$('#temp-beta').value, h = +$('#temp-h').value, sg = +$('#temp-step').value;
+      $('#temp-beta-out').textContent = de(beta, 2); $('#temp-h-out').textContent = de(h, 1); $('#temp-step-out').textContent = de(sg, 2);
+      const E = x => h * (x * x - 1) * (x * x - 1);
+      const r = mkRng(seed), xs = [1]; let x = 1, acc = 0, sw = 0, right = 0;
+      for (let t = 1; t <= STEPS; t++) {
+        const xp = x + sg * r.g();
+        if (Math.log(r()) < -beta * (E(xp) - E(x))) { x = xp; acc++; }
+        if (Math.sign(x) !== Math.sign(xs[xs.length - 1]) && x !== 0) sw++;
+        xs.push(x); if (x > 0) right++;
+      }
+      svg.replaceChildren();
+      /* left: density p_beta and histogram */
+      const K = 120, dens = []; let Z = 0; for (let i = 0; i <= K; i++) { const v = -XR + 2 * XR * i / K; const d = Math.exp(-beta * E(v)); dens.push(d); Z += d * (2 * XR / K); }
+      const hist = new Array(24).fill(0); xs.forEach(v => { if (v > -XR && v < XR) hist[Math.floor((v + XR) / (2 * XR) * 24)]++; });
+      const hd = hist.map(c => c / xs.length / (2 * XR / 24));
+      const dmax = Math.max(...dens.map(d => d / Z), ...hd) * 1.08;
+      const LX = v => L + (SPLIT - L - 10) * (v + XR) / (2 * XR), LY = d => T + (H - T - B) * (1 - d / dmax), bw = (SPLIT - L - 10) / 24;
+      hd.forEach((d, i) => svg.append(el('rect', { x: LX(-XR + 2 * XR * i / 24) + 0.5, y: LY(d), width: bw - 1, height: LY(0) - LY(d), fill: 'var(--accent-soft)', stroke: 'var(--accent)', 'stroke-width': 0.6 })));
+      svg.append(el('polyline', { points: dens.map((d, i) => LX(-XR + 2 * XR * i / K).toFixed(1) + ',' + LY(d / Z).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 1.8 }));
+      svg.append(el('line', { x1: L, x2: SPLIT - 10, y1: LY(0), y2: LY(0), class: 'axis' }));
+      [-2, -1, 0, 1, 2].forEach(v => axisText(svg, LX(v), LY(0) + 14, String(v)));
+      svg.append(el('text', { x: L, y: T + 12, class: 't-sm s-muted' }, 'p_β (Linie) und Histogramm der Kette'));
+      /* right: trace */
+      const RX = SPLIT + 20, RW = W - RX - 10, TX = t => RX + RW * t / STEPS, TY = v => T + (H - T - B) * (1 - (clamp(v, -XR, XR) + XR) / (2 * XR));
+      svg.append(el('rect', { x: RX, y: TY(XR), width: RW, height: TY(0) - TY(XR), fill: 'var(--safe-soft)', opacity: 0.5 }));
+      [[1, '+1'], [0, '0'], [-1, '−1']].forEach(([v, t]) => { svg.append(el('line', { x1: RX, x2: W - 10, y1: TY(v), y2: TY(v), class: 'axis' })); svg.append(el('text', { x: RX - 4, y: TY(v) + 4, 'text-anchor': 'end', class: 't-sm' }, t)); });
+      const st = Math.max(1, Math.floor(STEPS / 1000)); let pts = ''; for (let t = 0; t <= STEPS; t += st) pts += TX(t).toFixed(1) + ',' + TY(xs[t]).toFixed(1) + ' ';
+      svg.append(el('polyline', { points: pts.trim(), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 1 }));
+      svg.append(el('text', { x: RX + 4, y: T + 12, class: 't-sm s-muted' }, 'Verlauf x über ' + STEPS + ' Schritte, Start in der rechten Mode'));
+      axisText(svg, RX, H - 10, '0', 'start'); axisText(svg, W - 10, H - 10, STEPS + ' Schritte', 'end');
+      const barrier = Math.exp(-beta * h);
+      $('#temp-barrier').textContent = barrier < 0.001 ? fmtExp(barrier) : de(barrier, 3);
+      $('#temp-switch').textContent = String(sw); $('#temp-right').textContent = de(right / STEPS, 2); $('#temp-acc').textContent = de(100 * acc / STEPS, 0) + ' %';
+      $('#temp-msg').textContent = sw === 0 ? 'Kein Modenwechsel in ' + STEPS + ' Schritten: Die Dichte am Berg ist nur das ' + de(barrier, 3) + '-Fache der Mode. Die Kette liefert ein perfektes Histogramm der rechten Mode und weiß nichts von der linken. Anteil rechts 1,00 statt 0,50.'
+        : sw < 10 ? 'Nur ' + sw + ' Modenwechsel: Die Schätzung des Anteils rechts (' + de(right / STEPS, 2) + ', wahr 0,50) hängt an wenigen Wechseln und streut stark zwischen Läufen. Senke β oder h, oder vergrößere die Schrittweite.'
+          : beta < 0.5 ? sw + ' Modenwechsel: Die heiße Kette mischt, aber ihr Histogramm zeigt p_β mit gefülltem Tal, nicht das Modell bei β = 1. Tempering nutzt sie nur zum Wandern und zieht die eigentlichen Stichproben bei β = 1.'
+            : sw + ' Modenwechsel bei β = ' + de(beta, 2) + ': Der Berg ist niedrig genug (Verhältnis ' + de(barrier, 2) + '), die Kette besucht beide Moden und schätzt den Anteil rechts als ' + de(right / STEPS, 2) + '.';
+    };
+    ['beta', 'h', 'step'].forEach(i => $('#temp-' + i).addEventListener('input', draw));
+    $('#temp-again').addEventListener('click', () => { seed = (Math.random() * 4294967296) >>> 0; draw(); });
+    draw();
+  }
+})();
+</script>
+</body>
+</html>
